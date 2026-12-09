@@ -53,6 +53,12 @@ import {
   isKnownSessionMode,
   type KnownSessionMode,
 } from "../core/modes/index.js";
+import {
+  expandHarnessPromptCommand,
+  HARNESS_SLASH_COMMANDS,
+  isHarnessControlCommand,
+  runHarnessControlCommand,
+} from "../core/commands/index.js";
 import type { Registry } from "../core/skills/index.js";
 import { takeFileToolDisplay } from "../core/state/file-tool-display.js";
 import { ChatApprovalController } from "./approvals.js";
@@ -451,7 +457,11 @@ const SLASH_COMMANDS = [
     name: "yolo",
     description: "Auto-approve tools (on|off).",
   },
-] as const;
+  ...HARNESS_SLASH_COMMANDS.map(({ name, description }) => ({
+    name,
+    description,
+  })),
+];
 
 function matchingSlashCommands(
   input: string,
@@ -1186,7 +1196,7 @@ export function ChatApp({
           id: nowId(),
           role: "system",
           title: "mode",
-          content: `Unknown mode "${trimmed}". Use agent, ask, plan, or design, or open the picker with /mode.`,
+          content: `Unknown mode "${trimmed}". Use ${formatModeNames()}, or open the picker with /mode.`,
           done: true,
         });
         return;
@@ -1806,6 +1816,45 @@ export function ChatApp({
           setPendingStopJob(null);
           setPicker("tasks");
           setInput("");
+          return;
+        }
+        const expandedPrompt = expandHarnessPromptCommand(
+          command.name,
+          command.args,
+        );
+        if (expandedPrompt !== null) {
+          if (pushPrompt(expandedPrompt)) {
+            setInput("");
+          }
+          return;
+        }
+        if (isHarnessControlCommand(command.name)) {
+          const cmdName = command.name;
+          const cmdArgs = command.args;
+          setInput("");
+          void runHarnessControlCommand(cmdName, cmdArgs, {
+            cwd: process.cwd(),
+            agent,
+          }).then(
+            (output) => {
+              appendLine({
+                id: nowId(),
+                role: "system",
+                title: cmdName,
+                content: output,
+                done: true,
+              });
+            },
+            (err) => {
+              appendLine({
+                id: nowId(),
+                role: "system",
+                title: cmdName,
+                content: err instanceof Error ? err.message : String(err),
+                done: true,
+              });
+            },
+          );
           return;
         }
       }

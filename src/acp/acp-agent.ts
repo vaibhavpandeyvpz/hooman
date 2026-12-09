@@ -114,6 +114,11 @@ import {
   parseAcpSlashCommand,
   type ParsedSlashCommand,
 } from "./commands.js";
+import {
+  expandHarnessPromptCommand,
+  isHarnessControlCommand,
+  runHarnessControlCommand,
+} from "../core/commands/index.js";
 import { SWITCH_MODE_TOOL } from "../core/state/tool-approvals.js";
 import { runWithCwd } from "../core/utils/cwd-context.js";
 import { runWithAgentMemoryScope } from "../core/memory/index.js";
@@ -1396,6 +1401,12 @@ export class HoomanAcpAgent {
     rec: SessionRecord,
     command: ParsedSlashCommand,
   ): Promise<string> {
+    if (isHarnessControlCommand(command.name)) {
+      return runHarnessControlCommand(command.name, command.args, {
+        cwd: rec.cwd,
+        agent: rec.agent,
+      });
+    }
     switch (command.name) {
       case "compact":
         return this.#commandCompact(rec);
@@ -1526,9 +1537,17 @@ export class HoomanAcpAgent {
       }
 
       // Slash commands arrive as prompt text. Control commands run inline
-      // (no model turn); `/init` rewrites the prompt and runs normally.
+      // (no model turn); `/init` and harness prompt commands rewrite the
+      // prompt and run normally.
       const command = parseAcpSlashCommand(echo);
-      if (command && command.name !== "init") {
+      const expandedPrompt = command
+        ? command.name === "init"
+          ? command.args
+            ? `${INIT_AGENTS_PROMPT}\n\n${command.args}`
+            : INIT_AGENTS_PROMPT
+          : expandHarnessPromptCommand(command.name, command.args)
+        : null;
+      if (command && expandedPrompt === null) {
         const reply = await this.#runControlCommand(rec, command);
         if (reply) {
           await this.#sendUpdate(client, params.sessionId, {
@@ -1541,16 +1560,9 @@ export class HoomanAcpAgent {
       }
 
       const invokeArgs =
-        command?.name === "init"
+        expandedPrompt !== null
           ? acpPromptToInvokeArgs(
-              [
-                {
-                  type: "text",
-                  text: command.args
-                    ? `${INIT_AGENTS_PROMPT}\n\n${command.args}`
-                    : INIT_AGENTS_PROMPT,
-                },
-              ],
+              [{ type: "text", text: expandedPrompt }],
               rec.metadata,
             )
           : acpPromptToInvokeArgs(params.prompt, rec.metadata);

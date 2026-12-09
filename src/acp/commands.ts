@@ -1,4 +1,5 @@
 import type { AvailableCommand } from "@agentclientprotocol/sdk";
+import { HARNESS_SLASH_COMMANDS } from "../core/commands/index.js";
 
 export type ParsedSlashCommand = { name: string; args: string };
 
@@ -22,6 +23,11 @@ export const ACP_SLASH_COMMANDS: readonly AvailableCommand[] = [
     description: "Generate or refresh AGENTS.md for this project.",
     input: { hint: "optional extra guidance" },
   },
+  ...HARNESS_SLASH_COMMANDS.map(({ name, description, input }) => ({
+    name,
+    description,
+    ...(input ? { input } : {}),
+  })),
 ];
 
 const COMMAND_NAMES = new Set(ACP_SLASH_COMMANDS.map((cmd) => cmd.name));

@@ -44,10 +44,8 @@ export function EmptyChatBanner(): React.JSX.Element {
           {packs.length > 0 ? ` • packs: ${packs.length}` : ""}
         </Text>
         <Text color={theme.muted}>
-          <Text color={theme.secondary}>Starters: </Text>
-          {
-            "/mode review • /mode report-only • hooman-operator • hooman-pre-pr-check • hooman-compound"
-          }
+          <Text color={theme.secondary}>Commands: </Text>
+          {"/console • /init-org • /retro • /compound • /pre-pr-check • /brief"}
         </Text>
       </Box>
     </Box>

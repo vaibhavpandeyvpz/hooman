@@ -433,4 +433,5 @@ export * from "./core/org-init/index.js";
 export * from "./core/org/index.js";
 export * from "./core/governance/index.js";
 export * from "./core/evals/index.js";
+export * from "./core/commands/index.js";
 export * from "./console/index.js";

@@ -54,30 +54,26 @@ const WORKFLOW_STARTERS: Starter[] = [
   {
     icon: SearchCheck,
     label: "Operator briefing",
-    description: "Grounded read-only briefing with decisions and follow-ups",
-    prompt:
-      "Switch to report-only mode and use hooman-operator to compile a grounded Operator briefing with Summary, Decisions, Follow-ups, People, Projects, and Suggested next steps.",
+    description: "Run /brief for a grounded report-only briefing",
+    prompt: "/brief",
   },
   {
     icon: Check,
     label: "Pre-PR check",
-    description: "Run PR_REVIEW_LESSONS, typecheck, tests, and secret scan",
-    prompt:
-      "Use the hooman-pre-pr-check skill to verify my current changes locally before opening a PR.",
-  },
-  {
-    icon: ShieldAlert,
-    label: "Code & risk review",
-    description: "Read-only review sorted by Blocking / Concern / Info",
-    prompt:
-      "Switch to review mode and perform a thorough code and risk review of my uncommitted changes.",
+    description: "Run /pre-pr-check against PR_REVIEW_LESSONS & tests",
+    prompt: "/pre-pr-check",
   },
   {
     icon: Sparkles,
     label: "Compound learnings",
-    description: "Distill session fixes into skills, hooks, or AGENTS.md",
-    prompt:
-      "Use the hooman-compound skill to distill key learnings from this session into permanent repo guardrails.",
+    description: "Run /compound to save fixes as skills, hooks, or rules",
+    prompt: "/compound",
+  },
+  {
+    icon: ShieldAlert,
+    label: "Operator Web Console",
+    description: "Run /console to launch the local governance & knowledge UI",
+    prompt: "/console",
   },
 ];
 
