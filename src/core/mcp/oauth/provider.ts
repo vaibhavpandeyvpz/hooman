@@ -1,13 +1,11 @@
 import { randomBytes } from "node:crypto";
 import type {
-  OAuthClientProvider,
-  OAuthDiscoveryState,
-} from "@modelcontextprotocol/sdk/client/auth.js";
-import type {
   OAuthClientInformationMixed,
   OAuthClientMetadata,
+  OAuthClientProvider,
+  OAuthDiscoveryState,
   OAuthTokens,
-} from "@modelcontextprotocol/sdk/shared/auth.js";
+} from "@modelcontextprotocol/client";
 import type { Sse, StreamableHttp } from "../types.js";
 import { createRemoteTransportIdentity } from "./identity.js";
 import { Store } from "./store.js";
