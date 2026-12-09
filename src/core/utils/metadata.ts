@@ -373,6 +373,34 @@ function configCostsToResolved(
   };
 }
 
+/**
+ * Fill cache-tier prices missing from config-provided costs using the
+ * catalog's cache-to-input price ratios, scaled to the configured input
+ * price. Without this, cache reads would be billed at the full input rate
+ * (often 10–20x too high for heavily cached agent sessions).
+ */
+function withCatalogCacheRates(
+  costs: ResolvedMetadataCosts,
+  catalogCosts: ResolvedMetadataCosts | undefined,
+): ResolvedMetadataCosts {
+  if (!catalogCosts || catalogCosts.inputPerM <= 0) {
+    return costs;
+  }
+  const scale = (rate: number | undefined): number | undefined =>
+    rate === undefined
+      ? undefined
+      : (rate / catalogCosts.inputPerM) * costs.inputPerM;
+  const cacheReadPerM =
+    costs.cacheReadPerM ?? scale(catalogCosts.cacheReadPerM);
+  const cacheWritePerM =
+    costs.cacheWritePerM ?? scale(catalogCosts.cacheWritePerM);
+  return {
+    ...costs,
+    ...(cacheReadPerM !== undefined && { cacheReadPerM }),
+    ...(cacheWritePerM !== undefined && { cacheWritePerM }),
+  };
+}
+
 const LOCAL_PROVIDERS: ReadonlySet<LlmProvider> = new Set([
   LlmProvider.LlamaCpp,
   LlmProvider.Mlx,
@@ -428,10 +456,13 @@ export async function resolveLlmMetadata(
     : undefined;
   let modality = mergeResolvedModality(metadata?.modality);
 
+  const missingCacheRates =
+    costs !== undefined &&
+    (costs.cacheReadPerM === undefined || costs.cacheWritePerM === undefined);
   if (
     context === undefined ||
     maxOutputTokens === undefined ||
-    (costs === undefined && !isLocal) ||
+    ((costs === undefined || missingCacheRates) && !isLocal) ||
     metadata?.modality === undefined
   ) {
     const catalog = await loadCatalog();
@@ -440,7 +471,9 @@ export async function resolveLlmMetadata(
       context ??= fromCatalog.context;
       maxOutputTokens ??= fromCatalog.maxOutputTokens;
       if (!isLocal) {
-        costs ??= fromCatalog.costs;
+        costs = costs
+          ? withCatalogCacheRates(costs, fromCatalog.costs)
+          : fromCatalog.costs;
       }
       modality = mergeResolvedModality(
         metadata?.modality,

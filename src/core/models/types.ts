@@ -75,8 +75,9 @@ export type LlmOptions = {
 
 /**
  * Per-million-token USD prices for a model. `cache/m` is the cached-input
- * (cache read) price; cache writes are billed at the `input/m` rate when only
- * these config-provided prices are available.
+ * (cache read) price. Missing cache read/write prices are derived from the
+ * models.dev catalog's cache-to-input ratios (scaled to `input/m`), falling
+ * back to the `input/m` rate when the catalog has no match.
  */
 export type LlmMetadataCosts = {
   "input/m": number;
