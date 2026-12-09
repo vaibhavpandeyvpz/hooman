@@ -1,6 +1,8 @@
 import { Fragment, type ReactNode } from "react";
 import { Box, Text } from "ink";
+import { loadEffectiveHooks } from "../../core/hooks/index.js";
 import type { Manager as McpManager } from "../../core/mcp/index.js";
+import { loadEffectivePolicy } from "../../core/policy/index.js";
 import { theme } from "../../core/theme.js";
 import {
   formatCostUsd,
@@ -51,6 +53,12 @@ function sessionModeValueColor(mode: string): string | undefined {
   }
   if (normalized === "ask") {
     return theme.primary;
+  }
+  if (normalized === "review") {
+    return theme.info;
+  }
+  if (normalized === "report-only") {
+    return theme.success;
   }
   if (normalized === "design") {
     return theme.secondary;
@@ -159,6 +167,34 @@ export function StatusBar({
         <Text color={yoloOn ? theme.error : theme.success}>
           {yoloOn ? "on" : "off"}
         </Text>
+        {(() => {
+          const policy = loadEffectivePolicy();
+          const hooks = loadEffectiveHooks();
+          const ruleCount = policy.deny.length + policy.requireApproval.length;
+          const hookCount =
+            hooks.PreToolUse.length +
+            hooks.PostToolUse.length +
+            hooks.Stop.length;
+          if (
+            ruleCount === 0 &&
+            hookCount === 0 &&
+            !hooks.untrustedProjectHooksPath
+          ) {
+            return null;
+          }
+          return (
+            <>
+              <Text color={theme.muted}> • shield: </Text>
+              <Text
+                color={
+                  hooks.untrustedProjectHooksPath ? theme.warning : theme.info
+                }
+              >
+                {`${ruleCount}p/${hookCount}h`}
+              </Text>
+            </>
+          );
+        })()}
       </Text>
       {usageSegments.length > 0 ? (
         <Text>

@@ -11,10 +11,12 @@ import {
   INTERNAL_ALWAYS_ALLOWED,
   isImplicitlyAllowed,
   planModeWriteEditRejectionMessage,
+  readOnlyModeWriteRejectionMessage,
   SWITCH_MODE_TOOL,
 } from "../state/tool-approvals.js";
 import { isYoloEnabled } from "../state/yolo.js";
-import { getAllowlist } from "./allowlist.js";
+import { getAllowlist, getProjectAllowlist } from "./allowlist.js";
+import { consumePolicyRequiresApproval } from "../policy/intervention.js";
 
 const INPUT_PREVIEW_LIMIT = 1_024;
 const PLAN_PREVIEW_MAX_BYTES = 8 * 1024;
@@ -212,12 +214,35 @@ export class HoomanToolApprovalIntervention extends InterventionHandler {
       return InterventionActions.deny(planReject);
     }
 
+    const readOnlyReject = readOnlyModeWriteRejectionMessage(
+      event.agent,
+      toolName,
+      event.toolUse.input,
+    );
+    if (readOnlyReject) {
+      await this.onRejected?.(request, event, readOnlyReject);
+      return InterventionActions.deny(readOnlyReject);
+    }
+
+    const policyApprovalReason = consumePolicyRequiresApproval(
+      event.agent,
+      event.toolUse.toolUseId,
+    );
+    if (policyApprovalReason) {
+      request = {
+        ...request,
+        prompt: `${policyApprovalReason}\n${request.prompt}`,
+      };
+    }
+
     if (
       !isSwitchMode &&
+      !policyApprovalReason &&
       (isYoloEnabled(event.agent) ||
         INTERNAL_ALWAYS_ALLOWED.has(toolName) ||
         isImplicitlyAllowed(toolName, event.toolUse.input, currentMode) ||
-        getAllowlist().isAllowed(toolName, event.toolUse.input))
+        getAllowlist().isAllowed(toolName, event.toolUse.input) ||
+        getProjectAllowlist().isAllowed(toolName, event.toolUse.input))
     ) {
       await this.onApproved?.(request, event, "auto");
       return InterventionActions.proceed();
@@ -237,8 +262,8 @@ export class HoomanToolApprovalIntervention extends InterventionHandler {
       return InterventionActions.proceed();
     }
     if (result === "always") {
-      // switch_mode must never persist "always allow" — treat as one-shot allow.
-      if (isSwitchMode) {
+      // switch_mode and policy-mandated approvals must never persist "always allow".
+      if (isSwitchMode || policyApprovalReason) {
         await this.onApproved?.(request, event, "allow");
         return InterventionActions.proceed();
       }

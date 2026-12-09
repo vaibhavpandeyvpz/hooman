@@ -1,9 +1,11 @@
 import {
+  FileText,
   Infinity as InfinityIcon,
   type LucideIcon,
   MessageCircleQuestionMark,
   NotebookPen,
   Palette,
+  SearchCheck,
 } from "lucide-solid";
 
 /**
@@ -22,6 +24,12 @@ export const MODE_META: Record<
     label: "Ask",
   },
   plan: { icon: NotebookPen, className: "text-warning", label: "Plan" },
+  review: { icon: SearchCheck, className: "text-info", label: "Review" },
+  "report-only": {
+    icon: FileText,
+    className: "text-success",
+    label: "Report only",
+  },
   design: { icon: Palette, className: "text-secondary", label: "Design" },
 };
 

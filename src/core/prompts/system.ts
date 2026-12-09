@@ -15,6 +15,8 @@ import {
   candidateAgentInstructionPaths,
   readAgentInstructions,
 } from "./runtime/agents.js";
+import { readWorkspaceRoutingInstructions } from "./runtime/workspace.js";
+import { localWorkspaceJsonPath } from "../utils/paths.js";
 
 const { compile } = handlebars;
 
@@ -138,11 +140,17 @@ export class System {
   }
 
   private readCwdAgentsInstructions(): string {
-    return readAgentInstructions();
+    return readAgentInstructions(undefined, {
+      instructionCompat: this.config.discovery.instructionCompat,
+    });
   }
 
   private readCwdDesignSystemInstructions(): string {
     return readDesignSystemInstructions();
+  }
+
+  private readCwdWorkspaceRoutingInstructions(): string {
+    return readWorkspaceRoutingInstructions();
   }
 
   /** Stats prompt sources so we only re-read disk + recompile Handlebars when files change. */
@@ -167,12 +175,15 @@ export class System {
       }
       pushPath(`harness:${file}`, bundledPromptPath("harness", file));
     }
-    for (const path of candidateAgentInstructionPaths()) {
+    for (const path of candidateAgentInstructionPaths(undefined, {
+      instructionCompat: this.config.discovery.instructionCompat,
+    })) {
       pushPath(`agents-md:${path}`, path);
     }
     for (const path of candidateDesignSystemPaths()) {
       pushPath(`design-md:${path}`, path);
     }
+    pushPath("workspace-json", localWorkspaceJsonPath());
     return parts.join("|");
   }
 
@@ -223,8 +234,14 @@ export class System {
     }
     const renderedTemplate = this.compiledTemplate(this.context()).trim();
     const agentsInstructions = this.readCwdAgentsInstructions();
+    const workspaceRouting = this.readCwdWorkspaceRoutingInstructions();
     const designSystemInstructions = this.readCwdDesignSystemInstructions();
-    this.data = [renderedTemplate, agentsInstructions, designSystemInstructions]
+    this.data = [
+      renderedTemplate,
+      agentsInstructions,
+      workspaceRouting,
+      designSystemInstructions,
+    ]
       .filter((block) => block.length > 0)
       .join(SECTION_BREAK);
   }

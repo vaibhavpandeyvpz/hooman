@@ -1,3 +1,4 @@
+import type { BaseModelConfig, Model } from "@strands-agents/sdk";
 import {
   AfterInvocationEvent,
   HookOrder,
@@ -17,7 +18,8 @@ export type SessionTitleCallback = (title: string) => void | Promise<void>;
  *
  * - `MessageAddedEvent`: when a real user message (text, no tool results)
  *   lands and no title exists on appState (`hooman.title`), kick off a
- *   side-call to the agent's current model. Runs concurrently with the turn.
+ *   side-call to the routed fast model (or the agent's current model). Runs
+ *   concurrently with the turn.
  * - `AfterInvocationEvent` (order `SDK_FIRST - 1`, i.e. before the session
  *   managers' snapshot-save hooks): await the pending generation and stage
  *   the title on appState, so the turn's own snapshot save persists it into
@@ -35,6 +37,8 @@ export function createSessionTitlePlugin(
   options: {
     onTitle?: SessionTitleCallback;
     timeoutMs?: number;
+    /** Optional model resolver (e.g. `config.routing.fast`) so titling avoids flagship spend. */
+    resolveModel?: () => Model<BaseModelConfig> | undefined;
   } = {},
 ): Plugin {
   return {
@@ -62,7 +66,8 @@ export function createSessionTitlePlugin(
         if (!text) {
           return;
         }
-        pending = generateSessionTitle(event.agent.model, text, {
+        const titleModel = options.resolveModel?.() ?? event.agent.model;
+        pending = generateSessionTitle(titleModel, text, {
           timeoutMs: options.timeoutMs,
         });
       });

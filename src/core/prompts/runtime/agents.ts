@@ -3,6 +3,7 @@ import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { candidateWalkUpPaths } from "../../utils/discover-files.js";
 
 const AGENTS_FILENAME = "AGENTS.md";
+const COMPAT_INSTRUCTION_FILENAMES = ["CLAUDE.md", ".cursorrules"] as const;
 const AGENTS_CHAR_BUDGET = 32_000;
 const AGENTS_TRUNCATION_MARKER =
   "<!-- Some AGENTS.md files were truncated or omitted to fit the 32k character budget. -->";
@@ -17,10 +18,23 @@ export type AgentInstructionResolution = {
   content: string;
 };
 
+export type AgentInstructionOptions = {
+  instructionCompat?: boolean;
+};
+
 export function candidateAgentInstructionPaths(
   cwd: string = process.cwd(),
+  options?: AgentInstructionOptions,
 ): string[] {
-  return candidateWalkUpPaths(AGENTS_FILENAME, cwd);
+  const primary = candidateWalkUpPaths(AGENTS_FILENAME, cwd);
+  if (!options?.instructionCompat) {
+    return primary;
+  }
+  const compat = COMPAT_INSTRUCTION_FILENAMES.flatMap((name) =>
+    candidateWalkUpPaths(name, cwd),
+  );
+  // Put compat files first so AGENTS.md (last) gets highest budget/precedence.
+  return [...compat, ...primary];
 }
 
 function isWithinDirectory(baseDir: string, candidatePath: string): boolean {
@@ -30,9 +44,10 @@ function isWithinDirectory(baseDir: string, candidatePath: string): boolean {
 
 function discoverAgentInstructionFiles(
   cwd: string = process.cwd(),
+  options?: AgentInstructionOptions,
 ): AgentsInstructionFile[] {
   const discovered: AgentsInstructionFile[] = [];
-  for (const path of candidateAgentInstructionPaths(cwd)) {
+  for (const path of candidateAgentInstructionPaths(cwd, options)) {
     if (!existsSync(path)) {
       continue;
     }
@@ -88,8 +103,13 @@ function renderAgentInstructionFiles(
   return didTruncate ? `${AGENTS_TRUNCATION_MARKER}\n${rendered}` : rendered;
 }
 
-export function readAgentInstructions(cwd: string = process.cwd()): string {
-  return renderAgentInstructionFiles(discoverAgentInstructionFiles(cwd));
+export function readAgentInstructions(
+  cwd: string = process.cwd(),
+  options?: AgentInstructionOptions,
+): string {
+  return renderAgentInstructionFiles(
+    discoverAgentInstructionFiles(cwd, options),
+  );
 }
 
 export function resolveAgentInstructionsForFile(

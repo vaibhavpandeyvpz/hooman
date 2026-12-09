@@ -1147,6 +1147,8 @@ export function ConfigureApp({
         compaction: config.compaction,
         reasoning: config.reasoning,
         daemon: config.daemon,
+        discovery: config.discovery,
+        routing: config.routing,
       }) satisfies ConfigData,
     [config, revision],
   );

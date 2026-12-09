@@ -20,6 +20,11 @@ import type { AcpDaemonClient } from "./acp-client.js";
 import { attachmentPathsToAcpBlocks } from "./attachments.js";
 import type { DaemonDashboardStore } from "./dashboard/store.js";
 import type { DaemonMcpProxyServer } from "./mcproxy/index.js";
+import {
+  evaluateChannelPolicy,
+  loadDaemonProfiles,
+  routeProfileForChannel,
+} from "./profiles/index.js";
 import { KeyedTurnQueue } from "./queue.js";
 import type { DaemonSessionRegistry } from "./session-registry.js";
 
@@ -283,6 +288,24 @@ export async function main(options: RunDaemonOptions): Promise<void> {
   const handle = await options.manager.subscribeToChannels(
     channels,
     (message) => {
+      const profiles = loadDaemonProfiles(
+        options.cwd ? `${options.cwd}/.hooman/profiles` : undefined,
+      );
+      if (profiles.length > 0) {
+        const channelId = message.meta.subscription.channel;
+        const profile = routeProfileForChannel(profiles, channelId);
+        const isDm =
+          message.meta.source?.toLowerCase() === "dm" ||
+          channelId.startsWith("D");
+        const gate = evaluateChannelPolicy(profile?.channelPolicy, {
+          channelId,
+          isDm,
+        });
+        if (!gate.allowed) {
+          debug(`blocked notification → ${channelId}: ${gate.reason}`);
+          return;
+        }
+      }
       debug(
         `received notification → ${message.meta.subscription.server}:${message.meta.subscription.channel}`,
       );

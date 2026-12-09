@@ -1,10 +1,12 @@
 import { Box, Text } from "ink";
+import { loadEffectivePolicy } from "../../core/policy/index.js";
 import { theme } from "../../core/theme.js";
 import {
   formatCostUsd,
   formatTokenCount,
 } from "../../core/utils/usage-format.js";
 import type { DaemonDashboardSnapshot } from "../dashboard/types.js";
+import { loadDaemonProfiles } from "../profiles/index.js";
 import { formatElapsed } from "./format.js";
 
 function childStateColor(
@@ -24,6 +26,11 @@ function childStateColor(
 
 export function Header({ snapshot }: { snapshot: DaemonDashboardSnapshot }) {
   const { aggregateUsage } = snapshot;
+  const profiles = loadDaemonProfiles();
+  const policy = loadEffectivePolicy();
+  const failClosedCount = profiles.filter(
+    (p) => p.channelPolicy?.failClosed,
+  ).length;
   return (
     <Box flexDirection="column" marginBottom={1}>
       <Text>
@@ -44,6 +51,10 @@ export function Header({ snapshot }: { snapshot: DaemonDashboardSnapshot }) {
         {snapshot.poolWaiting > 0 ? ` (+${snapshot.poolWaiting} waiting)` : ""}
         {` \u00b7 queued ${snapshot.totalQueued}`}
         {` \u00b7 mcp ${snapshot.mcpServerCount}`}
+        {profiles.length > 0
+          ? ` \u00b7 profiles ${profiles.length} (${failClosedCount} fail-closed)`
+          : ""}
+        {policy.deny.length > 0 ? ` \u00b7 deny ${policy.deny.length}` : ""}
       </Text>
       <Text color={theme.muted}>
         {`tokens ${formatTokenCount(aggregateUsage.inputTokens)} in / ${formatTokenCount(aggregateUsage.outputTokens)} out`}

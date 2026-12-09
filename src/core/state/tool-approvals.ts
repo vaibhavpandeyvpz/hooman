@@ -43,13 +43,15 @@ export const INTERNAL_ALWAYS_ALLOWED = new Set([
   "skills",
   "retrieve_offloaded_content",
   "search_memory",
+  "knowledge_search",
   "strands_structured_output",
   // Todos
   "update_todos",
   // Thinking
   "think",
-  // Subagents (read-only)
+  // Subagents
   "launch_subagent",
+  "launch_subagents_parallel",
   // Sleep
   "sleep",
   // Background shell job management (safe to use in any mode once a job exists)
@@ -74,6 +76,18 @@ const PLAN_MODE_WRITE_EDIT_TOOLS = [
   EDIT_FILE_TOOL,
   EDIT_MULTIPLE_FILES_TOOL,
 ] as const;
+
+const READ_ONLY_MODES = new Set<string>(["ask", "review", "report-only"]);
+
+const READ_ONLY_BLOCKED_TOOLS = new Set<string>([
+  EDIT_FILE_TOOL,
+  EDIT_MULTIPLE_FILES_TOOL,
+  "create_directory",
+  "move_file",
+  "shell",
+  "knowledge_upsert",
+  "knowledge_correct",
+]);
 
 function toolInputPath(toolInput: unknown): string {
   if (!toolInput || typeof toolInput !== "object") {
@@ -138,6 +152,32 @@ export function planModeWriteEditRejectionMessage(
   return null;
 }
 
+/**
+ * In strict read-only modes (`ask`, `review`, `report-only`), reject mutating
+ * filesystem/shell tools and `fetch` with `save_as` deterministically before
+ * yolo or allowlist grants can bypass them.
+ */
+export function readOnlyModeWriteRejectionMessage(
+  agent: AgentLike,
+  toolName: string,
+  toolInput: unknown,
+): string | null {
+  const mode = getModeState(agent).mode;
+  if (!READ_ONLY_MODES.has(mode)) {
+    return null;
+  }
+
+  if (READ_ONLY_BLOCKED_TOOLS.has(toolName)) {
+    return `In ${mode} mode, "${toolName}" was rejected automatically: mutating tools are disabled in read-only mode.`;
+  }
+
+  if (toolName === FETCH_TOOL && toolInputSaveAs(toolInput)) {
+    return `In ${mode} mode, "${toolName}" with save_as was rejected automatically: downloading files is not allowed.`;
+  }
+
+  return null;
+}
+
 const DESIGN_ARTIFACT_IMPLICIT_TOOLS = [
   PREVIEW_DESIGN_TOOL_NAME,
   STOP_DESIGN_PREVIEW_TOOL_NAME,
@@ -174,7 +214,13 @@ function isImplicitPathAllowed(
   const attachments = attachmentsPath();
   const plans = plansPath();
   const readRoots = [attachments, plans, builtInSkillsPath()];
-  if (mode === "ask" || mode === "plan" || mode === "design") {
+  if (
+    mode === "ask" ||
+    mode === "plan" ||
+    mode === "review" ||
+    mode === "report-only" ||
+    mode === "design"
+  ) {
     readRoots.push(getCwd());
   }
 

@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { allowlistJsonPath } from "../utils/paths.js";
+import { allowlistJsonPath, localAllowlistJsonPath } from "../utils/paths.js";
 import { normalizeUserPath } from "../utils/normalize-user-path.js";
 import { arityPrefix, splitCommands, tokenize } from "./bash-arity.js";
 import { matchWildcard } from "./wildcard.js";
@@ -110,6 +110,11 @@ function deriveResources(tool: string, input: unknown): Resources {
   }
 
   return { kind: "generic", values: [TOOL_WIDE] };
+}
+
+/** Exported resource extractor shared with the policy engine. */
+export function deriveToolResources(tool: string, input: unknown): Resources {
+  return deriveResources(tool, input);
 }
 
 /**
@@ -295,6 +300,7 @@ export class Allowlist {
 }
 
 let sharedAllowlist: Allowlist | null = null;
+const projectAllowlists = new Map<string, Allowlist>();
 
 /** Process-wide {@link Allowlist} backed by `~/.hooman/allowlist.json`. */
 export function getAllowlist(): Allowlist {
@@ -302,4 +308,17 @@ export function getAllowlist(): Allowlist {
     sharedAllowlist = new Allowlist();
   }
   return sharedAllowlist;
+}
+
+/** Workspace-scoped {@link Allowlist} backed by `<cwd>/.hooman/allowlist.json`. */
+export function getProjectAllowlist(cwd?: string): Allowlist {
+  const filePath = localAllowlistJsonPath(cwd);
+  let instance = projectAllowlists.get(filePath);
+  if (!instance) {
+    instance = new Allowlist({ filePath });
+    projectAllowlists.set(filePath, instance);
+  } else {
+    instance.reload();
+  }
+  return instance;
 }

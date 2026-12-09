@@ -408,3 +408,29 @@ export type {
   FileToolDisplay,
   StructuredPatchHunk as FileToolDisplayStructuredPatchHunk,
 } from "./core/state/file-tool-display.js";
+export {
+  MODEL_TIERS,
+  type DiscoveryConfig,
+  type ModelTier,
+  type RoutingConfig,
+} from "./core/config.js";
+export * from "./core/policy/index.js";
+export * from "./core/hooks/index.js";
+export {
+  loadWorkspaceMap,
+  readWorkspaceRoutingInstructions,
+  WorkspaceMapSchema,
+  WorkspaceRepoSchema,
+  type WorkspaceMap,
+  type WorkspaceRepo,
+} from "./core/prompts/runtime/workspace.js";
+export * from "./core/knowledge/index.js";
+export * from "./core/artifacts/index.js";
+export * from "./core/isolation/index.js";
+export * from "./core/workflows/index.js";
+export * from "./core/packs/index.js";
+export * from "./core/org-init/index.js";
+export * from "./core/org/index.js";
+export * from "./core/governance/index.js";
+export * from "./core/evals/index.js";
+export * from "./console/index.js";

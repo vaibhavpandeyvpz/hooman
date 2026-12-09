@@ -34,6 +34,9 @@ jobs:
       - name: Typecheck root
         run: npm run typecheck
 
+      - name: Test root
+        run: npm run test
+
       - name: Typecheck VS Code extension
         working-directory: src/vscode
         run: npm run typecheck

@@ -71,6 +71,39 @@ const DaemonMcproxyPartialSchema = z.object({
   port: z.number().int().min(0).max(65535).optional(),
 });
 
+const DEFAULT_DISCOVERY = {
+  skillPaths: [
+    ".cursor/skills",
+    ".claude/skills",
+    ".agents/skills",
+    ".hooman/skills",
+  ] as string[],
+  instructionCompat: false,
+};
+
+const DiscoveryPartialSchema = z.object({
+  skillPaths: z.array(z.string().trim().min(1)).optional(),
+  instructionCompat: z.boolean().optional(),
+});
+
+export const MODEL_TIERS = [
+  "fast",
+  "balanced",
+  "deep",
+  "local",
+  "extraction",
+] as const;
+
+export type ModelTier = (typeof MODEL_TIERS)[number];
+
+const RoutingPartialSchema = z.object({
+  fast: z.string().trim().min(1).optional(),
+  balanced: z.string().trim().min(1).optional(),
+  deep: z.string().trim().min(1).optional(),
+  local: z.string().trim().min(1).optional(),
+  extraction: z.string().trim().min(1).optional(),
+});
+
 const DaemonPartialSchema = z.object({
   sessions: DaemonSessionsPartialSchema.optional(),
   mcproxy: DaemonMcproxyPartialSchema.optional(),
@@ -109,6 +142,8 @@ const ConfigSchema = z
     compaction: CompactionPartialSchema.nullish(),
     reasoning: ReasoningDisplaySchema.nullish(),
     daemon: DaemonPartialSchema.nullish(),
+    discovery: DiscoveryPartialSchema.nullish(),
+    routing: RoutingPartialSchema.nullish(),
   })
   .superRefine((input, ctx) => {
     const seenProviders = new Set<string>();
@@ -186,6 +221,21 @@ const ConfigSchema = z
         port: input.daemon?.mcproxy?.port,
       },
     },
+    discovery: {
+      skillPaths: input.discovery?.skillPaths ?? [
+        ...DEFAULT_DISCOVERY.skillPaths,
+      ],
+      instructionCompat:
+        input.discovery?.instructionCompat ??
+        DEFAULT_DISCOVERY.instructionCompat,
+    },
+    routing: {
+      fast: input.routing?.fast,
+      balanced: input.routing?.balanced,
+      deep: input.routing?.deep,
+      local: input.routing?.local,
+      extraction: input.routing?.extraction,
+    },
   }));
 
 const ConfigOverlaySchema = z
@@ -199,6 +249,8 @@ const ConfigOverlaySchema = z
     compaction: CompactionPartialSchema.optional(),
     reasoning: ReasoningDisplaySchema.optional(),
     daemon: DaemonPartialSchema.optional(),
+    discovery: DiscoveryPartialSchema.optional(),
+    routing: RoutingPartialSchema.optional(),
   })
   .strict();
 
@@ -226,6 +278,8 @@ export type PromptsConfig = ConfigData["prompts"];
 export type SearchConfig = ConfigData["search"];
 export type ToolsConfig = ConfigData["tools"];
 export type DaemonConfig = ConfigData["daemon"];
+export type DiscoveryConfig = ConfigData["discovery"];
+export type RoutingConfig = ConfigData["routing"];
 export type ConfigOptions = {
   overlayPaths?: readonly string[];
 };
@@ -323,6 +377,17 @@ const defaultConfigData = (): ConfigData => ({
   daemon: {
     sessions: { ...DEFAULT_DAEMON.sessions },
     mcproxy: { port: undefined },
+  },
+  discovery: {
+    skillPaths: [...DEFAULT_DISCOVERY.skillPaths],
+    instructionCompat: DEFAULT_DISCOVERY.instructionCompat,
+  },
+  routing: {
+    fast: undefined,
+    balanced: undefined,
+    deep: undefined,
+    local: undefined,
+    extraction: undefined,
   },
 });
 
@@ -483,6 +548,29 @@ export class Config {
 
   get daemon(): DaemonConfig {
     return clone(this.data.daemon);
+  }
+
+  get discovery(): DiscoveryConfig {
+    return clone(this.data.discovery);
+  }
+
+  get routing(): RoutingConfig {
+    return clone(this.data.routing);
+  }
+
+  /**
+   * Resolves a semantic model tier (`fast`, `balanced`, `deep`, `local`,
+   * `extraction`) to a configured LLM name if mapped and valid; otherwise
+   * returns `undefined` so callers fall back to the active session model.
+   */
+  public resolveModelTier(tier: ModelTier): string | undefined {
+    const mapped = this.data.routing[tier];
+    if (!mapped) {
+      return undefined;
+    }
+    return this.data.llms.some((entry) => entry.name === mapped)
+      ? mapped
+      : undefined;
   }
 
   private readJson(path: string, fallback: unknown): unknown {

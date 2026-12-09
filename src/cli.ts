@@ -72,7 +72,22 @@ import {
   REASONING_EFFORT_OFF,
   withReasoningEffort,
 } from "./core/utils/reasoning-effort.js";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { SessionConfig } from "./core/session-config.js";
+import { trustProjectHooks } from "./core/hooks/index.js";
+import { initOrgWorkspace, type OrgPreset } from "./core/org-init/index.js";
+import {
+  installPack,
+  listInstalledPacks,
+  verifyInstalledPacks,
+} from "./core/packs/index.js";
+import { localHooksJsonPath } from "./core/utils/paths.js";
+import {
+  findWorkflow,
+  loadWorkflows,
+  runWorkflow,
+} from "./core/workflows/index.js";
 
 async function readPackageMeta(): Promise<{
   name: string;
@@ -851,6 +866,247 @@ program
     // corrupt the protocol stream, so everything goes to stderr.
     redirectLogs();
     await runAcpStdio();
+  });
+
+const knowledge = program
+  .command("knowledge")
+  .description("Manage Hooman's local hybrid knowledge & decision store.");
+
+knowledge
+  .command("search")
+  .description("Search local grounded knowledge records and decisions.")
+  .argument("<query>", "Search query.")
+  .action(async (query: string) => {
+    const { KnowledgeStore } = await import("./core/knowledge/index.js");
+    const store = new KnowledgeStore();
+    try {
+      const res = store.search(query);
+      console.log(JSON.stringify(res, null, 2));
+    } finally {
+      store.close();
+      finalizeExit(0);
+    }
+  });
+
+knowledge
+  .command("sync")
+  .description("Export or import Markdown knowledge vault files.")
+  .argument("<direction>", "export or import")
+  .argument("<dir>", "Target vault directory.")
+  .action(async (direction: string, dir: string) => {
+    const { KnowledgeStore } = await import("./core/knowledge/index.js");
+    const store = new KnowledgeStore();
+    try {
+      if (direction === "export") {
+        const count = store.exportMarkdownVault(dir);
+        console.log(`Exported ${count} record(s) to ${dir}.`);
+      } else if (direction === "import") {
+        const count = store.importMarkdownVault(dir);
+        console.log(`Imported ${count} record(s) from ${dir}.`);
+      } else {
+        console.error('Use "export" or "import".');
+        finalizeExit(1);
+        return;
+      }
+      finalizeExit(0);
+    } finally {
+      store.close();
+    }
+  });
+
+knowledge
+  .command("mcp")
+  .description("Run Hooman's knowledge brain as a stdio MCP server.")
+  .action(async () => {
+    redirectLogs();
+    const { startKnowledgeMcpServer } =
+      await import("./core/knowledge/index.js");
+    await startKnowledgeMcpServer();
+  });
+
+const workflowCmd = program
+  .command("workflow")
+  .description("List and run declarative workflows under .hooman/workflows/.");
+
+workflowCmd
+  .command("list")
+  .description("List available workflows in the current workspace.")
+  .action(() => {
+    const items = loadWorkflows();
+    if (items.length === 0) {
+      console.log("No workflows found under .hooman/workflows/.");
+    } else {
+      for (const w of items) {
+        console.log(
+          `${w.id}\t${w.definition.name}\t${w.definition.description ?? ""}`,
+        );
+      }
+    }
+    finalizeExit(0);
+  });
+
+workflowCmd
+  .command("run")
+  .description("Execute a declarative workflow.")
+  .argument("<name>", "Workflow id or name.")
+  .action(async (name: string) => {
+    const found = findWorkflow(name);
+    if (!found) {
+      console.error(`Workflow "${name}" not found.`);
+      finalizeExit(1);
+      return;
+    }
+    const result = await runWorkflow(found.definition, { cwd: process.cwd() });
+    console.log(JSON.stringify(result, null, 2));
+    finalizeExit(result.ok ? 0 : 1);
+  });
+
+const packCmd = program
+  .command("pack")
+  .description("Install, list, and verify versioned organization packs.");
+
+packCmd
+  .command("install")
+  .description("Install a pack from a local directory or git URL.")
+  .argument("<source>", "Local path or git URL.")
+  .action((source: string) => {
+    const entry = installPack(source, process.cwd());
+    console.log(
+      `Installed pack "${entry.name}@${entry.version}" (${entry.installedFiles.length} files, sha256=${entry.digest.slice(0, 12)}).`,
+    );
+    finalizeExit(0);
+  });
+
+packCmd
+  .command("list")
+  .description("List installed packs in the current workspace.")
+  .action(() => {
+    const entries = listInstalledPacks(process.cwd());
+    if (entries.length === 0) {
+      console.log("No packs installed.");
+    } else {
+      for (const e of entries) {
+        console.log(`${e.name}\t${e.version}\t${e.source}`);
+      }
+    }
+    finalizeExit(0);
+  });
+
+packCmd
+  .command("verify")
+  .description(
+    "Verify installed pack file checksums against .hooman/packs.lock.json.",
+  )
+  .action(() => {
+    const results = verifyInstalledPacks(process.cwd());
+    let allOk = true;
+    for (const r of results) {
+      console.log(
+        `${r.ok ? "ok" : "FAIL"}\t${r.name}${r.reason ? `\t${r.reason}` : ""}`,
+      );
+      if (!r.ok) {
+        allOk = false;
+      }
+    }
+    finalizeExit(allOk ? 0 : 1);
+  });
+
+program
+  .command("init-org")
+  .description(
+    "Scaffold a universal organization/enterprise .hooman/ workspace.",
+  )
+  .option("--name <org>", "Organization name.", "Organization")
+  .option("--preset <preset>", "Preset: engineering, ops, or full.", "full")
+  .option("--overwrite", "Overwrite existing scaffold files.", false)
+  .action((options: { name: string; preset: string; overwrite: boolean }) => {
+    const preset = (
+      ["engineering", "ops", "full"].includes(options.preset)
+        ? options.preset
+        : "full"
+    ) as OrgPreset;
+    const res = initOrgWorkspace({
+      targetDir: process.cwd(),
+      orgName: options.name,
+      preset,
+      overwrite: Boolean(options.overwrite),
+    });
+    console.log(
+      `Initialized "${options.name}" (${preset}): ${res.createdFiles.length} file(s) created, ${res.detectedRepos.length} child repo(s) detected.`,
+    );
+    finalizeExit(0);
+  });
+
+const hooksCmd = program
+  .command("hooks")
+  .description("Manage project lifecycle hook trust.");
+
+hooksCmd
+  .command("trust")
+  .description("Trust the current workspace's .hooman/hooks.json digest.")
+  .action(() => {
+    const filePath = localHooksJsonPath();
+    const digest = trustProjectHooks(filePath);
+    console.log(`Trusted ${filePath} (sha256=${digest.slice(0, 12)}).`);
+    finalizeExit(0);
+  });
+
+program
+  .command("console")
+  .description("Start the local self-hosted Enterprise Operator Web Console.")
+  .option("--port <port>", "Port to bind on 127.0.0.1.", "4173")
+  .action(async (options: { port: string }) => {
+    const { createConsoleServer } = await import("./console/index.js");
+    const port = Number.parseInt(options.port, 10) || 4173;
+    const srv = createConsoleServer({ port });
+    const bound = await srv.start();
+    console.log(
+      `Hooman Operator Console listening at http://${bound.host}:${bound.port}`,
+    );
+    await new Promise<void>((resolve) => {
+      const stop = () => resolve();
+      process.once("SIGINT", stop);
+      process.once("SIGTERM", stop);
+    });
+    await srv.close();
+    finalizeExit(0);
+  });
+
+program
+  .command("eval")
+  .description("Run a deterministic harness evaluation suite JSON file.")
+  .argument("<file>", "Path to EvalSuite JSON file.")
+  .action(async (file: string) => {
+    const { EvalSuiteSchema, runEvalSuite } =
+      await import("./core/evals/index.js");
+    const suite = EvalSuiteSchema.parse(
+      JSON.parse(readFileSync(join(process.cwd(), file), "utf8")),
+    );
+    const report = await runEvalSuite(suite.cases, async (c) => ({
+      output: c.prompt,
+    }));
+    console.log(JSON.stringify(report, null, 2));
+    finalizeExit(0);
+  });
+
+program
+  .command("retro")
+  .description(
+    "Generate a compounding harness retro report from ledger.sqlite.",
+  )
+  .option("--since <days>", "Lookback window in days.", "7")
+  .action(async (options: { since: string }) => {
+    const { ExecutionLedger } = await import("./core/governance/index.js");
+    const { generateHarnessRetro } = await import("./core/evals/index.js");
+    const sinceDays = Number.parseInt(options.since, 10) || 7;
+    const ledger = new ExecutionLedger();
+    try {
+      const retro = generateHarnessRetro(ledger, { sinceDays });
+      console.log(retro.markdown);
+    } finally {
+      ledger.close();
+      finalizeExit(0);
+    }
   });
 
 // Default Strands SDK logger for every command (warn+ on stderr); the

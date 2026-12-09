@@ -1,7 +1,12 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import matter from "gray-matter";
 import handlebars from "handlebars";
-import type { Config } from "../config.js";
+import { z } from "zod";
+import { MODEL_TIERS, type Config, type ModelTier } from "../config.js";
 import { hasBundledPrompt, readBundledPrompt } from "../prompts/bundled.js";
 import { getEnvironmentPromptContext } from "../prompts/environment.js";
+import { agentsPath, localAgentsPath } from "../utils/paths.js";
 
 const { compile } = handlebars;
 const SECTION_BREAK = "\n\n---\n\n";
@@ -14,6 +19,9 @@ export type SubagentKindConfig = {
   allowedTools: readonly string[];
   readOnly: boolean;
   inheritBasePrompt: boolean;
+  modelTier?: ModelTier;
+  sourcePath?: string;
+  custom?: boolean;
 };
 
 export type SubagentKindDefinition = Omit<SubagentKindConfig, "promptPath"> & {
@@ -36,6 +44,17 @@ const DEFAULT_ALLOWED_TOOLS = [
   "fetch",
   "web_search",
   "think",
+] as const;
+
+const DEFAULT_WRITE_TOOLS = [
+  ...DEFAULT_ALLOWED_TOOLS,
+  "edit_file",
+  "edit_multiple_files",
+  "create_directory",
+  "move_file",
+  "shell",
+  "shell_output",
+  "shell_stop",
 ] as const;
 
 const BUILTIN_SUBAGENT_KINDS: readonly SubagentKindConfig[] = [
@@ -78,6 +97,16 @@ const BUILTIN_SUBAGENT_KINDS: readonly SubagentKindConfig[] = [
   },
 ];
 
+const CustomSubagentFrontmatterSchema = z.object({
+  id: z.string().trim().min(1).optional(),
+  name: z.string().trim().min(1).optional(),
+  description: z.string().trim().min(1),
+  modelTier: z.enum(MODEL_TIERS).optional(),
+  readOnly: z.boolean().optional(),
+  tools: z.array(z.string().trim().min(1)).optional(),
+  inheritBasePrompt: z.boolean().optional(),
+});
+
 function promptContext(config: Config): Record<string, unknown> {
   return {
     name: config.name,
@@ -85,6 +114,19 @@ function promptContext(config: Config): Record<string, unknown> {
     environment: getEnvironmentPromptContext(),
     compaction: config.compaction,
   };
+}
+
+function renderTemplateText(
+  config: Config,
+  raw: string,
+  inheritBasePrompt: boolean,
+  baseSystemPrompt?: string,
+): string {
+  const rendered = compile(raw)(promptContext(config)).trim();
+  const sections = inheritBasePrompt
+    ? [baseSystemPrompt?.trim(), rendered]
+    : [rendered];
+  return sections.filter(Boolean).join(SECTION_BREAK).trim();
 }
 
 function renderInstructions(
@@ -103,11 +145,12 @@ function renderInstructions(
       `Subagent '${kind.id}' instructions file is empty: ${kind.promptPath}`,
     );
   }
-  const rendered = compile(raw)(promptContext(config)).trim();
-  const sections = kind.inheritBasePrompt
-    ? [baseSystemPrompt?.trim(), rendered]
-    : [rendered];
-  const instructions = sections.filter(Boolean).join(SECTION_BREAK).trim();
+  const instructions = renderTemplateText(
+    config,
+    raw,
+    kind.inheritBasePrompt,
+    baseSystemPrompt,
+  );
   if (!instructions) {
     throw new Error(
       `Subagent '${kind.id}' instructions rendered to empty content.`,
@@ -116,30 +159,126 @@ function renderInstructions(
   return instructions;
 }
 
+type LoadedCustomSubagent = {
+  config: SubagentKindConfig;
+  body: string;
+};
+
+function slugifyId(stem: string): string {
+  return stem
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+function loadCustomSubagentsFromDir(dir: string): LoadedCustomSubagent[] {
+  if (!dir || !existsSync(dir)) {
+    return [];
+  }
+  let files: string[];
+  try {
+    files = readdirSync(dir)
+      .filter((entry) => entry.toLowerCase().endsWith(".md"))
+      .sort((a, b) => a.localeCompare(b));
+  } catch {
+    return [];
+  }
+
+  const loaded: LoadedCustomSubagent[] = [];
+  for (const file of files) {
+    const filePath = join(dir, file);
+    try {
+      const raw = readFileSync(filePath, "utf8");
+      const parsed = matter(raw);
+      const fm = CustomSubagentFrontmatterSchema.safeParse(parsed.data);
+      if (!fm.success) {
+        continue;
+      }
+      const id = fm.data.id ?? slugifyId(basename(file, ".md"));
+      if (!id) {
+        continue;
+      }
+      const readOnly = fm.data.readOnly ?? true;
+      const body = parsed.content.trim();
+      if (!body) {
+        continue;
+      }
+      loaded.push({
+        config: {
+          id,
+          name: fm.data.name ?? id,
+          promptPath: filePath,
+          description: fm.data.description,
+          allowedTools:
+            fm.data.tools ??
+            (readOnly ? DEFAULT_ALLOWED_TOOLS : DEFAULT_WRITE_TOOLS),
+          readOnly,
+          inheritBasePrompt: fm.data.inheritBasePrompt ?? true,
+          modelTier: fm.data.modelTier,
+          sourcePath: filePath,
+          custom: true,
+        },
+        body,
+      });
+    } catch {
+      continue;
+    }
+  }
+  return loaded;
+}
+
 export function createSubagentRegistry(
   config: Config,
-  options?: { knownTools?: readonly string[]; systemPrompt?: string },
+  options?: {
+    knownTools?: readonly string[];
+    systemPrompt?: string;
+    userAgentsDir?: string;
+    projectAgentsDir?: string;
+  },
 ): SubagentRegistry {
   const knownTools = options?.knownTools;
-  const kinds = BUILTIN_SUBAGENT_KINDS.map((kind) => {
-    const filteredTools = knownTools
-      ? kind.allowedTools.filter((toolName) => knownTools.includes(toolName))
-      : [...kind.allowedTools];
-    return {
-      ...kind,
-      allowedTools: filteredTools,
-      instructions: renderInstructions(config, kind, options?.systemPrompt),
-    };
-  });
+  const filterTools = (tools: readonly string[]) =>
+    knownTools
+      ? tools.filter((toolName) => knownTools.includes(toolName))
+      : [...tools];
+
   const byId = new Map<string, SubagentKindDefinition>();
-  for (const kind of kinds) {
-    if (byId.has(kind.id)) {
-      throw new Error(`Duplicate subagent kind id '${kind.id}'.`);
-    }
-    byId.set(kind.id, kind);
+
+  for (const kind of BUILTIN_SUBAGENT_KINDS) {
+    byId.set(kind.id, {
+      ...kind,
+      allowedTools: filterTools(kind.allowedTools),
+      instructions: renderInstructions(config, kind, options?.systemPrompt),
+    });
   }
+
+  const userCustom = loadCustomSubagentsFromDir(
+    options?.userAgentsDir ?? agentsPath(),
+  );
+  const projectCustom = loadCustomSubagentsFromDir(
+    options?.projectAgentsDir ?? localAgentsPath(),
+  );
+
+  for (const entry of [...userCustom, ...projectCustom]) {
+    const instructions = renderTemplateText(
+      config,
+      entry.body,
+      entry.config.inheritBasePrompt,
+      options?.systemPrompt,
+    );
+    if (!instructions) {
+      continue;
+    }
+    byId.set(entry.config.id, {
+      ...entry.config,
+      allowedTools: filterTools(entry.config.allowedTools),
+      instructions,
+    });
+  }
+
   return {
-    kinds,
+    kinds: [...byId.values()],
     byId,
   };
 }

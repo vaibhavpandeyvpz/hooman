@@ -8,6 +8,67 @@ const HOOMAN_HOME_ENV = "HOOMAN_HOME";
 
 export const allowlistJsonPath = () => join(basePath(), "allowlist.json");
 
+export const localAllowlistJsonPath = (cwd: string = getCwd()) =>
+  join(cwd, APP_FOLDER, "allowlist.json");
+
+export const policyJsonPath = () => join(basePath(), "policy.json");
+
+export const localPolicyJsonPath = (cwd: string = getCwd()) =>
+  join(cwd, APP_FOLDER, "policy.json");
+
+export const managedPolicyJsonPath = () =>
+  process.env.HOOMAN_POLICY_PATH?.trim() ||
+  join(basePath(), "managed-policy.json");
+
+export const hooksJsonPath = () => join(basePath(), "hooks.json");
+
+export const localHooksJsonPath = (cwd: string = getCwd()) =>
+  join(cwd, APP_FOLDER, "hooks.json");
+
+export const trustedHooksJsonPath = () =>
+  join(basePath(), "trusted-hooks.json");
+
+export const agentsPath = () => join(basePath(), "agents");
+
+export const localAgentsPath = (cwd: string = getCwd()) =>
+  join(cwd, APP_FOLDER, "agents");
+
+export const localWorkspaceJsonPath = (cwd: string = getCwd()) =>
+  join(cwd, APP_FOLDER, "workspace.json");
+
+export const knowledgeDbPath = (
+  scope: "user" | "project" | "org" = "project",
+  cwd: string = getCwd(),
+) => {
+  if (scope === "user") {
+    return join(basePath(), "knowledge", "user.sqlite");
+  }
+  if (scope === "org") {
+    return join(basePath(), "knowledge", "org.sqlite");
+  }
+  return join(cwd, APP_FOLDER, "knowledge", "project.sqlite");
+};
+
+export const localArtifactsPath = (cwd: string = getCwd()) =>
+  join(cwd, APP_FOLDER, "artifacts");
+
+export const localContextHandoffsPath = (cwd: string = getCwd()) =>
+  join(cwd, APP_FOLDER, "context");
+
+export const localWorkflowsPath = (cwd: string = getCwd()) =>
+  join(cwd, APP_FOLDER, "workflows");
+
+export const localProfilesPath = (cwd: string = getCwd()) =>
+  join(cwd, APP_FOLDER, "profiles");
+
+export const localOrgPath = (cwd: string = getCwd()) =>
+  join(cwd, APP_FOLDER, "org");
+
+export const localPacksLockPath = (cwd: string = getCwd()) =>
+  join(cwd, APP_FOLDER, "packs.lock.json");
+
+export const ledgerDbPath = () => join(basePath(), "ledger.sqlite");
+
 // Per-project storage: scoped to the current working directory's project via a
 // UUID registry (see ./project-registry.ts), so sessions, memory, attachments,
 // and plans do not bleed across unrelated projects.
