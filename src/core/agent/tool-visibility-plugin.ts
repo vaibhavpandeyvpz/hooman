@@ -1,10 +1,12 @@
 import {
   BeforeModelCallEvent,
-  BeforeToolCallEvent,
-  HookOrder,
+  InterventionActions,
+  InterventionHandler,
   InvokeModelStage,
   ToolValidationError,
+  type BeforeToolCallEvent,
   type LocalAgent,
+  type OnError,
   type Plugin,
   type Tool,
 } from "@strands-agents/sdk";
@@ -76,8 +78,10 @@ function syncActivatedMcpTools(
  * Session-mode tool visibility on top of the SDK's own tool registry:
  *
  * - before each model call, activated MCP tools are synced into the registry;
- * - the model only sees tool specs visible in the current session mode;
- * - calls to tools hidden in the current mode are cancelled.
+ * - the model only sees tool specs visible in the current session mode.
+ *
+ * Calls to tools hidden in the current mode are denied separately by
+ * {@link ToolVisibilityIntervention}.
  */
 export function createToolVisibilityPlugin(catalog: McpToolCatalog): Plugin {
   return {
@@ -96,20 +100,32 @@ export function createToolVisibilityPlugin(catalog: McpToolCatalog): Plugin {
           ),
         };
       });
-      agent.addHook(
-        BeforeToolCallEvent,
-        (event) => {
-          if (!event.tool) {
-            return;
-          }
-          const name = event.toolUse.name;
-          const { mode } = getModeState(event.agent);
-          if (!isVisibleInMode(mode, name, event.tool)) {
-            event.cancel = `Tool "${name}" is not available in ${mode} mode.`;
-          }
-        },
-        { order: HookOrder.SDK_FIRST - 1 },
-      );
     },
   };
+}
+
+/**
+ * Denies calls to tools hidden in the current session mode. Register before
+ * {@link HoomanToolApprovalIntervention} so hidden tools never prompt.
+ */
+export class ToolVisibilityIntervention extends InterventionHandler {
+  public readonly name = "hooman:tool-visibility";
+  public override readonly onError: OnError = "deny";
+
+  public override beforeToolCall(
+    event: BeforeToolCallEvent,
+  ):
+    | ReturnType<typeof InterventionActions.proceed>
+    | ReturnType<typeof InterventionActions.deny> {
+    if (!event.tool) {
+      return InterventionActions.proceed();
+    }
+    const name = event.toolUse.name;
+    const { mode } = getModeState(event.agent);
+    return isVisibleInMode(mode, name, event.tool)
+      ? InterventionActions.proceed()
+      : InterventionActions.deny(
+          `Tool "${name}" is not available in ${mode} mode.`,
+        );
+  }
 }

@@ -1,7 +1,8 @@
 import {
-  BeforeToolCallEvent,
-  HookOrder,
-  type Plugin,
+  InterventionActions,
+  InterventionHandler,
+  type BeforeToolCallEvent,
+  type OnError,
 } from "@strands-agents/sdk";
 import { builtInSkillsPath } from "../skills/plugin.js";
 import { assertPathNotGitignored } from "../utils/gitignore.js";
@@ -83,48 +84,52 @@ function extractPathProbes(toolName: string, input: ToolInput): PathProbe[] {
   }
 }
 
-export function createGitignoreGuardPlugin(): Plugin {
-  return {
-    name: "hooman:gitignore-guard",
-    initAgent(agent): void {
-      agent.addHook(
-        BeforeToolCallEvent,
-        async (event) => {
-          const toolName = event.toolUse.name;
-          if (!GUARDED_TOOLS.has(toolName)) {
-            return;
-          }
+/**
+ * Denies filesystem/fetch tool calls that touch gitignored paths. Register
+ * before {@link HoomanToolApprovalIntervention} so blocked calls never prompt.
+ */
+export class GitignoreGuardIntervention extends InterventionHandler {
+  public readonly name = "hooman:gitignore-guard";
+  public override readonly onError: OnError = "deny";
 
-          const input = event.toolUse.input;
-          if (!input || typeof input !== "object" || Array.isArray(input)) {
-            return;
-          }
+  public override async beforeToolCall(
+    event: BeforeToolCallEvent,
+  ): Promise<
+    | ReturnType<typeof InterventionActions.proceed>
+    | ReturnType<typeof InterventionActions.deny>
+  > {
+    const toolName = event.toolUse.name;
+    if (!GUARDED_TOOLS.has(toolName)) {
+      return InterventionActions.proceed();
+    }
 
-          const probes = extractPathProbes(toolName, input as ToolInput);
-          const bundledSkills = builtInSkillsPath();
-          for (const probe of probes) {
-            const resolved = normalizeUserPath(probe.path);
-            // Bundled skill assets often live under dist/ (gitignored). Reads
-            // of that tree must work so design/coding skills can load shells.
-            if (
-              READ_TOOLS.has(toolName) &&
-              isResolvedPathInsideDir(resolved, bundledSkills)
-            ) {
-              continue;
-            }
-            try {
-              await assertPathNotGitignored(resolved, {
-                isDirectory: probe.isDirectory,
-              });
-            } catch (error) {
-              event.cancel =
-                error instanceof Error ? error.message : String(error);
-              return;
-            }
-          }
-        },
-        { order: HookOrder.SDK_FIRST - 1 },
-      );
-    },
-  };
+    const input = event.toolUse.input;
+    if (!input || typeof input !== "object" || Array.isArray(input)) {
+      return InterventionActions.proceed();
+    }
+
+    const probes = extractPathProbes(toolName, input as ToolInput);
+    const bundledSkills = builtInSkillsPath();
+    for (const probe of probes) {
+      const resolved = normalizeUserPath(probe.path);
+      // Bundled skill assets often live under dist/ (gitignored). Reads
+      // of that tree must work so design/coding skills can load shells.
+      if (
+        READ_TOOLS.has(toolName) &&
+        isResolvedPathInsideDir(resolved, bundledSkills)
+      ) {
+        continue;
+      }
+      try {
+        await assertPathNotGitignored(resolved, {
+          isDirectory: probe.isDirectory,
+        });
+      } catch (error) {
+        return InterventionActions.deny(
+          error instanceof Error ? error.message : String(error),
+        );
+      }
+    }
+    return InterventionActions.proceed();
+  }
 }
