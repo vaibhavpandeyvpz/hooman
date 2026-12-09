@@ -2,7 +2,7 @@
   "name": "hoomanjs-vscode",
   "displayName": "Hooman for VS Code",
   "description": "Full-stack local-first AI agent for VS Code — chat, plan, design, MCP, and BYOK. Powered by Hooman ACP.",
-  "version": "1.63.2",
+  "version": "1.63.3",
   "private": true,
   "publisher": "VPZ",
   "license": "MIT",
@@ -245,6 +245,7 @@
     "tailwindcss": "^4.3.2",
     "typescript": "^5.9.3",
     "vite": "^8.4.2",
-    "vite-plugin-solid": "^2.11.17"
+    "vite-plugin-solid": "^2.11.17",
+    "yauzl": "^3.4.0"
   }
 }

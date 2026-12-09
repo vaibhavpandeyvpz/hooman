@@ -2,6 +2,10 @@
 
 All notable changes to the Hooman VS Code extension are documented in this file.
 
+## [1.63.3]
+
+- Fix the Windows release build by listing VSIX contents with a Node script (`scripts/list-vsix.mjs`, using `yauzl`) instead of `unzip`, which is missing from the current `windows-latest` runner image. This unblocks the 1.63.2 Marketplace and GitHub releases.
+
 ## [1.63.2]
 
 - Fix MCP server authentication from the VS Code settings editor for project-scoped servers by running `hooman mcp auth` from the directory that contains the edited `mcp.json`, so the CLI discovers the same configuration.

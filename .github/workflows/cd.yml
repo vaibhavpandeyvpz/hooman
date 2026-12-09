@@ -117,7 +117,7 @@ jobs:
             --no-dependencies \
             --out "$VSIX"
           test -f "$VSIX"
-          unzip -l "$VSIX" > dist-vsix/contents.txt
+          node scripts/list-vsix.mjs "$VSIX" > dist-vsix/contents.txt
           grep -q 'extension/runtime/dist/cli.js' dist-vsix/contents.txt
           grep -q 'extension/runtime/package.json' dist-vsix/contents.txt
           grep -q 'extension/runtime/node_modules/node-llama-cpp/' dist-vsix/contents.txt
