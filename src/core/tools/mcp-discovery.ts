@@ -9,6 +9,10 @@ import {
   activateMcpTool,
   getActiveMcpToolNames,
 } from "../state/active-mcp-tools.js";
+import type { Manager as McpManager } from "../mcp/index.js";
+
+/** How long discovery tools wait for MCP servers that are still connecting. */
+const DISCOVERY_WAIT_MS = 5_000;
 
 const SEARCH_TOOLS_SCHEMA = z.object({
   query: z.string().trim().min(1),
@@ -165,7 +169,29 @@ function scoreEntry(
   return { score, why: why.slice(0, 3) };
 }
 
-export function createMcpDiscoveryTools(registry: LazyToolRegistry) {
+/** Waits (bounded) for pending servers, then summarizes any that are not usable. */
+async function settleServers(manager: McpManager): Promise<JSONValue> {
+  await manager.waitForDiscovery(DISCOVERY_WAIT_MS);
+  const servers: Record<string, string[]> = {};
+  for (const state of manager.discoveryStates()) {
+    if (state.status !== "connected") {
+      (servers[state.status] ??= []).push(state.name);
+    }
+  }
+  return servers;
+}
+
+function hasServers(servers: JSONValue): boolean {
+  return Object.keys(servers as Record<string, unknown>).length > 0;
+}
+
+const PENDING_NOTE =
+  "Some MCP servers are not available yet (see `servers`); servers still connecting may add tools shortly, so search again if nothing fits.";
+
+export function createMcpDiscoveryTools(
+  registry: LazyToolRegistry,
+  manager: McpManager,
+) {
   return [
     tool({
       name: "search_tools",
@@ -174,12 +200,17 @@ export function createMcpDiscoveryTools(registry: LazyToolRegistry) {
       inputSchema: SEARCH_TOOLS_SCHEMA,
       callback: async (input, context?: ToolContext) => {
         const agent = context?.agent;
+        const servers = await settleServers(manager);
+        const status = hasServers(servers)
+          ? { servers, message: PENDING_NOTE }
+          : {};
         const catalog = registry.hidden();
         if (!agent || catalog.length === 0) {
           return {
             query: input.query,
             results: [],
             message: "No MCP tools are available to search in this session.",
+            ...status,
           } as JSONValue;
         }
 
@@ -205,6 +236,7 @@ export function createMcpDiscoveryTools(registry: LazyToolRegistry) {
         return {
           query: input.query,
           results: results.map((entry) => serializeCatalogEntry(entry)),
+          ...status,
         } as JSONValue;
       },
     }),
@@ -217,10 +249,22 @@ export function createMcpDiscoveryTools(registry: LazyToolRegistry) {
         if (!context) {
           throw new Error("activate_tools requires execution context.");
         }
+        const active = new Set(getActiveMcpToolNames(context.agent));
+        const unknown = input.names.some((rawName) => {
+          const name = rawName.trim();
+          return (
+            name &&
+            !active.has(name) &&
+            !registry.isToolRegistered(name) &&
+            !registry.hiddenEntry(name)
+          );
+        });
+        // Only wait on still-connecting servers when a requested tool is not
+        // in the catalog yet; it may belong to one of them.
+        const servers: JSONValue = unknown ? await settleServers(manager) : {};
         const activated: string[] = [];
         const alreadyActive: string[] = [];
         const skipped: Array<{ name: string; reason: string }> = [];
-        const active = new Set(getActiveMcpToolNames(context.agent));
         for (const rawName of input.names) {
           const name = rawName.trim();
           if (!name) {
@@ -242,6 +286,7 @@ export function createMcpDiscoveryTools(registry: LazyToolRegistry) {
           activated,
           already_active: alreadyActive,
           skipped,
+          ...(skipped.length > 0 && hasServers(servers) ? { servers } : {}),
         } satisfies JSONValue;
       },
     }),

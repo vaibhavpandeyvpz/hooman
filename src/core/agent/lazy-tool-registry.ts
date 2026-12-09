@@ -71,6 +71,24 @@ export class LazyToolRegistry {
     this.catalog.set(tool.name, { ...entry, tool });
   }
 
+  /**
+   * Replaces the whole hidden catalog (used as MCP servers finish connecting
+   * in the background). Entries whose names are invalid or collide with a
+   * registered tool or an earlier entry are skipped instead of throwing.
+   */
+  replaceHidden(entries: ToolCatalogEntry[]): void {
+    this.catalog.clear();
+    for (const entry of entries) {
+      try {
+        this.hide(entry.tool, entry);
+      } catch (error) {
+        if (!(error instanceof ToolValidationError)) {
+          throw error;
+        }
+      }
+    }
+  }
+
   hidden(): ToolCatalogEntry[] {
     return [...this.catalog.values()].filter((entry) =>
       this.isToolActivatable(entry),

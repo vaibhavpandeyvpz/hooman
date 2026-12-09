@@ -6,16 +6,6 @@ on:
       - main
     tags:
       - "v*"
-  pull_request:
-    paths:
-      - ".github/workflows/docker.yml"
-      - ".dockerignore"
-      - "Dockerfile"
-      - "package.json"
-      - "package-lock.json"
-      - "scripts/**"
-      - "src/**"
-      - "tsconfig.json"
   workflow_dispatch:
 
 permissions:
