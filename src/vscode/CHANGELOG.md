@@ -2,6 +2,10 @@
 
 All notable changes to the Hooman VS Code extension are documented in this file.
 
+## [1.63.1]
+
+- Fix VSIX packaging by pinning `@types/vscode` to `^1.110.0` to match `engines.vscode`; the 1.63.0 dependency update raised the typings above the supported engine range, which made `vsce package` fail and blocked the 1.63.0 Marketplace and GitHub releases.
+
 ## [1.63.0]
 
 - Expose installed skills as slash commands in the chat, so they can be invoked directly from the prompt.
