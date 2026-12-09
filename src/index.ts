@@ -6,6 +6,8 @@ export type { AcpMeta, BootstrapMeta, BootstrapMode } from "./core/index.js";
 
 export { Config as HoomanConfig, LlmProvider } from "./core/config.js";
 export type {
+  BrowserConfig,
+  BrowserMode,
   CompactionConfig,
   ConfigData,
   ConfigOptions,

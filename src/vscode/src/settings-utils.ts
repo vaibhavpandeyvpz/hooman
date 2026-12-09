@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 import * as vscode from "vscode";
 import { resolveHoomanLaunch } from "./cli-launch";
 import type {
+  BrowserMode,
   ConfigEditorStateInfo,
   ConfigLlmEntryState,
   ConfigProviderEntryState,
@@ -219,7 +220,7 @@ const DEFAULT_HOME_CONFIG: ConfigJson = {
     filesystem: { enabled: true },
     shell: { enabled: true },
     sleep: { enabled: true },
-    browser: { enabled: false },
+    browser: { enabled: false, mode: "instance" },
     subagents: { enabled: true },
   },
   compaction: { ratio: 0.75, keep: 5 },
@@ -641,6 +642,16 @@ function configStateFromDoc(
         ? Boolean((doc.tools?.subagents as JsonObject).enabled)
         : DEFAULT_TOOLS.subagents,
   };
+  const browserDoc = doc.tools?.browser as JsonObject | undefined;
+  const browser = {
+    mode: (browserDoc?.mode === "extension"
+      ? "extension"
+      : "instance") as BrowserMode,
+    profile:
+      typeof browserDoc?.profile === "string"
+        ? normalizeOptional(browserDoc.profile)
+        : undefined,
+  };
   const search = {
     enabled:
       typeof doc.search?.enabled === "boolean"
@@ -755,6 +766,7 @@ function configStateFromDoc(
     },
     prompts,
     tools,
+    browser,
     search,
     providers,
     llms,
@@ -824,7 +836,31 @@ export function saveConfigToolToggle(
 ): string {
   return updateConfigText(text, (doc) => {
     const tools = { ...(doc.tools ?? {}) };
-    tools[key] = { enabled: value };
+    tools[key] = {
+      ...((tools[key] as JsonObject | undefined) ?? {}),
+      enabled: value,
+    };
+    doc.tools = tools;
+  });
+}
+
+export function saveConfigBrowser(
+  text: string,
+  updates: { mode: BrowserMode; profile: string },
+): string {
+  return updateConfigText(text, (doc) => {
+    const tools = { ...(doc.tools ?? {}) };
+    const browser: JsonObject = {
+      ...((tools.browser as JsonObject | undefined) ?? {}),
+      mode: updates.mode,
+    };
+    const profile = normalizeOptional(updates.profile);
+    if (profile) {
+      browser.profile = profile;
+    } else {
+      delete browser.profile;
+    }
+    tools.browser = browser;
     doc.tools = tools;
   });
 }

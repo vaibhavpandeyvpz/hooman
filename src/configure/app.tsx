@@ -2035,24 +2035,8 @@ export function ConfigureApp({
         },
       },
       {
-        label: `Browser tool • ${yesNo(configData.tools.browser.enabled)}`,
-        value: () => {
-          if (
-            updateConfig(
-              {
-                tools: {
-                  ...config.tools,
-                  browser: {
-                    enabled: !configData.tools.browser.enabled,
-                  },
-                },
-              },
-              `Browser tool ${configData.tools.browser.enabled ? "disabled" : "enabled"}.`,
-            )
-          ) {
-            setScreen({ kind: "config-tools" });
-          }
-        },
+        label: `Browser tool • ${yesNo(configData.tools.browser.enabled)} • ${configData.tools.browser.mode}`,
+        value: () => setScreen({ kind: "config-browser" }),
       },
       {
         label: `Subagents • ${yesNo(configData.tools.subagents.enabled)}`,
@@ -3619,6 +3603,87 @@ export function ConfigureApp({
     );
   };
 
+  const renderBrowserConfigMenu = () => {
+    const browser = configData.tools.browser;
+    const updateBrowser = (
+      next: Partial<typeof browser>,
+      message: string,
+    ): boolean =>
+      updateConfig(
+        {
+          tools: {
+            ...config.tools,
+            browser: { ...config.tools.browser, ...next },
+          },
+        },
+        message,
+      );
+    const items: MenuItem[] = [
+      {
+        label: `Enabled • ${yesNo(browser.enabled)}`,
+        value: () => {
+          if (
+            updateBrowser(
+              { enabled: !browser.enabled },
+              `Browser tool ${browser.enabled ? "disabled" : "enabled"}.`,
+            )
+          ) {
+            setScreen({ kind: "config-browser" });
+          }
+        },
+      },
+      {
+        label: `Mode • ${browser.mode}`,
+        value: () => {
+          const mode = browser.mode === "instance" ? "extension" : "instance";
+          if (updateBrowser({ mode }, `Browser mode set to "${mode}".`)) {
+            setScreen({ kind: "config-browser" });
+          }
+        },
+      },
+      ...(browser.mode === "extension"
+        ? [
+            {
+              label: `Profile • ${browser.profile ?? "(last used)"}`,
+              value: () =>
+                promptValue({
+                  title: "Update browser profile",
+                  label: "Profile directory name",
+                  initialValue: browser.profile ?? "",
+                  placeholder: "Profile 1",
+                  note: "Leave empty to use the last used profile that has the Playwright extension installed.",
+                  onSubmit: async (value) => {
+                    const profile = value.trim() || undefined;
+                    if (
+                      updateBrowser(
+                        { profile },
+                        profile
+                          ? `Browser profile set to "${profile}".`
+                          : "Browser profile cleared.",
+                      )
+                    ) {
+                      setPrompt(null);
+                    }
+                  },
+                }),
+            },
+          ]
+        : []),
+      {
+        label: "Back",
+        value: () => setScreen({ kind: "config-tools" }),
+      },
+    ];
+
+    return (
+      <MenuScreen
+        title="Browser"
+        description="Configure the Playwright MCP browser. Instance launches a separate browser; extension connects to your running Chrome or Edge via the Playwright extension."
+        items={items}
+      />
+    );
+  };
+
   const renderSearchProviderMenu = () => {
     const items: MenuItem[] = [
       ...(
@@ -4318,6 +4383,8 @@ export function ConfigureApp({
         return renderSearchConfigMenu();
       case "config-search-provider":
         return renderSearchProviderMenu();
+      case "config-browser":
+        return renderBrowserConfigMenu();
       case "mcp":
         return renderMcpMenu();
       case "mcp-save-target":

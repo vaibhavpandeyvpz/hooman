@@ -329,6 +329,11 @@ In agent mode, those tasks seed `update_todos` so the chat checklist stays align
 
 Enabled via `tools.browser.enabled` (default **`false`**). When on, Hooman injects a default [Playwright MCP](https://github.com/microsoft/playwright-mcp) server (`@playwright/mcp`) into the session and includes browser-oriented guidance in the system prompt. There is no separate first-party `browser_*` tool API — the agent uses the MCP tools that Playwright exposes (navigate, click, snapshot, and so on), discovered and activated like any other MCP tools via `search_tools` / `activate_tools`.
 
+Two modes are available via `tools.browser.mode`:
+
+- **`instance`** (default) — Playwright launches and controls its own browser.
+- **`extension`** — Playwright connects to your already-running Chrome or Edge through the Playwright extension (`--extension`), so the agent can use your existing tabs and logged-in sessions. Install the extension first. Set `tools.browser.profile` (for example `"Profile 1"`) to attach to a specific browser profile; otherwise the last used profile with the extension installed is used.
+
 See [Configuration → Tools](/hooman/guides/configuration/tools/) to flip the toggle, and [MCP](/hooman/guides/mcp/) for how lazy MCP discovery works.
 
 ## Subagents
