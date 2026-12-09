@@ -298,6 +298,10 @@ export {
   createContextStrategies,
   type CompactResult,
 } from "./core/agent/context-strategies.js";
+export {
+  flushAgentMemory,
+  runWithAgentMemoryScope,
+} from "./core/memory/index.js";
 export { FlatFileStorage } from "./core/sessions/flat-file-storage.js";
 export {
   LazySessionManager,

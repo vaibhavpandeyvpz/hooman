@@ -109,8 +109,6 @@ export const MODE_DEFINITIONS: readonly ModeDefinition[] = [
       "grep",
       "read_file",
       "read_multiple_files",
-      "edit_file",
-      "edit_multiple_files",
       "ask_user",
       "search_tools",
       "activate_tools",
