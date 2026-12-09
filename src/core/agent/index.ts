@@ -59,7 +59,6 @@ import {
 import { LazyToolRegistry } from "./lazy-tool-registry.js";
 import { clearTodoState } from "../state/todos.js";
 import { MODE_STATE_KEY, type SessionMode } from "../state/session-mode.js";
-import { PrefixedMcpTool } from "../mcp/prefixed-mcp-tool.js";
 import { YOLO_STATE_KEY } from "../state/yolo.js";
 import { setLlmModality } from "../state/llm-modality.js";
 import {
@@ -95,17 +94,17 @@ type ToolRegistryContext = {
   manager: McpManager;
 };
 
-async function createToolRegistry({
+function createToolRegistry({
   config,
   systemPrompt,
   createModel,
   resolveModality,
   resolveMetadata,
   manager,
-}: ToolRegistryContext): Promise<{
+}: ToolRegistryContext): {
   tools: Tool[];
   registry: LazyToolRegistry;
-}> {
+} {
   const tools: Tool[] = [
     ...createTimeTools(),
     ...(config.tools.sleep.enabled ? createSleepTools() : []),
@@ -123,25 +122,27 @@ async function createToolRegistry({
   ];
 
   const registry = new LazyToolRegistry(tools);
-  const discoveryTools = createMcpDiscoveryTools(registry);
+  const discoveryTools = createMcpDiscoveryTools(registry, manager);
   tools.push(...discoveryTools);
   registry.add(discoveryTools);
 
-  const prefixed = await manager.listPrefixedTools();
-  const prefixedMcpTools = prefixed.filter(
-    (tool): tool is PrefixedMcpTool => tool instanceof PrefixedMcpTool,
-  );
-
-  for (const tool of prefixedMcpTools) {
-    registry.hide(
-      tool,
-      LazyToolRegistry.buildMcpCatalogEntry(
-        tool,
-        tool.server,
-        tool.mcpReadOnlyHint,
-      ),
+  // MCP servers connect in the background; their tools join the hidden
+  // catalog as each server finishes, so startup never waits on them.
+  const syncMcpCatalog = () => {
+    registry.replaceHidden(
+      manager
+        .discoveredTools()
+        .map((tool) =>
+          LazyToolRegistry.buildMcpCatalogEntry(
+            tool,
+            tool.server,
+            tool.mcpReadOnlyHint,
+          ),
+        ),
     );
-  }
+  };
+  manager.onDiscoveryChange(syncMcpCatalog);
+  syncMcpCatalog();
 
   if (config.tools.subagents.enabled) {
     const subagentRegistry = createSubagentRegistry(config, {
@@ -198,6 +199,8 @@ export async function create(
     onSessionTitle?: SessionTitleCallback;
   },
 ): Promise<Agent> {
+  // Kick off MCP connections first so they overlap with model setup below.
+  mcp.manager.startDiscovery();
   const sessionId = meta.sessionId;
   const userId = meta.userId ?? sessionId;
   // Cache every configured provider so the model can be resolved from the
@@ -290,14 +293,15 @@ export async function create(
 
   async function buildBaseSystemPrompt(): Promise<string> {
     await system.reload();
-    const appendNext = await mcp.manager.listServerInstructions();
+    // Snapshot of servers connected so far; never blocks on pending ones.
+    const appendNext = mcp.manager.discoveredInstructions();
     return [system.content, ...appendNext].filter(Boolean).join(SECTION_BREAK);
   }
 
   const systemPrompt = await buildBaseSystemPrompt();
   const model = createLiveModel();
 
-  const { tools, registry } = await createToolRegistry({
+  const { tools, registry } = createToolRegistry({
     config,
     systemPrompt,
     createModel: (name) => createLiveModel(name),

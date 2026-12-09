@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { Box, Text } from "ink";
 import type { Manager as McpManager } from "../../core/mcp/index.js";
 import { theme } from "../../core/theme.js";
@@ -43,6 +43,31 @@ type StatusBarProps = {
   /** Cumulative session cost in USD; only set when pricing was resolved. */
   costUsd?: number;
 };
+
+/** Live MCP discovery summary for the status bar. */
+function useMcpServerSummary(manager: McpManager): {
+  total: number;
+  connected: number;
+  connecting: number;
+} {
+  const [summary, setSummary] = useState(() => summarizeMcpServers(manager));
+  useEffect(() => {
+    setSummary(summarizeMcpServers(manager));
+    return manager.onDiscoveryChange(() =>
+      setSummary(summarizeMcpServers(manager)),
+    );
+  }, [manager]);
+  return summary;
+}
+
+function summarizeMcpServers(manager: McpManager) {
+  const states = manager.discoveryStates();
+  return {
+    total: manager.clients.size,
+    connected: states.filter((s) => s.status === "connected").length,
+    connecting: states.filter((s) => s.status === "connecting").length,
+  };
+}
 
 function sessionModeValueColor(mode: string): string | undefined {
   const normalized = mode.trim().toLowerCase();
@@ -89,6 +114,7 @@ export function StatusBar({
   contextUsage,
   costUsd,
 }: StatusBarProps) {
+  const mcp = useMcpServerSummary(manager);
   // Latest-request token meter. Usage is normalized to the additive shape
   // (see src/core/models/usage.ts): `inputTokens` is only the uncached portion,
   // with cached input (read + write) folded into the same segment as
@@ -171,7 +197,10 @@ export function StatusBar({
         </Text>
       ) : null}
       <Text color={theme.muted}>
-        {`mcp servers: ${manager.clients.size}`}
+        {mcp.total > 0
+          ? `mcp servers: ${mcp.connected}/${mcp.total}`
+          : "mcp servers: 0"}
+        {mcp.connecting > 0 ? ` (${mcp.connecting} connecting)` : ""}
         {mcpNeedsAttention ? (
           <Text color={theme.warning}> (needs attention)</Text>
         ) : null}
