@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - main
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -61,8 +64,9 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       # Same fashion as README/docs; sha pins this commit (not stale main).
+      # On PRs, pin the head commit: github.sha is the synthetic merge commit.
       - name: Run install.sh
-        run: curl -fsSL "https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/install.sh" | bash
+        run: curl -fsSL "https://raw.githubusercontent.com/${{ github.repository }}/${{ github.event.pull_request.head.sha || github.sha }}/install.sh" | bash
 
       - name: Verify hooman CLI
         run: |
@@ -76,9 +80,10 @@ jobs:
     runs-on: windows-latest
     steps:
       # Same fashion as README/docs; sha pins this commit (not stale main).
+      # On PRs, pin the head commit: github.sha is the synthetic merge commit.
       - name: Run install.ps1
         shell: pwsh
-        run: irm "https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/install.ps1" | iex
+        run: irm "https://raw.githubusercontent.com/${{ github.repository }}/${{ github.event.pull_request.head.sha || github.sha }}/install.ps1" | iex
 
       - name: Verify hooman CLI
         shell: pwsh
