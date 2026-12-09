@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-solid";
 import type {
+  BrowserMode,
   ConfigLlmEntryState,
   ConfigProviderEntryState,
   McpServerEntryState,
@@ -283,6 +284,44 @@ function ConfigModeView(props: {
             }}
           </For>
         </div>
+        <Show when={cfg().tools.browser}>
+          <div class="mt-4 grid gap-4 md:grid-cols-2">
+            <Field label="Browser mode">
+              <select
+                class={inputClass}
+                value={cfg().browser.mode}
+                onChange={(event) =>
+                  sendConfigEditorAction({
+                    type: "saveBrowser",
+                    mode: event.currentTarget.value as BrowserMode,
+                    profile: cfg().browser.profile ?? "",
+                  })
+                }
+              >
+                <option value="instance">Instance (launch a browser)</option>
+                <option value="extension">
+                  Extension (connect to Chrome/Edge)
+                </option>
+              </select>
+            </Field>
+            <Show when={cfg().browser.mode === "extension"}>
+              <Field label="Browser profile">
+                <input
+                  class={inputClass}
+                  placeholder="Last used profile (e.g. Profile 1)"
+                  value={cfg().browser.profile ?? ""}
+                  onChange={(event) =>
+                    sendConfigEditorAction({
+                      type: "saveBrowser",
+                      mode: cfg().browser.mode,
+                      profile: event.currentTarget.value,
+                    })
+                  }
+                />
+              </Field>
+            </Show>
+          </div>
+        </Show>
         <div class="mt-4 grid gap-4 md:grid-cols-2">
           <ToggleRow
             label="Search enabled"

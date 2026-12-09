@@ -23,6 +23,7 @@ import {
   saveConfigLlm,
   saveConfigPromptToggle,
   saveConfigProvider,
+  saveConfigBrowser,
   saveConfigSearch,
   saveConfigToolToggle,
   saveMcpServer,
@@ -193,6 +194,15 @@ export class HoomanConfigEditorProvider
         await this.#replaceDocumentText(
           document,
           saveConfigToolToggle(document.getText(), action.key, action.value),
+        );
+        return;
+      case "saveBrowser":
+        await this.#replaceDocumentText(
+          document,
+          saveConfigBrowser(document.getText(), {
+            mode: action.mode,
+            profile: action.profile,
+          }),
         );
         return;
       case "saveSearch":

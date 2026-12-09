@@ -166,6 +166,19 @@ Simple toggles. All are enabled by default except `browser`, which defaults to `
 }
 ```
 
+`browser` also accepts `mode` and `profile` for the injected Playwright MCP server:
+
+- `mode`: `"instance"` (default) launches a separate browser; `"extension"` connects to the user's running Chrome or Edge via the Playwright extension (`--extension`). The user must install the extension themselves.
+- `profile`: extension mode only, optional. Browser profile directory name such as `"Profile 1"` (`--profile-dir-name`). Omit it to use the last used profile that has the extension installed.
+
+```json
+{
+  "tools": {
+    "browser": { "enabled": true, "mode": "extension", "profile": "Profile 1" }
+  }
+}
+```
+
 MCP servers and installed skills are not controlled by these toggles; do not inspect or edit them for this skill.
 
 ## Instructions

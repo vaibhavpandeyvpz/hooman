@@ -1,5 +1,5 @@
 import type { Agent, InterventionHandler } from "@strands-agents/sdk";
-import { Config } from "./config.js";
+import { Config, type BrowserConfig } from "./config.js";
 import type { McpTransport } from "./mcp/types.js";
 import { create as createAgent } from "./agent/index.js";
 import type { SessionTitleCallback } from "./agent/session-title-plugin.js";
@@ -58,20 +58,32 @@ export type AcpMeta = {
   cwd?: string;
 };
 
-function defaultBrowserMcpServer(): NamedMcpTransport {
+function browserMcpArgs(browser: BrowserConfig): string[] {
+  const args = ["@playwright/mcp@latest"];
+  if (browser.mode === "extension") {
+    args.push("--extension");
+    if (browser.profile) {
+      args.push(`--profile-dir-name=${browser.profile}`);
+    }
+  }
+  return args;
+}
+
+function defaultBrowserMcpServer(browser: BrowserConfig): NamedMcpTransport {
   const command = lookupCommandPath("bunx") ? "bunx" : "npx";
   return {
     name: "playwright",
     transport: {
       type: "stdio",
       command,
-      args: ["@playwright/mcp@latest"],
+      args: browserMcpArgs(browser),
     } satisfies McpTransport,
   };
 }
 
 function defaultRuntimeMcpServers(config: Config): NamedMcpTransport[] {
-  return config.tools.browser.enabled ? [defaultBrowserMcpServer()] : [];
+  const browser = config.tools.browser;
+  return browser.enabled ? [defaultBrowserMcpServer(browser)] : [];
 }
 
 export async function bootstrap(
