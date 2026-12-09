@@ -293,12 +293,16 @@ export {
   type OllamaModelConfig,
 } from "./core/models/ollama/strands-ollama.js";
 export { createContext } from "./core/agent/index.js";
+export {
+  compactConversation,
+  createContextStrategies,
+  type CompactResult,
+} from "./core/agent/context-strategies.js";
 export { FlatFileStorage } from "./core/sessions/flat-file-storage.js";
 export {
   LazySessionManager,
   type LazySessionManagerConfig,
 } from "./core/sessions/lazy-session-manager.js";
-export { TolerantFileStorage } from "./core/sessions/tolerant-file-storage.js";
 export {
   latestCliSession,
   listCliSessions,

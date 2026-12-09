@@ -72,10 +72,8 @@ import {
   ChatTurnSteeringController,
   createChatTurnSteeringIntervention,
 } from "../core/agent/turn-steering.js";
-import {
-  getAgentConversationManager,
-  getAgentSessionManager,
-} from "../core/agent/index.js";
+import { getAgentSessionManager } from "../core/agent/index.js";
+import { compactConversation } from "../core/agent/context-strategies.js";
 import { readBundledPrompt } from "../core/prompts/bundled.js";
 import { modelProviders } from "../core/models/index.js";
 import {
@@ -1405,20 +1403,14 @@ export class HoomanAcpAgent {
   }
 
   async #commandCompact(rec: SessionRecord): Promise<string> {
-    const conversationManager = getAgentConversationManager(rec.agent);
-    if (!conversationManager) {
-      return "This session has no conversation manager to compact.";
-    }
-    const before = rec.agent.messages.length;
     try {
-      const reduced = await conversationManager.reduce({
-        agent: rec.agent,
-        model: rec.agent.model,
-      });
-      if (!reduced) {
+      const { compacted, before, after } = await compactConversation(
+        rec.agent,
+        rec.config.compaction.keep,
+      );
+      if (!compacted) {
         return "Conversation history is already too short to compact.";
       }
-      const after = rec.agent.messages.length;
       await getAgentSessionManager(rec.agent)?.saveSnapshot({
         target: rec.agent,
         isLatest: true,

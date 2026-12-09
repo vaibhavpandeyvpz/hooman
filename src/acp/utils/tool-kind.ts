@@ -23,7 +23,7 @@ const KNOWN_TOOL_KINDS = new Map<string, ToolKind>([
   ["fetch", "fetch"],
   ["web_search", "search"],
   ["skills", "other"],
-  ["retrieve_offloaded_content", "read"],
+  ["retrieve_context", "read"],
   ["search_memory", "search"],
   ["strands_structured_output", "other"],
   ["think", "think"],
