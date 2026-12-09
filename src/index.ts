@@ -78,7 +78,10 @@ export {
 } from "./core/utils/discover-files.js";
 
 export { create as createAgent } from "./core/agent/index.js";
-export { LazyToolRegistry } from "./core/agent/lazy-tool-registry.js";
+export {
+  McpToolCatalog,
+  type ToolCatalogEntry,
+} from "./core/agent/mcp-tool-catalog.js";
 
 export {
   HOOMAN_CHANNEL,

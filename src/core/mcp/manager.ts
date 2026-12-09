@@ -597,7 +597,7 @@ export class Manager {
   public async listServerTools(name: string): Promise<WireTool[]> {
     const client = await this.requireConnectedClient(name);
     const wire = await client.client.listTools();
-    return wire.tools;
+    return wire.tools as WireTool[];
   }
 
   /** Raw MCP `tools/call` for one configured server's single already-connected client. */
@@ -609,7 +609,6 @@ export class Manager {
     const client = await this.requireConnectedClient(name);
     return client.client.callTool(
       params,
-      undefined,
       signal ? { signal } : undefined,
     ) as Promise<CallToolResult>;
   }
@@ -694,20 +693,15 @@ export class Manager {
 
       if (supportsPermission) {
         const schema = z.object({
-          method: z.literal(HOOMAN_CHANNEL_PERMISSION_METHOD),
-          params: z.object({
-            request_id: z.string().min(1),
-            behavior: z.enum(["allow_once", "allow_always", "deny"]),
-          }),
+          request_id: z.string().min(1),
+          behavior: z.enum(["allow_once", "allow_always", "deny"]),
         });
-        const handler = (notification: {
-          params?: {
-            request_id?: string;
-            behavior?: ChannelPermissionBehavior;
-          };
+        const handler = (params: {
+          request_id?: string;
+          behavior?: ChannelPermissionBehavior;
         }) => {
-          const requestId = notification.params?.request_id?.trim();
-          const behavior = notification.params?.behavior;
+          const requestId = params.request_id?.trim();
+          const behavior = params.behavior;
           if (!requestId || !behavior) {
             return;
           }
@@ -720,31 +714,32 @@ export class Manager {
           clearTimeout(pending.timer);
           pending.resolve(behavior);
         };
-        client.client.setNotificationHandler(schema, handler);
+        client.client.setNotificationHandler(
+          HOOMAN_CHANNEL_PERMISSION_METHOD,
+          { params: schema },
+          handler,
+        );
         unsubs.push(() => {
-          client.client.setNotificationHandler(schema, () => {});
+          client.client.removeNotificationHandler(
+            HOOMAN_CHANNEL_PERMISSION_METHOD,
+          );
         });
       }
 
       if (supportsAsk) {
         const schema = z.object({
-          method: z.literal(HOOMAN_CHANNEL_ASK_METHOD),
-          params: z.object({
-            request_id: z.string().min(1),
-            option_id: z.string().optional(),
-            answer: z.string().optional(),
-            dismissed: z.boolean().optional(),
-          }),
+          request_id: z.string().min(1),
+          option_id: z.string().optional(),
+          answer: z.string().optional(),
+          dismissed: z.boolean().optional(),
         });
-        const handler = (notification: {
-          params?: {
-            request_id?: string;
-            option_id?: string;
-            answer?: string;
-            dismissed?: boolean;
-          };
+        const handler = (params: {
+          request_id?: string;
+          option_id?: string;
+          answer?: string;
+          dismissed?: boolean;
         }) => {
-          const requestId = notification.params?.request_id?.trim();
+          const requestId = params.request_id?.trim();
           if (!requestId) {
             return;
           }
@@ -755,11 +750,11 @@ export class Manager {
           }
           this.asks.delete(key);
           clearTimeout(pending.timer);
-          if (notification.params?.dismissed) {
+          if (params.dismissed) {
             pending.resolve({ kind: "dismissed" });
             return;
           }
-          const optionId = notification.params?.option_id?.trim();
+          const optionId = params.option_id?.trim();
           if (optionId) {
             const index = Number.parseInt(optionId.replace("answer_", ""), 10);
             const label = pending.options[index];
@@ -768,16 +763,20 @@ export class Manager {
               return;
             }
           }
-          const answer = notification.params?.answer?.trim();
+          const answer = params.answer?.trim();
           if (answer) {
             pending.resolve({ kind: "answered", answer });
           } else {
             pending.resolve({ kind: "dismissed" });
           }
         };
-        client.client.setNotificationHandler(schema, handler);
+        client.client.setNotificationHandler(
+          HOOMAN_CHANNEL_ASK_METHOD,
+          { params: schema },
+          handler,
+        );
         unsubs.push(() => {
-          client.client.setNotificationHandler(schema, () => {});
+          client.client.removeNotificationHandler(HOOMAN_CHANNEL_ASK_METHOD);
         });
       }
 
@@ -789,15 +788,7 @@ export class Manager {
         subscriptions.push({ server, channel });
 
         const method = `notifications/${channel}`;
-        const schema = z.object({
-          method: z.literal(method),
-          params: z.unknown().optional(),
-        });
-        const handler = (notification: {
-          method: string;
-          params?: unknown;
-        }) => {
-          const { params } = notification;
+        const handler = (params: unknown) => {
           const prompt = this.toChannelPrompt(params);
           if (!prompt) {
             return;
@@ -816,9 +807,13 @@ export class Manager {
             },
           });
         };
-        client.client.setNotificationHandler(schema, handler);
+        client.client.setNotificationHandler(
+          method,
+          { params: z.unknown() },
+          handler,
+        );
         unsubs.push(() => {
-          client.client.setNotificationHandler(schema, () => {});
+          client.client.removeNotificationHandler(method);
         });
       }
     }
