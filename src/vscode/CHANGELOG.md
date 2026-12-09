@@ -2,6 +2,13 @@
 
 All notable changes to the Hooman VS Code extension are documented in this file.
 
+## [1.63.0]
+
+- Expose installed skills as slash commands in the chat, so they can be invoked directly from the prompt.
+- Add a browser mode setting (Instance or Extension) and an optional browser profile field to the settings editor, backed by `tools.browser.mode` and `tools.browser.profile`.
+- Keep the highlighted slash command scrolled into view when navigating long command lists with the arrow keys.
+- Update dependencies, including the Agent Client Protocol SDK and Vite.
+
 ## [1.62.1]
 
 - Fix OAuth URL handling on Windows by quoting the URL passed to `cmd /c start` and using `windowsVerbatimArguments`, preventing query-string `&` characters from being interpreted as command separators and truncating the authorization URL.
