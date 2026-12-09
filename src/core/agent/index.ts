@@ -47,6 +47,7 @@ import { createSessionModePromptPlugin } from "./session-mode-plugin.js";
 import {
   clearAgentSkillsPromptInjectionState,
   createAgentSkillsPlugin,
+  registerAgentSkillsPlugin,
 } from "../skills/index.js";
 import { createPromptCachePlugin } from "./prompt-cache-plugin.js";
 import { GitignoreGuardIntervention } from "./gitignore-guard-intervention.js";
@@ -325,6 +326,7 @@ export async function create(
   if (sessionManager) {
     agentSessionManagers.set(agent, sessionManager);
   }
+  registerAgentSkillsPlugin(agent, skillsPlugin);
   await agent.initialize();
   // Seed modality so binary read_file can emit ImageBlocks when the model
   // supports images (refreshed again on model switch / BeforeInvocation).
