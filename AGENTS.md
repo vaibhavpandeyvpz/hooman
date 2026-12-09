@@ -60,7 +60,7 @@ Sub-packages:
 
 CI/workflows:
 
-- `.github/workflows/ci.yml` — typecheck, Prettier check, root build, and VS Code compile on pushes to `main` (and manual dispatch)
+- `.github/workflows/ci.yml` — typecheck, Prettier check, root build, and VS Code compile on pushes and pull requests to `main` (and manual dispatch)
 - `.github/workflows/docs.yml` — builds and deploys `docs/` to GitHub Pages on pushes to `main` that touch `docs/**`
 - `.github/workflows/cd.yml` — on `v*` tags: publish npm, VS Code Marketplace, and CLI release bundles / GitHub release in parallel
 

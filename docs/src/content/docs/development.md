@@ -84,7 +84,7 @@ It's deployed to GitHub Pages by `.github/workflows/docs.yml` on pushes to `main
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on every push to `main` (and manual dispatch): root + VS Code `npm ci`, typecheck for both packages, `npx prettier . --check`, root `npm run build`, and VS Code `npm run compile`.
+`.github/workflows/ci.yml` runs on every push and pull request to `main` (and manual dispatch): root + VS Code `npm ci`, typecheck for both packages, `npx prettier . --check`, root `npm run build`, and VS Code `npm run compile`.
 
 ## Release workflow
 
