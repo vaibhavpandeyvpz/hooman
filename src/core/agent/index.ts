@@ -49,14 +49,17 @@ import {
   createAgentSkillsPlugin,
 } from "../skills/index.js";
 import { createPromptCachePlugin } from "./prompt-cache-plugin.js";
-import { createGitignoreGuardPlugin } from "./gitignore-guard-plugin.js";
+import { GitignoreGuardIntervention } from "./gitignore-guard-intervention.js";
 import {
   createSessionTitlePlugin,
   type SessionTitleCallback,
 } from "./session-title-plugin.js";
 import { createContextStrategies } from "./context-strategies.js";
 import { McpToolCatalog } from "./mcp-tool-catalog.js";
-import { createToolVisibilityPlugin } from "./tool-visibility-plugin.js";
+import {
+  createToolVisibilityPlugin,
+  ToolVisibilityIntervention,
+} from "./tool-visibility-plugin.js";
 import { clearTodoState } from "../state/todos.js";
 import { MODE_STATE_KEY, type SessionMode } from "../state/session-mode.js";
 import { YOLO_STATE_KEY } from "../state/yolo.js";
@@ -267,7 +270,6 @@ export async function create(
   const sessionTitlePlugin = createSessionTitlePlugin({
     onTitle: meta.onSessionTitle,
   });
-  const gitignoreGuardPlugin = createGitignoreGuardPlugin();
 
   async function buildBaseSystemPrompt(): Promise<string> {
     await system.reload();
@@ -303,11 +305,16 @@ export async function create(
       sessionModePlugin,
       promptCachePlugin,
       sessionTitlePlugin,
-      gitignoreGuardPlugin,
       createToolVisibilityPlugin(catalog),
       ...contextPlugins,
     ],
-    interventions: meta.interventions ?? [],
+    // Interventions run in order and a deny short-circuits the rest, so the
+    // policy guards go first: blocked calls never reach the approval prompt.
+    interventions: [
+      new ToolVisibilityIntervention(),
+      new GitignoreGuardIntervention(),
+      ...(meta.interventions ?? []),
+    ],
     tools,
     retryStrategy: new HoomanDefaultModelRetryStrategy(),
     printer: print,

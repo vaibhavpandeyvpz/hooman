@@ -2,6 +2,7 @@ import {
   InterventionHandler,
   InterventionActions,
   type BeforeToolCallEvent,
+  type OnError,
 } from "@strands-agents/sdk";
 import fs from "node:fs/promises";
 import { getModeDefinition } from "../modes/definitions.js";
@@ -143,6 +144,8 @@ function toRejectReason(toolName: string, result: ToolApprovalResult): string {
 
 export class HoomanToolApprovalIntervention extends InterventionHandler {
   public readonly name = "hooman:tool-approval";
+  /** Fail closed: a throwing approval backend rejects the call. */
+  public override readonly onError: OnError = "deny";
 
   private readonly ask: ToolApprovalAsk;
   private readonly onPromptStart?: ToolApprovalCallbacks["onPromptStart"];
@@ -163,11 +166,6 @@ export class HoomanToolApprovalIntervention extends InterventionHandler {
     | ReturnType<typeof InterventionActions.proceed>
     | ReturnType<typeof InterventionActions.deny>
   > {
-    // An earlier hook (mode visibility, gitignore guard) already blocked this
-    // call; never prompt the user for a tool that will not run.
-    if (event.cancel) {
-      return InterventionActions.proceed();
-    }
     const toolName = event.toolUse.name;
     let request = this.buildRequest(event);
     const currentMode = getModeState(event.agent).mode;
