@@ -1680,21 +1680,67 @@ export function deleteMcpServer(text: string, name: string): string {
   });
 }
 
-export async function authenticateMcpServer(name: string): Promise<void> {
+/**
+ * Directory to run `hooman mcp auth` from so the CLI's walk-up discovery
+ * finds the same mcp.json the editor is showing.
+ */
+function mcpAuthCwd(mcpPath: string): string {
+  if (scopeForPath(mcpPath) === "project") {
+    return dirname(dirname(resolve(mcpPath)));
+  }
+  return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? homedir();
+}
+
+export async function authenticateMcpServer(
+  name: string,
+  mcpPath: string,
+): Promise<void> {
   const invocation = await resolveHoomanLaunch(["mcp", "auth", name]);
-  await vscode.window.withProgress(
-    {
-      location: vscode.ProgressLocation.Notification,
-      title: `Hooman: authenticating MCP server “${name}”`,
-      cancellable: false,
-    },
-    async () => {
-      await execFileAsync(invocation.command, invocation.args, {
-        env: invocation.env,
-        maxBuffer: 10 * 1024 * 1024,
-      });
-    },
-  );
+  const title = `Hooman: authenticating MCP server “${name}”`;
+  try {
+    await vscode.window.withProgress(
+      {
+        location: vscode.ProgressLocation.Notification,
+        title,
+        cancellable: true,
+      },
+      async (_progress, token) => {
+        const controller = new AbortController();
+        const subscription = token.onCancellationRequested(() =>
+          controller.abort(),
+        );
+        try {
+          await execFileAsync(invocation.command, invocation.args, {
+            cwd: mcpAuthCwd(mcpPath),
+            env: invocation.env,
+            maxBuffer: 10 * 1024 * 1024,
+            signal: controller.signal,
+          });
+        } finally {
+          subscription.dispose();
+        }
+      },
+    );
+  } catch (error) {
+    if (error instanceof Error && error.name === "AbortError") {
+      return;
+    }
+    void vscode.window.showErrorMessage(
+      `Hooman: failed to authenticate MCP server “${name}”: ${describeCliError(error)}`,
+    );
+  }
+}
+
+function describeCliError(error: unknown): string {
+  const stderr =
+    error && typeof error === "object" && "stderr" in error
+      ? String((error as { stderr: unknown }).stderr)
+      : "";
+  const match = stderr.match(/^\s*Error: (.+)$/m);
+  if (match?.[1]) {
+    return match[1].trim();
+  }
+  return error instanceof Error ? error.message : String(error);
 }
 
 export function logoutMcpServer(
