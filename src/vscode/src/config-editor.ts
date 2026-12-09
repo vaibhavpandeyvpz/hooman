@@ -505,7 +505,7 @@ export class HoomanMcpEditorProvider
         );
         return;
       case "authenticate":
-        await authenticateMcpServer(action.name);
+        await authenticateMcpServer(action.name, document.uri.fsPath);
         return;
       case "logout": {
         const state = loadMcpState(document.uri.fsPath, document.getText());
