@@ -41,7 +41,7 @@ const ACTIVATE_TOOLS_TOOL = "activate_tools";
 export const INTERNAL_ALWAYS_ALLOWED = new Set([
   // Strands / runtime
   "skills",
-  "retrieve_offloaded_content",
+  "retrieve_context",
   "search_memory",
   "strands_structured_output",
   // Todos

@@ -3,7 +3,7 @@ title: Tools
 description: Every built-in tool Hooman implements — what it does, its arguments — plus how tool approvals surface across chat, exec, daemon, ACP, and MCP channels.
 ---
 
-This page documents the tools Hooman implements itself (not tools vended by the underlying Strands Agents SDK, such as `skills`, `retrieve_offloaded_content`, `search_memory`, or `strands_structured_output`). Most are toggleable via [`tools.*.enabled`](/hooman/guides/configuration/tools/) in `config.json`.
+This page documents the tools Hooman implements itself (not tools vended by the underlying Strands Agents SDK, such as `skills`, `retrieve_context`, `search_memory`, or `strands_structured_output`). Most are toggleable via [`tools.*.enabled`](/hooman/guides/configuration/tools/) in `config.json`.
 
 ## Filesystem
 

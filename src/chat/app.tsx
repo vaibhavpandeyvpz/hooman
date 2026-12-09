@@ -74,10 +74,8 @@ import {
   transitionSessionMode,
 } from "../core/tools/switch-mode.js";
 import { isYoloEnabled, setYoloEnabled } from "../core/state/yolo.js";
-import {
-  getAgentConversationManager,
-  getAgentSessionManager,
-} from "../core/agent/index.js";
+import { getAgentSessionManager } from "../core/agent/index.js";
+import { compactConversation } from "../core/agent/context-strategies.js";
 import { attachmentPathsToPromptBlocks } from "../core/utils/attachments.js";
 import { isMouseInput } from "./mouse.js";
 import type { PromptSubmission } from "./components/prompt-input/hooks/usePromptInputController.js";
@@ -1224,27 +1222,12 @@ export function ChatApp({
       return;
     }
 
-    const conversationManager = getAgentConversationManager(agent);
-    if (!conversationManager) {
-      appendLine({
-        id: nowId(),
-        role: "system",
-        title: "compact",
-        content:
-          "This session does not have a conversation manager to compact.",
-        done: true,
-      });
-      return;
-    }
-
-    const beforeCount = agent.messages.length;
     try {
-      const reduced = await conversationManager.reduce({
+      const { compacted, before, after } = await compactConversation(
         agent,
-        model: agent.model,
-      });
-      const afterCount = agent.messages.length;
-      if (!reduced) {
+        config.compaction.keep,
+      );
+      if (!compacted) {
         appendLine({
           id: nowId(),
           role: "system",
@@ -1264,7 +1247,7 @@ export function ChatApp({
         id: nowId(),
         role: "system",
         title: "compact",
-        content: `Compacted conversation history for future turns (${beforeCount} messages -> ${afterCount}).`,
+        content: `Compacted conversation history for future turns (${before} messages -> ${after}).`,
         done: true,
       });
     } catch (error) {
@@ -1276,7 +1259,7 @@ export function ChatApp({
         done: true,
       });
     }
-  }, [agent, appendLine]);
+  }, [agent, appendLine, config]);
 
   const handleNewCommand = useCallback(() => {
     if (runningRef.current) {

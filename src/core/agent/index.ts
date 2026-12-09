@@ -4,14 +4,13 @@ import {
   HookOrder,
   IntervalTrigger,
   SessionManager,
-  SummarizingConversationManager,
-  type ConversationManager,
   type Plugin,
   type InterventionHandler,
 } from "@strands-agents/sdk";
-import { ContextOffloader } from "@strands-agents/sdk/vended-plugins/context-offloader";
+import { ContextManager } from "@strands-agents/sdk/context-manager";
+import { LocalFileStorage } from "@strands-agents/sdk/storage";
 import type { Tool } from "@strands-agents/sdk";
-import { type Config } from "../config.js";
+import { type CompactionConfig, type Config } from "../config.js";
 import {
   createFilesystemTools,
   clearReadTimeAgentInstructionState,
@@ -25,7 +24,6 @@ import type { Manager as McpManager } from "../mcp/index.js";
 import type { System as SystemPrompt } from "../prompts/index.js";
 import { FlatFileStorage } from "../sessions/flat-file-storage.js";
 import { LazySessionManager } from "../sessions/lazy-session-manager.js";
-import { TolerantFileStorage } from "../sessions/tolerant-file-storage.js";
 import {
   createSubagentTools,
   createSubagentRegistry,
@@ -56,6 +54,7 @@ import {
   createSessionTitlePlugin,
   type SessionTitleCallback,
 } from "./session-title-plugin.js";
+import { createContextStrategies } from "./context-strategies.js";
 import { McpToolCatalog } from "./mcp-tool-catalog.js";
 import { createToolVisibilityPlugin } from "./tool-visibility-plugin.js";
 import { clearTodoState } from "../state/todos.js";
@@ -76,12 +75,9 @@ import {
 } from "../utils/paths.js";
 
 const SECTION_BREAK = "\n\n---\n\n";
-const OFFLOADING_MAX_RESULT_TOKENS = 5_000;
-const OFFLOADING_PREVIEW_TOKENS = 2_000;
 const MEMORY_STORE_NAME = "long_term";
 const MEMORY_EXTRACTION_TURNS = 5;
 const MEMORY_MAX_SEARCH_RESULTS = 5;
-const agentConversationManagers = new WeakMap<Agent, ConversationManager>();
 const agentSessionManagers = new WeakMap<Agent, SessionManager>();
 
 type ToolRegistryContext = {
@@ -157,12 +153,6 @@ function createTools({
   }
 
   return { tools, catalog };
-}
-
-export function getAgentConversationManager(
-  agent: Agent,
-): ConversationManager | undefined {
-  return agentConversationManagers.get(agent);
 }
 
 export function getAgentSessionManager(
@@ -258,10 +248,10 @@ export async function create(
     const metadata = await resolveLiveMetadata(name);
     return metadata?.modality;
   }
-  const ctx = createContext(sessionId);
+  const ctx = createContext(sessionId, config.compaction);
   const {
     plugins: contextPlugins = [],
-    conversationManager,
+    contextManager,
     sessionManager,
     ...agentContext
   } = ctx;
@@ -321,13 +311,10 @@ export async function create(
     tools,
     retryStrategy: new HoomanDefaultModelRetryStrategy(),
     printer: print,
-    ...(conversationManager ? { conversationManager } : {}),
+    contextManager,
     ...(sessionManager ? { sessionManager } : {}),
     ...agentContext,
   });
-  if (conversationManager) {
-    agentConversationManagers.set(agent, conversationManager);
-  }
   if (sessionManager) {
     agentSessionManagers.set(agent, sessionManager);
   }
@@ -341,6 +328,7 @@ export async function create(
     configuredLlmContext(config.llm),
   ).catch(() => null);
   setLlmModality(agent, initialMetadata?.modality);
+  applyContextWindow(agent, initialMetadata);
   agent.addHook(
     BeforeInvocationEvent,
     async (event) => {
@@ -357,30 +345,49 @@ export async function create(
         configuredLlmContext(live),
       ).catch(() => null);
       setLlmModality(event.agent, metadata?.modality);
+      applyContextWindow(agent, metadata);
     },
     { order: HookOrder.SDK_FIRST - 1 },
   );
   return agent;
 }
 
-export function createContext(sessionId?: string): {
+/**
+ * Tells the model its context window from Hooman's LLM metadata so context
+ * utilization (and the `compaction.ratio` trigger) is measured against the
+ * real window instead of the SDK's default for models it does not know.
+ */
+function applyContextWindow(
+  agent: Agent,
+  metadata: ResolvedLlmMetadata | null,
+): void {
+  if (metadata?.context) {
+    agent.model.updateConfig({ contextWindowLimit: metadata.context });
+  }
+}
+
+export function createContext(
+  sessionId: string | undefined,
+  compaction: CompactionConfig,
+): {
   plugins: Plugin[];
-  conversationManager: SummarizingConversationManager;
+  contextManager: ContextManager;
   memoryManager: ReturnType<typeof createMemoryManager>;
   sessionManager?: SessionManager;
 } {
-  const conversationManager = new SummarizingConversationManager({
-    summaryRatio: 0.5,
-    preserveRecentMessages: 5,
+  // Archive on disk so truncated/summarized content stays retrievable via
+  // `retrieve_context` across restarts of a resumed session.
+  const contextManager = new ContextManager({
+    strategies: createContextStrategies(compaction),
+    archive: { storage: new LocalFileStorage(offloadedContentPath()) },
   });
   const storage = new FlatFileStorage(sessionsPath());
-  const offloadingPlugins = createOffloadingPlugins();
   const memoryManager = createMemoryManager();
 
   if (!sessionId) {
     return {
-      plugins: [...offloadingPlugins, new LazySessionManager({ storage })],
-      conversationManager,
+      plugins: [new LazySessionManager({ storage })],
+      contextManager,
       memoryManager,
     };
   }
@@ -391,22 +398,11 @@ export function createContext(sessionId?: string): {
   });
 
   return {
-    plugins: offloadingPlugins,
+    plugins: [],
     sessionManager,
-    conversationManager,
+    contextManager,
     memoryManager,
   };
-}
-
-function createOffloadingPlugins(): Plugin[] {
-  return [
-    new ContextOffloader({
-      storage: new TolerantFileStorage(offloadedContentPath()),
-      maxResultTokens: OFFLOADING_MAX_RESULT_TOKENS,
-      previewTokens: OFFLOADING_PREVIEW_TOKENS,
-      includeRetrievalTool: true,
-    }),
-  ];
 }
 
 function createMemoryManager() {

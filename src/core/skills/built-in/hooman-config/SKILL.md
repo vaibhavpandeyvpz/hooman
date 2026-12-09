@@ -209,8 +209,8 @@ This top-level setting controls **display in the UI**. It is separate from provi
 }
 ```
 
-- `ratio`: target fraction of context after compaction, from `0` to `1`.
-- `keep`: minimum number of recent turns/message groups to preserve verbatim.
+- `ratio`: context-window utilization (`0` to `1`) at which older history is summarized; e.g. `0.75` summarizes once the context is 75% full.
+- `keep`: number of most recent messages always kept verbatim (also used by `/compact`).
 
 ## Daemon
 

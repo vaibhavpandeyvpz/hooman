@@ -88,7 +88,7 @@ Tool approvals are session-scoped and are **not** persisted in `config.json` —
 Inside each `projects/<uuid>/` directory:
 
 - `sessions/` — persisted session data (per-session snapshots and the ACP session index at `sessions/acp/sessions.jsonl`)
-- `offloaded-content/` — offloaded tool output (large tool results retrievable via `retrieve_offloaded_content`)
+- `offloaded-content/` — context archive (truncated tool results and summarized history retrievable via `retrieve_context`)
 - `memory/` — durable extracted memory store
 - `attachments/` — saved attachments (e.g. clipboard images)
 - `plans/` — plan-mode markdown documents
