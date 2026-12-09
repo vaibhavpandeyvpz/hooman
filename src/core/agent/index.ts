@@ -56,7 +56,8 @@ import {
   createSessionTitlePlugin,
   type SessionTitleCallback,
 } from "./session-title-plugin.js";
-import { LazyToolRegistry } from "./lazy-tool-registry.js";
+import { McpToolCatalog } from "./mcp-tool-catalog.js";
+import { createToolVisibilityPlugin } from "./tool-visibility-plugin.js";
 import { clearTodoState } from "../state/todos.js";
 import { MODE_STATE_KEY, type SessionMode } from "../state/session-mode.js";
 import { YOLO_STATE_KEY } from "../state/yolo.js";
@@ -94,7 +95,7 @@ type ToolRegistryContext = {
   manager: McpManager;
 };
 
-function createToolRegistry({
+function createTools({
   config,
   systemPrompt,
   createModel,
@@ -103,7 +104,7 @@ function createToolRegistry({
   manager,
 }: ToolRegistryContext): {
   tools: Tool[];
-  registry: LazyToolRegistry;
+  catalog: McpToolCatalog;
 } {
   const tools: Tool[] = [
     ...createTimeTools(),
@@ -121,23 +122,17 @@ function createToolRegistry({
     createSwitchModeTool(),
   ];
 
-  const registry = new LazyToolRegistry(tools);
-  const discoveryTools = createMcpDiscoveryTools(registry, manager);
-  tools.push(...discoveryTools);
-  registry.add(discoveryTools);
+  const catalog = new McpToolCatalog();
+  tools.push(...createMcpDiscoveryTools(catalog, manager));
 
-  // MCP servers connect in the background; their tools join the hidden
-  // catalog as each server finishes, so startup never waits on them.
+  // MCP servers connect in the background; their tools join the catalog as
+  // each server finishes, so startup never waits on them.
   const syncMcpCatalog = () => {
-    registry.replaceHidden(
+    catalog.replace(
       manager
         .discoveredTools()
         .map((tool) =>
-          LazyToolRegistry.buildMcpCatalogEntry(
-            tool,
-            tool.server,
-            tool.mcpReadOnlyHint,
-          ),
+          McpToolCatalog.buildEntry(tool, tool.server, tool.mcpReadOnlyHint),
         ),
     );
   };
@@ -159,16 +154,9 @@ function createToolRegistry({
       resolveMetadata,
     });
     tools.push(...subagentTools);
-    registry.add(subagentTools);
   }
 
-  return { tools, registry };
-}
-
-function attachToolRegistry(agent: Agent, registry: LazyToolRegistry): void {
-  registry.attachAgent(agent as never);
-  (agent as unknown as { _toolRegistry: LazyToolRegistry })._toolRegistry =
-    registry;
+  return { tools, catalog };
 }
 
 export function getAgentConversationManager(
@@ -301,7 +289,7 @@ export async function create(
   const systemPrompt = await buildBaseSystemPrompt();
   const model = createLiveModel();
 
-  const { tools, registry } = createToolRegistry({
+  const { tools, catalog } = createTools({
     config,
     systemPrompt,
     createModel: (name) => createLiveModel(name),
@@ -326,6 +314,7 @@ export async function create(
       promptCachePlugin,
       sessionTitlePlugin,
       gitignoreGuardPlugin,
+      createToolVisibilityPlugin(catalog),
       ...contextPlugins,
     ],
     interventions: meta.interventions ?? [],
@@ -342,7 +331,6 @@ export async function create(
   if (sessionManager) {
     agentSessionManagers.set(agent, sessionManager);
   }
-  attachToolRegistry(agent, registry);
   await agent.initialize();
   // Seed modality so binary read_file can emit ImageBlocks when the model
   // supports images (refreshed again on model switch / BeforeInvocation).
