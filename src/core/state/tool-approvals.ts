@@ -43,6 +43,7 @@ export const INTERNAL_ALWAYS_ALLOWED = new Set([
   "skills",
   "retrieve_context",
   "search_memory",
+  "add_memory",
   "strands_structured_output",
   // Todos
   "update_todos",

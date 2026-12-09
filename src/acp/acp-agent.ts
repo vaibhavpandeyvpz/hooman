@@ -114,7 +114,10 @@ import {
 } from "./commands.js";
 import { SWITCH_MODE_TOOL } from "../core/state/tool-approvals.js";
 import { runWithCwd } from "../core/utils/cwd-context.js";
-import { runWithAgentMemoryScope } from "../core/memory/index.js";
+import {
+  flushAgentMemory,
+  runWithAgentMemoryScope,
+} from "../core/memory/index.js";
 import {
   createSessionConfig,
   type SessionConfig,
@@ -173,6 +176,12 @@ import { sessionsPath } from "../core/utils/paths.js";
 
 /** Max sessions returned per `session/list` page. */
 const LIST_PAGE_SIZE = 40;
+
+/**
+ * User id when the client sends none. Stable across sessions (matching the
+ * CLI) so long-term memory is shared instead of siloed per session id.
+ */
+const DEFAULT_ACP_USER_ID = "default";
 
 /** Fallback when a session record is missing (never mutate). */
 const EMPTY_STREAMED_TOOL_CALL_IDS: ReadonlySet<string> = new Set<string>();
@@ -663,7 +672,7 @@ export class HoomanAcpAgent {
     const record = await this.#bootstrapSession(
       sessionId,
       params.cwd,
-      clientUserId ?? sessionId,
+      clientUserId ?? DEFAULT_ACP_USER_ID,
       mcpServers,
       mode,
       undefined,
@@ -904,6 +913,7 @@ export class HoomanAcpAgent {
       record.turnAbort?.abort();
       record.subagentUsageUnsub?.();
       await this.#teardownShellJobs(params.sessionId, record);
+      await flushAgentMemory(record.agent).catch(() => undefined);
       await record.mcpDisconnect();
     }
     return {};
@@ -949,7 +959,7 @@ export class HoomanAcpAgent {
     const record = await this.#bootstrapSession(
       params.sessionId,
       params.cwd,
-      clientUserId ?? params.sessionId,
+      clientUserId ?? DEFAULT_ACP_USER_ID,
       mcpServers,
       mode,
       existing.model,
@@ -960,7 +970,7 @@ export class HoomanAcpAgent {
     // The snapshot restore replaces appState wholesale, so re-apply the
     // connection-scoped values that must win over persisted state: the
     // client's user id, and the index-persisted yolo/mode settings.
-    record.agent.appState.set("userId", clientUserId ?? params.sessionId);
+    record.agent.appState.set("userId", clientUserId ?? DEFAULT_ACP_USER_ID);
     setYoloEnabled(record.agent, existing.yolo === true);
     if (resolveSessionMode(getModeState(record.agent).mode) !== mode) {
       setSessionMode(record.agent, mode);
@@ -2515,6 +2525,7 @@ export class HoomanAcpAgent {
     for (const [sessionId, record] of entries) {
       record.turnAbort?.abort();
       await this.#teardownShellJobs(sessionId, record);
+      await flushAgentMemory(record.agent).catch(() => undefined);
       await record.mcpDisconnect();
     }
   }
