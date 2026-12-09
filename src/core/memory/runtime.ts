@@ -23,7 +23,11 @@ export async function runWithAgentMemoryScope<T>(
 }
 
 export async function flushAgentMemory(agent: Agent): Promise<void> {
-  await agent.memoryManager?.flush();
+  // Flush dispatches pending extraction writes, which resolve their file via
+  // the async-local scope, so run it under the same scope as the turns.
+  await runWithAgentMemoryScope(agent, async () => {
+    await agent.memoryManager?.flush();
+  });
 }
 
 function deriveAgentMemoryScope(agent: Agent): string {

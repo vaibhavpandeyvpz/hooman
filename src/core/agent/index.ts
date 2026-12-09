@@ -421,5 +421,7 @@ function createMemoryManager() {
 
   return {
     stores: [store],
+    // add_memory: opt in, and return as soon as writes dispatch instead of awaiting them
+    addToolConfig: { waitForWrites: false },
   };
 }

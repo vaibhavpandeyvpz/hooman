@@ -25,6 +25,7 @@ const KNOWN_TOOL_KINDS = new Map<string, ToolKind>([
   ["skills", "other"],
   ["retrieve_context", "read"],
   ["search_memory", "search"],
+  ["add_memory", "other"],
   ["strands_structured_output", "other"],
   ["think", "think"],
   ["launch_subagent", "other"],
