@@ -5,4 +5,11 @@ export {
   clearAgentSkillsPromptInjectionState,
   createAgentSkillsPlugin,
   createAgentSkillSources,
+  getAgentSkills,
+  registerAgentSkillsPlugin,
 } from "./plugin.js";
+export {
+  listSkillCommands,
+  skillCommandPrompt,
+  type SkillCommand,
+} from "./commands.js";

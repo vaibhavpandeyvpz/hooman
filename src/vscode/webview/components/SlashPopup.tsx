@@ -1,4 +1,4 @@
-import { For, Show } from "solid-js";
+import { createEffect, For, Show } from "solid-js";
 import type { CommandInfo } from "../../src/shared/protocol";
 
 export default function SlashPopup(props: {
@@ -6,12 +6,20 @@ export default function SlashPopup(props: {
   activeIndex: number;
   onSelect: (command: CommandInfo) => void;
 }) {
+  const rows: HTMLDivElement[] = [];
+
+  // Keep the highlighted command visible when arrowing through a long list.
+  createEffect(() => {
+    rows[props.activeIndex]?.scrollIntoView({ block: "nearest" });
+  });
+
   return (
     <Show when={props.commands.length > 0}>
       <div class="absolute bottom-full left-2.5 right-2.5 z-10 mb-1 max-h-44 overflow-y-auto rounded-md border border-border bg-panel py-1 shadow-lg scroll-thin">
         <For each={props.commands}>
           {(command, index) => (
             <div
+              ref={(el) => (rows[index()] = el)}
               class={`flex cursor-pointer items-baseline gap-2 px-2.5 py-1 ${
                 index() === props.activeIndex
                   ? "bg-list-active-bg text-list-active-fg"

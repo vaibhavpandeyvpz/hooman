@@ -81,6 +81,11 @@ import { isMouseInput } from "./mouse.js";
 import type { PromptSubmission } from "./components/prompt-input/hooks/usePromptInputController.js";
 import { readBundledPrompt } from "../core/prompts/bundled.js";
 import { runWithAgentMemoryScope } from "../core/memory/index.js";
+import {
+  listSkillCommands,
+  skillCommandPrompt,
+  type SkillCommand,
+} from "../core/skills/index.js";
 import type { ChatPicker } from "./components/ChromePicker.js";
 import { listCliSessions } from "../core/sessions/list-cli-sessions.js";
 
@@ -451,21 +456,29 @@ const SLASH_COMMANDS = [
   },
 ] as const;
 
+type SlashCommandItem = { name: string; description: string };
+
+/** Built-in command names; skills can never claim these. */
+const RESERVED_COMMAND_NAMES: ReadonlySet<string> = new Set(
+  SLASH_COMMANDS.map((item) => item.name),
+);
+
 function matchingSlashCommands(
   input: string,
-): Array<(typeof SLASH_COMMANDS)[number]> {
+  commands: readonly SlashCommandItem[],
+): SlashCommandItem[] {
   const trimmed = input.trimStart();
   if (!trimmed.startsWith("/")) {
     return [];
   }
   const query = trimmed.slice(1).toLowerCase();
   if (!query) {
-    return [...SLASH_COMMANDS];
+    return [...commands];
   }
   if (query.includes(" ")) {
     return [];
   }
-  return SLASH_COMMANDS.filter((item) => item.name.startsWith(query));
+  return commands.filter((item) => item.name.startsWith(query));
 }
 
 export function ChatApp({
@@ -549,6 +562,26 @@ export function ChatApp({
     setSessionChromeEpoch((n) => n + 1);
   }, []);
   const [slashHighlightIndex, setSlashHighlightIndex] = useState(0);
+  const [skillCommands, setSkillCommands] = useState<SkillCommand[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void listSkillCommands(agent, RESERVED_COMMAND_NAMES)
+      .then((commands) => {
+        if (!cancelled) {
+          setSkillCommands(commands);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [agent]);
+
+  const allSlashCommands = useMemo<SlashCommandItem[]>(
+    () => [...SLASH_COMMANDS, ...skillCommands],
+    [skillCommands],
+  );
   const [queuedPrompts, setQueuedPrompts] = useState<QueuedPrompt[]>([]);
   const [mcpNeedsAttention, setMcpNeedsAttention] = useState(false);
   const [sessionItems, setSessionItems] = useState<
@@ -699,7 +732,10 @@ export function ChatApp({
 
   const totalTools =
     (agent as Agent & { tools?: unknown[] }).tools?.length ?? 0;
-  const slashCommands = useMemo(() => matchingSlashCommands(input), [input]);
+  const slashCommands = useMemo(
+    () => matchingSlashCommands(input, allSlashCommands),
+    [input, allSlashCommands],
+  );
 
   useEffect(() => {
     setSlashHighlightIndex((i) => {
@@ -1791,6 +1827,12 @@ export function ChatApp({
           setInput("");
           return;
         }
+        if (skillCommands.some((skill) => skill.name === command.name)) {
+          if (pushPrompt(skillCommandPrompt(command.name, command.args))) {
+            setInput("");
+          }
+          return;
+        }
       }
       if (pushPrompt(value)) {
         setInput("");
@@ -1809,6 +1851,7 @@ export function ChatApp({
       pendingApproval,
       pendingQuestion,
       pushPrompt,
+      skillCommands,
       steering,
     ],
   );

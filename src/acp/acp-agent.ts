@@ -108,10 +108,12 @@ import {
   withReasoningEffort,
 } from "../core/utils/reasoning-effort.js";
 import {
-  ACP_SLASH_COMMANDS,
+  ACP_RESERVED_COMMAND_NAMES,
+  acpSlashCommands,
   parseAcpSlashCommand,
   type ParsedSlashCommand,
 } from "./commands.js";
+import { listSkillCommands, skillCommandPrompt } from "../core/skills/index.js";
 import { SWITCH_MODE_TOOL } from "../core/state/tool-approvals.js";
 import { runWithCwd } from "../core/utils/cwd-context.js";
 import {
@@ -1006,11 +1008,21 @@ export class HoomanAcpAgent {
     return { record, mode };
   }
 
-  /** Advertise the available slash commands for a freshly set-up session. */
-  #advertiseCommands(client: AgentContext, sessionId: string): Promise<void> {
-    return this.#sendUpdate(client, sessionId, {
+  /**
+   * Advertise the available slash commands for a freshly set-up session:
+   * built-ins plus the session's skills.
+   */
+  async #advertiseCommands(
+    client: AgentContext,
+    sessionId: string,
+  ): Promise<void> {
+    const rec = this.#sessions.get(sessionId);
+    const skills = rec
+      ? await listSkillCommands(rec.agent, ACP_RESERVED_COMMAND_NAMES)
+      : [];
+    await this.#sendUpdate(client, sessionId, {
       sessionUpdate: "available_commands_update",
-      availableCommands: [...ACP_SLASH_COMMANDS],
+      availableCommands: acpSlashCommands(skills),
     });
   }
 
@@ -1528,9 +1540,20 @@ export class HoomanAcpAgent {
       }
 
       // Slash commands arrive as prompt text. Control commands run inline
-      // (no model turn); `/init` rewrites the prompt and runs normally.
-      const command = parseAcpSlashCommand(echo);
-      if (command && command.name !== "init") {
+      // (no model turn); `/init` and skill commands rewrite the prompt and
+      // run normally. Built-in names always win over a same-named skill.
+      const skillNames = new Set(
+        (await listSkillCommands(rec.agent, ACP_RESERVED_COMMAND_NAMES)).map(
+          (skill) => skill.name,
+        ),
+      );
+      const command = parseAcpSlashCommand(
+        echo,
+        new Set([...ACP_RESERVED_COMMAND_NAMES, ...skillNames]),
+      );
+      const skillCommand =
+        command && skillNames.has(command.name) ? command : null;
+      if (command && command.name !== "init" && !skillCommand) {
         const reply = await this.#runControlCommand(rec, command);
         if (reply) {
           await this.#sendUpdate(client, params.sessionId, {
@@ -1555,7 +1578,21 @@ export class HoomanAcpAgent {
               ],
               rec.metadata,
             )
-          : acpPromptToInvokeArgs(params.prompt, rec.metadata);
+          : skillCommand
+            ? acpPromptToInvokeArgs(
+                [
+                  {
+                    type: "text",
+                    text: skillCommandPrompt(
+                      skillCommand.name,
+                      skillCommand.args,
+                    ),
+                  },
+                  ...params.prompt.filter((block) => block.type !== "text"),
+                ],
+                rec.metadata,
+              )
+            : acpPromptToInvokeArgs(params.prompt, rec.metadata);
 
       // The `messageId` we just generated for this turn's user_message_chunk
       // echo (see the ACP MessageId RFD) doubles as a durable handle for
@@ -2056,45 +2093,49 @@ export class HoomanAcpAgent {
       });
     }
     const steering = new ChatTurnSteeringController();
+    // Bootstrap under the session cwd so cwd-relative sources (project-local
+    // `.hooman/skills`, repo overlays) resolve against the session's workspace.
     const {
       config,
       agent,
       mcp: { manager },
-    } = await bootstrap(
-      "acp",
-      {
-        userId,
-        sessionId,
-        mode,
-        interventions: [createChatTurnSteeringIntervention(steering)],
-        createInterventions: () => [
-          createAcpToolApprovalIntervention(
-            client,
-            sessionId,
-            () =>
-              this.#sessions.get(sessionId)?.streamedToolCallIds ??
-              EMPTY_STREAMED_TOOL_CALL_IDS,
-          ),
-        ],
-        // The session-title plugin generated an AI title (upgrading the
-        // echo-derived placeholder): persist it and notify the client.
-        onSessionTitle: async (title) => {
-          await patchSessionEntry(this.#acpRoot, sessionId, { title });
-          await this.#sendUpdate(client, sessionId, {
-            sessionUpdate: "session_info_update",
-            title,
-            updatedAt: new Date().toISOString(),
-          });
+    } = await runWithCwd(cwd, () =>
+      bootstrap(
+        "acp",
+        {
+          userId,
+          sessionId,
+          mode,
+          interventions: [createChatTurnSteeringIntervention(steering)],
+          createInterventions: () => [
+            createAcpToolApprovalIntervention(
+              client,
+              sessionId,
+              () =>
+                this.#sessions.get(sessionId)?.streamedToolCallIds ??
+                EMPTY_STREAMED_TOOL_CALL_IDS,
+            ),
+          ],
+          // The session-title plugin generated an AI title (upgrading the
+          // echo-derived placeholder): persist it and notify the client.
+          onSessionTitle: async (title) => {
+            await patchSessionEntry(this.#acpRoot, sessionId, { title });
+            await this.#sendUpdate(client, sessionId, {
+              sessionUpdate: "session_info_update",
+              title,
+              updatedAt: new Date().toISOString(),
+            });
+          },
+          acp: {
+            mcpServers: mcpServers ?? [],
+            vscode,
+            daemon,
+            cwd,
+          },
         },
-        acp: {
-          mcpServers: mcpServers ?? [],
-          vscode,
-          daemon,
-          cwd,
-        },
-      },
-      false,
-      sessionConfig,
+        false,
+        sessionConfig,
+      ),
     );
 
     this.#registerTextFsBackend(agent, client, sessionId);

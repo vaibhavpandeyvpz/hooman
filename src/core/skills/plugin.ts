@@ -4,11 +4,14 @@ import { fileURLToPath } from "node:url";
 import type { JSONValue, LocalAgent } from "@strands-agents/sdk";
 import {
   AgentSkills,
+  type Skill,
   type SkillSource,
 } from "@strands-agents/sdk/vended-plugins/skills";
 import { localSkillsPath, skillsPath } from "../utils/paths.js";
 
 export const AGENT_SKILLS_STATE_KEY = "hooman.agentSkills";
+
+const agentSkillsPlugins = new WeakMap<LocalAgent, AgentSkills>();
 
 export function builtInSkillsPath(): string {
   return join(dirname(fileURLToPath(import.meta.url)), "./built-in");
@@ -39,6 +42,24 @@ export function createAgentSkillsPlugin(): AgentSkills {
     skills: createAgentSkillSources(),
     stateKey: AGENT_SKILLS_STATE_KEY,
   });
+}
+
+/** Remembers which {@link AgentSkills} plugin an agent was built with. */
+export function registerAgentSkillsPlugin(
+  agent: LocalAgent,
+  plugin: AgentSkills,
+): void {
+  agentSkillsPlugins.set(agent, plugin);
+}
+
+/**
+ * Skills loaded for `agent` (bundled, `~/.hooman/skills`, project
+ * `.hooman/skills`; later sources override earlier ones by name).
+ */
+export async function getAgentSkills(
+  agent: LocalAgent,
+): Promise<readonly Skill[]> {
+  return (await agentSkillsPlugins.get(agent)?.getAvailableSkills(agent)) ?? [];
 }
 
 export function clearAgentSkillsPromptInjectionState(agent: LocalAgent): void {
