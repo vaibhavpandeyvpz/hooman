@@ -2,6 +2,11 @@
 
 All notable changes to the Hooman VS Code extension are documented in this file.
 
+## [1.63.2]
+
+- Fix MCP server authentication from the VS Code settings editor for project-scoped servers by running `hooman mcp auth` from the directory that contains the edited `mcp.json`, so the CLI discovers the same configuration.
+- Make the MCP authentication progress notification cancellable and report CLI failures as an error message instead of an unhandled rejection.
+
 ## [1.63.1]
 
 - Fix VSIX packaging by pinning `@types/vscode` to `^1.110.0` to match `engines.vscode`; the 1.63.0 dependency update raised the typings above the supported engine range, which made `vsce package` fail and blocked the 1.63.0 Marketplace and GitHub releases.
