@@ -43,6 +43,9 @@ export class ChatApprovalController {
       ...(request.switchModeAction
         ? { switchModeAction: request.switchModeAction }
         : {}),
+      ...(request.allowAlways !== undefined
+        ? { allowAlways: request.allowAlways }
+        : {}),
     };
     return new Promise<ApprovalResolution>((resolve) => {
       this.queue.push({ request: queued, resolve });
@@ -55,8 +58,14 @@ export class ChatApprovalController {
     if (!item) {
       return;
     }
+    const effectiveDecision: ApprovalDecision =
+      decision === "always" && item.request.allowAlways === false
+        ? "allow"
+        : decision;
     item.resolve(
-      reason?.trim() ? { decision, reason: reason.trim() } : { decision },
+      reason?.trim()
+        ? { decision: effectiveDecision, reason: reason.trim() }
+        : { decision: effectiveDecision },
     );
     this.emit();
   }
@@ -78,6 +87,9 @@ export function createChatApprovalIntervention(
         return resolution.reason
           ? { decision: "reject", reason: resolution.reason }
           : "reject";
+      }
+      if (resolution.decision === "always" && request.allowAlways === false) {
+        return "allow";
       }
       return resolution.decision;
     },

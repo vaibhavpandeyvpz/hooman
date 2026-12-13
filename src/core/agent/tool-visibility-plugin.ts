@@ -12,23 +12,31 @@ import {
 } from "@strands-agents/sdk";
 import { getActiveMcpToolNames } from "../state/active-mcp-tools.js";
 import { getModeState } from "../state/session-mode.js";
-import { isToolVisible } from "../state/tool-approvals.js";
-import type { McpToolCatalog } from "./mcp-tool-catalog.js";
+import {
+  getToolVisibilityOptions,
+  isToolVisible,
+} from "../state/tool-approvals.js";
+import {
+  catalogEntryMatchesTool,
+  getAgentMcpToolCatalog,
+  getCatalogEntryVisibilityOptions,
+  registerAgentMcpToolCatalog,
+  type McpToolCatalog,
+} from "./mcp-tool-catalog.js";
 
 function isVisibleInMode(
   mode: string,
   name: string,
   tool: Tool | undefined,
+  catalog?: McpToolCatalog,
+  isSelectedTool = false,
 ): boolean {
-  const readOnly =
-    tool !== undefined &&
-    "mcpReadOnlyHint" in tool &&
-    (tool as { mcpReadOnlyHint?: boolean }).mcpReadOnlyHint === true;
-  return isToolVisible(
-    mode,
-    name,
-    readOnly ? { mcpReadOnlyHint: true } : undefined,
-  );
+  const entry = catalog?.get(name);
+  const options =
+    entry && catalogEntryMatchesTool(entry, tool, isSelectedTool)
+      ? getCatalogEntryVisibilityOptions(entry)
+      : getToolVisibilityOptions(tool);
+  return isToolVisible(mode, name, options);
 }
 
 /**
@@ -87,6 +95,7 @@ export function createToolVisibilityPlugin(catalog: McpToolCatalog): Plugin {
   return {
     name: "hooman:tool-visibility",
     initAgent(agent: LocalAgent): void {
+      registerAgentMcpToolCatalog(agent, catalog);
       const added = new Map<string, Tool>();
       agent.addHook(BeforeModelCallEvent, () => {
         syncActivatedMcpTools(agent, catalog, added);
@@ -96,7 +105,12 @@ export function createToolVisibilityPlugin(catalog: McpToolCatalog): Plugin {
         return {
           ...context,
           toolSpecs: context.toolSpecs.filter((spec) =>
-            isVisibleInMode(mode, spec.name, agent.toolRegistry.get(spec.name)),
+            isVisibleInMode(
+              mode,
+              spec.name,
+              agent.toolRegistry.get(spec.name),
+              catalog,
+            ),
           ),
         };
       });
@@ -112,20 +126,47 @@ export class ToolVisibilityIntervention extends InterventionHandler {
   public readonly name = "hooman:tool-visibility";
   public override readonly onError: OnError = "deny";
 
+  public constructor(private readonly catalog?: McpToolCatalog) {
+    super();
+  }
+
   public override beforeToolCall(
     event: BeforeToolCallEvent,
   ):
     | ReturnType<typeof InterventionActions.proceed>
     | ReturnType<typeof InterventionActions.deny> {
-    if (!event.tool) {
+    const requestedName = event.toolUse.name;
+    const registry = (
+      event.agent as unknown as {
+        toolRegistry?: { get?: (name: string) => Tool | undefined };
+      }
+    ).toolRegistry;
+    const hasLiveRegistry =
+      Boolean(registry) && typeof registry?.get === "function";
+    const isSelectedTool = Boolean(event.selectedTool);
+    const resolvedTool = event.selectedTool
+      ? event.selectedTool
+      : event.tool && event.tool.name === requestedName
+        ? event.tool
+        : hasLiveRegistry
+          ? registry!.get!(requestedName)
+          : event.tool;
+    if (!resolvedTool) {
       return InterventionActions.proceed();
     }
-    const name = event.toolUse.name;
+    const effectiveName = resolvedTool.name ?? requestedName;
     const { mode } = getModeState(event.agent);
-    return isVisibleInMode(mode, name, event.tool)
+    const catalog = this.catalog ?? getAgentMcpToolCatalog(event.agent);
+    return isVisibleInMode(
+      mode,
+      effectiveName,
+      resolvedTool,
+      catalog,
+      isSelectedTool,
+    )
       ? InterventionActions.proceed()
       : InterventionActions.deny(
-          `Tool "${name}" is not available in ${mode} mode.`,
+          `Tool "${requestedName}" is not available in ${mode} mode.`,
         );
   }
 }

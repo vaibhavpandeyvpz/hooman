@@ -1,5 +1,8 @@
 import { McpClient } from "@strands-agents/sdk";
-import { PrefixedMcpTool } from "./prefixed-mcp-tool.js";
+import {
+  PrefixedMcpTool,
+  type McpToolAnnotations,
+} from "./prefixed-mcp-tool.js";
 import {
   SSEClientTransport,
   StreamableHTTPClientTransport,
@@ -85,6 +88,7 @@ type ChannelPermissionRequest = {
   tool: string;
   description: string;
   preview: string;
+  allowAlways?: boolean;
   source?: string;
   user?: string;
   session?: string;
@@ -136,22 +140,64 @@ function formatServerInstructions(
 }
 
 /**
- * Records `annotations.readOnlyHint` from every raw `tools/list` response the
- * client receives, so the Strands `listTools()` call (which drops annotations)
- * does not need a second `tools/list` round-trip just to read the hints.
+ * Records `annotations` (`readOnlyHint`, `destructiveHint`) from every raw
+ * `tools/list` response the client receives — and drains any `nextCursor`
+ * pages on uncursed calls — so Strands `listTools()` (which drops annotations
+ * and only fetches one page) gets every page and its annotations in one pass.
  */
-function trackReadOnlyHints(client: McpClient): Map<string, boolean> {
-  const hints = new Map<string, boolean>();
+function trackToolAnnotations(
+  client: McpClient,
+): Map<string, McpToolAnnotations> {
+  const annotations = new Map<string, McpToolAnnotations>();
   const raw = client.client;
   const listTools = raw.listTools.bind(raw);
+  type ListedToolsResult = Awaited<ReturnType<typeof listTools>>;
+  type ListedTool = ListedToolsResult["tools"][number];
   raw.listTools = async (...args: Parameters<typeof listTools>) => {
-    const result = await listTools(...args);
-    for (const tool of result.tools) {
-      hints.set(tool.name, tool.annotations?.readOnlyHint === true);
+    const [params, options] = args;
+    const recordTools = (tools: readonly ListedTool[]) => {
+      for (const tool of tools) {
+        annotations.set(tool.name, {
+          ...(typeof tool.annotations?.readOnlyHint === "boolean"
+            ? { readOnlyHint: tool.annotations.readOnlyHint }
+            : {}),
+          ...(typeof tool.annotations?.destructiveHint === "boolean"
+            ? { destructiveHint: tool.annotations.destructiveHint }
+            : {}),
+        });
+      }
+    };
+
+    const first = await listTools(params, options);
+    if (params?.cursor) {
+      recordTools(first.tools);
+      return first;
     }
-    return result;
+    if (!first.nextCursor) {
+      annotations.clear();
+      recordTools(first.tools);
+      return first;
+    }
+
+    const allTools: ListedTool[] = [...first.tools];
+    const seenCursors = new Set<string>();
+    let nextCursor: string | undefined = first.nextCursor;
+    while (nextCursor && !seenCursors.has(nextCursor)) {
+      seenCursors.add(nextCursor);
+      const page = await listTools({ ...params, cursor: nextCursor }, options);
+      allTools.push(...page.tools);
+      nextCursor = page.nextCursor;
+    }
+    annotations.clear();
+    recordTools(allTools);
+    const combined: ListedToolsResult = {
+      ...first,
+      tools: allTools,
+    };
+    delete combined.nextCursor;
+    return combined;
   };
-  return hints;
+  return annotations;
 }
 
 function isOAuthRemoteTransport(
@@ -255,9 +301,9 @@ function readAttachmentsFromParams(params: unknown): string[] {
 export class Manager {
   private instances: Map<string, McpClient> | null = null;
   private readonly oauth: McpOAuthService;
-  private readonly readOnlyHints = new WeakMap<
+  private readonly toolAnnotations = new WeakMap<
     McpClient,
-    Map<string, boolean>
+    Map<string, McpToolAnnotations>
   >();
   private readonly pendingConnects = new WeakMap<McpClient, Promise<void>>();
   private discoveries = new Map<string, ServerDiscovery>();
@@ -318,7 +364,7 @@ export class Manager {
       const client = new McpClient({
         transport: transportFor(name, transport, this.oauth),
       });
-      this.readOnlyHints.set(client, trackReadOnlyHints(client));
+      this.toolAnnotations.set(client, trackToolAnnotations(client));
       next.set(name, client);
     }
     this.instances = next;
@@ -426,12 +472,14 @@ export class Manager {
     entry.ready = (async () => {
       try {
         await this.connectClient(client);
-        const hints = this.readOnlyHints.get(client);
+        const annotations = this.toolAnnotations.get(client);
         const wrap = (tools: Tool[]) =>
-          tools.map(
-            (tool) =>
-              new PrefixedMcpTool(name, tool, hints?.get(tool.name) === true),
-          );
+          tools.map((tool) => {
+            if (!annotations?.has(tool.name)) {
+              return new PrefixedMcpTool(name, tool, { readOnlyHint: false });
+            }
+            return new PrefixedMcpTool(name, tool, annotations.get(tool.name));
+          });
         entry.tools = wrap(await client.listTools());
         client.onToolsChanged = (_previous, tools) => {
           if (this.discoveries.get(name) !== entry) {
@@ -911,7 +959,9 @@ export class Manager {
           input_preview: request.preview,
           options: [
             { id: "allow_once", label: "Allow once" },
-            { id: "allow_always", label: "Always allow" },
+            ...(request.allowAlways === false
+              ? []
+              : [{ id: "allow_always", label: "Always allow" }]),
             { id: "deny", label: "Deny" },
           ],
           meta: {

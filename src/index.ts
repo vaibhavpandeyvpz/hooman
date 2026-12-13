@@ -140,7 +140,10 @@ export type {
   Stdio,
   StreamableHttp,
 } from "./core/mcp/types.js";
-export { PrefixedMcpTool } from "./core/mcp/prefixed-mcp-tool.js";
+export {
+  PrefixedMcpTool,
+  type McpToolAnnotations,
+} from "./core/mcp/prefixed-mcp-tool.js";
 
 export {
   createAskUserTools,
@@ -326,9 +329,13 @@ export type {
 
 export {
   INTERNAL_ALWAYS_ALLOWED as TOOL_APPROVAL_INTERNAL_ALWAYS_ALLOWED,
+  getToolVisibilityOptions,
   isImplicitlyAllowed,
   isToolVisible,
+  nonAgentModeMcpRejectionMessage,
   planModeWriteEditRejectionMessage,
+  requiresExplicitMcpApproval,
+  type ToolVisibilityOptions,
 } from "./core/state/tool-approvals.js";
 export {
   Allowlist,

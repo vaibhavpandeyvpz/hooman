@@ -83,7 +83,15 @@ export function createAcpToolApprovalIntervention(
       });
     },
     ask: async (request, event) => {
-      const title = toolDisplayTitle(request.toolName, event.tool);
+      const resolvedTool =
+        event.selectedTool ??
+        (event.tool?.name === request.toolName ? event.tool : undefined);
+      const toolDescription =
+        request.description ?? resolvedTool?.description?.trim();
+      const title =
+        toolDescription && toolDescription.length <= 120
+          ? `${request.toolName}: ${toolDescription}`
+          : toolDisplayTitle(request.toolName, resolvedTool);
       const kind = inferToolKind(request.toolName);
       const locations = toolCallLocationsFromInput(
         request.toolName,
@@ -99,7 +107,10 @@ export function createAcpToolApprovalIntervention(
       const targetName = modeDisplayName(request.targetMode ?? "agent");
       const startsFreshPlan = request.switchModeAction === "start_fresh_plan";
 
-      // switch_mode: no "always allow". Other tools keep the usual trio.
+      const allowAlways = !isSwitchMode && request.allowAlways !== false;
+
+      // switch_mode and per-call-only tools (e.g. unannotated MCP tools
+      // outside agent mode): omit "always allow".
       const options: PermissionOption[] = isSwitchMode
         ? [
             {
@@ -123,11 +134,15 @@ export function createAcpToolApprovalIntervention(
               name: "Allow once",
               optionId: "allow_once",
             },
-            {
-              kind: "allow_always" as const,
-              name: "Always allow",
-              optionId: "allow_always",
-            },
+            ...(allowAlways
+              ? [
+                  {
+                    kind: "allow_always" as const,
+                    name: "Always allow",
+                    optionId: "allow_always",
+                  },
+                ]
+              : []),
             {
               kind: "reject_once" as const,
               name: "Reject",
@@ -139,7 +154,6 @@ export function createAcpToolApprovalIntervention(
       // (which folds them together for display), so clients that relay to a
       // plain-text channel (e.g. the daemon) can build their own minimal
       // "tool name + description + input" message instead of re-parsing it.
-      const toolDescription = event.tool?.description?.trim();
 
       let response;
       try {
@@ -180,7 +194,7 @@ export function createAcpToolApprovalIntervention(
         return "allow";
       }
       if (response.outcome.optionId === "allow_always") {
-        return "always";
+        return allowAlways ? "always" : "allow";
       }
       if (isSwitchMode) {
         return {

@@ -10,6 +10,10 @@ import {
   getActiveMcpToolNames,
 } from "../state/active-mcp-tools.js";
 import { getModeState } from "../state/session-mode.js";
+import {
+  getToolVisibilityOptions,
+  isToolVisible,
+} from "../state/tool-approvals.js";
 import type { Manager as McpManager } from "../mcp/index.js";
 
 /** How long discovery tools wait for MCP servers that are still connecting. */
@@ -253,16 +257,22 @@ export function createMcpDiscoveryTools(
         const agent = context.agent;
         const mode = getModeState(agent).mode;
         const active = new Set(getActiveMcpToolNames(agent));
-        const isBuiltIn = (name: string) =>
-          !catalog.get(name) && agent.toolRegistry.get(name) !== undefined;
+        const getBuiltIn = (name: string) => {
+          const tool = agent.toolRegistry.get(name);
+          if (!tool) {
+            return undefined;
+          }
+          if (
+            catalog.get(name)?.tool === tool ||
+            getToolVisibilityOptions(tool)?.isMcpTool
+          ) {
+            return undefined;
+          }
+          return tool;
+        };
         const unknown = input.names.some((rawName) => {
           const name = rawName.trim();
-          return (
-            name &&
-            !active.has(name) &&
-            !isBuiltIn(name) &&
-            !catalog.activatable(name, mode)
-          );
+          return Boolean(name && !catalog.get(name) && !getBuiltIn(name));
         });
         // Only wait on still-connecting servers when a requested tool is not
         // in the catalog yet; it may belong to one of them.
@@ -270,20 +280,43 @@ export function createMcpDiscoveryTools(
         const activated: string[] = [];
         const alreadyActive: string[] = [];
         const skipped: Array<{ name: string; reason: string }> = [];
+        const seen = new Set<string>();
         for (const rawName of input.names) {
           const name = rawName.trim();
-          if (!name) {
+          if (!name || seen.has(name)) {
             continue;
           }
-          if (active.has(name) || isBuiltIn(name)) {
-            alreadyActive.push(name);
+          seen.add(name);
+          const builtIn = getBuiltIn(name);
+          if (builtIn) {
+            if (isToolVisible(mode, name, getToolVisibilityOptions(builtIn))) {
+              alreadyActive.push(name);
+            } else {
+              skipped.push({
+                name,
+                reason: "Tool is not available in the current session mode.",
+              });
+            }
             continue;
           }
-          if (!catalog.activatable(name, mode)) {
+          const entry = catalog.get(name);
+          if (!entry) {
             skipped.push({ name, reason: "Unknown MCP tool." });
             continue;
           }
+          if (!catalog.activatable(name, mode)) {
+            skipped.push({
+              name,
+              reason: "MCP tool is not available in the current session mode.",
+            });
+            continue;
+          }
+          if (active.has(name)) {
+            alreadyActive.push(name);
+            continue;
+          }
           activateMcpTool(agent, name);
+          active.add(name);
           activated.push(name);
         }
         return {

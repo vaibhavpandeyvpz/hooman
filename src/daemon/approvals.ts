@@ -89,11 +89,15 @@ async function relayToolApproval(
   }
   try {
     const { name, description } = extractToolMeta(request);
+    const allowAlways = Boolean(
+      pickOptionByKind(request.options, "allow_always"),
+    );
     const behavior = await manager.requestChannelPermission(origin.server, {
       requestId: crypto.randomUUID(),
       tool: name,
       description,
       preview: inputPreview(request.toolCall.rawInput),
+      allowAlways,
       source: origin.source,
       user: origin.user,
       session: origin.session,

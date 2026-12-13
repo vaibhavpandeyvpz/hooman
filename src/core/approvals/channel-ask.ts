@@ -103,6 +103,7 @@ export function createChannelPermissionAsk(
           TOOL_DESCRIPTION_PREVIEW_LIMIT,
         ),
         preview: inputPreview(request.input),
+        allowAlways: request.allowAlways,
         source: origin.source,
         user: origin.user,
         session: origin.session,
@@ -113,7 +114,7 @@ export function createChannelPermissionAsk(
         return "allow";
       }
       if (behavior === "allow_always") {
-        return "always";
+        return request.allowAlways === false ? "allow" : "always";
       }
       return {
         decision: "reject",

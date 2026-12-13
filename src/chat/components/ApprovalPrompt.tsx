@@ -95,12 +95,16 @@ export function ApprovalPrompt({ request, onDecision }: ApprovalPromptProps) {
     );
   }
 
+  const allowAlways = request?.allowAlways !== false;
+
   return (
     <Box flexDirection="column">
       <SelectInput<ApprovalDecision>
         items={[
           { label: "Allow", value: "allow" },
-          { label: "Always", value: "always" },
+          ...(allowAlways
+            ? [{ label: "Always", value: "always" as const }]
+            : []),
           { label: "Deny", value: "reject" },
         ]}
         onSelect={(item) => onDecision(item.value)}

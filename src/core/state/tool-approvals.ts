@@ -263,10 +263,118 @@ export function isImplicitlyAllowed(
   );
 }
 
+export type ToolVisibilityOptions = {
+  isMcpTool?: boolean;
+  mcpReadOnlyHint?: boolean;
+  mcpDestructiveHint?: boolean;
+};
+
+export function getToolVisibilityOptions(
+  tool: unknown,
+): ToolVisibilityOptions | undefined {
+  if (!tool || typeof tool !== "object") {
+    return undefined;
+  }
+  const candidate = tool as {
+    isMcpTool?: unknown;
+    mcpReadOnlyHint?: unknown;
+    mcpDestructiveHint?: unknown;
+    mcpClient?: unknown;
+    toolSpec?: {
+      annotations?: {
+        readOnlyHint?: unknown;
+        destructiveHint?: unknown;
+      };
+    };
+  };
+  if (candidate.isMcpTool === false) {
+    return undefined;
+  }
+  const hasExplicitHints =
+    "mcpReadOnlyHint" in candidate || "mcpDestructiveHint" in candidate;
+  const isStrandsMcpTool =
+    "mcpClient" in candidate &&
+    candidate.mcpClient !== null &&
+    candidate.mcpClient !== undefined;
+  const isMcp =
+    candidate.isMcpTool === true || hasExplicitHints || isStrandsMcpTool;
+  if (!isMcp) {
+    return undefined;
+  }
+  const specAnnotations = candidate.toolSpec?.annotations;
+  const rawReadOnlyHint = hasExplicitHints
+    ? candidate.mcpReadOnlyHint
+    : specAnnotations?.readOnlyHint;
+  const rawDestructiveHint = hasExplicitHints
+    ? candidate.mcpDestructiveHint
+    : specAnnotations?.destructiveHint;
+  return {
+    isMcpTool: true,
+    ...(typeof rawReadOnlyHint === "boolean"
+      ? { mcpReadOnlyHint: rawReadOnlyHint }
+      : {}),
+    ...(typeof rawDestructiveHint === "boolean"
+      ? { mcpDestructiveHint: rawDestructiveHint }
+      : {}),
+  };
+}
+
+/**
+ * Outside `agent` mode, reject MCP tools that explicitly advertise non-read-only
+ * or destructive behavior (`annotations.readOnlyHint === false` or
+ * `annotations.destructiveHint === true`) before yolo or allowlist grants can
+ * auto-approve them.
+ */
+export function nonAgentModeMcpRejectionMessage(
+  agent: AgentLike,
+  toolName: string,
+  tool?: unknown,
+): string | null {
+  const mode = getModeState(agent).mode;
+  if (mode === "agent") {
+    return null;
+  }
+  const options = getToolVisibilityOptions(tool);
+  if (!options?.isMcpTool) {
+    return null;
+  }
+  if (
+    options.mcpDestructiveHint === true ||
+    options.mcpReadOnlyHint === false
+  ) {
+    return `In ${mode} mode, MCP tool "${toolName}" was rejected automatically: tools marked non-read-only or destructive are only allowed in agent mode.`;
+  }
+  return null;
+}
+
+/**
+ * True when an MCP tool lacks an explicit `annotations.readOnlyHint === true`
+ * attestation (or carries `destructiveHint === true`) outside `agent` mode.
+ * Unannotated MCP tools remain discoverable outside `agent` mode so real-world
+ * read-only MCP servers that omit optional `ToolAnnotations` still work, but
+ * every call outside `agent` mode must obtain explicit human approval rather
+ * than auto-running via `--yolo` or a persisted tool-wide allowlist rule.
+ */
+export function requiresExplicitMcpApproval(
+  mode: SessionMode,
+  tool?: unknown,
+): boolean {
+  if (mode === "agent") {
+    return false;
+  }
+  const options = getToolVisibilityOptions(tool);
+  if (!options?.isMcpTool) {
+    return false;
+  }
+  return (
+    options.mcpReadOnlyHint !== true || options.mcpDestructiveHint === true
+  );
+}
+
 export function isToolVisible(
   mode: SessionMode,
   toolName: string,
-  options?: { mcpReadOnlyHint?: boolean },
+  options?: ToolVisibilityOptions,
 ): boolean {
   const visibleTools = getModeTools(mode);
   if (!visibleTools) {
@@ -275,13 +383,32 @@ export function isToolVisible(
   if (visibleTools.includes(toolName)) {
     return true;
   }
-  // Read-only MCP tools stay available in every mode.
-  if (options?.mcpReadOnlyHint === true) {
+  // Built-in tools listed on another mode's allowlist stay restricted to those modes.
+  if (isModeListedTool(toolName)) {
+    return false;
+  }
+  // Dynamic / MCP tools (not on any mode allowlist) are all available in agent.
+  if (mode === "agent") {
     return true;
   }
-  // Dynamic / MCP tools (not on any mode allowlist) remain available in agent.
-  if (mode === "agent" && !isModeListedTool(toolName)) {
-    return true;
+  if (!options || options.isMcpTool === false) {
+    return false;
   }
-  return false;
+  const hasMcpContext =
+    options.isMcpTool === true ||
+    "mcpReadOnlyHint" in options ||
+    "mcpDestructiveHint" in options;
+  if (!hasMcpContext) {
+    return false;
+  }
+  // MCP tools stay available outside agent mode unless the server explicitly
+  // marks them non-read-only or destructive (many read-only MCP servers omit
+  // optional ToolAnnotations altogether).
+  if (
+    options.mcpDestructiveHint === true ||
+    options.mcpReadOnlyHint === false
+  ) {
+    return false;
+  }
+  return true;
 }

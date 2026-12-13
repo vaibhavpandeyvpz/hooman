@@ -5,13 +5,21 @@ import {
   type OnError,
 } from "@strands-agents/sdk";
 import fs from "node:fs/promises";
+import {
+  catalogEntryMatchesTool,
+  getAgentMcpToolCatalog,
+  getCatalogEntryVisibilityOptions,
+  type ToolCatalogEntry,
+} from "../agent/mcp-tool-catalog.js";
 import { getModeDefinition } from "../modes/definitions.js";
 import { getPlanState } from "../state/plan.js";
 import { getModeState } from "../state/session-mode.js";
 import {
   INTERNAL_ALWAYS_ALLOWED,
   isImplicitlyAllowed,
+  nonAgentModeMcpRejectionMessage,
   planModeWriteEditRejectionMessage,
+  requiresExplicitMcpApproval,
   SWITCH_MODE_TOOL,
 } from "../state/tool-approvals.js";
 import { isYoloEnabled } from "../state/yolo.js";
@@ -45,6 +53,12 @@ export type ToolApprovalRequest = {
   targetMode?: string;
   /** Human-visible operation represented by this switch request. */
   switchModeAction?: SwitchModeApprovalAction;
+  /**
+   * Whether frontends may offer a persistent "Always allow" option for this
+   * prompt. False for {@link SWITCH_MODE_TOOL} and for unannotated MCP tools
+   * outside `agent` mode (which require per-call confirmation).
+   */
+  allowAlways?: boolean;
 };
 
 type ToolApprovalCallbacks = {
@@ -142,6 +156,55 @@ function toRejectReason(toolName: string, result: ToolApprovalResult): string {
   return `Tool "${toolName}" was rejected by the user.`;
 }
 
+type AgentToolRegistryLike = {
+  get?: (name: string) => unknown;
+  catalogEntry?: (name: string) => Partial<ToolCatalogEntry> | undefined;
+};
+
+function resolveToolForEvent(
+  event: BeforeToolCallEvent,
+  toolName: string,
+): {
+  activeTool: BeforeToolCallEvent["tool"];
+  catalogEntry: Partial<ToolCatalogEntry> | undefined;
+  catalogTool: unknown;
+  hasLiveRegistry: boolean;
+} {
+  const registry = (
+    event.agent as unknown as { toolRegistry?: AgentToolRegistryLike }
+  ).toolRegistry;
+  const hasLiveRegistry =
+    Boolean(registry) && typeof registry?.get === "function";
+  const isSelectedTool = Boolean(event.selectedTool);
+
+  let activeTool: BeforeToolCallEvent["tool"];
+  if (event.selectedTool) {
+    activeTool = event.selectedTool;
+  } else if (event.tool && event.tool.name === toolName) {
+    activeTool = event.tool;
+  } else if (hasLiveRegistry) {
+    activeTool = registry!.get!(toolName) as BeforeToolCallEvent["tool"];
+  } else {
+    activeTool = event.tool;
+  }
+
+  const lookupName = activeTool?.name ?? toolName;
+  const catalog = getAgentMcpToolCatalog(event.agent);
+  const candidateEntry =
+    catalog?.get(lookupName) ??
+    (typeof registry?.catalogEntry === "function"
+      ? registry.catalogEntry(lookupName)
+      : undefined);
+  const catalogEntry =
+    candidateEntry &&
+    catalogEntryMatchesTool(candidateEntry, activeTool, isSelectedTool)
+      ? candidateEntry
+      : undefined;
+  const catalogTool = catalogEntry?.tool;
+
+  return { activeTool, catalogEntry, catalogTool, hasLiveRegistry };
+}
+
 export class HoomanToolApprovalIntervention extends InterventionHandler {
   public readonly name = "hooman:tool-approval";
   /** Fail closed: a throwing approval backend rejects the call. */
@@ -167,14 +230,32 @@ export class HoomanToolApprovalIntervention extends InterventionHandler {
     | ReturnType<typeof InterventionActions.deny>
   > {
     const toolName = event.toolUse.name;
-    let request = this.buildRequest(event);
+    const { activeTool, catalogEntry, catalogTool, hasLiveRegistry } =
+      resolveToolForEvent(event, toolName);
+    const inspectedTool = activeTool ?? catalogTool;
+    const visibilityTarget =
+      catalogEntry &&
+      typeof catalogEntry.readOnly === "boolean" &&
+      Array.isArray(catalogEntry.modes) &&
+      catalogEntry.tool
+        ? getCatalogEntryVisibilityOptions(
+            catalogEntry as Pick<
+              ToolCatalogEntry,
+              "readOnly" | "readOnlyHint" | "destructiveHint" | "modes" | "tool"
+            >,
+          )
+        : inspectedTool;
+    const effectiveToolName = activeTool?.name ?? toolName;
+    const nameMatchesActiveTool = !activeTool || activeTool.name === toolName;
+    let request = this.buildRequest(event, effectiveToolName, inspectedTool);
     const currentMode = getModeState(event.agent).mode;
     // Every switch_mode call (enter plan, leave plan, ask↔agent, etc.) must
     // prompt — never skip via yolo, INTERNAL_ALWAYS_ALLOWED, implicit paths,
     // or a persisted allowlist entry.
-    const isSwitchMode = toolName === SWITCH_MODE_TOOL;
+    const isSwitchMode =
+      toolName === SWITCH_MODE_TOOL || effectiveToolName === SWITCH_MODE_TOOL;
     const leavingPlan = isLeavingPlanMode(
-      toolName,
+      effectiveToolName,
       event.toolUse.input,
       currentMode,
     );
@@ -196,6 +277,7 @@ export class HoomanToolApprovalIntervention extends InterventionHandler {
         targetMode === "plan" &&
         !getPlanState(event.agent).planFile;
       if (
+        nameMatchesActiveTool &&
         targetMode === currentMode &&
         !startsFreshPlan &&
         !missingPlanDocument
@@ -207,7 +289,7 @@ export class HoomanToolApprovalIntervention extends InterventionHandler {
 
     const planReject = planModeWriteEditRejectionMessage(
       event.agent,
-      toolName,
+      effectiveToolName,
       event.toolUse.input,
     );
     if (planReject) {
@@ -215,12 +297,38 @@ export class HoomanToolApprovalIntervention extends InterventionHandler {
       return InterventionActions.deny(planReject);
     }
 
+    const mcpReject = nonAgentModeMcpRejectionMessage(
+      event.agent,
+      effectiveToolName,
+      visibilityTarget,
+    );
+    if (mcpReject) {
+      await this.onRejected?.(request, event, mcpReject);
+      return InterventionActions.deny(mcpReject);
+    }
+
+    if (!isSwitchMode && !activeTool && hasLiveRegistry) {
+      // Tool is neither registered/visible nor activated in the live registry;
+      // let the SDK report "not found in registry" without popping a phantom
+      // approval prompt or persisting a tool-wide allowlist rule.
+      return InterventionActions.proceed();
+    }
+
+    const forceExplicitApproval =
+      isSwitchMode ||
+      requiresExplicitMcpApproval(currentMode, visibilityTarget);
+    request = {
+      ...request,
+      allowAlways: !forceExplicitApproval,
+    };
+
     if (
-      !isSwitchMode &&
+      !forceExplicitApproval &&
       (isYoloEnabled(event.agent) ||
-        INTERNAL_ALWAYS_ALLOWED.has(toolName) ||
-        isImplicitlyAllowed(toolName, event.toolUse.input, currentMode) ||
-        getAllowlist().isAllowed(toolName, event.toolUse.input))
+        (nameMatchesActiveTool &&
+          (INTERNAL_ALWAYS_ALLOWED.has(toolName) ||
+            isImplicitlyAllowed(toolName, event.toolUse.input, currentMode) ||
+            getAllowlist().isAllowed(toolName, event.toolUse.input))))
     ) {
       await this.onApproved?.(request, event, "auto");
       return InterventionActions.proceed();
@@ -240,24 +348,35 @@ export class HoomanToolApprovalIntervention extends InterventionHandler {
       return InterventionActions.proceed();
     }
     if (result === "always") {
-      // switch_mode must never persist "always allow" — treat as one-shot allow.
-      if (isSwitchMode) {
+      // switch_mode and unverified MCP tools outside agent mode must never
+      // persist a tool-wide "always allow" — treat as one-shot allow.
+      if (forceExplicitApproval) {
         await this.onApproved?.(request, event, "allow");
         return InterventionActions.proceed();
       }
-      getAllowlist().allowAlways(toolName, event.toolUse.input);
+      getAllowlist().allowAlways(effectiveToolName, event.toolUse.input);
       await this.onApproved?.(request, event, "always");
       return InterventionActions.proceed();
     }
 
-    const reason = toRejectReason(toolName, result);
+    const reason = toRejectReason(effectiveToolName, result);
     await this.onRejected?.(request, event, reason);
     return InterventionActions.deny(reason);
   }
 
-  private buildRequest(event: BeforeToolCallEvent): ToolApprovalRequest {
-    const toolName = event.toolUse.name;
-    const description = event.tool?.description?.trim();
+  private buildRequest(
+    event: BeforeToolCallEvent,
+    toolName: string,
+    resolvedTool?: unknown,
+  ): ToolApprovalRequest {
+    const fallbackTool =
+      event.selectedTool ??
+      (event.tool?.name === toolName ? event.tool : undefined);
+    const rawDescription = (
+      (resolvedTool ?? fallbackTool) as { description?: unknown } | undefined
+    )?.description;
+    const description =
+      typeof rawDescription === "string" ? rawDescription.trim() : undefined;
     const inputPreview = previewInput(event.toolUse.input);
     return {
       toolName,

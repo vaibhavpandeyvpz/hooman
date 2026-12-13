@@ -129,11 +129,12 @@ function createTools({
   // each server finishes, so startup never waits on them.
   const syncMcpCatalog = () => {
     catalog.replace(
-      manager
-        .discoveredTools()
-        .map((tool) =>
-          McpToolCatalog.buildEntry(tool, tool.server, tool.mcpReadOnlyHint),
-        ),
+      manager.discoveredTools().map((tool) =>
+        McpToolCatalog.buildEntry(tool, tool.server, {
+          readOnlyHint: tool.mcpReadOnlyHint,
+          destructiveHint: tool.mcpDestructiveHint,
+        }),
+      ),
     );
   };
   manager.onDiscoveryChange(syncMcpCatalog);
@@ -312,7 +313,7 @@ export async function create(
     // Interventions run in order and a deny short-circuits the rest, so the
     // policy guards go first: blocked calls never reach the approval prompt.
     interventions: [
-      new ToolVisibilityIntervention(),
+      new ToolVisibilityIntervention(catalog),
       new GitignoreGuardIntervention(),
       ...(meta.interventions ?? []),
     ],

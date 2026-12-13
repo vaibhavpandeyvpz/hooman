@@ -43,4 +43,5 @@ export interface ApprovalRequest {
   currentMode?: string;
   targetMode?: string;
   switchModeAction?: "switch" | "start_fresh_plan";
+  allowAlways?: boolean;
 }
