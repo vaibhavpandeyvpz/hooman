@@ -316,6 +316,7 @@ export class Manager {
     ];
     for (const { name, transport } of transports) {
       const client = new McpClient({
+        applicationName: "Hooman",
         transport: transportFor(name, transport, this.oauth),
       });
       this.readOnlyHints.set(client, trackReadOnlyHints(client));
