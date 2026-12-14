@@ -24,6 +24,7 @@ import type { Manager as McpManager } from "../mcp/index.js";
 import type { System as SystemPrompt } from "../prompts/index.js";
 import { FlatFileStorage } from "../sessions/flat-file-storage.js";
 import { LazySessionManager } from "../sessions/lazy-session-manager.js";
+import { createSessionSearchTool } from "../tools/search-sessions.js";
 import {
   createSubagentTools,
   createSubagentRegistry,
@@ -255,7 +256,8 @@ export async function create(
     const metadata = await resolveLiveMetadata(name);
     return metadata?.modality;
   }
-  const ctx = createContext(sessionId, config.compaction);
+  const sessionsRoot = sessionsPath();
+  const ctx = createContext(sessionId, config.compaction, sessionsRoot);
   const {
     plugins: contextPlugins = [],
     contextManager,
@@ -295,6 +297,17 @@ export async function create(
     resolveMetadata: (name) => resolveLiveMetadata(name),
     manager: mcp.manager,
   });
+
+  const lazySessionManager = contextPlugins.find(
+    (plugin) => plugin instanceof LazySessionManager,
+  );
+  tools.push(
+    createSessionSearchTool(sessionsRoot, (agent) => ({
+      sessionId:
+        sessionManager?.sessionId ?? lazySessionManager?.getSessionId(agent),
+      userId: sessionManager ? userId : agent.appState.get("userId"),
+    })),
+  );
 
   const agent = new Agent({
     name: config.name,
@@ -383,6 +396,7 @@ function applyContextWindow(
 export function createContext(
   sessionId: string | undefined,
   compaction: CompactionConfig,
+  sessionsRoot = sessionsPath(),
 ): {
   plugins: Plugin[];
   contextManager: ContextManager;
@@ -395,7 +409,7 @@ export function createContext(
     strategies: createContextStrategies(compaction),
     archive: { storage: new LocalFileStorage(offloadedContentPath()) },
   });
-  const storage = new FlatFileStorage(sessionsPath());
+  const storage = new FlatFileStorage(sessionsRoot);
   const memoryManager = createMemoryManager();
 
   if (!sessionId) {

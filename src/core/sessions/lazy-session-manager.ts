@@ -77,16 +77,16 @@ export class LazySessionManager implements Plugin {
 
   private location(agent: LocalAgent): SnapshotLocation {
     return {
-      sessionId: sanitize(this.resolveSessionId(agent)),
+      sessionId: this.getSessionId(agent),
       scope: "agent",
       scopeId: this.scopeId,
     };
   }
 
-  private resolveSessionId(agent: LocalAgent): string {
+  getSessionId(agent: LocalAgent): string {
     const raw = agent.appState.get(this.appStateKey);
     const candidate = typeof raw === "string" ? raw.trim() : "";
-    return candidate.length > 0 ? candidate : this.defaultSessionId;
+    return candidate.length > 0 ? sanitize(candidate) : this.defaultSessionId;
   }
 
   private async restore(agent: LocalAgent): Promise<void> {
