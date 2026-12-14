@@ -1,5 +1,6 @@
+import { isAbsolute, relative, sep } from "node:path";
 import type { LocalAgent } from "@strands-agents/sdk";
-import { getAgentSkills } from "./plugin.js";
+import { builtInSkillsPath, getAgentSkills } from "./plugin.js";
 
 export type SkillCommand = {
   name: string;
@@ -15,9 +16,9 @@ function summarize(description: string): string {
 }
 
 /**
- * Skills exposed as `/name` slash commands: deduped by (case-insensitive)
- * name, sorted alphabetically, and never shadowing a `reserved` built-in
- * command such as `/compact` or `/init`.
+ * Non-bundled skills exposed as `/name` slash commands: deduped by
+ * case-insensitive name, sorted alphabetically, and never shadowing a
+ * `reserved` command such as `/compact` or `/init`.
  */
 export async function listSkillCommands(
   agent: LocalAgent,
@@ -25,7 +26,18 @@ export async function listSkillCommands(
 ): Promise<SkillCommand[]> {
   const taken = new Set([...reserved].map((name) => name.toLowerCase()));
   const commands = new Map<string, SkillCommand>();
+  const bundledRoot = builtInSkillsPath();
   for (const skill of await getAgentSkills(agent)) {
+    if (skill.path) {
+      const fromBundledRoot = relative(bundledRoot, skill.path);
+      if (
+        fromBundledRoot !== ".." &&
+        !fromBundledRoot.startsWith(`..${sep}`) &&
+        !isAbsolute(fromBundledRoot)
+      ) {
+        continue;
+      }
+    }
     const name = skill.name.trim().toLowerCase();
     if (!COMMAND_NAME.test(name) || taken.has(name)) {
       continue;
