@@ -71,7 +71,7 @@ While background jobs are running, the composer chrome also shows a compact coun
 
 ## `hooman exec`
 
-Run a single prompt once, without an interactive session. Accepts the same shared flags as `chat` (`--session`, `--continue`, `--mode`, `--effort`, `--model`, `--yolo`).
+Run a single prompt once, without an interactive session. Accepts the same shared flags as `chat` (`--session`, `--continue`, `--mode`, `--effort`, `--model`, `--yolo`). Choose the mode with `--mode` before starting the run; `switch_mode` is unavailable in `exec`, even with `--yolo`.
 
 ```bash
 hooman exec "Summarize the current repository"

@@ -13,7 +13,6 @@ async function promptForApproval(
   description: string | undefined,
   inputPreview: string,
 ): Promise<ToolApprovalResult> {
-  const isSwitchMode = toolName === SWITCH_MODE_TOOL;
   const rl = createInterface({ input: stdin, output: stdout });
   try {
     stdout.write(`\nTool approval required\n`);
@@ -22,11 +21,7 @@ async function promptForApproval(
       stdout.write(`Description: ${description}\n`);
     }
     stdout.write(`Input:\n${inputPreview}\n`);
-    stdout.write(
-      isSwitchMode
-        ? `Options: [a]llow once, [r]eject\n`
-        : `Options: [a]llow once, [r]eject, [A]lways allow\n`,
-    );
+    stdout.write(`Options: [a]llow once, [r]eject, [A]lways allow\n`);
     while (true) {
       const answer = (await rl.question("> ")).trim();
       if (answer === "a" || answer === "allow" || answer === "") {
@@ -35,10 +30,10 @@ async function promptForApproval(
       if (answer === "r" || answer === "reject") {
         return "reject";
       }
-      if (!isSwitchMode && (answer === "A" || answer === "always")) {
+      if (answer === "A" || answer === "always") {
         return "always";
       }
-      stdout.write(isSwitchMode ? "Enter a or r.\n" : "Enter a, r, or A.\n");
+      stdout.write("Enter a, r, or A.\n");
     }
   } finally {
     rl.close();
@@ -48,6 +43,12 @@ async function promptForApproval(
 export function createToolApprovalIntervention() {
   return new HoomanToolApprovalIntervention({
     ask: async (request) => {
+      if (request.toolName === SWITCH_MODE_TOOL) {
+        return {
+          decision: "reject",
+          reason: "Session mode cannot be changed during hooman exec.",
+        };
+      }
       if (!canPromptForApproval()) {
         return {
           decision: "reject",

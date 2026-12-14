@@ -17,6 +17,7 @@ import {
 import { createSkillsRegistry } from "./skills/index.js";
 import type { Registry } from "./skills/index.js";
 import { system as createSystemPrompt } from "./prompts/index.js";
+import type { SystemMode } from "./prompts/system.js";
 import { basePath, instructionsMdPath } from "./utils/paths.js";
 import { lookupCommandPath } from "./utils/command-path.js";
 
@@ -36,7 +37,7 @@ export type BootstrapMeta = {
   acp?: AcpMeta;
 };
 
-export type BootstrapMode = "default" | "daemon" | "acp";
+export type BootstrapMode = SystemMode;
 
 export type AcpMeta = {
   mcpServers?: NamedMcpTransport[];
@@ -124,6 +125,7 @@ export async function bootstrap(
     sessionId: meta?.sessionId,
     yolo: meta?.yolo,
     mode: meta?.mode,
+    fixedMode: mode === "exec",
     interventions,
     onSessionTitle: meta?.onSessionTitle,
   });

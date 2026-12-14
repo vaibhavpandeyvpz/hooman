@@ -44,7 +44,7 @@ const HARNESS_PROMPT_FILES = [
   { key: "guardrails", file: "guardrails.md" },
 ] as const;
 
-export type SystemMode = "default" | "daemon" | "acp";
+export type SystemMode = "default" | "daemon" | "acp" | "exec";
 
 const SECTION_BREAK = "\n\n---\n\n";
 
@@ -94,6 +94,8 @@ export class System {
           return this.config.tools.shell.enabled;
         case "subagents.md":
           return this.config.tools.subagents.enabled;
+        case "switch-mode.md":
+          return this.mode !== "exec";
         case "daemon.md":
           return this.mode === "daemon";
         // Daemon jobs have no interactive user; the tool would only report

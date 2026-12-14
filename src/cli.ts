@@ -384,7 +384,7 @@ addCliAgentBootstrapOptions(execCommand, "interactive").action(
       agent,
       mcp: { manager },
     } = await bootstrap(
-      "default",
+      "exec",
       {
         userId: "default",
         sessionId,

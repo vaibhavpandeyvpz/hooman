@@ -86,6 +86,7 @@ const agentSessionManagers = new WeakMap<Agent, SessionManager>();
 
 type ToolRegistryContext = {
   config: Config;
+  fixedMode: boolean;
   systemPrompt: string;
   createModel: (name?: string) => ReturnType<ModelProvider["create"]>;
   resolveModality: (
@@ -97,6 +98,7 @@ type ToolRegistryContext = {
 
 function createTools({
   config,
+  fixedMode,
   systemPrompt,
   createModel,
   resolveModality,
@@ -119,7 +121,7 @@ function createTools({
     ...createDesignPreviewTools(),
     ...createExportTools(),
     ...createThinkingTools(),
-    createSwitchModeTool(),
+    ...(fixedMode ? [] : [createSwitchModeTool()]),
   ];
 
   const catalog = new McpToolCatalog();
@@ -176,6 +178,7 @@ export async function create(
     /** Auto-approve tools (CLI `--yolo`, ACP toggle); stored on {@link Agent.appState}. */
     yolo?: boolean;
     mode?: SessionMode;
+    fixedMode?: boolean;
     interventions?: InterventionHandler[];
     /** Notified when the session-title plugin generates a title (e.g. ACP `session_info_update`). */
     onSessionTitle?: SessionTitleCallback;
@@ -260,7 +263,8 @@ export async function create(
     ...agentContext
   } = ctx;
   const skillsPlugin = createAgentSkillsPlugin();
-  const sessionModePlugin = createSessionModePromptPlugin();
+  const fixedMode = meta.fixedMode ?? false;
+  const sessionModePlugin = createSessionModePromptPlugin(fixedMode);
   // Insert prompt-cache breakpoints for providers that require them (Anthropic,
   // Bedrock). `config.llm` is read per call so runtime model switches apply.
   const promptCachePlugin = createPromptCachePlugin({
@@ -284,6 +288,7 @@ export async function create(
 
   const { tools, catalog } = createTools({
     config,
+    fixedMode,
     systemPrompt,
     createModel: (name) => createLiveModel(name),
     resolveModality: (name) => resolveLiveModality(name),

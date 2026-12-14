@@ -52,6 +52,7 @@ export function snapshotAppStateForSessionModePrompt(agent: {
 function renderModePrompt(
   config: ModeDefinition,
   state: Record<string, unknown>,
+  fixedMode: boolean,
 ): string {
   let compiled = cachedModeTemplates.get(config.id);
   if (!compiled) {
@@ -62,28 +63,31 @@ function renderModePrompt(
     compiled = compile(source, { strict: false });
     cachedModeTemplates.set(config.id, compiled);
   }
-  return compiled({ state }).trim();
+  return compiled({ state, fixedMode }).trim();
 }
 
 export function renderSessionModePrompt(
   mode: SessionMode,
   sessionModeState: Record<string, unknown> = {},
+  fixedMode = false,
 ): string {
   const config = getModeDefinition(mode);
   if (!config) {
     return "";
   }
-  return renderModePrompt(config, sessionModeState);
+  return renderModePrompt(config, sessionModeState, fixedMode);
 }
 
-export function createSessionModePromptPlugin(): ContextInjector {
+export function createSessionModePromptPlugin(
+  fixedMode = false,
+): ContextInjector {
   return new ContextInjector({
     name: "hooman:session-mode-prompt",
     trigger: "userTurn",
     renderContent: async ({ agent }) => {
       const mode = getModeState(agent).mode;
       const sessionModeState = snapshotAppStateForSessionModePrompt(agent);
-      return renderSessionModePrompt(mode, sessionModeState);
+      return renderSessionModePrompt(mode, sessionModeState, fixedMode);
     },
   });
 }
