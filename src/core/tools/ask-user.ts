@@ -1,3 +1,7 @@
+import { rmSync } from "node:fs";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { tool } from "@strands-agents/sdk";
 import type { JSONValue, ToolContext } from "@strands-agents/sdk";
 import { z } from "zod";
@@ -22,6 +26,8 @@ export type AskUserRequest = {
   question: string;
   /** 2–6 answer choices, in display order. */
   options: string[];
+  /** Request masked text entry instead of choices. */
+  secret?: boolean;
   /** Tool-use id of the `ask_user` call, for frontends that key UI on it. */
   toolUseId?: string;
   /** Turn cancel signal; backends should resolve as dismissed on abort. */
@@ -34,6 +40,7 @@ export type AskUserResponse =
       /** One of {@link AskUserRequest.options} or free text typed by the user. */
       answer: string;
     }
+  | { kind: "secret_file"; path: string }
   | { kind: "dismissed" }
   /**
    * The backend exists but could not reach a user for this particular call
@@ -43,6 +50,7 @@ export type AskUserResponse =
   | { kind: "unavailable" };
 
 export type AskUserBackend = {
+  supportsSecret?: boolean;
   ask(request: AskUserRequest): Promise<AskUserResponse>;
 };
 
@@ -66,12 +74,51 @@ function toJsonValue(value: unknown): JSONValue {
   return JSON.parse(JSON.stringify(value)) as JSONValue;
 }
 
+const secretDirs = new Set<string>();
+
+function removeSecretDirsOnExit() {
+  for (const dir of secretDirs) {
+    try {
+      rmSync(dir, { recursive: true, force: true });
+    } catch {
+      // Exit cleanup is best effort.
+    }
+  }
+}
+
+async function saveSecret(answer: string, signal?: AbortSignal) {
+  const dir = await mkdtemp(join(tmpdir(), "hooman-secret-"));
+  const path = join(dir, "value");
+  if (secretDirs.size === 0) process.once("exit", removeSecretDirsOnExit);
+  secretDirs.add(dir);
+  const cleanup = async () => {
+    try {
+      await rm(dir, { recursive: true, force: true });
+      secretDirs.delete(dir);
+      if (secretDirs.size === 0) {
+        process.removeListener("exit", removeSecretDirsOnExit);
+      }
+    } catch {
+      // Leave it registered for exit cleanup if the timer could not remove it.
+    }
+  };
+  try {
+    await writeFile(path, answer, { mode: 0o600, flag: "wx", signal });
+    signal?.throwIfAborted();
+  } catch (error) {
+    await cleanup();
+    throw error;
+  }
+  setTimeout(() => void cleanup(), 10 * 60_000).unref();
+  return path;
+}
+
 export function createAskUserTools() {
   return [
     tool({
       name: ASK_USER_TOOL_NAME,
       description:
-        "Ask the user one multiple-choice question and wait for their answer. Only for decisions that are genuinely the user's to make; the user may pick an option, type a free-form answer, or dismiss.",
+        "Ask one question and wait for the user's answer. Use 2–6 choices for ordinary questions. For credentials, pass secret: true and omit options; the tool returns a scratch-file path, never the value.",
       inputSchema: z.object({
         question: z
           .string()
@@ -84,30 +131,65 @@ export function createAskUserTools() {
           .min(MIN_OPTIONS)
           .max(MAX_OPTIONS)
           .describe(
-            `Between ${MIN_OPTIONS} and ${MAX_OPTIONS} short answer choices, recommended option first.`,
+            `Between ${MIN_OPTIONS} and ${MAX_OPTIONS} short answer choices, recommended option first. Omit for secret input.`,
+          )
+          .optional(),
+        secret: z
+          .boolean()
+          .default(false)
+          .describe(
+            "Collect masked input and return only a scratch-file path.",
           ),
       }),
       callback: async (input, context?: ToolContext) => {
         const noUserAvailable = () =>
           toJsonValue({
             status: "no_user_available",
-            message:
-              "No interactive user is available to answer questions in this environment. Proceed with your best judgement and state the assumption you made.",
+            message: input.secret
+              ? "No masked input is available. Do not ask for the secret in chat."
+              : "No interactive user is available to answer questions in this environment. Proceed with your best judgement and state the assumption you made.",
           });
         const backend = getAskUserBackend(context?.agent);
-        if (!backend) {
+        if (!backend || (input.secret && !backend.supportsSecret)) {
           return noUserAvailable();
         }
-        const response = await backend.ask({
+        if (!input.secret && !input.options) {
+          throw new Error("Ordinary questions require 2–6 options.");
+        }
+        const signal = context?.cancelSignal ?? context?.agent.cancelSignal;
+        const request = {
           question: input.question,
-          options: input.options,
+          options: input.secret ? [] : (input.options ?? []),
+          secret: input.secret,
           toolUseId: context?.toolUse.toolUseId,
-          signal: context?.agent.cancelSignal,
-        });
+          signal,
+        };
+        if (input.secret) {
+          try {
+            const response = await backend.ask(request);
+            if (signal?.aborted || response.kind === "dismissed") {
+              return toJsonValue({ status: "dismissed" });
+            }
+            if (response.kind === "unavailable") return noUserAvailable();
+            if (response.kind === "answered" && !response.answer) {
+              return toJsonValue({ status: "dismissed" });
+            }
+            const path =
+              response.kind === "secret_file"
+                ? response.path
+                : await saveSecret(response.answer, signal);
+            return toJsonValue({ status: "answered", secret_path: path });
+          } catch {
+            return toJsonValue({
+              status: signal?.aborted ? "dismissed" : "secret_input_failed",
+            });
+          }
+        }
+        const response = await backend.ask(request);
         if (response.kind === "unavailable") {
           return noUserAvailable();
         }
-        if (response.kind === "dismissed") {
+        if (response.kind !== "answered") {
           return toJsonValue({
             status: "dismissed",
             message:

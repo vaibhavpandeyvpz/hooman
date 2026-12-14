@@ -81,6 +81,7 @@ export function ChromePicker({
   if (pendingQuestion) {
     return (
       <QuestionPrompt
+        key={pendingQuestion.id}
         question={pendingQuestion}
         onAnswer={onQuestionAnswer}
         onDismiss={onQuestionDismiss}

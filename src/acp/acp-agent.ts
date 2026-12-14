@@ -487,6 +487,7 @@ export class HoomanAcpAgent {
   #clientFsCaps: FileSystemCapabilities | null = null;
   /** Whether the client supports `terminal/*` methods (gates the shell tool). */
   #clientTerminalCap = false;
+  #clientSecretInputCap = false;
 
   constructor(identity: AgentIdentity) {
     this.#identity = identity;
@@ -571,6 +572,8 @@ export class HoomanAcpAgent {
   initialize(params: InitializeRequest): InitializeResponse {
     this.#clientFsCaps = params.clientCapabilities?.fs ?? null;
     this.#clientTerminalCap = params.clientCapabilities?.terminal === true;
+    this.#clientSecretInputCap =
+      params.clientCapabilities?._meta?.["hoomanjs/ask_secret"] === true;
     return {
       protocolVersion: negotiateProtocolVersion(params.protocolVersion),
       agentInfo: {
@@ -2140,7 +2143,10 @@ export class HoomanAcpAgent {
 
     this.#registerTextFsBackend(agent, client, sessionId);
     this.#registerTerminalBackend(agent, client, sessionId);
-    setAskUserBackend(agent, createAcpAskUserBackend(client, sessionId));
+    setAskUserBackend(
+      agent,
+      createAcpAskUserBackend(client, sessionId, this.#clientSecretInputCap),
+    );
     setBrowserPreviewBackend(
       agent,
       createAcpBrowserPreviewBackend(client, sessionId),

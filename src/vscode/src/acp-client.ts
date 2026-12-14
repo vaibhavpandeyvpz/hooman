@@ -1,4 +1,7 @@
 import * as cp from "node:child_process";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Readable, Writable } from "node:stream";
 import * as vscode from "vscode";
 import {
@@ -40,6 +43,27 @@ async function openDesignPreview(
       return { url, via: "openExternal" };
     }
   }
+}
+
+async function askSecret(question: string, signal: AbortSignal) {
+  const answer = await vscode.window.showInputBox(
+    { title: "Hooman secret input", prompt: question, password: true },
+    cancellationTokenFromSignal(signal),
+  );
+  if (!answer || signal.aborted) return {};
+  const dir = await mkdtemp(join(tmpdir(), "hooman-secret-"));
+  const path = join(dir, "value");
+  const cleanup = () =>
+    rm(dir, { recursive: true, force: true }).catch(() => {});
+  try {
+    await writeFile(path, answer, { mode: 0o600, flag: "wx", signal });
+    signal.throwIfAborted();
+  } catch (error) {
+    await cleanup();
+    throw error;
+  }
+  setTimeout(() => void cleanup(), 10 * 60_000).unref();
+  return { path };
 }
 
 /**
@@ -182,6 +206,11 @@ export class HoomanAcpClient implements vscode.Disposable {
         (params) => params as { sessionId: string; url: string },
         async (ctx) => openDesignPreview(ctx.params.url),
       )
+      .onRequest(
+        "_hoomanjs/ask_secret",
+        (params) => params as { question: string },
+        (ctx) => askSecret(ctx.params.question, ctx.signal),
+      )
       .onNotification(methods.client.session.update, (ctx) => {
         this.#onSessionUpdate.fire(ctx.params);
       })
@@ -210,6 +239,7 @@ export class HoomanAcpClient implements vscode.Disposable {
           clientCapabilities: {
             fs: { readTextFile: true, writeTextFile: true },
             terminal: true,
+            _meta: { "hoomanjs/ask_secret": true },
           },
           clientInfo: { name: "hoomanjs-vscode", version: EXTENSION_VERSION },
         }),

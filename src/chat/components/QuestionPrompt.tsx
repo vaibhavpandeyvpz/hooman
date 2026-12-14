@@ -22,7 +22,7 @@ export function QuestionPrompt({
   const [freeTextMode, setFreeTextMode] = useState(false);
   const [freeText, setFreeText] = useState("");
 
-  if (freeTextMode) {
+  if (freeTextMode || question.secret) {
     return (
       <Box flexDirection="column">
         <Text color={theme.primary} bold>
@@ -34,14 +34,16 @@ export function QuestionPrompt({
             value={freeText}
             onChange={setFreeText}
             onSubmit={(value) => {
-              const trimmed = value.trim();
-              if (trimmed) {
-                onAnswer(trimmed);
+              const answer = question.secret ? value : value.trim();
+              setFreeText("");
+              if (answer) {
+                onAnswer(answer);
               } else {
                 onDismiss();
               }
             }}
-            placeholder="Type your answer"
+            mask={question.secret ? "*" : undefined}
+            placeholder={question.secret ? "Enter secret" : "Type your answer"}
           />
         </Box>
         <Box marginTop={1}>

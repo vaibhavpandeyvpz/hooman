@@ -8,6 +8,7 @@ export type ChatQuestion = {
   id: string;
   question: string;
   options: string[];
+  secret?: boolean;
 };
 
 type QueueItem = {
@@ -41,6 +42,7 @@ export class ChatQuestionController {
       id: String(this.nextId++),
       question: request.question,
       options: request.options,
+      secret: request.secret,
     };
     return new Promise<AskUserResponse>((resolve) => {
       const item: QueueItem = { request: queued, resolve };
@@ -92,6 +94,7 @@ export function createChatAskUserBackend(
   controller: ChatQuestionController,
 ): AskUserBackend {
   return {
+    supportsSecret: true,
     ask: (request) => controller.request(request),
   };
 }
