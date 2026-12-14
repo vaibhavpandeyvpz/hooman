@@ -74,7 +74,10 @@ export function readChannelOrigin(rawAgent: {
  * that don't support the capability, are rejected.
  */
 export function createChannelPermissionAsk(
-  manager: McpManager,
+  manager: Pick<
+    McpManager,
+    "supportsChannelPermission" | "requestChannelPermission"
+  >,
 ): ToolApprovalAsk {
   return async (request, event, deadline) => {
     const origin = readChannelOrigin(event.agent);
@@ -111,7 +114,7 @@ export function createChannelPermissionAsk(
           thread: origin.thread,
         },
         undefined,
-        deadline.signal,
+        deadline?.signal ?? event.agent.cancelSignal,
       );
 
       if (behavior === "allow_once") {

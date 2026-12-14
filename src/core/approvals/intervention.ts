@@ -73,11 +73,15 @@ type ToolApprovalCallbacks = {
 export type ToolApprovalAsk = (
   request: ToolApprovalRequest,
   event: BeforeToolCallEvent,
-  deadline: PromptDeadline,
+  deadline?: PromptDeadline,
 ) => Promise<ToolApprovalResult>;
 
 export type HoomanToolApprovalInterventionConfig = ToolApprovalCallbacks & {
-  ask: ToolApprovalAsk;
+  ask: (
+    request: ToolApprovalRequest,
+    event: BeforeToolCallEvent,
+    deadline: PromptDeadline,
+  ) => Promise<ToolApprovalResult>;
 };
 
 /** Display name for a session mode id (falls back to the raw id). */
@@ -154,7 +158,7 @@ export class HoomanToolApprovalIntervention extends InterventionHandler {
   /** Fail closed: a throwing approval backend rejects the call. */
   public override readonly onError: OnError = "deny";
 
-  private readonly ask: ToolApprovalAsk;
+  private readonly ask: HoomanToolApprovalInterventionConfig["ask"];
   private readonly onPromptStart?: ToolApprovalCallbacks["onPromptStart"];
   private readonly onApproved?: ToolApprovalCallbacks["onApproved"];
   private readonly onRejected?: ToolApprovalCallbacks["onRejected"];

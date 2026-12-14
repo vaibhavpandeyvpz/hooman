@@ -422,6 +422,8 @@ function userChunkToPart(
   switch (content?.type) {
     case "text":
       return { text: content.text };
+    case "audio":
+      return { text: `[Audio attachment: ${content.mimeType}]` };
     case "image":
       return {
         attachment: {

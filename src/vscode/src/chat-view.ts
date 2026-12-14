@@ -2501,6 +2501,7 @@ export class HoomanChatViewProvider
     this.#view.show?.(true);
     const requestId = randomUUID();
     const isQuestion = request._meta?.["hoomanjs/ask_user"] === true;
+    const expiresAt = request._meta?.["hoomanjs/expires_at"];
     const detail = request.toolCall.content
       ?.map((c) =>
         c.type === "content" && c.content.type === "text"
@@ -2531,9 +2532,7 @@ export class HoomanChatViewProvider
         kind: option.kind,
       })),
       ...(isQuestion ? { question: true } : {}),
-      ...(typeof request._meta?.["hoomanjs/expires_at"] === "number"
-        ? { expiresAt: request._meta["hoomanjs/expires_at"] }
-        : {}),
+      ...(typeof expiresAt === "number" ? { expiresAt } : {}),
     });
     return new Promise<RequestPermissionResponse>((resolve) => {
       this.#pendingPermissions.set(requestId, {
@@ -2558,7 +2557,12 @@ export class HoomanChatViewProvider
             type: "permissionResolved",
             sessionId: sessionKey,
             requestId,
-            note: "Cancelled",
+            note:
+              typeof expiresAt === "number" && Date.now() >= expiresAt
+                ? isQuestion
+                  ? "Timed out — question dismissed"
+                  : "Timed out — permission denied"
+                : "Cancelled",
           });
           resolve({ outcome: { outcome: "cancelled" } });
         }
