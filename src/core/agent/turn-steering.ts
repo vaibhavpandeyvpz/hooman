@@ -1,7 +1,9 @@
-import { InterventionActions } from "@strands-agents/sdk";
+import { InterventionActions, Message, TextBlock } from "@strands-agents/sdk";
 import type {
   AfterModelCallEvent,
+  BeforeModelCallEvent,
   BeforeToolCallEvent,
+  ContentBlock,
 } from "@strands-agents/sdk";
 import { SteeringHandler } from "@strands-agents/sdk/vended-interventions/steering";
 
@@ -27,19 +29,9 @@ function formatSteeringPrompt(prompt: QueuedSteeringPrompt): string {
   return [text || "[attachments only]", ...attachmentLines].join("\n");
 }
 
-function buildSteeringFeedback(
-  prompts: readonly QueuedSteeringPrompt[],
-): string {
-  const guidance = prompts
-    .map((prompt, index) => `${index + 1}. ${formatSteeringPrompt(prompt)}`)
-    .join("\n\n");
-
-  return [
-    "The user sent follow-up guidance while this turn was still running.",
-    "Update your plan before continuing. Treat the following as current user steering:",
-    guidance,
-  ].join("\n\n");
-}
+const STEERING_PREFACE =
+  "The user sent follow-up guidance while this turn was still running.\n\n" +
+  "Update your plan before continuing. Treat the following as current user steering:";
 
 /**
  * Buffers messages sent while a turn is already running so they can be
@@ -49,26 +41,51 @@ function buildSteeringFeedback(
  * handler whenever a turn is already in flight.
  */
 export class ChatTurnSteeringController {
-  private readonly queued: QueuedSteeringPrompt[] = [];
+  private readonly queued: ContentBlock[][] = [];
 
   public queue(prompts: readonly QueuedSteeringPrompt[]): boolean {
-    if (prompts.length === 0) {
-      return false;
+    for (const prompt of prompts) {
+      this.queueContent([new TextBlock(formatSteeringPrompt(prompt))]);
     }
-    this.queued.push(...prompts);
-    return true;
+    return prompts.length > 0;
+  }
+
+  public queueContent(content: readonly ContentBlock[]): void {
+    if (content.length > 0) {
+      this.queued.push([...content]);
+    }
   }
 
   public get hasPending(): boolean {
     return this.queued.length > 0;
   }
 
+  /** Drain a text-only projection; use drainMessage to retain media. */
   public drainFeedback(): string | null {
-    if (this.queued.length === 0) {
+    const message = this.drainMessage();
+    return message
+      ? message.content
+          .filter((block) => block.type === "textBlock")
+          .map((block) => block.text)
+          .join("")
+      : null;
+  }
+
+  public drainMessage(): Message | null {
+    if (!this.hasPending) {
       return null;
     }
-    const prompts = this.queued.splice(0, this.queued.length);
-    return buildSteeringFeedback(prompts);
+    const content: ContentBlock[] = [new TextBlock(STEERING_PREFACE)];
+    for (const [index, prompt] of this.queued.splice(0).entries()) {
+      const [first, ...rest] = prompt;
+      const prefix = `\n\n${index + 1}. `;
+      if (first?.type === "textBlock") {
+        content.push(new TextBlock(prefix + first.text), ...rest);
+      } else {
+        content.push(new TextBlock(prefix), ...prompt);
+      }
+    }
+    return new Message({ role: "user", content });
   }
 }
 
@@ -90,24 +107,31 @@ export class ChatTurnSteeringIntervention extends SteeringHandler {
   ):
     | ReturnType<typeof InterventionActions.proceed>
     | ReturnType<typeof InterventionActions.guide> {
-    const feedback = this.controller.drainFeedback();
-    return feedback
-      ? InterventionActions.guide(feedback)
+    return this.controller.hasPending
+      ? InterventionActions.guide(
+          "The user sent follow-up guidance. Review it before calling tools again.",
+        )
       : InterventionActions.proceed();
+  }
+
+  public override beforeModelCall(
+    event: BeforeModelCallEvent,
+  ): ReturnType<typeof InterventionActions.proceed> {
+    // At this boundary any preceding tool uses already have their tool results.
+    const message = this.controller.drainMessage();
+    if (message) {
+      event.agent.messages.push(message);
+    }
+    return InterventionActions.proceed();
   }
 
   public override afterModelCall(
     event: AfterModelCallEvent,
-  ):
-    | ReturnType<typeof InterventionActions.proceed>
-    | ReturnType<typeof InterventionActions.guide> {
-    if (!event.stopData) {
-      return InterventionActions.proceed();
+  ): ReturnType<typeof InterventionActions.proceed> {
+    if (event.stopData && this.controller.hasPending) {
+      event.retry = true;
     }
-    const feedback = this.controller.drainFeedback();
-    return feedback
-      ? InterventionActions.guide(feedback)
-      : InterventionActions.proceed();
+    return InterventionActions.proceed();
   }
 }
 

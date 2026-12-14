@@ -100,18 +100,24 @@ function acpBlockToStrands(
   }
 }
 
-/**
- * Convert an ACP `session/prompt` payload to Strands {@link InvokeArgs} (multimodal user turn).
- */
+export function acpPromptToContentBlocks(
+  prompt: AcpContentBlock[],
+  metadata?: Pick<ResolvedLlmMetadata, "modality"> | null,
+): ContentBlock[] {
+  return prompt.flatMap((block) => acpBlockToStrands(block, metadata));
+}
+
+/** Convert an ACP `session/prompt` payload to a multimodal user turn. */
 export function acpPromptToInvokeArgs(
   prompt: AcpContentBlock[],
   metadata?: Pick<ResolvedLlmMetadata, "modality"> | null,
 ): AgentStreamInput {
-  const parts: ContentBlock[] = [];
-  for (const block of prompt) {
-    parts.push(...acpBlockToStrands(block, metadata));
-  }
-  return [new Message({ role: "user", content: parts })];
+  return [
+    new Message({
+      role: "user",
+      content: acpPromptToContentBlocks(prompt, metadata),
+    }),
+  ];
 }
 
 /** Flattened text for `user_message_chunk` echoes (lossy but readable). */

@@ -159,7 +159,11 @@ import { isAcpVscodeHost } from "./meta/vscode.js";
 import { isAcpDaemonHost } from "./meta/daemon.js";
 import { extractAcpPromptOrigin } from "./meta/origin.js";
 import { deriveSessionTitleFromEcho } from "./sessions/title.js";
-import { acpPromptEchoText, acpPromptToInvokeArgs } from "./prompt-invoke.js";
+import {
+  acpPromptEchoText,
+  acpPromptToContentBlocks,
+  acpPromptToInvokeArgs,
+} from "./prompt-invoke.js";
 import { normalizeAcpSessionMcpServers } from "./mcp-servers.js";
 import { replayConversationHistory } from "./sessions/replay.js";
 import {
@@ -1462,7 +1466,7 @@ export class HoomanAcpAgent {
 
   /**
    * Queue guidance for the currently active turn via {@link ChatTurnSteeringController}
-   * rather than starting a new turn. Echoes the steered text back to the
+   * rather than starting a new turn. Echoes the steered content back to the
    * client tagged with `_meta["hoomanjs/steered"]` so it can be shown inline
    * in the transcript. Errors (no active turn) surface as a normal RPC error.
    */
@@ -1476,14 +1480,18 @@ export class HoomanAcpAgent {
         message: "No active turn to steer.",
       });
     }
-    const text = acpPromptEchoText(params.prompt);
-    rec.steering.queue([{ text, attachments: [] }]);
-    await this.#sendUpdate(client, params.sessionId, {
-      sessionUpdate: "user_message_chunk",
-      content: { type: "text", text },
-      messageId: crypto.randomUUID(),
-      _meta: { "hoomanjs/steered": true },
-    });
+    rec.steering.queueContent(
+      acpPromptToContentBlocks(params.prompt, rec.metadata),
+    );
+    const messageId = crypto.randomUUID();
+    for (const content of params.prompt) {
+      await this.#sendUpdate(client, params.sessionId, {
+        sessionUpdate: "user_message_chunk",
+        content,
+        messageId,
+        _meta: { "hoomanjs/steered": true },
+      });
+    }
     return { stopReason: "end_turn" };
   }
 
