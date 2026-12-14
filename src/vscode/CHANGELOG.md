@@ -2,6 +2,13 @@
 
 All notable changes to the Hooman VS Code extension are documented in this file.
 
+## [1.64.0]
+
+- Add masked credential input to `ask_user` in VS Code and the interactive CLI. The tool returns a temporary file path instead of putting the secret in the conversation.
+- Keep `hooman exec` in the mode selected at startup. Use `--mode` to choose it; mid-run switching is no longer available, even with `--yolo`.
+- Hide injected prompt context in restored ACP chat history and omit built-in skills from slash-command pickers.
+- Identify Hooman in MCP client handshakes.
+
 ## [1.63.3]
 
 - Fix the Windows release build by listing VSIX contents with a Node script (`scripts/list-vsix.mjs`, using `yauzl`) instead of `unzip`, which is missing from the current `windows-latest` runner image. This unblocks the 1.63.2 Marketplace and GitHub releases.

@@ -5,7 +5,7 @@ webview/**
 /node_modules/**
 tsconfig.json
 tsconfig.webview.json
-vite.config.ts
+vite.config.mts
 esbuild.mjs
 package-lock.json
 .gitignore
