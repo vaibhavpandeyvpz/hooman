@@ -1,7 +1,8 @@
-import { basename, dirname, isAbsolute, join } from "node:path";
+import { basename, dirname } from "node:path";
 import * as vscode from "vscode";
 import type { SessionConfigOption } from "@agentclientprotocol/sdk";
 import type { HoomanChatViewProvider } from "./chat-view";
+import { resolveMarkdownLink } from "./markdown-link";
 import type {
   OutboundMessage,
   PlanEditorStateInfo,
@@ -194,20 +195,17 @@ export class PlanEditorProvider implements vscode.CustomTextEditorProvider {
    */
   async #openLink(document: vscode.TextDocument, href: string): Promise<void> {
     try {
-      const parsed = vscode.Uri.parse(href);
-      if (parsed.scheme === "file") {
-        await openFile(parsed, { provider: this });
+      const link = resolveMarkdownLink(href, dirname(document.uri.fsPath));
+      if (!link) return;
+      if (link.kind === "external") {
+        await vscode.env.openExternal(vscode.Uri.parse(link.target));
         return;
       }
-      if (/^[a-z][a-z0-9+.-]*:\/\//i.test(href) || href.startsWith("mailto:")) {
-        await vscode.env.openExternal(parsed);
+      if (link.kind === "fileUri") {
+        await openFile(vscode.Uri.parse(link.target), { provider: this });
         return;
       }
-      const clean = href.split(/[?#]/)[0] || href;
-      const target = isAbsolute(clean)
-        ? clean
-        : join(dirname(document.uri.fsPath), clean);
-      const uri = vscode.Uri.file(target);
+      const uri = vscode.Uri.file(link.target);
       let isDirectory = false;
       try {
         const stat = await vscode.workspace.fs.stat(uri);

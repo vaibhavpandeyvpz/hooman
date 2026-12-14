@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, extname, isAbsolute, join } from "node:path";
+import { basename, extname, join } from "node:path";
 import * as vscode from "vscode";
 import {
   methods,
@@ -16,6 +16,7 @@ import {
 import type { HoomanAcpClient } from "./acp-client";
 import { confirmModal } from "./confirm";
 import type { EditTracker } from "./edit-tracker";
+import { resolveMarkdownLink } from "./markdown-link";
 import {
   completeOnboardingConfig,
   shouldSkipOnboarding,
@@ -1867,29 +1868,17 @@ export class HoomanChatViewProvider
    */
   async #openLink(href: string): Promise<void> {
     try {
-      const parsed = vscode.Uri.parse(href);
-      if (parsed.scheme === "file") {
-        await openFile(parsed);
+      const link = resolveMarkdownLink(href, this.#cwd || defaultCwd());
+      if (!link) return;
+      if (link.kind === "external") {
+        await vscode.env.openExternal(vscode.Uri.parse(link.target));
         return;
       }
-      const external =
-        /^[a-z][a-z0-9+.-]*:\/\//i.test(href) || href.startsWith("mailto:");
-      if (external) {
-        // `vscode.open`-style URIs (vscode://, command:) are also better left
-        // to the platform handler / VS Code's own URI dispatch.
-        await vscode.env.openExternal(parsed);
+      if (link.kind === "fileUri") {
+        await openFile(vscode.Uri.parse(link.target));
         return;
       }
-      const clean = href.split(/[?#]/)[0] || href;
-      const target = isAbsolute(clean)
-        ? clean
-        : join(
-            this.#cwd ||
-              vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ||
-              defaultCwd(),
-            clean,
-          );
-      const uri = vscode.Uri.file(target);
+      const uri = vscode.Uri.file(link.target);
       let isDirectory = false;
       try {
         const stat = await vscode.workspace.fs.stat(uri);
