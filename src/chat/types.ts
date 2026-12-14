@@ -34,6 +34,7 @@ export interface ApprovalResolution {
 }
 
 export interface ApprovalRequest {
+  expiresAt: number;
   id: string;
   toolName: string;
   description?: string;

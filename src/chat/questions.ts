@@ -6,6 +6,7 @@ import type {
 
 export type ChatQuestion = {
   id: string;
+  expiresAt?: number;
   question: string;
   options: string[];
   secret?: boolean;
@@ -40,6 +41,7 @@ export class ChatQuestionController {
   public request(request: AskUserRequest): Promise<AskUserResponse> {
     const queued: ChatQuestion = {
       id: String(this.nextId++),
+      expiresAt: request.expiresAt,
       question: request.question,
       options: request.options,
       secret: request.secret,
@@ -60,25 +62,29 @@ export class ChatQuestionController {
           onAbort();
           return;
         }
-        request.signal.addEventListener("abort", onAbort, { once: true });
+        const signal = request.signal;
+        signal.addEventListener("abort", onAbort, { once: true });
+        item.resolve = (response) => {
+          signal.removeEventListener("abort", onAbort);
+          resolve(response);
+        };
       }
       this.emit();
     });
   }
 
-  public answer(answer: string): void {
-    this.resolveNext({ kind: "answered", answer });
+  public answer(id: string, answer: string): void {
+    this.resolveNext(id, { kind: "answered", answer });
   }
 
-  public dismiss(): void {
-    this.resolveNext({ kind: "dismissed" });
+  public dismiss(id: string): void {
+    this.resolveNext(id, { kind: "dismissed" });
   }
 
-  private resolveNext(response: AskUserResponse): void {
-    const item = this.queue.shift();
-    if (!item) {
-      return;
-    }
+  private resolveNext(id: string, response: AskUserResponse): void {
+    const item = this.queue[0];
+    if (item?.request.id !== id) return;
+    this.queue.shift();
     item.resolve(response);
     this.emit();
   }

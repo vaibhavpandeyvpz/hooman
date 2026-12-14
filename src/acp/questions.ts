@@ -94,7 +94,10 @@ export function createAcpAskUserBackend(
               },
             },
             options,
-            _meta: { [ACP_ASK_USER_META_KEY]: true },
+            _meta: {
+              [ACP_ASK_USER_META_KEY]: true,
+              "hoomanjs/expires_at": request.expiresAt,
+            },
           },
           requestOptions,
         );

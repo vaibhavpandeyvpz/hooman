@@ -17,6 +17,12 @@ import {
 import { isYoloEnabled } from "../state/yolo.js";
 import { getAllowlist } from "./allowlist.js";
 
+import {
+  PROMPT_TIMEOUT_MS,
+  waitForInput,
+  type PromptDeadline,
+} from "./prompt-deadline.js";
+
 const INPUT_PREVIEW_LIMIT = 1_024;
 const PLAN_PREVIEW_MAX_BYTES = 8 * 1024;
 
@@ -67,6 +73,7 @@ type ToolApprovalCallbacks = {
 export type ToolApprovalAsk = (
   request: ToolApprovalRequest,
   event: BeforeToolCallEvent,
+  deadline: PromptDeadline,
 ) => Promise<ToolApprovalResult>;
 
 export type HoomanToolApprovalInterventionConfig = ToolApprovalCallbacks & {
@@ -234,7 +241,17 @@ export class HoomanToolApprovalIntervention extends InterventionHandler {
     }
 
     await this.onPromptStart?.(request, event);
-    const result = await this.ask(request, event);
+    const result = await waitForInput<ToolApprovalResult>(
+      isSwitchMode
+        ? PROMPT_TIMEOUT_MS.switchMode
+        : PROMPT_TIMEOUT_MS.permission,
+      event.agent.cancelSignal,
+      {
+        decision: "reject",
+        reason: `Tool "${toolName}" was denied without approval.`,
+      },
+      (deadline) => this.ask(request, event, deadline),
+    );
     if (result === "allow") {
       await this.onApproved?.(request, event, "allow");
       return InterventionActions.proceed();

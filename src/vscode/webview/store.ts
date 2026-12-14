@@ -91,6 +91,7 @@ export type TranscriptItem =
       detail?: string;
       options: PermissionOptionInfo[];
       question?: boolean;
+      expiresAt?: number;
       resolvedNote: string | null;
     }
   | {
@@ -740,6 +741,7 @@ function showPermission(
     detail: msg.detail,
     options: msg.options,
     question: msg.question,
+    expiresAt: msg.expiresAt,
     resolvedNote: null,
   });
 }

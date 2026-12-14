@@ -1,3 +1,5 @@
+import { PROMPT_TIMEOUT_MS } from "../approvals/prompt-deadline.js";
+import { SWITCH_MODE_TOOL } from "../state/tool-approvals.js";
 import { McpClient } from "@strands-agents/sdk";
 import { PrefixedMcpTool } from "./prefixed-mcp-tool.js";
 import {
@@ -853,7 +855,10 @@ export class Manager {
   public async requestChannelPermission(
     server: string,
     request: ChannelPermissionRequest,
-    timeoutMs = 120_000,
+    timeoutMs: number = request.tool === SWITCH_MODE_TOOL
+      ? PROMPT_TIMEOUT_MS.switchMode
+      : PROMPT_TIMEOUT_MS.permission,
+    signal?: AbortSignal,
   ): Promise<ChannelPermissionBehavior> {
     if (this.instances === null) {
       this.reload();
@@ -876,10 +881,19 @@ export class Manager {
       throw new Error("requestId is required.");
     }
     const key = `${server}:${requestId}`;
+    if (signal?.aborted) return "deny";
     if (this.permissions.has(key)) {
       throw new Error(`Permission request "${requestId}" is already pending.`);
     }
 
+    const onAbort = () => {
+      const pending = this.permissions.get(key);
+      if (!pending) return;
+      this.permissions.delete(key);
+      clearTimeout(pending.timer);
+      pending.resolve("deny");
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
     const response = new Promise<ChannelPermissionBehavior>(
       (resolve, reject) => {
         const timer = setTimeout(() => {
@@ -903,7 +917,7 @@ export class Manager {
           `MCP client for "${server}" cannot send notifications.`,
         );
       }
-      await sender.notification({
+      const sent = sender.notification({
         method: "notifications/hooman/channel/permission_request",
         params: {
           request_id: requestId,
@@ -923,7 +937,7 @@ export class Manager {
           },
         },
       });
-      return await response;
+      return await Promise.race([response, sent.then(() => response)]);
     } catch (error) {
       const pending = this.permissions.get(key);
       if (pending) {
@@ -931,6 +945,8 @@ export class Manager {
         this.permissions.delete(key);
       }
       throw error;
+    } finally {
+      signal?.removeEventListener("abort", onAbort);
     }
   }
 
@@ -964,7 +980,7 @@ export class Manager {
     request: ChannelAskRequest,
     options: { timeoutMs?: number; signal?: AbortSignal } = {},
   ): Promise<ChannelAskOutcome> {
-    const timeoutMs = options.timeoutMs ?? 120_000;
+    const timeoutMs = options.timeoutMs ?? PROMPT_TIMEOUT_MS.question;
     if (this.instances === null) {
       this.reload();
     }
@@ -986,6 +1002,7 @@ export class Manager {
       throw new Error("requestId is required.");
     }
     const key = `${server}:${requestId}`;
+    if (options.signal?.aborted) return { kind: "dismissed" };
     if (this.asks.has(key)) {
       throw new Error(`Ask request "${requestId}" is already pending.`);
     }
@@ -1030,7 +1047,7 @@ export class Manager {
           `MCP client for "${server}" cannot send notifications.`,
         );
       }
-      await sender.notification({
+      const sent = sender.notification({
         method: "notifications/hooman/channel/ask_request",
         params: {
           request_id: requestId,
@@ -1047,7 +1064,7 @@ export class Manager {
           },
         },
       });
-      return await response;
+      return await Promise.race([response, sent.then(() => response)]);
     } catch (error) {
       const pending = this.asks.get(key);
       if (pending) {

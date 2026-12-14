@@ -2017,10 +2017,15 @@ export function ChatApp({
           inputHint={inputHint}
           slashMenu={slashMenu}
           onApprovalDecision={(decision, reason) =>
-            approvals.decide(decision, reason)
+            pendingApproval &&
+            approvals.decide(pendingApproval.id, decision, reason)
           }
-          onQuestionAnswer={(answer) => questions.answer(answer)}
-          onQuestionDismiss={() => questions.dismiss()}
+          onQuestionAnswer={(answer) =>
+            pendingQuestion && questions.answer(pendingQuestion.id, answer)
+          }
+          onQuestionDismiss={() =>
+            pendingQuestion && questions.dismiss(pendingQuestion.id)
+          }
           onModelSelect={(name) => {
             setPicker(null);
             void handleModelCommand(name);

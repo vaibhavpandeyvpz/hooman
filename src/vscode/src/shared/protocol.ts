@@ -309,6 +309,7 @@ export type OutboundMessage =
       options: PermissionOptionInfo[];
       /** Agent question (`ask_user`) rather than a tool approval; rendered as a question card. */
       question?: boolean;
+      expiresAt?: number;
     }
   | {
       type: "permissionResolved";

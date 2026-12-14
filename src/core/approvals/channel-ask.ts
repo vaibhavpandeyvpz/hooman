@@ -76,7 +76,7 @@ export function readChannelOrigin(rawAgent: {
 export function createChannelPermissionAsk(
   manager: McpManager,
 ): ToolApprovalAsk {
-  return async (request, event) => {
+  return async (request, event, deadline) => {
     const origin = readChannelOrigin(event.agent);
     if (!origin?.server) {
       return {
@@ -94,20 +94,25 @@ export function createChannelPermissionAsk(
     }
 
     try {
-      const behavior = await manager.requestChannelPermission(origin.server, {
-        requestId: randomRequestId(),
-        tool: request.toolName,
-        description: truncateWithEllipsis(
-          request.description?.trim() ??
-            `Run tool "${request.toolName}" via channel.`,
-          TOOL_DESCRIPTION_PREVIEW_LIMIT,
-        ),
-        preview: inputPreview(request.input),
-        source: origin.source,
-        user: origin.user,
-        session: origin.session,
-        thread: origin.thread,
-      });
+      const behavior = await manager.requestChannelPermission(
+        origin.server,
+        {
+          requestId: randomRequestId(),
+          tool: request.toolName,
+          description: truncateWithEllipsis(
+            request.description?.trim() ??
+              `Run tool "${request.toolName}" via channel.`,
+            TOOL_DESCRIPTION_PREVIEW_LIMIT,
+          ),
+          preview: inputPreview(request.input),
+          source: origin.source,
+          user: origin.user,
+          session: origin.session,
+          thread: origin.thread,
+        },
+        undefined,
+        deadline.signal,
+      );
 
       if (behavior === "allow_once") {
         return "allow";

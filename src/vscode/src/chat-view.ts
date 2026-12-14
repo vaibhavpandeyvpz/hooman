@@ -2531,6 +2531,9 @@ export class HoomanChatViewProvider
         kind: option.kind,
       })),
       ...(isQuestion ? { question: true } : {}),
+      ...(typeof request._meta?.["hoomanjs/expires_at"] === "number"
+        ? { expiresAt: request._meta["hoomanjs/expires_at"] }
+        : {}),
     });
     return new Promise<RequestPermissionResponse>((resolve) => {
       this.#pendingPermissions.set(requestId, {

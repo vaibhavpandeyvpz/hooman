@@ -7,6 +7,7 @@ import {
   REASONING_EFFORT_LEVELS,
   REASONING_EFFORT_OFF,
 } from "../../core/utils/reasoning-effort.js";
+import { PromptCountdown } from "./PromptCountdown.js";
 import { ApprovalPrompt } from "./ApprovalPrompt.js";
 import { QuestionPrompt } from "./QuestionPrompt.js";
 import { SelectPicker } from "./SelectPicker.js";
@@ -71,21 +72,38 @@ export function ChromePicker({
 }: ChromePickerProps) {
   if (pendingApproval) {
     return (
-      <ApprovalPrompt
-        request={approvalRequest}
-        onDecision={onApprovalDecision}
-      />
+      <>
+        <ApprovalPrompt
+          key={approvalRequest?.id}
+          request={approvalRequest}
+          onDecision={onApprovalDecision}
+        />
+        {approvalRequest && (
+          <PromptCountdown
+            expiresAt={approvalRequest.expiresAt}
+            action="Auto-denies"
+          />
+        )}
+      </>
     );
   }
 
   if (pendingQuestion) {
     return (
-      <QuestionPrompt
-        key={pendingQuestion.id}
-        question={pendingQuestion}
-        onAnswer={onQuestionAnswer}
-        onDismiss={onQuestionDismiss}
-      />
+      <>
+        <QuestionPrompt
+          key={pendingQuestion.id}
+          question={pendingQuestion}
+          onAnswer={onQuestionAnswer}
+          onDismiss={onQuestionDismiss}
+        />
+        {pendingQuestion.expiresAt && (
+          <PromptCountdown
+            expiresAt={pendingQuestion.expiresAt}
+            action="Dismisses"
+          />
+        )}
+      </>
     );
   }
 

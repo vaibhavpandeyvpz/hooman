@@ -21,7 +21,7 @@ export type InlinePermissionDelegate = (
  * Resolution order:
  * 1. An inline delegate (the Hooman webview chat panel) when it claims the
  *    session.
- * 2. A modal dialog, which works regardless of what else is installed.
+ * 2. A cancellable quick pick, which works regardless of what else is installed.
  */
 export class PermissionPrompts implements vscode.Disposable {
   #inlineDelegate: InlinePermissionDelegate | undefined;
@@ -50,34 +50,27 @@ export class PermissionPrompts implements vscode.Disposable {
         );
       }
     }
-    return this.#viaModal(request);
+    return this.#viaQuickPick(request, cancellation);
   }
 
   dispose(): void {}
 
-  async #viaModal(
+  async #viaQuickPick(
     request: RequestPermissionRequest,
+    cancellation: vscode.CancellationToken,
   ): Promise<RequestPermissionResponse> {
     const title = request.toolCall.title ?? "Tool call";
     const isQuestion = request._meta?.["hoomanjs/ask_user"] === true;
-    const message = this.#describe(request);
-    const buttons = request.options.map((option) => option.name);
-    const choice = isQuestion
-      ? await vscode.window.showInformationMessage(
-          title,
-          { modal: true },
-          ...buttons,
-        )
-      : await vscode.window.showWarningMessage(
-          `Hooman wants to run: ${title}`,
-          { modal: true, detail: message },
-          ...buttons,
-        );
-    if (!choice) {
-      return { outcome: { outcome: "cancelled" } };
-    }
-    const option = request.options.find((o) => o.name === choice);
-    if (!option) {
+    const option = await vscode.window.showQuickPick(
+      request.options.map((o) => ({ label: o.name, optionId: o.optionId })),
+      {
+        title: isQuestion ? title : `Hooman wants to run: ${title}`,
+        placeHolder: this.#describe(request),
+        ignoreFocusOut: true,
+      },
+      cancellation,
+    );
+    if (!option || cancellation.isCancellationRequested) {
       return { outcome: { outcome: "cancelled" } };
     }
     return { outcome: { outcome: "selected", optionId: option.optionId } };

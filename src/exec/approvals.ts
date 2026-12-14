@@ -12,6 +12,7 @@ async function promptForApproval(
   toolName: string,
   description: string | undefined,
   inputPreview: string,
+  signal: AbortSignal,
 ): Promise<ToolApprovalResult> {
   const rl = createInterface({ input: stdin, output: stdout });
   try {
@@ -23,7 +24,7 @@ async function promptForApproval(
     stdout.write(`Input:\n${inputPreview}\n`);
     stdout.write(`Options: [a]llow once, [r]eject, [A]lways allow\n`);
     while (true) {
-      const answer = (await rl.question("> ")).trim();
+      const answer = (await rl.question("> ", { signal })).trim();
       if (answer === "a" || answer === "allow" || answer === "") {
         return "allow";
       }
@@ -42,7 +43,7 @@ async function promptForApproval(
 
 export function createToolApprovalIntervention() {
   return new HoomanToolApprovalIntervention({
-    ask: async (request) => {
+    ask: async (request, _event, deadline) => {
       if (request.toolName === SWITCH_MODE_TOOL) {
         return {
           decision: "reject",
@@ -59,6 +60,7 @@ export function createToolApprovalIntervention() {
         request.toolName,
         request.description,
         request.inputPreview,
+        deadline.signal,
       );
     },
   });

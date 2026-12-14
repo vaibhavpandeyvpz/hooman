@@ -1,3 +1,7 @@
+import {
+  PROMPT_TIMEOUT_MS,
+  waitForInput,
+} from "../approvals/prompt-deadline.js";
 import { rmSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -32,6 +36,7 @@ export type AskUserRequest = {
   toolUseId?: string;
   /** Turn cancel signal; backends should resolve as dismissed on abort. */
   signal?: AbortSignal;
+  expiresAt?: number;
 };
 
 export type AskUserResponse =
@@ -164,9 +169,16 @@ export function createAskUserTools() {
           toolUseId: context?.toolUse.toolUseId,
           signal,
         };
+        const ask = () =>
+          waitForInput<AskUserResponse>(
+            PROMPT_TIMEOUT_MS.question,
+            signal,
+            { kind: "dismissed" },
+            (deadline) => backend.ask({ ...request, ...deadline }),
+          );
         if (input.secret) {
           try {
-            const response = await backend.ask(request);
+            const response = await ask();
             if (signal?.aborted || response.kind === "dismissed") {
               return toJsonValue({ status: "dismissed" });
             }
@@ -185,7 +197,7 @@ export function createAskUserTools() {
             });
           }
         }
-        const response = await backend.ask(request);
+        const response = await ask();
         if (response.kind === "unavailable") {
           return noUserAvailable();
         }

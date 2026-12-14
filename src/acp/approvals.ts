@@ -82,7 +82,7 @@ export function createAcpToolApprovalIntervention(
         rawOutput: { reason: "permission_rejected", message: reason },
       });
     },
-    ask: async (request, event) => {
+    ask: async (request, event, deadline) => {
       const title = toolDisplayTitle(request.toolName, event.tool);
       const kind = inferToolKind(request.toolName);
       const locations = toolCallLocationsFromInput(
@@ -91,7 +91,7 @@ export function createAcpToolApprovalIntervention(
       );
       // Tie the permission prompt to the turn's cancel signal so `session/cancel`
       // cascades a `$/cancel_request` to the client instead of hanging.
-      const cancellationSignal = event.agent.cancelSignal;
+      const cancellationSignal = deadline.signal;
       const cancelledReason = `Tool "${request.toolName}" permission request was cancelled.`;
 
       const isSwitchMode = request.toolName === SWITCH_MODE_TOOL;
@@ -158,6 +158,7 @@ export function createAcpToolApprovalIntervention(
             options,
             _meta: {
               "hoomanjs/tool_name": request.toolName,
+              "hoomanjs/expires_at": deadline.expiresAt,
               ...(toolDescription
                 ? { "hoomanjs/tool_description": toolDescription }
                 : {}),
