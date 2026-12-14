@@ -115,8 +115,8 @@ function blockToFallbackText(block: ContentBlock): string | null {
   if (block.type === "textBlock") {
     return block.text;
   }
-  // Prompt-caching markers are internal bookkeeping, not conversation content.
-  if (block.type === "cachePointBlock") {
+  // Internal prompt context and cache markers are not transcript content.
+  if (block.type === "injectedBlock" || block.type === "cachePointBlock") {
     return null;
   }
   try {
