@@ -21,7 +21,10 @@ import type { SystemMode } from "./prompts/system.js";
 import { basePath, instructionsMdPath } from "./utils/paths.js";
 import { lookupCommandPath } from "./utils/command-path.js";
 
+import { enableDesktopNotifications } from "./notifications/index.js";
+
 export type BootstrapMeta = {
+  desktopNotifications?: () => boolean;
   userId?: string;
   sessionId?: string;
   /** When true, seeds `hooman.yolo` on the agent appState (auto-approve tools). */
@@ -140,5 +143,7 @@ export async function bootstrap(
     interventions,
     onSessionTitle: meta?.onSessionTitle,
   });
+  if (meta.desktopNotifications)
+    enableDesktopNotifications(agent, meta.desktopNotifications);
   return { config, agent, mcp, registry };
 }

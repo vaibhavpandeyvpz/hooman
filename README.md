@@ -93,6 +93,7 @@ Release tags publish `latest`, the full version, and major/minor tags; the curre
 - **MCP:** `stdio`, `streamable-http`, `sse` with OAuth (DCR + CIMD), lazy tool discovery, optional Playwright browser MCP, and `hooman daemon` channels — see [MCP](https://vaibhavpandey.com/hooman/guides/mcp/)
 - **Skills:** bundled built-ins (including `hooman-design`), `~/.hooman/skills`, and project-local `.hooman/skills` — see [Skills](https://vaibhavpandey.com/hooman/guides/skills/)
 - **Tools:** filesystem (respects `.gitignore`), ripgrep `grep`, background shell (`run_in_background` / `shell_output` / `shell_stop`), `ask_user`, and read-only `launch_subagent` kinds — see [Tools](https://vaibhavpandey.com/hooman/guides/tools/)
+- **Desktop notifications:** Local interactive `hooman chat` and `hooman exec` runs send branded alerts for questions, approvals, and completed turns. Use `hooman chat --quiet` or `hooman exec --quiet "prompt"` to disable only the alerts. Redirected, CI, and SSH runs stay quiet. VS Code uses the same core sender, only when its window is unfocused.
 - **VS Code:** native chat panel with Mermaid, plan checklists, Changes keep/undo, fork/copy, turn revert, and background-terminals strip — see [VS Code](https://vaibhavpandey.com/hooman/guides/vscode/)
 
 See the [full documentation](https://vaibhavpandey.com/hooman/) for CLI commands, configuration, provider setup, and more.

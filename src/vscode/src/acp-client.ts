@@ -119,7 +119,11 @@ export class HoomanAcpClient implements vscode.Disposable {
   }
 
   async #start(): Promise<ClientContext> {
-    const { command, args, env, shell } = await resolveHoomanLaunch(["acp"]);
+    const localAlerts =
+      !vscode.env.remoteName && vscode.env.uiKind === vscode.UIKind.Desktop;
+    const { command, args, env, shell } = await resolveHoomanLaunch(
+      localAlerts ? ["acp"] : ["acp", "--quiet"],
+    );
     this.outputChannel.info(
       `Starting Hooman ACP agent: ${command} ${args.join(" ")}`,
     );
@@ -245,6 +249,18 @@ export class HoomanAcpClient implements vscode.Disposable {
         }),
         startupFailure,
       ]);
+      if (localAlerts) {
+        const reportFocus = ({ focused }: vscode.WindowState) => {
+          void agent
+            .notify("_hoomanjs/window_focus", { focused })
+            .catch((error) =>
+              this.outputChannel.debug(`Window focus update failed: ${error}`),
+            );
+        };
+        const listener = vscode.window.onDidChangeWindowState(reportFocus);
+        child.once("exit", () => listener.dispose());
+        reportFocus(vscode.window.state);
+      }
       startupSettled = true;
     } catch (error) {
       startupSettled = true;

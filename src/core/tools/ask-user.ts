@@ -10,6 +10,8 @@ import { tool } from "@strands-agents/sdk";
 import type { JSONValue, ToolContext } from "@strands-agents/sdk";
 import { z } from "zod";
 
+import { notifyAttention } from "../notifications/index.js";
+
 export const ASK_USER_TOOL_NAME = "ask_user";
 
 const MIN_OPTIONS = 2;
@@ -174,7 +176,10 @@ export function createAskUserTools() {
             PROMPT_TIMEOUT_MS.question,
             signal,
             { kind: "dismissed" },
-            (deadline) => backend.ask({ ...request, ...deadline }),
+            (deadline) => {
+              void notifyAttention(context?.agent, "input");
+              return backend.ask({ ...request, ...deadline });
+            },
           );
         if (input.secret) {
           try {

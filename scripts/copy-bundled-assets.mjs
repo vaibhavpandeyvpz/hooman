@@ -11,6 +11,11 @@ const root = join(scriptDir, "..");
 
 const assets = [
   {
+    label: "notification icon",
+    src: join(root, "src/vscode/media/icon.png"),
+    dest: join(root, "dist/core/notifications/icon.png"),
+  },
+  {
     label: "static prompts",
     src: join(root, "src/core/prompts/static"),
     dest: join(root, "dist/core/prompts/static"),

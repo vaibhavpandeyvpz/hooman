@@ -1,3 +1,4 @@
+import { notifyAttention } from "../notifications/index.js";
 import {
   InterventionHandler,
   InterventionActions,
@@ -254,7 +255,10 @@ export class HoomanToolApprovalIntervention extends InterventionHandler {
         decision: "reject",
         reason: `Tool "${toolName}" was denied without approval.`,
       },
-      (deadline) => this.ask(request, event, deadline),
+      (deadline) => {
+        void notifyAttention(event.agent, "approval");
+        return this.ask(request, event, deadline);
+      },
     );
     if (result === "allow") {
       await this.onApproved?.(request, event, "allow");

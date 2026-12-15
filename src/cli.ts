@@ -363,9 +363,24 @@ function printSessionList(rows: CliSessionSummary[]): void {
 
 const program = new Command()
   .name(packageMeta.name)
+  .option(
+    "--quiet",
+    "Suppress desktop notifications without changing command output.",
+  )
   .description(packageMeta.description)
   .version(packageMeta.version, "-v, --version")
   .showHelpAfterError(true);
+
+function terminalNotificationsEnabled() {
+  return Boolean(
+    !program.opts().quiet &&
+    process.stdin.isTTY &&
+    process.stdout.isTTY &&
+    !process.env.CI &&
+    !process.env.SSH_CONNECTION &&
+    !process.env.SSH_TTY,
+  );
+}
 
 const execCommand = program
   .command("exec")
@@ -390,6 +405,7 @@ addCliAgentBootstrapOptions(execCommand, "interactive").action(
         sessionId,
         yolo: Boolean(options.yolo),
         mode: options.mode,
+        desktopNotifications: terminalNotificationsEnabled,
         interventions: [createToolApprovalIntervention()],
       },
       true,
@@ -448,6 +464,7 @@ addCliAgentBootstrapOptions(chatCommand, "interactive").action(
         {
           userId: "default",
           sessionId: currentSessionId,
+          desktopNotifications: terminalNotificationsEnabled,
           yolo: currentYolo,
           mode: currentMode,
           interventions: [
@@ -850,7 +867,7 @@ program
     // stdout *is* the JSON-RPC channel: any stray `console.*` write would
     // corrupt the protocol stream, so everything goes to stderr.
     redirectLogs();
-    await runAcpStdio();
+    await runAcpStdio(Boolean(program.opts().quiet));
   });
 
 // Default Strands SDK logger for every command (warn+ on stderr); the
@@ -859,7 +876,7 @@ program
 patchSdkLogger();
 
 // No args: first-run onboarding when config.json is missing, otherwise chat.
-if (process.argv.slice(2).length === 0) {
+if (process.argv.slice(2).every((arg) => arg === "--quiet")) {
   if (!hasOnboardingConfig()) {
     quietChatLogs();
     if (!(await onboard())) {

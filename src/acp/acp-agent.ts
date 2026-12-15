@@ -493,7 +493,12 @@ export class HoomanAcpAgent {
   #clientTerminalCap = false;
   #clientSecretInputCap = false;
 
-  constructor(identity: AgentIdentity) {
+  windowFocused = true;
+
+  constructor(
+    identity: AgentIdentity,
+    private readonly quiet = false,
+  ) {
     this.#identity = identity;
     this.#storeReady = migrateLegacySessionStore(
       this.#acpRoot,
@@ -2117,6 +2122,8 @@ export class HoomanAcpAgent {
           userId,
           sessionId,
           mode,
+          desktopNotifications:
+            vscode && !this.quiet ? () => !this.windowFocused : undefined,
           interventions: [createChatTurnSteeringIntervention(steering)],
           createInterventions: () => [
             createAcpToolApprovalIntervention(
@@ -2590,6 +2597,13 @@ export class HoomanAcpAgent {
 export function createAcpApp(agent: HoomanAcpAgent): AgentApp {
   return acpAgent({ name: "hooman" })
     .onConnect((connection) => agent.onConnect(connection))
+    .onNotification(
+      "_hoomanjs/window_focus",
+      (params) => params as { focused: boolean },
+      (ctx) => {
+        agent.windowFocused = ctx.params.focused !== false;
+      },
+    )
     .onRequest(methods.agent.initialize, (ctx) => agent.initialize(ctx.params))
     .onRequest(methods.agent.session.new, (ctx) => agent.newSession(ctx.params))
     .onRequest(methods.agent.session.load, (ctx) =>
@@ -2633,13 +2647,15 @@ export function createAcpApp(agent: HoomanAcpAgent): AgentApp {
 }
 
 /** Run Hooman as an ACP agent over stdio. */
-export async function runAcpStdio(): Promise<void> {
+export async function runAcpStdio(quiet = false): Promise<void> {
   const identity = await readAgentIdentity();
   const stream = ndJsonStream(
     Writable.toWeb(stdout) as unknown as WritableStream<Uint8Array>,
     Readable.toWeb(stdin) as unknown as ReadableStream<Uint8Array>,
   );
-  const connection = createAcpApp(new HoomanAcpAgent(identity)).connect(stream);
+  const connection = createAcpApp(new HoomanAcpAgent(identity, quiet)).connect(
+    stream,
+  );
   await connection.closed;
 }
 
