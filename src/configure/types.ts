@@ -39,7 +39,6 @@ export type Screen =
   | { kind: "config-prompts" }
   | { kind: "config-search" }
   | { kind: "config-search-provider" }
-  | { kind: "config-browser" }
   | { kind: "mcp" }
   | {
       kind: "mcp-save-target";

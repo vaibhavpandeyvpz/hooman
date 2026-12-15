@@ -1,6 +1,5 @@
 import type { Agent, InterventionHandler } from "@strands-agents/sdk";
-import { Config, type BrowserConfig } from "./config.js";
-import type { McpTransport } from "./mcp/types.js";
+import { Config } from "./config.js";
 import { create as createAgent } from "./agent/index.js";
 import type { SessionTitleCallback } from "./agent/session-title-plugin.js";
 import type { SessionMode } from "./state/session-mode.js";
@@ -19,7 +18,6 @@ import type { Registry } from "./skills/index.js";
 import { system as createSystemPrompt } from "./prompts/index.js";
 import type { SystemMode } from "./prompts/system.js";
 import { basePath, instructionsMdPath } from "./utils/paths.js";
-import { lookupCommandPath } from "./utils/command-path.js";
 
 import { enableDesktopNotifications } from "./notifications/index.js";
 
@@ -62,45 +60,6 @@ export type AcpMeta = {
   cwd?: string;
 };
 
-function browserMcpArgs(browser: BrowserConfig): string[] {
-  const args = ["@playwright/mcp@latest"];
-  if (browser.mode === "extension") {
-    args.push("--extension");
-    if (browser.profile) {
-      args.push(`--profile-dir-name=${browser.profile}`);
-    }
-  }
-  return args;
-}
-
-function defaultBrowserMcpServer(browser: BrowserConfig): NamedMcpTransport {
-  const command = lookupCommandPath("bunx") ? "bunx" : "npx";
-  return {
-    name: "playwright",
-    transport: {
-      type: "stdio",
-      command,
-      args: browserMcpArgs(browser),
-    } satisfies McpTransport,
-  };
-}
-
-export function defaultRuntimeMcpServers(config: Config): NamedMcpTransport[] {
-  const { browser, computer } = config.tools;
-  const servers = browser.enabled ? [defaultBrowserMcpServer(browser)] : [];
-  if (computer.enabled) {
-    servers.push({
-      name: "computermate",
-      transport: {
-        type: "stdio",
-        command: "npx",
-        args: ["-y", "@one710/computermate@0.4.0"],
-      },
-    });
-  }
-  return servers;
-}
-
 export async function bootstrap(
   mode: BootstrapMode,
   meta: BootstrapMeta,
@@ -117,10 +76,11 @@ export async function bootstrap(
   // the local mcp.json is skipped — unless the client is a trusted first-party
   // surface that asked for the regular local config to load as well.
   const skipLocalMcpConfig = mode === "acp" && meta.acp?.vscode !== true;
-  const mcpManager = createMcpManager(mcpConfig, skipLocalMcpConfig, [
-    ...defaultRuntimeMcpServers(config),
-    ...(meta.acp?.mcpServers ?? []),
-  ]);
+  const mcpManager = createMcpManager(
+    mcpConfig,
+    skipLocalMcpConfig,
+    meta.acp?.mcpServers,
+  );
   const mcp = { config: mcpConfig, manager: mcpManager };
   const registry = createSkillsRegistry(basePath());
   const systemPromptMode =

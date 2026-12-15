@@ -1,3 +1,7 @@
 reference/
+# Keep the upstream Playwright CLI guide byte-for-byte.
+src/core/skills/built-in/hooman-computer-use/playwright-cli/
+# Preserve the upstream Cua formatting.
+src/core/skills/built-in/hooman-computer-use/gui-automation/
 src/vscode/media/chat.css
 src/vscode/media/chat.js

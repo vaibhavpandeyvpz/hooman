@@ -325,22 +325,26 @@ tasks:
 
 In agent mode, those tasks seed `update_todos` so the chat checklist stays aligned with the plan. The [VS Code](/hooman/guides/vscode/) plan editor surfaces the same checklist live.
 
-## Computer use (ComputerMate MCP)
+## Desktop use (Cua CLI)
 
-Fresh setup enables ComputerMate alongside Playwright. To disable desktop screenshots, mouse, and keyboard control without disabling Playwright, set `tools.computer.enabled` to `false` in `~/.hooman/config.json` and start a new session. Existing configs that omit the setting keep desktop control off. No `mcp.json` entry is needed.
+For native windows, dialogs, and visual QA, `hooman-computer-use` includes a guide based on the [Cua GUI automation skill](https://github.com/trycua/cua/blob/main/skills/gui-automation/SKILL.md). Install `cua` separately on the machine running Hooman and keep `tools.shell.enabled` on. No MCP server entry is needed.
 
-Hooman launches the [ComputerMate](https://github.com/one710/computermate) stdio server with `npx`, which must be on your PATH. Its tools act on your **actual desktop** with your account's permissions. On macOS, allow Accessibility for input and Screen Recording for screenshots as needed; on Linux, follow the upstream desktop prerequisites. Use a test desktop if sensitive windows are open.
+Cua acts on the selected desktop or sandbox. Use a test desktop when possible. Local host control requires the user's consent. The guide keeps trajectory recording off by default and does not use cloud screenshot annotation without permission.
 
-## Browser (Playwright MCP)
+## Browser use (Playwright CLI)
 
-Enabled via `tools.browser.enabled` (default **`false`**). When on, Hooman injects a default [Playwright MCP](https://github.com/microsoft/playwright-mcp) server (`@playwright/mcp`) into the session and includes browser-oriented guidance in the system prompt. There is no separate first-party `browser_*` tool API — the agent uses the MCP tools that Playwright exposes (navigate, click, snapshot, and so on), discovered and activated like any other MCP tools via `search_tools` / `activate_tools`.
+For browser navigation, rendered-page checks, and end-to-end QA, Hooman uses the built-in `hooman-computer-use` skill. It runs Playwright CLI through the shell. Install the CLI on the machine running Hooman:
 
-Two modes are available via `tools.browser.mode`:
+```bash
+npm install -g @playwright/cli
+playwright-cli --help
+```
 
-- **`instance`** (default) — Playwright launches and controls its own browser.
-- **`extension`** — Playwright connects to your already-running Chrome or Edge through the Playwright extension (`--extension`), so the agent can use your existing tabs and logged-in sessions. Install the extension first. Set `tools.browser.profile` (for example `"Profile 1"`) to attach to a specific browser profile; otherwise the last used profile with the extension installed is used.
+**Prefer the extension for existing sessions.** Install the [Playwright extension](https://github.com/microsoft/playwright-cli/blob/main/skills/playwright-cli/references/session-management.md#attach-via-browser-extension) in the Chrome or Edge profile you want to use. Run `playwright-cli attach --extension=chrome --session=qa` (or `--extension=msedge`) for the default profile. For a different profile, run `playwright-cli list --all` and use the attach command it lists for that profile. Approve the connection and select the tabs to share. Run `playwright-cli -s=qa detach` when finished to leave your browser and tabs open.
 
-See [Configuration → Tools](/hooman/guides/configuration/tools/) to flip the toggle, and [MCP](/hooman/guides/mcp/) for how lazy MCP discovery works.
+**Launch a separate browser for isolated work.** Run `playwright-cli -s=qa open https://example.com` to start a browser without your existing tabs, cookies, or logins. Add `--headed` for a visible window. If the CLI reports a missing browser, run `playwright-cli install-browser`. Finish with `playwright-cli -s=qa close`.
+
+Keep `tools.shell.enabled` on for browser tasks. No MCP server entry is needed.
 
 ## Subagents
 

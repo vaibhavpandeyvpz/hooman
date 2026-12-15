@@ -7,7 +7,6 @@ import { promisify } from "node:util";
 import * as vscode from "vscode";
 import { resolveHoomanLaunch } from "./cli-launch";
 import type {
-  BrowserMode,
   ConfigEditorStateInfo,
   ConfigLlmEntryState,
   ConfigProviderEntryState,
@@ -148,8 +147,6 @@ const DEFAULT_TOOLS: Record<ToolToggleKey, boolean> = {
   filesystem: true,
   shell: true,
   sleep: true,
-  browser: false,
-  computer: false,
   subagents: true,
 };
 
@@ -221,8 +218,6 @@ const DEFAULT_HOME_CONFIG: ConfigJson = {
     filesystem: { enabled: true },
     shell: { enabled: true },
     sleep: { enabled: true },
-    browser: { enabled: false, mode: "instance" },
-    computer: { enabled: false },
     subagents: { enabled: true },
   },
   compaction: { ratio: 0.75, keep: 5 },
@@ -633,27 +628,11 @@ function configStateFromDoc(
       typeof (doc.tools?.sleep as JsonObject | undefined)?.enabled === "boolean"
         ? Boolean((doc.tools?.sleep as JsonObject).enabled)
         : DEFAULT_TOOLS.sleep,
-    computer: (doc.tools?.computer as JsonObject | undefined)?.enabled === true,
-    browser:
-      typeof (doc.tools?.browser as JsonObject | undefined)?.enabled ===
-      "boolean"
-        ? Boolean((doc.tools?.browser as JsonObject).enabled)
-        : DEFAULT_TOOLS.browser,
     subagents:
       typeof (doc.tools?.subagents as JsonObject | undefined)?.enabled ===
       "boolean"
         ? Boolean((doc.tools?.subagents as JsonObject).enabled)
         : DEFAULT_TOOLS.subagents,
-  };
-  const browserDoc = doc.tools?.browser as JsonObject | undefined;
-  const browser = {
-    mode: (browserDoc?.mode === "extension"
-      ? "extension"
-      : "instance") as BrowserMode,
-    profile:
-      typeof browserDoc?.profile === "string"
-        ? normalizeOptional(browserDoc.profile)
-        : undefined,
   };
   const search = {
     enabled:
@@ -769,7 +748,6 @@ function configStateFromDoc(
     },
     prompts,
     tools,
-    browser,
     search,
     providers,
     llms,
@@ -843,27 +821,6 @@ export function saveConfigToolToggle(
       ...((tools[key] as JsonObject | undefined) ?? {}),
       enabled: value,
     };
-    doc.tools = tools;
-  });
-}
-
-export function saveConfigBrowser(
-  text: string,
-  updates: { mode: BrowserMode; profile: string },
-): string {
-  return updateConfigText(text, (doc) => {
-    const tools = { ...(doc.tools ?? {}) };
-    const browser: JsonObject = {
-      ...((tools.browser as JsonObject | undefined) ?? {}),
-      mode: updates.mode,
-    };
-    const profile = normalizeOptional(updates.profile);
-    if (profile) {
-      browser.profile = profile;
-    } else {
-      delete browser.profile;
-    }
-    tools.browser = browser;
     doc.tools = tools;
   });
 }

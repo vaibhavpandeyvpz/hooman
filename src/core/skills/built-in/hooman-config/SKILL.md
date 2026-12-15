@@ -107,8 +107,6 @@ ids). Preferred model is `default: true`; other listed chat LLMs follow:
     "filesystem": { "enabled": true },
     "shell": { "enabled": true },
     "sleep": { "enabled": true },
-    "browser": { "enabled": true },
-    "computer": { "enabled": true },
     "subagents": { "enabled": true }
   },
   "compaction": {
@@ -128,8 +126,7 @@ ids). Preferred model is `default: true`; other listed chat LLMs follow:
 
 If config is loaded or scaffolded without going through setup (e.g. Open
 Settings before the wizard), the in-memory default still includes **both**
-llama.cpp and MLX provider/LLM presets, with both `tools.browser.enabled` and `tools.computer.enabled` defaulting
-to `false`. Prefer reading the user's actual file over assuming either shape.
+llama.cpp and MLX provider/LLM presets. Prefer reading the user's actual file over assuming either shape.
 
 Hooman fills all optional sections with defaults on load and persist, so a minimal valid config is just `name`, `providers`, and `llms`.
 
@@ -151,7 +148,7 @@ Each prompt toggle (`behaviour`, `communication`, `execution`, `guardrails`) is 
 
 ## Tools
 
-Simple toggles. All are enabled by default except `browser` and `computer`, which default to `false`:
+Simple toggles. All are enabled by default:
 
 ```json
 {
@@ -161,22 +158,7 @@ Simple toggles. All are enabled by default except `browser` and `computer`, whic
     "filesystem": { "enabled": true },
     "shell": { "enabled": true },
     "sleep": { "enabled": true },
-    "browser": { "enabled": false },
-    "computer": { "enabled": false },
     "subagents": { "enabled": true }
-  }
-}
-```
-
-`browser` also accepts `mode` and `profile` for the injected Playwright MCP server:
-
-- `mode`: `"instance"` (default) launches a separate browser; `"extension"` connects to the user's running Chrome or Edge via the Playwright extension (`--extension`). The user must install the extension themselves.
-- `profile`: extension mode only, optional. Browser profile directory name such as `"Profile 1"` (`--profile-dir-name`). Omit it to use the last used profile that has the extension installed.
-
-```json
-{
-  "tools": {
-    "browser": { "enabled": true, "mode": "extension", "profile": "Profile 1" }
   }
 }
 ```

@@ -33,14 +33,6 @@ const ToolTogglePartialSchema = z.object({
   enabled: z.boolean().optional(),
 });
 
-const BrowserModeSchema = z.enum(["instance", "extension"]);
-
-const BrowserPartialSchema = z.object({
-  enabled: z.boolean().optional(),
-  mode: BrowserModeSchema.optional(),
-  profile: z.string().optional(),
-});
-
 const PromptsPartialSchema = z.object({
   behaviour: z.boolean().optional(),
   communication: z.boolean().optional(),
@@ -90,8 +82,6 @@ const ToolsPartialSchema = z.object({
   filesystem: ToolTogglePartialSchema.optional(),
   shell: ToolTogglePartialSchema.optional(),
   sleep: ToolTogglePartialSchema.optional(),
-  browser: BrowserPartialSchema.optional(),
-  computer: ToolTogglePartialSchema.optional(),
   subagents: SubagentsPartialSchema.optional(),
 });
 
@@ -100,7 +90,6 @@ const DEFAULT_DAEMON = {
   sessions: { max: 10, timeout: 300_000 },
 } as const;
 const DEFAULT_REASONING = "collapsed" as const;
-const DEFAULT_BROWSER_MODE = "instance" as const;
 const DEFAULT_PROMPTS = {
   behaviour: true,
   communication: true,
@@ -176,12 +165,6 @@ const ConfigSchema = z
       filesystem: { enabled: input.tools?.filesystem?.enabled ?? true },
       shell: { enabled: input.tools?.shell?.enabled ?? true },
       sleep: { enabled: input.tools?.sleep?.enabled ?? true },
-      computer: { enabled: input.tools?.computer?.enabled ?? false },
-      browser: {
-        enabled: input.tools?.browser?.enabled ?? false,
-        mode: input.tools?.browser?.mode ?? DEFAULT_BROWSER_MODE,
-        profile: input.tools?.browser?.profile?.trim() || undefined,
-      },
       subagents: {
         enabled: input.tools?.subagents?.enabled ?? true,
       },
@@ -240,8 +223,6 @@ export type ReasoningDisplay = ConfigData["reasoning"];
 export type PromptsConfig = ConfigData["prompts"];
 export type SearchConfig = ConfigData["search"];
 export type ToolsConfig = ConfigData["tools"];
-export type BrowserConfig = ToolsConfig["browser"];
-export type BrowserMode = BrowserConfig["mode"];
 export type DaemonConfig = ConfigData["daemon"];
 export type ConfigOptions = {
   overlayPaths?: readonly string[];
@@ -329,8 +310,6 @@ const defaultConfigData = (): ConfigData => ({
     filesystem: { enabled: true },
     shell: { enabled: true },
     sleep: { enabled: true },
-    browser: { enabled: false, mode: DEFAULT_BROWSER_MODE, profile: undefined },
-    computer: { enabled: false },
     subagents: { enabled: true },
   },
   compaction: {

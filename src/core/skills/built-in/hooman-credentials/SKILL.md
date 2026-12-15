@@ -10,7 +10,7 @@ Keep secret values out of chat, model context, tool arguments and output, screen
 ## Browser and desktop sign-in
 
 1. Confirm the account and destination are within the user's request. Verify the actual HTTPS origin and sign-in frame after redirects, or the foreground desktop app and its login window. If an identity provider opens, verify it is the expected provider. Prefer a dedicated, low-privilege test account for staging.
-2. Load `hooman-computer-use` and read the matching guide before using Playwright or ComputerMate. Use those tools to navigate and identify the form, not to read or type the secret through tool arguments. Skip the ordinary text-entry readback step for secret fields.
+2. Load `hooman-computer-use` and follow its browser or desktop guide. Use those tools to navigate and identify the form, not to read or type the secret through tool arguments. Skip the ordinary text-entry readback step for secret fields.
 3. If a trusted integration can fill an existing credential directly without returning its value, use it only for the confirmed account and destination. Otherwise, have the user enter the credential directly in the verified form. Do not search for or extract secrets from unrelated files or apps.
 4. Verify only a masked or filled indicator if it can be observed without collecting the value. Do not inspect input values, request bodies, or traces. Filling and submitting are separate actions; submit only if authorized. Leave MFA, passkeys, and new terms or consent prompts to the user unless the specific consent step was explicitly approved. Verify sign-in from the expected account or authenticated view, not a redirect alone.
 

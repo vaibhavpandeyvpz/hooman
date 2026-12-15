@@ -31,16 +31,12 @@ export type McpTransportType = "stdio" | "streamable-http" | "sse";
 export type McpAuthStatus =
   "unsupported" | "authenticated" | "expired" | "unauthenticated";
 
-export type BrowserMode = "instance" | "extension";
-
 export type ToolToggleKey =
   | "todo"
   | "fetch"
   | "filesystem"
   | "shell"
   | "sleep"
-  | "browser"
-  | "computer"
   | "subagents";
 
 export type PromptToggleKey =
@@ -117,7 +113,6 @@ export interface ConfigEditorStateInfo {
   compaction: { ratio: number; keep: number };
   prompts: Record<PromptToggleKey, boolean>;
   tools: Record<ToolToggleKey, boolean>;
-  browser: { mode: BrowserMode; profile?: string };
   search: {
     enabled: boolean;
     provider: SearchProvider;
@@ -191,7 +186,6 @@ export type ConfigEditorAction =
     }
   | { type: "setPromptToggle"; key: PromptToggleKey; value: boolean }
   | { type: "setToolToggle"; key: ToolToggleKey; value: boolean }
-  | { type: "saveBrowser"; mode: BrowserMode; profile: string }
   | {
       type: "saveSearch";
       enabled: boolean;

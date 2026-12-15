@@ -20,8 +20,7 @@ All notable changes to the Hooman VS Code extension are documented in this file.
 
 ## [1.66.0]
 
-- Add ComputerMate MCP for desktop screenshots, mouse, and keyboard input. Fresh CLI and VS Code setup enables it alongside Playwright. Turn off `tools.computer.enabled` to disable desktop control independently; existing configs that omit it keep desktop control off.
-- Add a built-in computer-use skill with separate guides for Playwright browser tasks and ComputerMate desktop tasks.
+- Add a built-in computer-use skill for browser and desktop tasks.
 
 ## [1.65.0]
 
@@ -54,7 +53,6 @@ All notable changes to the Hooman VS Code extension are documented in this file.
 ## [1.63.0]
 
 - Expose installed skills as slash commands in the chat, so they can be invoked directly from the prompt.
-- Add a browser mode setting (Instance or Extension) and an optional browser profile field to the settings editor, backed by `tools.browser.mode` and `tools.browser.profile`.
 - Keep the highlighted slash command scrolled into view when navigating long command lists with the arrow keys.
 - Update dependencies, including the Agent Client Protocol SDK and Vite.
 
@@ -168,7 +166,7 @@ All notable changes to the Hooman VS Code extension are documented in this file.
 ## [1.46.0]
 
 - Add a richer Hooman settings experience in VS Code: the extension now exposes configurable settings for newly added root configuration fields, replaces the dedicated plan editor webview with a settings-focused editor experience, and keeps the shared ACP/settings protocol in sync with the expanded configuration surface.
-- Improve core agent and CLI capabilities used by the extension: Hooman now supports working-directory skills, browser-related tool toggles, `topP` model configuration, modality-aware input blocks, gitignored-path protection for filesystem access, and improved plan-task/checklist handling.
+- Improve core agent and CLI capabilities used by the extension: Hooman now supports working-directory skills, `topP` model configuration, modality-aware input blocks, gitignored-path protection for filesystem access, and improved plan-task/checklist handling.
 - Refresh bundled documentation and built-in skills, including the new bump-and-release workflow used for repository releases.
 
 ## [1.45.4]
