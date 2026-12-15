@@ -6,11 +6,19 @@ import {
   onCleanup,
   Show,
 } from "solid-js";
-import { Loader2, MessageSquare, Plus, Search, Trash2, X } from "lucide-solid";
+import {
+  Loader2,
+  MessageSquare,
+  Plus,
+  Search,
+  Ellipsis,
+  Archive,
+  X,
+} from "lucide-solid";
+import { createSessionActions, SessionRename } from "./SessionActions";
 import type { SessionRowInfo } from "../../src/shared/protocol";
 import {
   closeSessionsPanel,
-  deleteSessionRow,
   newChatFromPanel,
   openSessionRow,
   state,
@@ -18,15 +26,17 @@ import {
 import { dateGroupLabel, formatRelativeTime } from "../lib/format";
 
 /** Group order for the history list; anything unknown sorts last. */
-const GROUP_ORDER = ["Today", "Yesterday", "Last 7 days", "Older"];
+const GROUP_ORDER = ["Pinned", "Today", "Yesterday", "Last 7 days", "Older"];
 
 /**
  * Custom-rendered session history overlay covering the chat, opened from the
  * title-bar history button. Grouped by day, searchable, with
  * the ongoing session marked (spinner while a turn runs), click-to-open and
- * hover delete per row, and a New chat action.
+ * session actions per row, and a New chat action.
  */
 export default function SessionsPanel() {
+  const actions = createSessionActions("list");
+  const [archived, showArchived] = createSignal(false);
   const [query, setQuery] = createSignal("");
   let searchRef: HTMLInputElement | undefined;
 
@@ -55,7 +65,8 @@ export default function SessionsPanel() {
       : state.persistedSessions;
     const byLabel = new Map<string, SessionRowInfo[]>();
     for (const row of filtered) {
-      const label = dateGroupLabel(row.updatedAt);
+      if (row.archived !== archived()) continue;
+      const label = row.pinned ? "Pinned" : dateGroupLabel(row.updatedAt);
       const bucket = byLabel.get(label);
       if (bucket) {
         bucket.push(row);
@@ -63,10 +74,7 @@ export default function SessionsPanel() {
         byLabel.set(label, [row]);
       }
     }
-    return GROUP_ORDER.filter((label) => byLabel.has(label)).map((label) => ({
-      label,
-      rows: byLabel.get(label)!,
-    }));
+    return byLabel;
   });
 
   return (
@@ -74,8 +82,17 @@ export default function SessionsPanel() {
       <div class="absolute inset-0 z-40 flex flex-col bg-background">
         <div class="flex items-center gap-1.5 border-b border-border px-3 py-2">
           <span class="min-w-0 flex-1 truncate text-[12.5px] font-semibold">
-            Sessions
+            {archived() ? "Archived sessions" : "Sessions"}
           </span>
+          <actions.Menu />
+          <button
+            class="btn btn-ghost"
+            title={archived() ? "Show sessions" : "Show archived sessions"}
+            aria-pressed={archived()}
+            onClick={() => showArchived(!archived())}
+          >
+            <Archive size={13} />
+          </button>
           <button
             type="button"
             class="btn btn-secondary"
@@ -109,13 +126,17 @@ export default function SessionsPanel() {
         </div>
         <div class="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2 pt-1 scroll-thin">
           <Show
-            when={groups().length > 0}
+            when={groups().size > 0}
             fallback={
               <div class="flex flex-col items-center gap-2 px-4 py-8 text-center text-[12.5px] text-muted">
                 <Show
                   when={query().trim()}
                   fallback={
-                    <span>No saved sessions for this project yet.</span>
+                    <span>
+                      {archived()
+                        ? "No archived sessions."
+                        : "No saved sessions yet."}
+                    </span>
                   }
                 >
                   <span>No sessions match "{query().trim()}".</span>
@@ -123,16 +144,17 @@ export default function SessionsPanel() {
               </div>
             }
           >
-            <For each={groups()}>
+            <For each={GROUP_ORDER.filter((label) => groups().has(label))}>
               {(group) => (
                 <div>
                   <div class="px-2 pb-0.5 pt-2.5 text-[10.5px] font-semibold uppercase tracking-wide text-muted">
-                    {group.label}
+                    {group}
                   </div>
-                  <For each={group.rows}>
+                  <For each={groups().get(group)}>
                     {(row) => (
                       <div
                         class="group flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12.5px] hover:bg-list-active-bg hover:text-list-active-fg"
+                        onContextMenu={(e) => actions.open(e, row)}
                         onClick={() => openSessionRow(row)}
                       >
                         <span class="flex w-4 shrink-0 items-center justify-center">
@@ -155,9 +177,22 @@ export default function SessionsPanel() {
                             />
                           </Show>
                         </span>
-                        <span class="min-w-0 flex-1 truncate" title={row.title}>
-                          {row.title}
-                        </span>
+                        <Show
+                          when={actions.editing() === row.sessionId}
+                          fallback={
+                            <span
+                              class="min-w-0 flex-1 truncate"
+                              title={row.title}
+                            >
+                              {row.title}
+                            </span>
+                          }
+                        >
+                          <SessionRename
+                            target={row}
+                            done={() => actions.rename(undefined)}
+                          />
+                        </Show>
                         <span class="shrink-0 text-[11px] text-muted group-hover:hidden">
                           {row.busy
                             ? "running…"
@@ -169,14 +204,14 @@ export default function SessionsPanel() {
                         </span>
                         <button
                           type="button"
-                          class="hidden shrink-0 rounded p-1 text-muted hover:bg-panel hover:text-removed group-hover:block"
-                          title="Delete this session"
+                          class="shrink-0 rounded p-1 text-muted opacity-0 hover:bg-panel group-hover:opacity-100 focus:opacity-100"
+                          title="Session actions"
                           onClick={(event) => {
                             event.stopPropagation();
-                            deleteSessionRow(row);
+                            actions.open(event, row);
                           }}
                         >
-                          <Trash2 size={12} />
+                          <Ellipsis size={12} />
                         </button>
                       </div>
                     )}

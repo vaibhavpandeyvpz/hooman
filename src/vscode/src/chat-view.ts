@@ -453,6 +453,7 @@ export class HoomanChatViewProvider
       return {
         sessionId,
         title: state?.title ?? sessionId,
+        pending: this.#isPendingSessionId(sessionId),
         busy: state?.busy ?? false,
         loading: !(state?.loaded ?? true),
         pendingPermissions: state?.pendingPermissionCount ?? 0,
@@ -792,10 +793,17 @@ export class HoomanChatViewProvider
   async #postSessions(): Promise<void> {
     try {
       const agent = await this.client.ensureStarted();
-      const response = await agent.request(methods.agent.session.list, {});
+      let response = await agent.request(methods.agent.session.list, {});
+      const sessions = [...response.sessions];
+      while (response.nextCursor) {
+        response = await agent.request(methods.agent.session.list, {
+          cursor: response.nextCursor,
+        });
+        sessions.push(...response.sessions);
+      }
       this.#post({
         type: "sessions",
-        sessions: response.sessions.map((info) => {
+        sessions: sessions.map((info) => {
           const current = info.sessionId === this.#sessionId;
           const state = this.#sessions.get(info.sessionId);
           return {
@@ -803,6 +811,8 @@ export class HoomanChatViewProvider
             cwd: info.cwd,
             title: info.title ?? info.sessionId,
             updatedAt: info.updatedAt ?? undefined,
+            pinned: info._meta?.pinned === true,
+            archived: info._meta?.archived === true,
             current,
             busy: state?.busy ?? false,
           };
@@ -1003,6 +1013,48 @@ export class HoomanChatViewProvider
       case "steerQueue":
         await this.#steerAllQueued();
         return;
+      case "copySessionText":
+        await vscode.env.clipboard.writeText(message.text);
+        return;
+      case "refreshSessionRows":
+        await this.#postSessions();
+        return;
+      case "closeOtherTabs":
+        if (this.#tabs.includes(message.sessionId)) {
+          for (const id of [...this.#tabs])
+            if (id !== message.sessionId) await this.#closeTab(id);
+        }
+        return;
+      case "updateSession": {
+        const { sessionId, title, pinned, archived } = message;
+        try {
+          const agent = await this.client.ensureStarted();
+          await agent.request("_hoomanjs/update_session", {
+            sessionId,
+            title,
+            pinned,
+            archived,
+          });
+          const state = this.#sessions.get(sessionId);
+          if (title && state) {
+            state.title = title;
+            if (sessionId === this.#sessionId) this.#setTitle(title);
+            else
+              this.#post({
+                type: "tabs",
+                tabs: this.#tabInfo(),
+                activeSessionId: this.#sessionId,
+              });
+            this.#persistTabs();
+          }
+          await this.#postSessions();
+        } catch (error) {
+          void vscode.window.showErrorMessage(
+            `Could not update session: ${describe(error)}`,
+          );
+        }
+        return;
+      }
       case "listSessions":
         this.#sessionsPanelOpen = true;
         await this.#postSessions();
@@ -1565,12 +1617,12 @@ export class HoomanChatViewProvider
     }
   }
 
-  async #closeTab(sessionId: string): Promise<void> {
+  async #closeTab(sessionId: string, alreadyDeleted = false): Promise<void> {
     const state = this.#sessions.get(sessionId);
     if (!state) {
       return;
     }
-    if (state.pendingPermissionCount > 0) {
+    if (state.pendingPermissionCount > 0 && !alreadyDeleted) {
       const confirm = await vscode.window.showWarningMessage(
         `Close this tab with ${state.pendingPermissionCount} pending permission prompt${state.pendingPermissionCount === 1 ? "" : "s"}?`,
         {
@@ -1583,8 +1635,8 @@ export class HoomanChatViewProvider
       if (confirm !== "Close tab") {
         return;
       }
-      this.#cancelPendingPermissionsForSession(sessionId);
     }
+    this.#cancelPendingPermissionsForSession(sessionId);
     for (const timer of state.liveTerminals.values()) {
       clearInterval(timer);
     }
@@ -1613,7 +1665,8 @@ export class HoomanChatViewProvider
       this.#persistTabs();
       this.#syncStatus();
     }
-    void this.#teardownClosedSession(sessionId, state.busy);
+    if (!alreadyDeleted)
+      void this.#teardownClosedSession(sessionId, state.busy);
   }
 
   async #teardownClosedSession(
@@ -1654,7 +1707,7 @@ export class HoomanChatViewProvider
       const agent = await this.client.ensureStarted();
       await agent.request(methods.agent.session.delete, { sessionId });
       if (this.#sessions.has(sessionId)) {
-        await this.#closeTab(sessionId);
+        await this.#closeTab(sessionId, true);
       } else {
         this.#persistTabs();
         this.#onDidChangeSessionState.fire();
@@ -1874,11 +1927,10 @@ export class HoomanChatViewProvider
         await vscode.env.openExternal(vscode.Uri.parse(link.target));
         return;
       }
-      if (link.kind === "fileUri") {
-        await openFile(vscode.Uri.parse(link.target));
-        return;
-      }
-      const uri = vscode.Uri.file(link.target);
+      const uri =
+        link.kind === "fileUri"
+          ? vscode.Uri.parse(link.target)
+          : vscode.Uri.file(link.target);
       let isDirectory = false;
       try {
         const stat = await vscode.workspace.fs.stat(uri);
@@ -1895,7 +1947,7 @@ export class HoomanChatViewProvider
         }
         return;
       }
-      await openFile(uri);
+      await openFile(uri, { location: link.location });
     } catch (error) {
       if (this.#sessionId) {
         this.#post({

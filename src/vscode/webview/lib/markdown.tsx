@@ -5,7 +5,10 @@ import remarkGfm from "remark-gfm";
 import remarkBreaks from "remark-breaks";
 import { openLink } from "../store";
 
-const remarkPlugins = [remarkGfm, remarkBreaks];
+import { remarkFileReferences } from "./file-references";
+import { FileText, Folder } from "lucide-solid";
+
+const remarkPlugins = [remarkGfm, remarkBreaks, remarkFileReferences];
 
 function cssVar(name: string, fallback = ""): string {
   const value = getComputedStyle(document.documentElement)
@@ -88,8 +91,14 @@ async function renderMermaidDiagram(code: string): Promise<string> {
  * filesystem paths, e.g. `docs/PLAN.md` or `/abs/path/file.ts`) is opened in
  * an editor tab by the host, which knows the active session's cwd.
  */
-function MarkdownLink(props: { href?: string; children?: unknown }) {
-  const href = () => props.href ?? "";
+function MarkdownLink(props: {
+  href?: string;
+  children?: unknown;
+  node?: HastNode;
+}) {
+  const reference = () =>
+    props.node?.properties?.className?.toString().includes("file-reference");
+  const href = () => (reference() ? hastText(props.node) : (props.href ?? ""));
   return (
     <a
       href={href()}
@@ -100,6 +109,13 @@ function MarkdownLink(props: { href?: string; children?: unknown }) {
         }
       }}
     >
+      <Show when={reference()}>
+        {/[\\/]$/.test(href()) ? (
+          <Folder size={11} class="mr-0.5 inline" />
+        ) : (
+          <FileText size={11} class="mr-0.5 inline" />
+        )}
+      </Show>
       {props.children as never}
     </a>
   );

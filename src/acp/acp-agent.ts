@@ -1,3 +1,4 @@
+import { setSessionTitle } from "../core/state/session-title.js";
 import path from "node:path";
 import { readFile } from "node:fs/promises";
 import { Readable, Writable } from "node:stream";
@@ -522,10 +523,9 @@ export class HoomanAcpAgent {
           continue;
         }
         void client
-          .notify<ModelDownloadProgress & { sessionId: string }>(
-            "_hoomanjs/model_download",
-            { sessionId, ...progress },
-          )
+          .notify<
+            ModelDownloadProgress & { sessionId: string }
+          >("_hoomanjs/model_download", { sessionId, ...progress })
           .catch(() => undefined);
       }
     });
@@ -540,10 +540,9 @@ export class HoomanAcpAgent {
           return;
         }
         void client
-          .notify<ModelRetryProgress & { sessionId: string }>(
-            "_hoomanjs/model_retry",
-            { sessionId: progress.sessionId, ...progress },
-          )
+          .notify<
+            ModelRetryProgress & { sessionId: string }
+          >("_hoomanjs/model_retry", { sessionId: progress.sessionId, ...progress })
           .catch(() => undefined);
         return;
       }
@@ -552,10 +551,9 @@ export class HoomanAcpAgent {
           continue;
         }
         void client
-          .notify<ModelRetryProgress & { sessionId: string }>(
-            "_hoomanjs/model_retry",
-            { sessionId, ...progress },
-          )
+          .notify<
+            ModelRetryProgress & { sessionId: string }
+          >("_hoomanjs/model_retry", { sessionId, ...progress })
           .catch(() => undefined);
       }
     });
@@ -623,7 +621,8 @@ export class HoomanAcpAgent {
         sessions.push({
           sessionId: entry.sessionId,
           cwd: entry.cwd,
-          title: entry.title ?? null,
+          title: entry.customTitle ?? entry.title ?? null,
+          _meta: { pinned: !!entry.pinned, archived: !!entry.archived },
           updatedAt: entry.updatedAt,
         });
       }
@@ -639,6 +638,32 @@ export class HoomanAcpAgent {
       nextOffset < sessions.length ? encodeCursor(nextOffset) : null;
 
     return { sessions: page, nextCursor };
+  }
+
+  async updateSession(params: {
+    sessionId: string;
+    title?: string;
+    pinned?: boolean;
+    archived?: boolean;
+  }) {
+    await this.#storeReady;
+    if (!(await readSessionEntry(this.#acpRoot, params.sessionId))) {
+      throw RequestError.resourceNotFound(`session:${params.sessionId}`);
+    }
+    const title =
+      typeof params.title === "string" ? params.title.trim() : undefined;
+    if (params.title !== undefined && !title)
+      throw RequestError.invalidParams({ message: "Enter a session title." });
+    await patchSessionEntry(this.#acpRoot, params.sessionId, {
+      ...(title && { customTitle: title, title }),
+      ...(typeof params.pinned === "boolean" && { pinned: params.pinned }),
+      ...(typeof params.archived === "boolean" && {
+        archived: params.archived,
+      }),
+    });
+    const record = this.#sessions.get(params.sessionId);
+    if (title && record) setSessionTitle(record.agent, title);
+    return {};
   }
 
   async deleteSession(params: DeleteSessionRequest): Promise<void> {
@@ -985,6 +1010,8 @@ export class HoomanAcpAgent {
     // connection-scoped values that must win over persisted state: the
     // client's user id, and the index-persisted yolo/mode settings.
     record.agent.appState.set("userId", clientUserId ?? DEFAULT_ACP_USER_ID);
+    if (existing.customTitle)
+      setSessionTitle(record.agent, existing.customTitle);
     setYoloEnabled(record.agent, existing.yolo === true);
     if (resolveSessionMode(getModeState(record.agent).mode) !== mode) {
       setSessionMode(record.agent, mode);
@@ -2137,6 +2164,12 @@ export class HoomanAcpAgent {
           // The session-title plugin generated an AI title (upgrading the
           // echo-derived placeholder): persist it and notify the client.
           onSessionTitle: async (title) => {
+            const entry = await readSessionEntry(this.#acpRoot, sessionId);
+            if (entry?.customTitle) {
+              const record = this.#sessions.get(sessionId);
+              if (record) setSessionTitle(record.agent, entry.customTitle);
+              return;
+            }
             await patchSessionEntry(this.#acpRoot, sessionId, { title });
             await this.#sendUpdate(client, sessionId, {
               sessionUpdate: "session_info_update",
@@ -2633,6 +2666,11 @@ export function createAcpApp(agent: HoomanAcpAgent): AgentApp {
       "_hoomanjs/stop_shell_job",
       (params) => params as StopShellJobRequest,
       (ctx) => agent.stopShellJob(ctx.params),
+    )
+    .onRequest(
+      "_hoomanjs/update_session",
+      (params) => params as Parameters<HoomanAcpAgent["updateSession"]>[0],
+      (ctx) => agent.updateSession(ctx.params),
     )
     .onRequest(methods.agent.session.setMode, (ctx) =>
       agent.setSessionMode(ctx.params, ctx.client),

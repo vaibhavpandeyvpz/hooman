@@ -1,7 +1,8 @@
 import { For, Show } from "solid-js";
 import { Folder, FileText, Image as ImageIcon, Undo2 } from "lucide-solid";
 import type { AttachmentInfo } from "../../src/shared/protocol";
-import { openAttachment, revertTurn } from "../store";
+import { fileReferences } from "../lib/file-references";
+import { openLink, openAttachment, revertTurn } from "../store";
 
 export default function UserMessage(props: {
   text: string;
@@ -15,7 +16,35 @@ export default function UserMessage(props: {
     <div class="flex w-full flex-col items-end">
       <div class="max-w-[92%] rounded-md border border-border bg-input px-3.5 py-2 text-[13px] leading-relaxed">
         <Show when={props.text}>
-          <div class="whitespace-pre-wrap break-words">{props.text}</div>
+          <div class="whitespace-pre-wrap break-words">
+            <For each={props.text.split(/(```[\s\S]*?(?:```|$))/g)}>
+              {(part) =>
+                part.startsWith("```") ? (
+                  part
+                ) : (
+                  <For each={fileReferences(part)}>
+                    {(ref) =>
+                      ref.file ? (
+                        <button
+                          class="text-accent hover:underline"
+                          onClick={() => openLink(ref.value)}
+                        >
+                          {/[\\/]$/.test(ref.value) ? (
+                            <Folder size={11} class="mr-0.5 inline" />
+                          ) : (
+                            <FileText size={11} class="mr-0.5 inline" />
+                          )}
+                          {ref.value}
+                        </button>
+                      ) : (
+                        ref.value
+                      )
+                    }
+                  </For>
+                )
+              }
+            </For>
+          </div>
         </Show>
         <Show when={props.attachments?.length}>
           <div class={`flex flex-wrap gap-1 ${props.text ? "mt-1.5" : ""}`}>

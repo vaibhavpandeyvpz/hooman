@@ -201,11 +201,10 @@ export class PlanEditorProvider implements vscode.CustomTextEditorProvider {
         await vscode.env.openExternal(vscode.Uri.parse(link.target));
         return;
       }
-      if (link.kind === "fileUri") {
-        await openFile(vscode.Uri.parse(link.target), { provider: this });
-        return;
-      }
-      const uri = vscode.Uri.file(link.target);
+      const uri =
+        link.kind === "fileUri"
+          ? vscode.Uri.parse(link.target)
+          : vscode.Uri.file(link.target);
       let isDirectory = false;
       try {
         const stat = await vscode.workspace.fs.stat(uri);
@@ -221,7 +220,7 @@ export class PlanEditorProvider implements vscode.CustomTextEditorProvider {
         }
         return;
       }
-      await openFile(uri, { provider: this });
+      await openFile(uri, { location: link.location, provider: this });
     } catch (error) {
       void vscode.window.showErrorMessage(
         `Hooman: could not open ${href}: ${error instanceof Error ? error.message : String(error)}`,

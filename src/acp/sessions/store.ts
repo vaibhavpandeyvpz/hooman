@@ -39,6 +39,9 @@ export type SessionIndexEntry = {
   createdAt: string;
   updatedAt: string;
   title?: string | null;
+  customTitle?: string;
+  pinned?: boolean;
+  archived?: boolean;
   /** Logical user from ACP client `_meta` (see `extractAcpClientUserId`). */
   userId?: string | null;
   /** Session-scoped MCP servers requested by the ACP client. */

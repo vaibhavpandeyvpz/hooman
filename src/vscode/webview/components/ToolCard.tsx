@@ -13,12 +13,14 @@ import {
   ChevronRight,
   Circle,
   CircleSlash,
+  FileText,
   LoaderCircle,
   Wrench,
   X,
 } from "lucide-solid";
 import type { ToolCallStatusUi, TranscriptItem } from "../store";
 import { toolDetailText, toolInputText, truncate } from "../lib/tool-format";
+import { openLink } from "../store";
 import DiffCard from "./DiffCard";
 
 const STATUS_CLASS: Record<ToolCallStatusUi, string> = {
@@ -88,6 +90,25 @@ export default function ToolCard(props: {
         </span>
         <Wrench size={13} class="shrink-0 text-muted" />
         <span class="min-w-0 flex-1 truncate">{props.item.title}</span>
+        <For each={props.item.locations}>
+          {(loc) => (
+            <button
+              class="flex min-w-0 items-center gap-1 truncate text-accent hover:underline"
+              title={loc.path}
+              onClick={() =>
+                openLink(
+                  encodeURIComponent(loc.path) +
+                    (loc.line ? `#L${loc.line}` : ""),
+                )
+              }
+            >
+              <FileText size={11} class="shrink-0" />
+              <span class="truncate">
+                {loc.path.split(/[\\/]/).filter(Boolean).at(-1) ?? loc.path}
+              </span>
+            </button>
+          )}
+        </For>
       </div>
       <Show when={hasInput()}>
         <div class="mt-1 max-h-24 overflow-y-auto whitespace-pre-wrap break-all rounded bg-code-bg px-2 py-1 font-mono text-[11.5px] scroll-thin">

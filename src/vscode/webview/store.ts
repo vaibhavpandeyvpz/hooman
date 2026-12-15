@@ -1,5 +1,5 @@
 import { createSignal } from "solid-js";
-import { createStore, produce } from "solid-js/store";
+import { createStore, produce, reconcile } from "solid-js/store";
 import type {
   PlanEntry,
   SessionConfigOption,
@@ -50,7 +50,11 @@ export function requestStickToBottom(): void {
 // a client-local UI state we apply when the user aborts a turn (the protocol
 // has no cancelled tool status); it is never sent over the wire.
 export type ToolCallStatusUi =
-  "pending" | "in_progress" | "completed" | "failed" | "cancelled";
+  | "pending"
+  | "in_progress"
+  | "completed"
+  | "failed"
+  | "cancelled";
 
 export type TranscriptItem =
   | {
@@ -80,6 +84,7 @@ export type TranscriptItem =
       title: string;
       toolKind?: string;
       status: ToolCallStatusUi;
+      locations?: { path: string; line?: number | null }[];
       rawInput?: unknown;
       content: ToolCallContent[];
       live: boolean;
@@ -156,7 +161,12 @@ interface State {
   sessionsOpen: boolean;
   persistedSessions: SessionRowInfo[];
   onboardingPhase:
-    "idle" | "listing" | "writing" | "validated" | "done" | "error";
+    | "idle"
+    | "listing"
+    | "writing"
+    | "validated"
+    | "done"
+    | "error";
   onboardingMessage: string | null;
 }
 
@@ -536,6 +546,7 @@ function upsertToolCall(
     title?: string | null;
     kind?: string | null;
     status?: string | null;
+    locations?: { path: string; line?: number | null }[] | null;
     rawInput?: unknown;
     content?: ToolCallContent[] | null;
     _meta?: { [key: string]: unknown } | null;
@@ -566,6 +577,7 @@ function upsertToolCall(
       title: update.title ?? "Tool",
       toolKind: update.kind ?? undefined,
       status: (update.status as ToolCallStatusUi) ?? "pending",
+      locations: update.locations ?? undefined,
       rawInput: update.rawInput,
       content: update.content ?? [],
       live,
@@ -600,6 +612,7 @@ function upsertToolCall(
       if (update.status) {
         item.status = update.status as ToolCallStatusUi;
       }
+      if (update.locations) item.locations = update.locations;
       if (update.rawInput !== undefined) {
         item.rawInput = update.rawInput;
       }
@@ -695,7 +708,8 @@ function handleSessionUpdate(
       break;
     case "usage_update": {
       const tokens = update._meta?.["hoomanjs/tokens"] as
-        TokenTotals | undefined;
+        | TokenTotals
+        | undefined;
       if (tokens) {
         setState("sessions", sessionId, "usage", tokens);
       }
@@ -808,7 +822,8 @@ onHostMessage((msg) => {
       );
       break;
     case "tabs":
-      setState({ tabs: msg.tabs, activeSessionId: msg.activeSessionId });
+      setState("tabs", reconcile(msg.tabs, { key: "sessionId" }));
+      setState("activeSessionId", msg.activeSessionId);
       for (const tab of msg.tabs) {
         ensureSession(tab.sessionId);
         setState(
@@ -988,7 +1003,10 @@ onHostMessage((msg) => {
       ]);
       break;
     case "sessions":
-      setState("persistedSessions", msg.sessions);
+      setState(
+        "persistedSessions",
+        reconcile(msg.sessions, { key: "sessionId" }),
+      );
       break;
     case "showSessions":
       setState("sessionsOpen", true);
@@ -1328,10 +1346,6 @@ export function openSessionRow(row: SessionRowInfo): void {
     cwd: row.cwd,
     title: row.title,
   });
-}
-
-export function deleteSessionRow(row: SessionRowInfo): void {
-  post({ type: "deleteSession", sessionId: row.sessionId, title: row.title });
 }
 
 export function newChatFromPanel(): void {

@@ -139,6 +139,8 @@ export interface QueuedPromptInfo {
 
 /** One persisted session row for the webview's Sessions panel. */
 export interface SessionRowInfo {
+  pinned: boolean;
+  archived: boolean;
   sessionId: string;
   cwd: string;
   title: string;
@@ -151,6 +153,7 @@ export interface SessionRowInfo {
 
 /** One open chat tab in the webview. */
 export interface TabInfo {
+  pending: boolean;
   sessionId: string;
   title: string;
   busy: boolean;
@@ -235,6 +238,16 @@ export type InboundMessage =
   | { type: "openSession"; sessionId: string; cwd: string; title: string }
   | { type: "activateTab"; sessionId: string }
   | { type: "closeTab"; sessionId: string }
+  | {
+      type: "updateSession";
+      sessionId: string;
+      title?: string;
+      pinned?: boolean;
+      archived?: boolean;
+    }
+  | { type: "closeOtherTabs"; sessionId: string }
+  | { type: "copySessionText"; text: string }
+  | { type: "refreshSessionRows" }
   | { type: "deleteSession"; sessionId: string; title: string }
   | { type: "newChat" }
   | { type: "forkChat" }

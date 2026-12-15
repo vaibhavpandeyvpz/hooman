@@ -19,6 +19,7 @@ test("resolves relative links from the supplied base and decodes escaped paths",
   assert.deepEqual(resolveMarkdownLink("../docs/Test%20%23%3F.md#L4", base), {
     kind: "path",
     target: join(root, "docs", "Test #?.md"),
+    location: { line: 4, column: 1 },
   });
   const absolute = join(root, "README.md");
   assert.deepEqual(resolveMarkdownLink(absolute, base), {
@@ -32,7 +33,8 @@ test("preserves explicit file URIs and external links", () => {
   const target = `${pathToFileURL(join(root, "README.md")).href}#L4`;
   assert.deepEqual(resolveMarkdownLink(target, root), {
     kind: "fileUri",
-    target,
+    target: target.slice(0, -3),
+    location: { line: 4, column: 1 },
   });
   for (const url of [
     "https://example.com/query?foo=bar#baz",
@@ -43,4 +45,17 @@ test("preserves explicit file URIs and external links", () => {
       target: url,
     });
   }
+});
+
+test("resolves one-based line and column without treating external anchors as locations", () => {
+  assert.deepEqual(resolveMarkdownLink("src/cli.ts:42:7", root), {
+    kind: "path",
+    target: join(root, "src/cli.ts"),
+    location: { line: 42, column: 7 },
+  });
+  const url = "https://example.org/file.ts#L40";
+  assert.deepEqual(resolveMarkdownLink(url, root), {
+    kind: "external",
+    target: url,
+  });
 });
