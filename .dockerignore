@@ -7,7 +7,9 @@ dist-bundles
 docs
 node_modules
 reference
-src/vscode
+# The CLI build bundles the VS Code icon for desktop notifications.
+src/vscode/**
+!src/vscode/media/icon.png
 *.log
 .env
 .env.*

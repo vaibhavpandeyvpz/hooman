@@ -14,13 +14,15 @@ import {
   createChatTurnSteeringIntervention,
 } from "../src/core/agent/turn-steering.js";
 
-const image: ContentBlock = {
+const image = {
   type: "image",
   mimeType: "image/png",
   data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jZioAAAAASUVORK5CYII=",
-};
+} satisfies ContentBlock;
 
-const vision = { modality: { image: true } };
+const vision = {
+  modality: { text: true, image: true, pdf: false, audio: false, video: false },
+};
 
 class RecordingModel extends Model {
   readonly calls: Message[][] = [];

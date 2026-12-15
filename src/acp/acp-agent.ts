@@ -523,9 +523,10 @@ export class HoomanAcpAgent {
           continue;
         }
         void client
-          .notify<
-            ModelDownloadProgress & { sessionId: string }
-          >("_hoomanjs/model_download", { sessionId, ...progress })
+          .notify<ModelDownloadProgress & { sessionId: string }>(
+            "_hoomanjs/model_download",
+            { sessionId, ...progress },
+          )
           .catch(() => undefined);
       }
     });
@@ -540,9 +541,10 @@ export class HoomanAcpAgent {
           return;
         }
         void client
-          .notify<
-            ModelRetryProgress & { sessionId: string }
-          >("_hoomanjs/model_retry", { sessionId: progress.sessionId, ...progress })
+          .notify<ModelRetryProgress & { sessionId: string }>(
+            "_hoomanjs/model_retry",
+            { sessionId: progress.sessionId, ...progress },
+          )
           .catch(() => undefined);
         return;
       }
@@ -551,9 +553,10 @@ export class HoomanAcpAgent {
           continue;
         }
         void client
-          .notify<
-            ModelRetryProgress & { sessionId: string }
-          >("_hoomanjs/model_retry", { sessionId, ...progress })
+          .notify<ModelRetryProgress & { sessionId: string }>(
+            "_hoomanjs/model_retry",
+            { sessionId, ...progress },
+          )
           .catch(() => undefined);
       }
     });

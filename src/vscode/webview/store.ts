@@ -50,11 +50,7 @@ export function requestStickToBottom(): void {
 // a client-local UI state we apply when the user aborts a turn (the protocol
 // has no cancelled tool status); it is never sent over the wire.
 export type ToolCallStatusUi =
-  | "pending"
-  | "in_progress"
-  | "completed"
-  | "failed"
-  | "cancelled";
+  "pending" | "in_progress" | "completed" | "failed" | "cancelled";
 
 export type TranscriptItem =
   | {
@@ -161,12 +157,7 @@ interface State {
   sessionsOpen: boolean;
   persistedSessions: SessionRowInfo[];
   onboardingPhase:
-    | "idle"
-    | "listing"
-    | "writing"
-    | "validated"
-    | "done"
-    | "error";
+    "idle" | "listing" | "writing" | "validated" | "done" | "error";
   onboardingMessage: string | null;
 }
 
@@ -708,8 +699,7 @@ function handleSessionUpdate(
       break;
     case "usage_update": {
       const tokens = update._meta?.["hoomanjs/tokens"] as
-        | TokenTotals
-        | undefined;
+        TokenTotals | undefined;
       if (tokens) {
         setState("sessions", sessionId, "usage", tokens);
       }

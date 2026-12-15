@@ -59,10 +59,14 @@ export class FileMemoryStore implements MemoryStore {
       .map((entry) => ({
         entry,
         score: normalizedQuery ? scoreEntry(normalizedQuery, entry) : 0,
-        recency: Date.parse(entry.updatedAt) || Date.parse(entry.createdAt) || 0,
+        recency:
+          Date.parse(entry.updatedAt) || Date.parse(entry.createdAt) || 0,
       }))
       .filter(({ score }) => score > 0 || normalizedQuery.length === 0)
-      .sort((left, right) => right.score - left.score || right.recency - left.recency)
+      .sort(
+        (left, right) =>
+          right.score - left.score || right.recency - left.recency,
+      )
       .slice(0, limit);
 
     return ranked.map(({ entry }) => ({
