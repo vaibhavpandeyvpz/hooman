@@ -1,8 +1,29 @@
 import { For, Show } from "solid-js";
 import { Folder, FileText, Image as ImageIcon, Undo2 } from "lucide-solid";
 import type { AttachmentInfo } from "../../src/shared/protocol";
+import { createFileReferenceLink } from "../lib/file-reference-check";
 import { fileReferences } from "../lib/file-references";
 import { openLink, openAttachment, revertTurn } from "../store";
+
+function UserFileReference(props: { path: string }) {
+  const linked = createFileReferenceLink(() => props.path);
+  return (
+    <Show when={linked()} fallback={props.path}>
+      <button
+        type="button"
+        class="text-accent hover:underline"
+        onClick={() => openLink(props.path)}
+      >
+        {/[\\/]$/.test(props.path) ? (
+          <Folder size={11} class="mr-0.5 inline" />
+        ) : (
+          <FileText size={11} class="mr-0.5 inline" />
+        )}
+        {props.path}
+      </button>
+    </Show>
+  );
+}
 
 export default function UserMessage(props: {
   text: string;
@@ -25,17 +46,7 @@ export default function UserMessage(props: {
                   <For each={fileReferences(part)}>
                     {(ref) =>
                       ref.file ? (
-                        <button
-                          class="text-accent hover:underline"
-                          onClick={() => openLink(ref.value)}
-                        >
-                          {/[\\/]$/.test(ref.value) ? (
-                            <Folder size={11} class="mr-0.5 inline" />
-                          ) : (
-                            <FileText size={11} class="mr-0.5 inline" />
-                          )}
-                          {ref.value}
-                        </button>
+                        <UserFileReference path={ref.value} />
                       ) : (
                         ref.value
                       )

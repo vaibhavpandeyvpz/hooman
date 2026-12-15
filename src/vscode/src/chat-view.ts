@@ -16,7 +16,7 @@ import {
 import type { HoomanAcpClient } from "./acp-client";
 import { confirmModal } from "./confirm";
 import type { EditTracker } from "./edit-tracker";
-import { resolveMarkdownLink } from "./markdown-link";
+import { existingFileReferences, resolveMarkdownLink } from "./markdown-link";
 import {
   completeOnboardingConfig,
   shouldSkipOnboarding,
@@ -924,6 +924,17 @@ export class HoomanChatViewProvider
       case "openLink":
         await this.#openLink(message.href);
         return;
+      case "checkFileReferences": {
+        const cwd = message.sessionId
+          ? this.#sessions.get(message.sessionId)?.cwd
+          : undefined;
+        this.#post({
+          type: "fileReferencesChecked",
+          requestId: message.requestId,
+          hrefs: cwd ? await existingFileReferences(message.hrefs, cwd) : [],
+        });
+        return;
+      }
       case "cancel":
         await this.#cancel(message.sessionId);
         return;

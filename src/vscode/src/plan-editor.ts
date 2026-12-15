@@ -2,8 +2,9 @@ import { basename, dirname } from "node:path";
 import * as vscode from "vscode";
 import type { SessionConfigOption } from "@agentclientprotocol/sdk";
 import type { HoomanChatViewProvider } from "./chat-view";
-import { resolveMarkdownLink } from "./markdown-link";
+import { existingFileReferences, resolveMarkdownLink } from "./markdown-link";
 import type {
+  InboundMessage,
   OutboundMessage,
   PlanEditorStateInfo,
   WebviewRoute,
@@ -185,6 +186,18 @@ export class PlanEditorProvider implements vscode.CustomTextEditorProvider {
       case "openLink":
         await this.#openLink(document, message.href);
         return;
+      case "checkFileReferences": {
+        const response: OutboundMessage = {
+          type: "fileReferencesChecked",
+          requestId: message.requestId,
+          hrefs: await existingFileReferences(
+            message.hrefs,
+            dirname(document.uri.fsPath),
+          ),
+        };
+        await panel.webview.postMessage(response);
+        return;
+      }
     }
   }
 
@@ -328,7 +341,7 @@ type PlanEditorInboundMessage =
   | { type: "pickModel" }
   | { type: "build" }
   | { type: "editMarkdown" }
-  | { type: "openLink"; href: string };
+  | Extract<InboundMessage, { type: "openLink" | "checkFileReferences" }>;
 
 type FlatOption = { value: string; name: string; description?: string | null };
 

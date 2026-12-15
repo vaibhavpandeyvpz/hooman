@@ -5,6 +5,7 @@ import remarkGfm from "remark-gfm";
 import remarkBreaks from "remark-breaks";
 import { openLink } from "../store";
 
+import { createFileReferenceLink } from "./file-reference-check";
 import { remarkFileReferences } from "./file-references";
 import { FileText, Folder } from "lucide-solid";
 
@@ -96,28 +97,43 @@ function MarkdownLink(props: {
   children?: unknown;
   node?: HastNode;
 }) {
-  const reference = () =>
-    props.node?.properties?.className?.toString().includes("file-reference");
+  const classes = () =>
+    props.node?.properties?.className?.toString().split(/[\s,]+/);
+  const reference = () => classes()?.includes("file-reference");
   const href = () => (reference() ? hastText(props.node) : (props.href ?? ""));
+  const linked = createFileReferenceLink(() =>
+    reference() ? href() : undefined,
+  );
   return (
-    <a
-      href={href()}
-      onClick={(event) => {
-        event.preventDefault();
-        if (href()) {
-          openLink(href());
-        }
-      }}
-    >
-      <Show when={reference()}>
-        {/[\\/]$/.test(href()) ? (
-          <Folder size={11} class="mr-0.5 inline" />
+    <Show
+      when={!reference() || linked()}
+      fallback={
+        classes()?.includes("file-reference-code") ? (
+          <code>{props.children as never}</code>
         ) : (
-          <FileText size={11} class="mr-0.5 inline" />
-        )}
-      </Show>
-      {props.children as never}
-    </a>
+          (props.children as never)
+        )
+      }
+    >
+      <a
+        href={href()}
+        onClick={(event) => {
+          event.preventDefault();
+          if (href()) {
+            openLink(href());
+          }
+        }}
+      >
+        <Show when={reference()}>
+          {/[\\/]$/.test(href()) ? (
+            <Folder size={11} class="mr-0.5 inline" />
+          ) : (
+            <FileText size={11} class="mr-0.5 inline" />
+          )}
+        </Show>
+        {props.children as never}
+      </a>
+    </Show>
   );
 }
 

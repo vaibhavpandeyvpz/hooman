@@ -233,6 +233,12 @@ export type InboundMessage =
   | { type: "resolveDropped"; sessionId: string; uris: string[] }
   | { type: "openAttachment"; attachment: AttachmentInfo }
   | { type: "openLink"; href: string }
+  | {
+      type: "checkFileReferences";
+      requestId: number;
+      sessionId: string | null;
+      hrefs: string[];
+    }
   | { type: "listSessions" }
   | { type: "sessionsClosed" }
   | { type: "openSession"; sessionId: string; cwd: string; title: string }
@@ -275,6 +281,7 @@ export type InboundMessage =
 
 /** Messages sent from the extension host to the webview. */
 export type OutboundMessage =
+  | { type: "fileReferencesChecked"; requestId: number; hrefs: string[] }
   | {
       type: "state";
       sessionId: string;

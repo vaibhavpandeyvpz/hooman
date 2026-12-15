@@ -1,4 +1,4 @@
-// Require a path segment or a familiar source-file suffix; prose and domains aren't paths.
+// Look for path-shaped tokens or filenames that can carry a line reference.
 const candidate =
   /(?<![^\s('"`\[])(?:(?:[A-Za-z]:)?(?:[\w.@-]*[\\/])+[\w.@-]*|[\w.-]+\.(?:tsx?|jsx?|json|md|py|css|html|ya?ml|toml|rs|go|sh|txt))(?:#L[1-9]\d*|:[1-9]\d*(?::[1-9]\d*)?)?(?=$|[\s)'"`\],;!]|\.(?![\w.-]))/gi;
 
@@ -18,7 +18,7 @@ export function fileReferences(text: string) {
       continue;
     const path = value.replace(/(?:#L\d+|:\d+(?::\d+)?)$/i, "");
     if (/^www\./i.test(path)) continue;
-    // A slash in prose (yes/no, 1/2) is not enough on its own.
+    // Avoid checking common slash-separated prose such as yes/no and 1/2.
     if (
       /[\\/]/.test(path) &&
       !/^(?:\.{1,2}[\\/]|[\\/]|[A-Za-z]:[\\/])/.test(path) &&
@@ -62,7 +62,14 @@ export function remarkFileReferences() {
           ? {
               type: "link",
               url: "./" + encodeURIComponent(value),
-              data: { hProperties: { className: ["file-reference"] } },
+              data: {
+                hProperties: {
+                  className:
+                    child.type === "inlineCode"
+                      ? ["file-reference", "file-reference-code"]
+                      : ["file-reference"],
+                },
+              },
               children: [{ type: "text", value }],
             }
           : { type: "text", value },

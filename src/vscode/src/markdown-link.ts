@@ -1,4 +1,20 @@
+import { stat } from "node:fs/promises";
 import { isAbsolute, resolve } from "node:path";
+
+export async function existingFileReferences(hrefs: string[], baseDir: string) {
+  const checks = await Promise.all(
+    hrefs.map(async (href) => {
+      // These are unescaped, relative tokens, not arbitrary link destinations.
+      if (!/^[\w.@-]/.test(href) || /^[A-Za-z]:[\\/]|%/.test(href))
+        return false;
+      const link = resolveMarkdownLink(href, baseDir);
+      if (link?.kind !== "path") return false;
+      const info = await stat(link.target).catch(() => null);
+      return !!info && (info.isFile() || info.isDirectory());
+    }),
+  );
+  return hrefs.filter((_, index) => checks[index]);
+}
 
 export function resolveMarkdownLink(href: string, baseDir: string) {
   const fileUri = /^file:/i.test(href);

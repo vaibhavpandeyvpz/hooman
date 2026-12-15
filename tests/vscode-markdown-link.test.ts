@@ -3,7 +3,10 @@ import { statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { resolveMarkdownLink } from "../src/vscode/src/markdown-link.js";
+import {
+  existingFileReferences,
+  resolveMarkdownLink,
+} from "../src/vscode/src/markdown-link.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 
@@ -27,6 +30,22 @@ test("resolves relative links from the supplied base and decodes escaped paths",
     target: absolute,
   });
   assert.equal(resolveMarkdownLink("#heading", base), null);
+});
+
+test("checks relative targets in the supplied directory, ignoring line suffixes", async () => {
+  const paths = [
+    "README.md:1",
+    "./src/cli.ts#L2",
+    "src/",
+    "./src/__missing__.ts",
+    "https://example.org/file.ts",
+    join(root, "README.md"),
+  ];
+  assert.deepEqual(
+    await existingFileReferences(paths, root),
+    paths.slice(0, 3),
+  );
+  assert.deepEqual(await existingFileReferences(paths, join(root, "src")), []);
 });
 
 test("preserves explicit file URIs and external links", () => {
