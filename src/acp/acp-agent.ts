@@ -621,7 +621,7 @@ export class HoomanAcpAgent {
         sessions.push({
           sessionId: entry.sessionId,
           cwd: entry.cwd,
-          title: entry.customTitle ?? entry.title ?? null,
+          title: entry.title ?? null,
           _meta: { pinned: !!entry.pinned, archived: !!entry.archived },
           updatedAt: entry.updatedAt,
         });
@@ -655,7 +655,7 @@ export class HoomanAcpAgent {
     if (params.title !== undefined && !title)
       throw RequestError.invalidParams({ message: "Enter a session title." });
     await patchSessionEntry(this.#acpRoot, params.sessionId, {
-      ...(title && { customTitle: title, title }),
+      ...(title && { title, titleSetByUser: true }),
       ...(typeof params.pinned === "boolean" && { pinned: params.pinned }),
       ...(typeof params.archived === "boolean" && {
         archived: params.archived,
@@ -1010,8 +1010,8 @@ export class HoomanAcpAgent {
     // connection-scoped values that must win over persisted state: the
     // client's user id, and the index-persisted yolo/mode settings.
     record.agent.appState.set("userId", clientUserId ?? DEFAULT_ACP_USER_ID);
-    if (existing.customTitle)
-      setSessionTitle(record.agent, existing.customTitle);
+    if (existing.titleSetByUser && existing.title)
+      setSessionTitle(record.agent, existing.title);
     setYoloEnabled(record.agent, existing.yolo === true);
     if (resolveSessionMode(getModeState(record.agent).mode) !== mode) {
       setSessionMode(record.agent, mode);
@@ -2165,9 +2165,9 @@ export class HoomanAcpAgent {
           // echo-derived placeholder): persist it and notify the client.
           onSessionTitle: async (title) => {
             const entry = await readSessionEntry(this.#acpRoot, sessionId);
-            if (entry?.customTitle) {
+            if (entry?.titleSetByUser && entry.title) {
               const record = this.#sessions.get(sessionId);
-              if (record) setSessionTitle(record.agent, entry.customTitle);
+              if (record) setSessionTitle(record.agent, entry.title);
               return;
             }
             await patchSessionEntry(this.#acpRoot, sessionId, { title });

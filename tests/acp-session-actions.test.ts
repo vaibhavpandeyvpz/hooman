@@ -45,6 +45,8 @@ test("rename, pin and archive persist independently across ACP instances", async
     pinned: true,
     archived: false,
   });
+  await b.updateSession({ sessionId: "saved", title: "Renamed again" });
+  assert.equal((await a.listSessions({})).sessions[0]?.title, "Renamed again");
   await assert.rejects(b.updateSession({ sessionId: "saved", title: " " }));
   await assert.rejects(b.updateSession({ sessionId: "missing", pinned: true }));
 });
