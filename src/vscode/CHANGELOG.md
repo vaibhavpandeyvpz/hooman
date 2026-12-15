@@ -2,6 +2,13 @@
 
 All notable changes to the Hooman VS Code extension are documented in this file.
 
+## [1.67.0]
+
+- Add configurable Strands lifecycle command hooks, including trusted-project overlays and before-tool-call blocking.
+- Add desktop notifications for questions, approvals, and completed turns in the CLI and VS Code.
+- Add VS Code session actions and clickable file references in chat, plan, and tool content.
+- Preserve chat snapshots during active turns and recover interrupted tool histories; improve memory search matching and prevent routine work from triggering Plan mode.
+
 ## [1.66.0]
 
 - Add ComputerMate MCP for desktop screenshots, mouse, and keyboard input. Fresh CLI and VS Code setup enables it alongside Playwright. Turn off `tools.computer.enabled` to disable desktop control independently; existing configs that omit it keep desktop control off.
