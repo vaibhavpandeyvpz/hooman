@@ -2,6 +2,14 @@
 
 All notable changes to the Hooman VS Code extension are documented in this file.
 
+## [1.65.0]
+
+- Search earlier sessions by title or message text to find relevant conversation history.
+- Allow `grep` and `web_search` to run as background tasks.
+- Show countdowns for unanswered prompts in VS Code and the interactive CLI. Mode switches expire after 15 seconds, permission requests after 30 seconds, and questions after 60 seconds.
+- Preserve attachments in queued ACP messages and show audio attachments in VS Code. Restore compatibility with channel approval responses.
+- Resolve relative Markdown links from their source in VS Code, prevent ripgrep from waiting on unused input, and preserve foreground shell output lines for later retrieval.
+
 ## [1.64.0]
 
 - Add masked credential input to `ask_user` in VS Code and the interactive CLI. The tool returns a temporary file path instead of putting the secret in the conversation.
