@@ -2039,6 +2039,20 @@ export function ConfigureApp({
         value: () => setScreen({ kind: "config-browser" }),
       },
       {
+        label: `Computer control (ComputerMate) • ${yesNo(configData.tools.computer.enabled)}`,
+        value: () => {
+          const enabled = !configData.tools.computer.enabled;
+          if (
+            updateConfig(
+              { tools: { ...config.tools, computer: { enabled } } },
+              `Computer control ${enabled ? "enabled" : "disabled"}.`,
+            )
+          ) {
+            setScreen({ kind: "config-tools" });
+          }
+        },
+      },
+      {
         label: `Subagents • ${yesNo(configData.tools.subagents.enabled)}`,
         value: () => {
           if (

@@ -267,6 +267,7 @@ function ConfigModeView(props: {
                 | "shell"
                 | "sleep"
                 | "browser"
+                | "computer"
                 | "subagents";
               return (
                 <ToggleRow

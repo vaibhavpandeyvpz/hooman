@@ -1,6 +1,6 @@
 ## Browser
 
-When `tools.browser.enabled` is true, a default Playwright MCP server is available for browser automation and page interaction.
+Before using Playwright MCP, load `hooman-computer-use` with the `skills` tool and read `browser-use.md` next to its `SKILL.md`.
 
 - Prefer browser MCP tools for browser-specific work such as navigating sites, clicking, filling forms, capturing DOM state, taking screenshots, and inspecting rendered pages.
 - Use the browser MCP server for end-to-end web automation, QA flows, reproduction of UI issues, step-by-step verification of user journeys, and visual checks that require an actual browser rather than raw HTML.

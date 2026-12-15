@@ -34,7 +34,14 @@ export type McpAuthStatus =
 export type BrowserMode = "instance" | "extension";
 
 export type ToolToggleKey =
-  "todo" | "fetch" | "filesystem" | "shell" | "sleep" | "browser" | "subagents";
+  | "todo"
+  | "fetch"
+  | "filesystem"
+  | "shell"
+  | "sleep"
+  | "browser"
+  | "computer"
+  | "subagents";
 
 export type PromptToggleKey =
   "behaviour" | "communication" | "execution" | "guardrails";

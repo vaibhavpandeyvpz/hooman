@@ -3,7 +3,7 @@ title: Tools
 description: Enable or disable built-in tools via the tools block in config.json.
 ---
 
-The `tools` block toggles built-in runtime tools. Each toggle is optional; omitted fields are filled in with defaults on load. All tool toggles default to `true` except `browser.enabled`, which defaults to `false`.
+The `tools` block toggles built-in runtime tools. Each toggle is optional; omitted fields are filled in with defaults on load. All tool toggles default to `true` except `browser.enabled` and `computer.enabled`, which default to `false`.
 
 ## Fields
 
@@ -14,6 +14,7 @@ The `tools` block toggles built-in runtime tools. Each toggle is optional; omitt
 | `filesystem.enabled` | `true`       | Filesystem tools (`read_file`, `read_multiple_files`, `edit_file`, `edit_multiple_files`, etc.) **and** `grep`, which is bundled under this same toggle.                                                                                                      |
 | `shell.enabled`      | `true`       | `shell`, `shell_output`, and `shell_stop` — foreground commands plus [background jobs](/hooman/guides/tools/#shell).                                                                                                                                          |
 | `sleep.enabled`      | `true`       | `sleep` — pausing execution for a duration.                                                                                                                                                                                                                   |
+| `computer.enabled`   | `false`      | Desktop control through [ComputerMate](https://github.com/one710/computermate). See [Computer use](/hooman/guides/tools/#computer-use-computermate-mcp).                                                                                                      |
 | `browser.enabled`    | `false`      | Browser automation via an injected default [Playwright MCP](https://github.com/microsoft/playwright-mcp) server (`@playwright/mcp`). There is no separate first-party browser tool API — see [Tools → Browser](/hooman/guides/tools/#browser-playwright-mcp). |
 | `browser.mode`       | `"instance"` | How the Playwright MCP server reaches a browser: `"instance"` launches its own browser; `"extension"` connects to your running Chrome or Edge through the [Playwright extension](https://github.com/microsoft/playwright-mcp) (`--extension`).                |
 | `browser.profile`    | unset        | Extension mode only. Browser profile directory to attach to, for example `"Profile 1"` (`--profile-dir-name`). When unset, Playwright uses the last used profile that has the extension installed.                                                            |

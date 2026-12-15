@@ -148,7 +148,7 @@ Runtime tool and prompt switches, controlled from `config.json` (see [Configurat
 
 - `search.enabled`, `search.provider` (`brave`, `duckduckgo`, `exa`, `firecrawl`, `litellm`, `serper`, or `tavily`), plus per-provider options — see [Search](/hooman/guides/configuration/search/)
 - `prompts.behaviour`, `prompts.communication`, `prompts.execution`, `prompts.guardrails` — see [Prompts](/hooman/guides/configuration/prompts/)
-- `tools.todo.enabled`, `tools.fetch.enabled`, `tools.filesystem.enabled`, `tools.shell.enabled`, `tools.sleep.enabled`, `tools.browser.enabled`, `tools.subagents.enabled` — see [Tools](/hooman/guides/configuration/tools/)
+- `tools.todo.enabled`, `tools.fetch.enabled`, `tools.filesystem.enabled`, `tools.shell.enabled`, `tools.sleep.enabled`, `tools.browser.enabled`, `tools.computer.enabled`, `tools.subagents.enabled` — see [Tools](/hooman/guides/configuration/tools/)
 
 ## MCP auth commands
 

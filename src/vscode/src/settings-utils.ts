@@ -149,6 +149,7 @@ const DEFAULT_TOOLS: Record<ToolToggleKey, boolean> = {
   shell: true,
   sleep: true,
   browser: false,
+  computer: false,
   subagents: true,
 };
 
@@ -221,6 +222,7 @@ const DEFAULT_HOME_CONFIG: ConfigJson = {
     shell: { enabled: true },
     sleep: { enabled: true },
     browser: { enabled: false, mode: "instance" },
+    computer: { enabled: false },
     subagents: { enabled: true },
   },
   compaction: { ratio: 0.75, keep: 5 },
@@ -631,6 +633,7 @@ function configStateFromDoc(
       typeof (doc.tools?.sleep as JsonObject | undefined)?.enabled === "boolean"
         ? Boolean((doc.tools?.sleep as JsonObject).enabled)
         : DEFAULT_TOOLS.sleep,
+    computer: (doc.tools?.computer as JsonObject | undefined)?.enabled === true,
     browser:
       typeof (doc.tools?.browser as JsonObject | undefined)?.enabled ===
       "boolean"

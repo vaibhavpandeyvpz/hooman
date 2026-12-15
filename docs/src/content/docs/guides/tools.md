@@ -325,6 +325,12 @@ tasks:
 
 In agent mode, those tasks seed `update_todos` so the chat checklist stays aligned with the plan. The [VS Code](/hooman/guides/vscode/) plan editor surfaces the same checklist live.
 
+## Computer use (ComputerMate MCP)
+
+To let Hooman take screenshots and operate your mouse and keyboard, set `tools.computer.enabled` to `true` in `~/.hooman/config.json` and start a new session. This is independent of Playwright and off by default. No `mcp.json` entry is needed.
+
+Hooman launches the [ComputerMate](https://github.com/one710/computermate) stdio server with `npx`, which must be on your PATH. Its tools act on your **actual desktop** with your account's permissions. On macOS, allow Accessibility for input and Screen Recording for screenshots as needed; on Linux, follow the upstream desktop prerequisites. Use a test desktop if sensitive windows are open.
+
 ## Browser (Playwright MCP)
 
 Enabled via `tools.browser.enabled` (default **`false`**). When on, Hooman injects a default [Playwright MCP](https://github.com/microsoft/playwright-mcp) server (`@playwright/mcp`) into the session and includes browser-oriented guidance in the system prompt. There is no separate first-party `browser_*` tool API — the agent uses the MCP tools that Playwright exposes (navigate, click, snapshot, and so on), discovered and activated like any other MCP tools via `search_tools` / `activate_tools`.

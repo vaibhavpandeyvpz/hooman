@@ -91,6 +91,7 @@ const ToolsPartialSchema = z.object({
   shell: ToolTogglePartialSchema.optional(),
   sleep: ToolTogglePartialSchema.optional(),
   browser: BrowserPartialSchema.optional(),
+  computer: ToolTogglePartialSchema.optional(),
   subagents: SubagentsPartialSchema.optional(),
 });
 
@@ -175,6 +176,7 @@ const ConfigSchema = z
       filesystem: { enabled: input.tools?.filesystem?.enabled ?? true },
       shell: { enabled: input.tools?.shell?.enabled ?? true },
       sleep: { enabled: input.tools?.sleep?.enabled ?? true },
+      computer: { enabled: input.tools?.computer?.enabled ?? false },
       browser: {
         enabled: input.tools?.browser?.enabled ?? false,
         mode: input.tools?.browser?.mode ?? DEFAULT_BROWSER_MODE,
@@ -328,6 +330,7 @@ const defaultConfigData = (): ConfigData => ({
     shell: { enabled: true },
     sleep: { enabled: true },
     browser: { enabled: false, mode: DEFAULT_BROWSER_MODE, profile: undefined },
+    computer: { enabled: false },
     subagents: { enabled: true },
   },
   compaction: {

@@ -82,9 +82,20 @@ function defaultBrowserMcpServer(browser: BrowserConfig): NamedMcpTransport {
   };
 }
 
-function defaultRuntimeMcpServers(config: Config): NamedMcpTransport[] {
-  const browser = config.tools.browser;
-  return browser.enabled ? [defaultBrowserMcpServer(browser)] : [];
+export function defaultRuntimeMcpServers(config: Config): NamedMcpTransport[] {
+  const { browser, computer } = config.tools;
+  const servers = browser.enabled ? [defaultBrowserMcpServer(browser)] : [];
+  if (computer.enabled) {
+    servers.push({
+      name: "computermate",
+      transport: {
+        type: "stdio",
+        command: "npx",
+        args: ["-y", "@one710/computermate@0.4.0"],
+      },
+    });
+  }
+  return servers;
 }
 
 export async function bootstrap(

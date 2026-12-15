@@ -150,7 +150,7 @@ Each prompt toggle (`behaviour`, `communication`, `execution`, `guardrails`) is 
 
 ## Tools
 
-Simple toggles. All are enabled by default except `browser`, which defaults to `false`:
+Simple toggles. All are enabled by default except `browser` and `computer`, which default to `false`:
 
 ```json
 {
@@ -161,6 +161,7 @@ Simple toggles. All are enabled by default except `browser`, which defaults to `
     "shell": { "enabled": true },
     "sleep": { "enabled": true },
     "browser": { "enabled": false },
+    "computer": { "enabled": false },
     "subagents": { "enabled": true }
   }
 }

@@ -29,6 +29,7 @@ const STATIC_PROMPT_FILES = [
   "fetch.md",
   "web-search.md",
   "browser.md",
+  "computer.md",
   "shell.md",
   "daemon.md",
   "skills.md",
@@ -88,6 +89,8 @@ export class System {
           return this.config.tools.todo.enabled;
         case "filesystem.md":
           return this.config.tools.filesystem.enabled;
+        case "computer.md":
+          return this.config.tools.computer.enabled;
         case "browser.md":
           return this.config.tools.browser.enabled;
         case "shell.md":
