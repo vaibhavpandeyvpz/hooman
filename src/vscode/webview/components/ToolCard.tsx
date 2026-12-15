@@ -23,6 +23,8 @@ import { toolDetailText, toolInputText, truncate } from "../lib/tool-format";
 import { openLink } from "../store";
 import DiffCard from "./DiffCard";
 
+const MAX_INLINE_LOCATIONS = 3;
+
 const STATUS_CLASS: Record<ToolCallStatusUi, string> = {
   pending: "text-muted",
   in_progress: "text-accent",
@@ -50,10 +52,38 @@ function StatusIcon(props: { status: ToolCallStatusUi }) {
   );
 }
 
+function ToolLocationLink(props: {
+  location: { path: string; line?: number | null };
+}) {
+  return (
+    <button
+      type="button"
+      class="flex min-w-0 items-center gap-1 text-accent hover:underline"
+      title={props.location.path}
+      onClick={() =>
+        openLink(
+          encodeURIComponent(props.location.path) +
+            (props.location.line ? `#L${props.location.line}` : ""),
+        )
+      }
+    >
+      <FileText size={11} class="shrink-0" />
+      <span class="truncate">
+        {props.location.path.split(/[\\/]/).filter(Boolean).at(-1) ??
+          props.location.path}
+      </span>
+    </button>
+  );
+}
+
 export default function ToolCard(props: {
   item: Extract<TranscriptItem, { kind: "tool" }>;
 }) {
   const [outputOpen, setOutputOpen] = createSignal(false);
+  const [locationsOpen, setLocationsOpen] = createSignal(false);
+  const extraLocations = createMemo(
+    () => props.item.locations?.slice(MAX_INLINE_LOCATIONS) ?? [],
+  );
   const diffs = createMemo(() =>
     props.item.content.filter((c) => c.type === "diff"),
   );
@@ -80,36 +110,45 @@ export default function ToolCard(props: {
 
   return (
     <div
-      class={`self-stretch rounded-md border px-2.5 py-1.5 text-[12.5px] ${
+      class={`@container self-stretch rounded-md border px-2.5 py-1.5 text-[12.5px] ${
         props.item.status === "failed" ? "border-error/40" : "border-border"
       }`}
     >
-      <div class="flex min-w-0 items-center gap-2">
+      <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         <span class={STATUS_CLASS[props.item.status]}>
           <StatusIcon status={props.item.status} />
         </span>
         <Wrench size={13} class="shrink-0 text-muted" />
         <span class="min-w-0 flex-1 truncate">{props.item.title}</span>
-        <For each={props.item.locations}>
-          {(loc) => (
-            <button
-              class="flex min-w-0 items-center gap-1 truncate text-accent hover:underline"
-              title={loc.path}
-              onClick={() =>
-                openLink(
-                  encodeURIComponent(loc.path) +
-                    (loc.line ? `#L${loc.line}` : ""),
-                )
-              }
-            >
-              <FileText size={11} class="shrink-0" />
-              <span class="truncate">
-                {loc.path.split(/[\\/]/).filter(Boolean).at(-1) ?? loc.path}
-              </span>
-            </button>
-          )}
-        </For>
+        <Show when={props.item.locations?.length}>
+          <div class="flex min-w-0 max-w-1/2 items-center gap-2 @max-[300px]:max-w-full @max-[300px]:basis-full">
+            <div class="flex min-w-0 items-center gap-1.5">
+              <For each={props.item.locations?.slice(0, MAX_INLINE_LOCATIONS)}>
+                {(loc) => <ToolLocationLink location={loc} />}
+              </For>
+            </div>
+            <Show when={extraLocations().length > 0}>
+              <button
+                type="button"
+                class="shrink-0 whitespace-nowrap text-[11.5px] text-muted hover:text-foreground"
+                aria-expanded={locationsOpen()}
+                onClick={() => setLocationsOpen((v) => !v)}
+              >
+                {locationsOpen()
+                  ? "Show fewer"
+                  : `+${extraLocations().length} more`}
+              </button>
+            </Show>
+          </div>
+        </Show>
       </div>
+      <Show when={locationsOpen() && extraLocations().length > 0}>
+        <div class="mt-1 flex max-h-24 flex-wrap gap-x-2 gap-y-1 overflow-y-auto scroll-thin">
+          <For each={extraLocations()}>
+            {(loc) => <ToolLocationLink location={loc} />}
+          </For>
+        </div>
+      </Show>
       <Show when={hasInput()}>
         <div class="mt-1 max-h-24 overflow-y-auto whitespace-pre-wrap break-all rounded bg-code-bg px-2 py-1 font-mono text-[11.5px] scroll-thin">
           {truncate(toolInputText(props.item.rawInput), 600)}
