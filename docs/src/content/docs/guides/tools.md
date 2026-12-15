@@ -327,7 +327,7 @@ In agent mode, those tasks seed `update_todos` so the chat checklist stays align
 
 ## Computer use (ComputerMate MCP)
 
-To let Hooman take screenshots and operate your mouse and keyboard, set `tools.computer.enabled` to `true` in `~/.hooman/config.json` and start a new session. This is independent of Playwright and off by default. No `mcp.json` entry is needed.
+Fresh setup enables ComputerMate alongside Playwright. To disable desktop screenshots, mouse, and keyboard control without disabling Playwright, set `tools.computer.enabled` to `false` in `~/.hooman/config.json` and start a new session. Existing configs that omit the setting keep desktop control off. No `mcp.json` entry is needed.
 
 Hooman launches the [ComputerMate](https://github.com/one710/computermate) stdio server with `npx`, which must be on your PATH. Its tools act on your **actual desktop** with your account's permissions. On macOS, allow Accessibility for input and Screen Recording for screenshots as needed; on Linux, follow the upstream desktop prerequisites. Use a test desktop if sensitive windows are open.
 

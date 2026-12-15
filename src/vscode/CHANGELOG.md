@@ -2,6 +2,11 @@
 
 All notable changes to the Hooman VS Code extension are documented in this file.
 
+## [1.66.0]
+
+- Add ComputerMate MCP for desktop screenshots, mouse, and keyboard input. Fresh CLI and VS Code setup enables it alongside Playwright. Turn off `tools.computer.enabled` to disable desktop control independently; existing configs that omit it keep desktop control off.
+- Add a built-in computer-use skill with separate guides for Playwright browser tasks and ComputerMate desktop tasks.
+
 ## [1.65.0]
 
 - Search earlier sessions by title or message text to find relevant conversation history.

@@ -108,6 +108,7 @@ ids). Preferred model is `default: true`; other listed chat LLMs follow:
     "shell": { "enabled": true },
     "sleep": { "enabled": true },
     "browser": { "enabled": true },
+    "computer": { "enabled": true },
     "subagents": { "enabled": true }
   },
   "compaction": {
@@ -127,7 +128,7 @@ ids). Preferred model is `default: true`; other listed chat LLMs follow:
 
 If config is loaded or scaffolded without going through setup (e.g. Open
 Settings before the wizard), the in-memory default still includes **both**
-llama.cpp and MLX provider/LLM presets, with `tools.browser.enabled` defaulting
+llama.cpp and MLX provider/LLM presets, with both `tools.browser.enabled` and `tools.computer.enabled` defaulting
 to `false`. Prefer reading the user's actual file over assuming either shape.
 
 Hooman fills all optional sections with defaults on load and persist, so a minimal valid config is just `name`, `providers`, and `llms`.

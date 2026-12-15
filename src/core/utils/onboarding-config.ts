@@ -346,6 +346,7 @@ function buildHomeConfig(
       shell: { enabled: true },
       sleep: { enabled: true },
       browser: { enabled: true },
+      computer: { enabled: true },
       subagents: { enabled: true },
     },
     compaction: { ratio: 0.75, keep: 5 },
