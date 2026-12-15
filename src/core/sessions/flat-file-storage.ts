@@ -8,6 +8,10 @@ import type {
   SnapshotStorage,
 } from "@strands-agents/sdk";
 
+export function latestSnapshotPath(baseDir: string, sessionId: string): string {
+  return join(baseDir, sessionId, "snapshot_latest.json");
+}
+
 /**
  * Snapshot storage with a flat per-session layout:
  * `<baseDir>/<sessionId>/snapshot_latest.json`.
@@ -135,6 +139,6 @@ export class FlatFileStorage implements SnapshotStorage {
         `snapshot_${snapshotId}.json`,
       );
     }
-    return join(this.sessionDir(location.sessionId), "snapshot_latest.json");
+    return latestSnapshotPath(this.baseDir, location.sessionId);
   }
 }

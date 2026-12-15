@@ -20,9 +20,15 @@ import { FileMemoryStore } from "../memory/index.js";
 import { ToolBasedModelExtractor } from "../memory/model-extractor.js";
 import { modelProviders, type ModelProvider } from "../models/index.js";
 import { HoomanDefaultModelRetryStrategy } from "./default-retry-strategy.js";
+import { loadCommandHooks } from "./hook-config.js";
+import { createCommandHooks } from "./command-hooks.js";
+import { getCwd } from "../utils/cwd-context.js";
 import type { Manager as McpManager } from "../mcp/index.js";
 import type { System as SystemPrompt } from "../prompts/index.js";
-import { FlatFileStorage } from "../sessions/flat-file-storage.js";
+import {
+  FlatFileStorage,
+  latestSnapshotPath,
+} from "../sessions/flat-file-storage.js";
 import { LazySessionManager } from "../sessions/lazy-session-manager.js";
 import { createSessionSearchTool } from "../tools/search-sessions.js";
 import {
@@ -309,6 +315,22 @@ export async function create(
     })),
   );
 
+  const cwd = getCwd();
+  const commandHooks = createCommandHooks(
+    loadCommandHooks(cwd),
+    cwd,
+    (agent) => {
+      const id =
+        sessionManager?.sessionId ?? lazySessionManager?.getSessionId(agent);
+      return id
+        ? {
+            sessionId: id,
+            transcript: latestSnapshotPath(sessionsRoot, id),
+          }
+        : {};
+    },
+  );
+
   const agent = new Agent({
     name: config.name,
     systemPrompt,
@@ -332,6 +354,7 @@ export async function create(
     interventions: [
       new ToolVisibilityIntervention(),
       new GitignoreGuardIntervention(),
+      ...(commandHooks.intervention ? [commandHooks.intervention] : []),
       ...(meta.interventions ?? []),
     ],
     tools,
@@ -383,6 +406,7 @@ export async function create(
     },
     { order: HookOrder.SDK_FIRST - 1 },
   );
+  commandHooks.attach(agent);
   return agent;
 }
 

@@ -154,6 +154,7 @@ export default defineConfig({
                 },
                 { label: "Prompts", slug: "guides/configuration/prompts" },
                 { label: "Tools", slug: "guides/configuration/tools" },
+                { label: "Hooks", slug: "guides/configuration/hooks" },
                 {
                   label: "Compaction",
                   slug: "guides/configuration/compaction",
