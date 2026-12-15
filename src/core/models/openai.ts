@@ -4,6 +4,8 @@ import type { ClientOptions } from "openai";
 import type { LlmOptions, OpenAIProviderOptions } from "./types.js";
 import { markTotalInclusiveInputUsage } from "../utils/usage.js";
 
+import { fetchResponses } from "./openai-responses.js";
+
 export type OpenAIModelParams = OpenAIProviderOptions & LlmOptions;
 
 export function create(
@@ -44,7 +46,10 @@ export function create(
     api,
     modelId: llmOptions.model,
     ...(providerOptions.apiKey ? { apiKey: providerOptions.apiKey } : {}),
-    ...(clientConfig ? { clientConfig } : {}),
+    clientConfig: {
+      ...clientConfig,
+      ...(api === "responses" ? { fetch: fetchResponses } : {}),
+    },
     ...(llmOptions.temperature !== undefined
       ? { temperature: llmOptions.temperature }
       : {}),
