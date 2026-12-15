@@ -1787,9 +1787,8 @@ export class HoomanAcpAgent {
       // so the next turn sees the settled state.
       await this.#flushPendingSettings(rec, client, params.sessionId);
       releaseExclusive();
-      // Conversation history is persisted by the Strands session manager
-      // (snapshot save on AfterInvocation, which fires even on error/cancel);
-      // only the index's `updatedAt` needs bumping for `session/list` order.
+      // The Strands session manager saves history as messages are added and
+      // at invocation end; only bump `updatedAt` for `session/list` order.
       try {
         await touchSessionEntry(this.#acpRoot, params.sessionId);
       } catch {

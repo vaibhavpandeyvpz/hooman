@@ -1,4 +1,5 @@
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { TITLE_STATE_KEY } from "../state/session-title.js";
 import { join } from "node:path";
 import type {
@@ -29,7 +30,19 @@ export class FlatFileStorage implements SnapshotStorage {
     await mkdir(join(this.sessionDir(params.location.sessionId)), {
       recursive: true,
     });
-    await writeFile(path, JSON.stringify(params.snapshot, null, 2), "utf8");
+    // Publish only complete snapshots, including when the process is killed mid-save.
+    const tempPath = `${path}.${randomUUID()}.tmp`;
+    try {
+      await writeFile(
+        tempPath,
+        JSON.stringify(params.snapshot, null, 2),
+        "utf8",
+      );
+      await rename(tempPath, path);
+    } catch (error) {
+      await rm(tempPath, { force: true }).catch(() => {});
+      throw error;
+    }
   }
 
   async loadSnapshot(params: {

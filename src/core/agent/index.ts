@@ -456,6 +456,7 @@ export function createContext(
   const sessionManager = new SessionManager({
     sessionId,
     storage: { snapshot: storage },
+    saveLatestOn: "message",
   });
 
   return {
