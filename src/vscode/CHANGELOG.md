@@ -2,6 +2,10 @@
 
 All notable changes to the Hooman VS Code extension are documented in this file.
 
+## [1.67.2]
+
+- Verify inferred absolute file references exist before making them clickable.
+
 ## [1.67.1]
 
 - On macOS 13+, desktop notifications now include actions to show Hooman, review approvals, or answer in Hooman. The pinned, verified Alerter helper is cached on first eligible alert, with an informational fallback if it is unavailable.
