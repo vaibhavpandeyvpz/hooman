@@ -1,51 +1,33 @@
 import { AgentResultEvent, type Agent } from "@strands-agents/sdk";
-import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, rename, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { spawn } from "node:child_process";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
 import { cachePath } from "../utils/paths.js";
-import { buildNotifier } from "./build-notifier.js";
-import { notificationCommand, type notificationMessages } from "./command.js";
+import type { notificationMessages } from "./command.js";
 
 type Attention = keyof typeof notificationMessages;
 const senders = new WeakMap<object, (event: Attention) => Promise<void>>();
-const run = promisify(execFile);
-const icon = fileURLToPath(
-  new URL(
-    import.meta.url.endsWith(".ts")
-      ? "../../vscode/media/icon.png"
-      : "./icon.png",
-    import.meta.url,
-  ),
-);
-
-// npm ships one package for all platforms. Build the branded sender on first
-// use on macOS and publish it atomically across concurrent CLI processes.
-async function ensureMacSender(app: string, dir: string) {
-  if (existsSync(app)) return;
-  await mkdir(dir, { recursive: true, mode: 0o700 });
-  const temp = await mkdtemp(join(dir, "build-"));
-  try {
-    const bundle = join(temp, "Hooman.app");
-    await buildNotifier(bundle, icon);
-    try {
-      await rename(bundle, app);
-    } catch (error) {
-      if (!existsSync(app)) throw error;
-    }
-  } finally {
-    await rm(temp, { recursive: true, force: true });
-  }
-}
-
-async function deliver(event: Attention) {
-  const dir = join(cachePath(), "notification-sender-v1");
-  const app = join(dir, "Hooman.app");
-  if (process.platform === "darwin") await ensureMacSender(app, dir);
-  const cmd = notificationCommand(process.platform, event, { icon, app });
-  if (cmd) await run(cmd[0], cmd[1], { windowsHide: true, timeout: 5000 });
+function deliver(event: Attention) {
+  if (!["darwin", "linux", "win32"].includes(process.platform)) return;
+  const source = import.meta.url.endsWith(".ts");
+  const worker = fileURLToPath(
+    new URL(source ? "./worker.ts" : "./worker.js", import.meta.url),
+  );
+  const loader = source ? ["--import", import.meta.resolve("tsx")] : [];
+  // A toast can be clicked after `exec` has exited. Never inherit its stdio.
+  const child = spawn(
+    process.execPath,
+    [...loader, worker, event, resolve(cachePath())],
+    {
+      detached: true,
+      stdio: "ignore",
+      windowsHide: true,
+    },
+  );
+  child.on("error", (error) =>
+    console.debug("Could not start desktop notification:", error),
+  );
+  child.unref();
 }
 
 export function enableDesktopNotifications(

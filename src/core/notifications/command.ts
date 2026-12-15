@@ -7,6 +7,30 @@ export const notificationMessages = {
   complete: "Hooman has finished your turn.",
 } as const;
 
+export const notificationActions = {
+  input: "Answer in Hooman",
+  approval: "Review approval",
+  complete: "Show",
+} as const;
+
+export function macNotificationTarget(env: NodeJS.ProcessEnv) {
+  if (env.HOOMAN_X_VSCODE_NOTIFICATION_APP)
+    return env.HOOMAN_X_VSCODE_NOTIFICATION_APP;
+  if (env.__CFBundleIdentifier) return env.__CFBundleIdentifier;
+  switch (env.TERM_PROGRAM) {
+    case "Apple_Terminal":
+      return "com.apple.Terminal";
+    case "iTerm.app":
+      return "com.googlecode.iterm2";
+    case "vscode":
+      return "com.microsoft.VSCode";
+    case "WarpTerminal":
+      return "dev.warp.Warp-Stable";
+    default:
+      return undefined;
+  }
+}
+
 export function notificationCommand(
   platform: NodeJS.Platform,
   event: keyof typeof notificationMessages,

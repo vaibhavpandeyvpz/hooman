@@ -1,7 +1,7 @@
 import * as cp from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { Readable, Writable } from "node:stream";
 import * as vscode from "vscode";
 import {
@@ -125,6 +125,12 @@ export class HoomanAcpClient implements vscode.Disposable {
     const { command, args, env, shell } = await resolveHoomanLaunch(
       localAlerts ? ["acp"] : ["acp", "--quiet"],
     );
+    if (localAlerts && process.platform === "darwin") {
+      env.HOOMAN_X_VSCODE_NOTIFICATION_APP = resolve(
+        vscode.env.appRoot,
+        "../../..",
+      );
+    }
     this.outputChannel.info(
       `Starting Hooman ACP agent: ${command} ${args.join(" ")}`,
     );
