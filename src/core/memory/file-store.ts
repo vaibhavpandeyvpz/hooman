@@ -46,20 +46,23 @@ export class FileMemoryStore implements MemoryStore {
   }
 
   async search(query: string, options?: SearchOptions): Promise<MemoryEntry[]> {
+    const normalizedQuery = normalize(query);
+    if (!normalizedQuery && query.trim()) return [];
+
     const entries = await this.readEntries();
     const limit =
       options?.maxSearchResults ??
       this.maxSearchResults ??
       DEFAULT_MAX_SEARCH_RESULTS;
-    const normalizedQuery = normalize(query);
 
     const ranked = entries
       .map((entry) => ({
         entry,
-        score: scoreEntry(normalizedQuery, entry),
+        score: normalizedQuery ? scoreEntry(normalizedQuery, entry) : 0,
+        recency: Date.parse(entry.updatedAt) || Date.parse(entry.createdAt) || 0,
       }))
       .filter(({ score }) => score > 0 || normalizedQuery.length === 0)
-      .sort((left, right) => right.score - left.score)
+      .sort((left, right) => right.score - left.score || right.recency - left.recency)
       .slice(0, limit);
 
     return ranked.map(({ entry }) => ({
@@ -154,10 +157,6 @@ function isStoredEntry(value: unknown): value is StoredEntry {
 }
 
 function scoreEntry(normalizedQuery: string, entry: StoredEntry): number {
-  if (normalizedQuery.length === 0) {
-    return Date.parse(entry.updatedAt) || Date.parse(entry.createdAt) || 0;
-  }
-
   const normalizedContent = normalize(entry.content);
   if (normalizedContent.length === 0) {
     return 0;
@@ -177,8 +176,6 @@ function scoreEntry(normalizedQuery: string, entry: StoredEntry): number {
     }
   }
 
-  // Prefer fresher entries when lexical relevance is tied.
-  score += (Date.parse(entry.updatedAt) || 0) / 1_000_000_000_000;
   return score;
 }
 
@@ -195,8 +192,8 @@ function createFingerprint(
 function normalize(value: string): string {
   return value
     .toLowerCase()
-    .replace(/[^a-z0-9\s]+/g, " ")
-    .replace(/\s+/g, " ")
+    .normalize("NFC")
+    .replace(/[^\p{L}\p{N}\p{M}]+/gu, " ")
     .trim();
 }
 
