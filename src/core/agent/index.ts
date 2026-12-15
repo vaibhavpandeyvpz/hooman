@@ -57,6 +57,7 @@ import {
   registerAgentSkillsPlugin,
 } from "../skills/index.js";
 import { createPromptCachePlugin } from "./prompt-cache-plugin.js";
+import { createToolHistoryRecoveryPlugin } from "./tool-history-recovery.js";
 import { GitignoreGuardIntervention } from "./gitignore-guard-intervention.js";
 import {
   createSessionTitlePlugin,
@@ -344,6 +345,7 @@ export async function create(
     plugins: [
       skillsPlugin,
       sessionModePlugin,
+      createToolHistoryRecoveryPlugin(),
       promptCachePlugin,
       sessionTitlePlugin,
       createToolVisibilityPlugin(catalog),

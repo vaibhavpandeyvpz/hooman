@@ -209,7 +209,7 @@ export class HoomanChatViewProvider
           retry: retry.status === "countdown" ? retry : null,
         });
       }),
-      this.client.onDidExit(() => {
+      this.client.onDidDisconnect((message) => {
         this.#busy = false;
         this.#stopAllTerminalPolls();
         for (const state of this.#sessions.values()) {
@@ -218,6 +218,7 @@ export class HoomanChatViewProvider
           }
           state.liveTerminals.clear();
           state.busy = false;
+          state.loaded = false;
           state.pendingUpdates = [];
           state.pendingConfigOptions.clear();
           state.queue = [];
@@ -238,6 +239,8 @@ export class HoomanChatViewProvider
         }
         this.#pendingPermissions.clear();
         if (activeSessionId) {
+          // Clearing the active tab below hides its transcript error.
+          void vscode.window.showWarningMessage(message);
           this.#post({
             type: "sessionLoading",
             sessionId: activeSessionId,
@@ -246,7 +249,7 @@ export class HoomanChatViewProvider
           this.#post({
             type: "error",
             sessionId: activeSessionId,
-            message: "The Hooman agent process exited.",
+            message,
           });
         }
         this.#post({
