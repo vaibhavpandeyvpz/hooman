@@ -4,9 +4,9 @@ import { isAbsolute, resolve } from "node:path";
 export async function existingFileReferences(hrefs: string[], baseDir: string) {
   const checks = await Promise.all(
     hrefs.map(async (href) => {
-      // These are unescaped, relative tokens, not arbitrary link destinations.
-      if (!/^[\w.@-]/.test(href) || /^[A-Za-z]:[\\/]|%/.test(href))
-        return false;
+      // Only check local, unescaped path candidates, not network paths.
+      if (!/^[\w.@\\/-]/.test(href) || /^[\\/]{2}|%/.test(href)) return false;
+      if (/^[A-Za-z]:[\\/]/.test(href) && !isAbsolute(href)) return false;
       const link = resolveMarkdownLink(href, baseDir);
       if (link?.kind !== "path") return false;
       const info = await stat(link.target).catch(() => null);

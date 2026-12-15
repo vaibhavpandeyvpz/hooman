@@ -45,11 +45,8 @@ export function createFileReferenceLink(href: () => string | undefined) {
   const [exists, setExists] = createSignal(false);
   createEffect(() => {
     const path = href();
-    if (!path || /^(?:[A-Za-z]:)?[\\/]/.test(path)) {
-      setExists(!!path);
-      return;
-    }
     setExists(false);
+    if (!path) return;
     let current = true;
     onCleanup(() => {
       current = false;

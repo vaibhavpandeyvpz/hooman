@@ -39,13 +39,25 @@ test("checks relative targets in the supplied directory, ignoring line suffixes"
     "src/",
     "./src/__missing__.ts",
     "https://example.org/file.ts",
-    join(root, "README.md"),
   ];
   assert.deepEqual(
     await existingFileReferences(paths, root),
     paths.slice(0, 3),
   );
   assert.deepEqual(await existingFileReferences(paths, join(root, "src")), []);
+});
+
+test("checks absolute paths without interpreting a missing skill prefix as a file", async () => {
+  const paths = [
+    `${join(root, "README.md")}#L4`,
+    join(root, "src"),
+    join(root, "__missing__.ts"),
+    "/bump-and-release",
+  ];
+  assert.deepEqual(
+    await existingFileReferences(paths, join(root, "src")),
+    paths.slice(0, 2),
+  );
 });
 
 test("preserves explicit file URIs and external links", () => {
