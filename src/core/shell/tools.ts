@@ -99,7 +99,6 @@ type CommandResult = {
   status: "success" | "error";
   stdout: string;
   stderr: string;
-  output: string;
   timed_out: boolean;
   duration_ms: number;
 };
@@ -297,7 +296,6 @@ async function executeViaTerminal(
     status: exitCode === 0 && !result.timedOut ? "success" : "error",
     stdout: output,
     stderr: "",
-    output,
     timed_out: result.timedOut,
     duration_ms: Date.now() - startedAt,
   };
@@ -373,9 +371,6 @@ async function executeOne(
         status: "error",
         stdout: trimOutput(stdout),
         stderr: trimOutput(`${stderr}\n${error.message}`.trim()),
-        output: trimOutput(
-          [stdout, stderr, error.message].filter(Boolean).join("\n"),
-        ),
         timed_out: timedOut,
         duration_ms: Date.now() - startedAt,
       });
@@ -387,7 +382,6 @@ async function executeOne(
       context?.agent.cancelSignal.removeEventListener("abort", abortHandler);
 
       const exitCode = code ?? (timedOut ? 124 : 1);
-      const combined = [stdout, stderr].filter(Boolean).join("\n");
 
       resolve({
         command: item.command,
@@ -396,7 +390,6 @@ async function executeOne(
         status: exitCode === 0 && !timedOut ? "success" : "error",
         stdout: trimOutput(stdout),
         stderr: trimOutput(stderr),
-        output: trimOutput(combined),
         timed_out: timedOut,
         duration_ms: Date.now() - startedAt,
       });
@@ -607,17 +600,22 @@ export function createShellTools() {
         const successCount = results.filter(
           (result) => result.status === "success",
         ).length;
-        const errorCount = results.length - successCount;
-
-        return toJsonValue({
-          status: errorCount === 0 || ignoreErrors ? "success" : "error",
-          execution_mode: parallel ? "parallel" : "sequential",
-          total_commands: results.length,
-          successful: successCount,
-          failed: errorCount,
-          base_dir: baseDir,
-          results,
+        const sections = results.map((result) => {
+          const header = `$ ${result.command}\n${result.cwd} | exit ${result.exit_code}${result.timed_out ? " (timed out)" : ""} | ${result.duration_ms} ms`;
+          return [
+            header,
+            result.stdout,
+            result.stderr && `stderr:\n${result.stderr}`,
+          ]
+            .filter(Boolean)
+            .join("\n");
         });
+        if (commands.length > 1) {
+          sections.unshift(
+            `${parallel ? "Parallel" : "Sequential"}: ${results.length}/${commands.length} commands reported, ${successCount} succeeded, ${results.length - successCount} failed`,
+          );
+        }
+        return sections.join("\n\n");
       },
     }),
     tool({
