@@ -45,6 +45,7 @@ export const INTERNAL_ALWAYS_ALLOWED = new Set([
   "search_memory",
   "add_memory",
   "strands_structured_output",
+  "strands_manage_background_task",
   // Todos
   "update_todos",
   // Thinking

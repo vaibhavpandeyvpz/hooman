@@ -335,6 +335,13 @@ export async function create(
       ...(meta.interventions ?? []),
     ],
     tools,
+    // Shell jobs have their own process, output, and readiness lifecycle.
+    backgroundTasks: {
+      agentic: tools.filter(
+        ({ name }) => name === "grep" || name === "web_search",
+      ),
+      never: ["*"],
+    },
     retryStrategy: new HoomanDefaultModelRetryStrategy(),
     printer: print,
     contextManager,

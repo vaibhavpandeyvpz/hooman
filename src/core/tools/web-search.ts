@@ -782,7 +782,7 @@ export function createWebSearchTools(config: Config) {
             : DEFAULT_TIMEOUT_SECONDS * 1000;
         const timeoutSignal = AbortSignal.timeout(searchTimeoutMs);
         const signal = context
-          ? AbortSignal.any([timeoutSignal, context.agent.cancelSignal])
+          ? AbortSignal.any([timeoutSignal, context.cancelSignal])
           : timeoutSignal;
         const provider = config.search.provider;
         if (provider === "duckduckgo") {
