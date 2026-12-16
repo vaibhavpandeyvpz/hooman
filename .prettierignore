@@ -1,6 +1,6 @@
 reference/
-# Keep the upstream Playwright CLI guide byte-for-byte.
-src/core/skills/built-in/hooman-computer-use/playwright-cli/
+# Preserve the upstream Agent Browser formatting.
+src/core/skills/built-in/hooman-computer-use/agent-browser/
 # Preserve the upstream Agent Desktop formatting.
 src/core/skills/built-in/hooman-computer-use/agent-desktop/
 src/vscode/media/chat.css

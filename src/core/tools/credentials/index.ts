@@ -2,11 +2,8 @@ import { exec } from "node:child_process";
 import { tool, type ToolContext } from "@strands-agents/sdk";
 import { z } from "zod";
 import { getCwd } from "../../utils/cwd-context.js";
+import { browserTargetSchema, fillBrowserCredential } from "./browser.js";
 import { desktopTargetSchema, fillDesktopCredential } from "./desktop.js";
-import {
-  fillBrowserCredential,
-  browserTargetSchema,
-} from "./playwright/tools.js";
 
 const source = {
   secret_cmd: z
@@ -76,21 +73,14 @@ export function createFillCredentialsBrowserTool() {
   return tool({
     name: "fill_credentials_browser",
     description:
-      "Privately run a credential-producing command and fill a target or type into the focused element in an existing Playwright CLI session. Returns only status. Load hooman-credentials first.",
+      "Privately run a credential-producing command and fill a field in an existing Agent Browser session. Does not submit or save the credential. Returns only status. Load hooman-credentials first.",
     inputSchema: z.strictObject({ ...source, browser: browserTargetSchema }),
-    callback: ({ secret_cmd, browser }, context) =>
-      withCredential(secret_cmd, getCwd(), context, async (value, signal) => {
-        let text: string;
-        try {
-          text = new TextDecoder("utf-8", {
-            fatal: true,
-            ignoreBOM: true,
-          }).decode(value);
-        } catch {
-          return { status: "invalid_secret_output" } as const;
-        }
-        return fillBrowserCredential(browser, text, signal);
-      }),
+    callback: ({ secret_cmd, browser }, context) => {
+      const cwd = getCwd();
+      return withCredential(secret_cmd, cwd, context, (value, signal) =>
+        fillBrowserCredential(browser, value, cwd, signal),
+      );
+    },
   });
 }
 

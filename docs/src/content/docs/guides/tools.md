@@ -327,24 +327,17 @@ In agent mode, those tasks seed `update_todos` so the chat checklist stays align
 
 ## Desktop use (Agent Desktop)
 
-For native windows, dialogs, and desktop QA, `hooman-computer-use` bundles the [Agent Desktop skills](https://github.com/vercel-labs/agent-desktop/tree/main/skills). On supported platforms, Hooman installs Agent Desktop as an optional dependency. Use `bin/agent-desktop` (`bin/agent-desktop.exe` on Windows) from Hooman's installed `agent-desktop` package. Run `status` with that executable and follow the platform's accessibility setup if needed. If the bundled executable is unavailable, reinstall Hooman with optional dependencies enabled; Hooman does not fall back to another Agent Desktop installation. Keep `tools.shell.enabled` on. No MCP server entry is needed.
+For native apps, windows, and dialogs, `hooman-computer-use` bundles the [Agent Desktop skills](https://github.com/vercel-labs/agent-desktop/tree/main/skills). On supported platforms, Hooman installs Agent Desktop as an optional dependency. Use `bin/agent-desktop` (`bin/agent-desktop.exe` on Windows) from Hooman's installed `agent-desktop` package. Run `status` with that executable and follow the platform's accessibility setup if needed. If the bundled executable is unavailable, reinstall Hooman with optional dependencies enabled; Hooman does not fall back to another Agent Desktop installation. Keep `tools.shell.enabled` on. No MCP server entry is needed.
 
 Agent Desktop uses the OS accessibility tree: take an app-scoped snapshot, act on a qualified element ref, then verify with a new observation. For credentials, `fill_credentials_desktop` uses Agent Desktop's stdin input instead of passing the value as a command-line argument. Use an untraced session, or no session, for credential entry.
 
-## Browser use (Playwright CLI)
+## Browser use (Agent Browser)
 
-For browser navigation, rendered-page checks, and end-to-end QA, Hooman uses the built-in `hooman-computer-use` skill. It runs Playwright CLI through the shell. Install the CLI on the machine running Hooman:
+For browser navigation, form interaction, and rendered-page checks, `hooman-computer-use` uses [Agent Browser](https://agent-browser.dev/), installed as an optional Hooman dependency. Use `agent-browser` or run the bundled launcher with `node <path-to-hooman>/node_modules/agent-browser/bin/agent-browser.js`. If no supported browser executable is available, `agent-browser install` installs Chromium.
 
-```bash
-npm install -g @playwright/cli
-playwright-cli --help
-```
+Start an isolated browser with `agent-browser --session task open https://example.com/` and keep using the same session name for that task. To reuse an authorized Chrome profile's sign-in state, choose its name with `agent-browser profiles` and launch with `--profile "<profile name>"`; the original profile is not modified. To control tabs already open in a browser, see [CDP mode](https://agent-browser.dev/cdp-mode) and use an authorized dedicated profile with a local debugging endpoint. No MCP server entry is needed. Keep `tools.shell.enabled` on.
 
-**Prefer the extension for existing sessions.** Install the [Playwright extension](https://github.com/microsoft/playwright-cli/blob/main/skills/playwright-cli/references/session-management.md#attach-via-browser-extension) in the Chrome or Edge profile you want to use. Run `playwright-cli attach --extension=chrome --session=qa` (or `--extension=msedge`) for the default profile. For a different profile, run `playwright-cli list --all` and use the attach command it lists for that profile. Approve the connection and select the tabs to share. Run `playwright-cli -s=qa detach` when finished to leave your browser and tabs open.
-
-**Launch a separate browser for isolated work.** Run `playwright-cli -s=qa open https://example.com` to start a browser without your existing tabs, cookies, or logins. Add `--headed` for a visible window. If the CLI reports a missing browser, run `playwright-cli install-browser`. Finish with `playwright-cli -s=qa close`.
-
-Keep `tools.shell.enabled` on for browser tasks. No MCP server entry is needed.
+Use the [Auth Vault](https://agent-browser.dev/commands#auth-vault) to sign in by profile name without sending a password through the agent. `auth save` accepts a password via `--password-stdin`; `auth login` fills and submits, so run it only when sign-in is authorized. Use `--no-navigate` when the active login page should be preserved. To fill a field from an authorized file or password-manager command without signing in or saving a vault entry, use `fill_credentials_browser`.
 
 ## Subagents
 
