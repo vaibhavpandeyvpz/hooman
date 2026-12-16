@@ -2,6 +2,12 @@
 
 All notable changes to the Hooman VS Code extension are documented in this file.
 
+## [1.68.0]
+
+- Replace built-in browser and desktop MCP integrations with Agent Browser and Agent Desktop CLI workflows, and remove their former configuration settings. Existing MCP-based browser and desktop workflows must migrate.
+- Add private, fill-only browser and desktop credential entry, with Agent Browser Auth Vault sign-in guidance.
+- Fix OpenAI Responses handling to recover final reply text and report empty responses.
+
 ## [1.67.2]
 
 - Verify inferred absolute file references exist before making them clickable.
