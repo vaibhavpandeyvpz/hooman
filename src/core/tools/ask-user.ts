@@ -2,10 +2,7 @@ import {
   PROMPT_TIMEOUT_MS,
   waitForInput,
 } from "../approvals/prompt-deadline.js";
-import { rmSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { saveSecret, secretNameSchema } from "../utils/secrets.js";
 import { tool } from "@strands-agents/sdk";
 import type { JSONValue, ToolContext } from "@strands-agents/sdk";
 import { z } from "zod";
@@ -47,7 +44,6 @@ export type AskUserResponse =
       /** One of {@link AskUserRequest.options} or free text typed by the user. */
       answer: string;
     }
-  | { kind: "secret_file"; path: string }
   | { kind: "dismissed" }
   /**
    * The backend exists but could not reach a user for this particular call
@@ -81,52 +77,13 @@ function toJsonValue(value: unknown): JSONValue {
   return JSON.parse(JSON.stringify(value)) as JSONValue;
 }
 
-const secretDirs = new Set<string>();
-
-function removeSecretDirsOnExit() {
-  for (const dir of secretDirs) {
-    try {
-      rmSync(dir, { recursive: true, force: true });
-    } catch {
-      // Exit cleanup is best effort.
-    }
-  }
-}
-
-async function saveSecret(answer: string, signal?: AbortSignal) {
-  const dir = await mkdtemp(join(tmpdir(), "hooman-secret-"));
-  const path = join(dir, "value");
-  if (secretDirs.size === 0) process.once("exit", removeSecretDirsOnExit);
-  secretDirs.add(dir);
-  const cleanup = async () => {
-    try {
-      await rm(dir, { recursive: true, force: true });
-      secretDirs.delete(dir);
-      if (secretDirs.size === 0) {
-        process.removeListener("exit", removeSecretDirsOnExit);
-      }
-    } catch {
-      // Leave it registered for exit cleanup if the timer could not remove it.
-    }
-  };
-  try {
-    await writeFile(path, answer, { mode: 0o600, flag: "wx", signal });
-    signal?.throwIfAborted();
-  } catch (error) {
-    await cleanup();
-    throw error;
-  }
-  setTimeout(() => void cleanup(), 10 * 60_000).unref();
-  return path;
-}
-
 export function createAskUserTools() {
   return [
     tool({
       name: ASK_USER_TOOL_NAME,
       description:
-        "Ask one question and wait for the user's answer. Use 2–6 choices for ordinary questions. For credentials, pass secret: true and omit options; the tool returns a scratch-file path, never the value.",
-      inputSchema: z.object({
+        "Ask one question and wait for the user's answer. Use 2–6 choices for ordinary questions. For credentials, supply secret_name and omit options. Masked input saves or replaces the named vault entry and returns secret_name as ask_user--<name> along with the status.",
+      inputSchema: z.strictObject({
         question: z
           .string()
           .min(1)
@@ -141,33 +98,30 @@ export function createAskUserTools() {
             `Between ${MIN_OPTIONS} and ${MAX_OPTIONS} short answer choices, recommended option first. Omit for secret input.`,
           )
           .optional(),
-        secret: z
-          .boolean()
-          .default(false)
-          .describe(
-            "Collect masked input and return only a scratch-file path.",
-          ),
+        secret_name: secretNameSchema.optional(),
       }),
       callback: async (input, context?: ToolContext) => {
         const noUserAvailable = () =>
           toJsonValue({
             status: "no_user_available",
-            message: input.secret
+            message: input.secret_name
               ? "No masked input is available. Do not ask for the secret in chat."
               : "No interactive user is available to answer questions in this environment. Proceed with your best judgement and state the assumption you made.",
           });
         const backend = getAskUserBackend(context?.agent);
-        if (!backend || (input.secret && !backend.supportsSecret)) {
+        if (!backend || (input.secret_name && !backend.supportsSecret)) {
           return noUserAvailable();
         }
-        if (!input.secret && !input.options) {
+        if (!input.secret_name && !input.options) {
           throw new Error("Ordinary questions require 2–6 options.");
         }
         const signal = context?.cancelSignal ?? context?.agent.cancelSignal;
         const request = {
-          question: input.question,
-          options: input.secret ? [] : (input.options ?? []),
-          secret: input.secret,
+          question: input.secret_name
+            ? `${input.question} (Save or replace "${input.secret_name}" in the system credential vault.)`
+            : input.question,
+          options: input.secret_name ? [] : (input.options ?? []),
+          secret: !!input.secret_name,
           toolUseId: context?.toolUse.toolUseId,
           signal,
         };
@@ -181,21 +135,26 @@ export function createAskUserTools() {
               return backend.ask({ ...request, ...deadline });
             },
           );
-        if (input.secret) {
+        if (input.secret_name) {
           try {
             const response = await ask();
             if (signal?.aborted || response.kind === "dismissed") {
               return toJsonValue({ status: "dismissed" });
             }
             if (response.kind === "unavailable") return noUserAvailable();
-            if (response.kind === "answered" && !response.answer) {
+            if (!response.answer) {
               return toJsonValue({ status: "dismissed" });
             }
-            const path =
-              response.kind === "secret_file"
-                ? response.path
-                : await saveSecret(response.answer, signal);
-            return toJsonValue({ status: "answered", secret_path: path });
+            await saveSecret(
+              ASK_USER_TOOL_NAME,
+              input.secret_name,
+              response.answer,
+              signal,
+            );
+            return toJsonValue({
+              status: "answered",
+              secret_name: `${ASK_USER_TOOL_NAME}--${input.secret_name}`,
+            });
           } catch {
             return toJsonValue({
               status: signal?.aborted ? "dismissed" : "secret_input_failed",

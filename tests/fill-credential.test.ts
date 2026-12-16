@@ -20,10 +20,10 @@ import {
 } from "@strands-agents/sdk";
 import { HoomanToolApprovalIntervention } from "../src/core/approvals/intervention.js";
 import { YOLO_STATE_KEY } from "../src/core/state/yolo.js";
-import { createFillCredentialsDesktopTool } from "../src/core/tools/credentials/index.js";
+import { createFillSecretDesktopTool } from "../src/core/tools/credentials/index.js";
 
 test(
-  "fill_credentials_desktop transfers stdout privately over Agent Desktop stdin",
+  "fill_secret_desktop transfers stdout privately over Agent Desktop stdin",
   { skip: process.platform === "win32" },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), "hooman-desktop-test-"));
@@ -92,7 +92,7 @@ if (args.join(' ') === 'session list') {
     );
     assert.deepEqual(
       await runWithCwd(dir, () =>
-        createFillCredentialsDesktopTool().invoke({
+        createFillSecretDesktopTool().invoke({
           ...args,
           secret_cmd: "cat value; exit 1",
         }),
@@ -150,8 +150,8 @@ test("the desktop credential tool follows standard YOLO approval behavior", asyn
   const event = {
     agent,
     toolUse: {
-      name: "fill_credentials_desktop",
-      toolUseId: "fill_credentials_desktop",
+      name: "fill_secret_desktop",
+      toolUseId: "fill_secret_desktop",
       input: { secret_cmd: "cat fixture" },
     },
   } as BeforeToolCallEvent;

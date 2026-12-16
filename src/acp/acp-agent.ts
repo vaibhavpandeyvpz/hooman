@@ -583,7 +583,7 @@ export class HoomanAcpAgent {
     this.#clientFsCaps = params.clientCapabilities?.fs ?? null;
     this.#clientTerminalCap = params.clientCapabilities?.terminal === true;
     this.#clientSecretInputCap =
-      params.clientCapabilities?._meta?.["hoomanjs/ask_secret"] === true;
+      params.clientCapabilities?._meta?.["hoomanjs/ask_secret_v2"] === true;
     return {
       protocolVersion: negotiateProtocolVersion(params.protocolVersion),
       agentInfo: {

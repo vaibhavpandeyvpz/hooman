@@ -1,7 +1,5 @@
 import * as cp from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import { Readable, Writable } from "node:stream";
 import * as vscode from "vscode";
 import {
@@ -51,19 +49,7 @@ async function askSecret(question: string, signal: AbortSignal) {
     cancellationTokenFromSignal(signal),
   );
   if (!answer || signal.aborted) return {};
-  const dir = await mkdtemp(join(tmpdir(), "hooman-secret-"));
-  const path = join(dir, "value");
-  const cleanup = () =>
-    rm(dir, { recursive: true, force: true }).catch(() => {});
-  try {
-    await writeFile(path, answer, { mode: 0o600, flag: "wx", signal });
-    signal.throwIfAborted();
-  } catch (error) {
-    await cleanup();
-    throw error;
-  }
-  setTimeout(() => void cleanup(), 10 * 60_000).unref();
-  return { path };
+  return { answer };
 }
 
 /**
@@ -222,7 +208,7 @@ export class HoomanAcpClient implements vscode.Disposable {
         async (ctx) => openDesignPreview(ctx.params.url),
       )
       .onRequest(
-        "_hoomanjs/ask_secret",
+        "_hoomanjs/ask_secret_v2",
         (params) => params as { question: string },
         (ctx) => askSecret(ctx.params.question, ctx.signal),
       )
@@ -255,7 +241,7 @@ export class HoomanAcpClient implements vscode.Disposable {
           clientCapabilities: {
             fs: { readTextFile: true, writeTextFile: true },
             terminal: true,
-            _meta: { "hoomanjs/ask_secret": true },
+            _meta: { "hoomanjs/ask_secret_v2": true },
           },
           clientInfo: { name: "hoomanjs-vscode", version: EXTENSION_VERSION },
         }),

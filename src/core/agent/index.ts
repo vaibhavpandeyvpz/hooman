@@ -51,8 +51,8 @@ import {
 } from "../tools/index.js";
 import { createShellTools } from "../shell/index.js";
 import {
-  createFillCredentialsBrowserTool,
-  createFillCredentialsDesktopTool,
+  createFillSecretBrowserTool,
+  createFillSecretDesktopTool,
 } from "../tools/credentials/index.js";
 import { createSessionModePromptPlugin } from "./session-mode-plugin.js";
 import {
@@ -130,8 +130,8 @@ function createTools({
     ...(config.tools.shell.enabled
       ? [
           ...createShellTools(),
-          createFillCredentialsBrowserTool(),
-          createFillCredentialsDesktopTool(),
+          createFillSecretBrowserTool(),
+          createFillSecretDesktopTool(),
         ]
       : []),
     ...(config.search.enabled ? createWebSearchTools(config) : []),

@@ -48,13 +48,13 @@ export function createAcpAskUserBackend(
       if (request.secret) {
         if (!supportsSecret) return { kind: "unavailable" };
         try {
-          const response = await client.request<{ path?: string }>(
-            "_hoomanjs/ask_secret",
+          const response = await client.request<{ answer?: string }>(
+            "_hoomanjs/ask_secret_v2",
             { sessionId, question: request.question },
             requestOptions,
           );
-          return response.path
-            ? { kind: "secret_file", path: response.path }
+          return response.answer
+            ? { kind: "answered", answer: response.answer }
             : { kind: "dismissed" };
         } catch (error) {
           if (request.signal?.aborted || isRequestCancelled(error))

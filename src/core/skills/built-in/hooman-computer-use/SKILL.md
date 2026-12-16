@@ -15,7 +15,7 @@ Use Hooman's optional `agent-browser` package (`node <path-to-hooman>/node_modul
 - **Fresh session:** When the task does not need existing sign-in state, open the requested URL in an isolated session, for example `agent-browser --session task open https://example.com/`.
 - **Reuse sign-in state:** When authorized to reuse an existing Chrome profile, use `agent-browser profiles` to locate the intended profile, then launch with `--profile "<profile name>"`. Agent Browser launches from a temporary copy rather than modifying the original profile. This does not control the user's already-open tabs.
 - **Operate an already-open tab:** Attach only with authorization, using [CDP mode](https://agent-browser.dev/cdp-mode) on a dedicated profile with a local debugging endpoint. Confirm the intended tab before acting. Do not enable debugging on an everyday profile or expose the endpoint on the network.
-- **Sign-in or secret entry:** Load `hooman-credentials`. Use `fill_credentials_browser` for fill-only entry or the [Auth Vault](https://agent-browser.dev/commands#auth-vault) for an authorized sign-in. `auth login` submits the form.
+- **Sign-in or secret entry:** Load `hooman-credentials`. Use `fill_secret_browser` for fill-only entry or the [Auth Vault](https://agent-browser.dev/commands#auth-vault) for an authorized sign-in. `auth login` submits the form.
 
 Choose a session name for the task and reuse it for later commands. Take a fresh snapshot after navigation or tab changes. Close a session you launched when finished unless the user wants to keep it; leave unrelated tabs and sessions alone.
 
