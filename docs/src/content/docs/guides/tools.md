@@ -325,11 +325,11 @@ tasks:
 
 In agent mode, those tasks seed `update_todos` so the chat checklist stays aligned with the plan. The [VS Code](/hooman/guides/vscode/) plan editor surfaces the same checklist live.
 
-## Desktop use (Cua CLI)
+## Desktop use (Agent Desktop)
 
-For native windows, dialogs, and visual QA, `hooman-computer-use` includes a guide based on the [Cua GUI automation skill](https://github.com/trycua/cua/blob/main/skills/gui-automation/SKILL.md). Install `cua` separately on the machine running Hooman and keep `tools.shell.enabled` on. No MCP server entry is needed.
+For native windows, dialogs, and desktop QA, `hooman-computer-use` bundles the [Agent Desktop skills](https://github.com/vercel-labs/agent-desktop/tree/main/skills). On supported platforms, Hooman installs Agent Desktop as an optional dependency. Use `bin/agent-desktop` (`bin/agent-desktop.exe` on Windows) from Hooman's installed `agent-desktop` package. Run `status` with that executable and follow the platform's accessibility setup if needed. If the bundled executable is unavailable, reinstall Hooman with optional dependencies enabled; Hooman does not fall back to another Agent Desktop installation. Keep `tools.shell.enabled` on. No MCP server entry is needed.
 
-Cua acts on the selected desktop or sandbox. Use a test desktop when possible. Local host control requires the user's consent. The guide keeps trajectory recording off by default and does not use cloud screenshot annotation without permission.
+Agent Desktop uses the OS accessibility tree: take an app-scoped snapshot, act on a qualified element ref, then verify with a new observation. For credentials, `fill_credentials_desktop` uses Agent Desktop's stdin input instead of passing the value as a command-line argument. Use an untraced session, or no session, for credential entry.
 
 ## Browser use (Playwright CLI)
 

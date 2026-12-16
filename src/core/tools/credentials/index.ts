@@ -2,7 +2,7 @@ import { exec } from "node:child_process";
 import { tool, type ToolContext } from "@strands-agents/sdk";
 import { z } from "zod";
 import { getCwd } from "../../utils/cwd-context.js";
-import { typeCuaCredential } from "./cua/tools.js";
+import { desktopTargetSchema, fillDesktopCredential } from "./desktop.js";
 import {
   fillBrowserCredential,
   browserTargetSchema,
@@ -94,16 +94,16 @@ export function createFillCredentialsBrowserTool() {
   });
 }
 
-export function createFillCredentialsCuaTool() {
+export function createFillCredentialsDesktopTool() {
   return tool({
-    name: "fill_credentials_cua",
+    name: "fill_credentials_desktop",
     description:
-      "Privately run a credential-producing command and type the value into the focused field of the selected Cua target. Returns only status. Load hooman-credentials first.",
-    inputSchema: z.strictObject(source),
-    callback: ({ secret_cmd }, context) => {
+      "Privately run a credential-producing command and send its output to an Agent Desktop field by qualified ref over stdin. Returns only status. Load hooman-credentials first.",
+    inputSchema: z.strictObject({ ...source, desktop: desktopTargetSchema }),
+    callback: ({ secret_cmd, desktop }, context) => {
       const cwd = getCwd();
       return withCredential(secret_cmd, cwd, context, (value, signal) =>
-        typeCuaCredential(value, cwd, signal),
+        fillDesktopCredential(desktop, value, cwd, signal),
       );
     },
   });

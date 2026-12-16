@@ -29,11 +29,11 @@ Match the CLI's session selection: pass `session: "qa"` for a session opened wit
 
 Use `browser.action: "fill"` (the default) with a Playwright selector or snapshot reference in `target`, or `browser.action: "type"` without `target` to send sequential keystrokes to the focused element. Verify the user-authorized page and field first, including focus for `type`; the tool uses Playwright’s usual input behavior and does not check the destination itself. Both actions support `browser.submit: true` to press Enter afterward; set it only when submission is authorized. Avoid snapshots or other artifacts that might reveal filled fields, especially unmasked keys. Verify the authorized result separately after any requested submission.
 
-## Type into a desktop app with Cua
+## Fill a desktop field with Agent Desktop
 
-Select the authorized Cua target using `cua do switch`, then verify the intended app and focus its field. Call `fill_credentials_cua` with only `secret_cmd`; it uses the target selected by `cua do switch`, just like `cua do type`. For host control, the user must grant Cua's host consent first. The tool does not verify which window or field has focus; focus the field explicitly rather than relying on Cua's zoom behavior.
+Take an interactive snapshot scoped to the authorized app or window and use the qualified ref of the intended field. Call `fill_credentials_desktop` with `secret_cmd` and `desktop: { ref, action, session }`. The default action is `type`; use `set-value` when the field supports a direct value assignment. Use the same session that produced the ref, if any. Start credential sessions with `agent-desktop session start --no-trace`; the tool will not send a credential to a traced session. The tool uses only the Agent Desktop copy installed with Hooman. If it is missing, the tool returns `desktop_unavailable`; it does not try another installation.
 
-Use a Cua CLI version that supports `cua sb info <target> --connection --json`. The tool uses that lookup privately and sends the credential directly to Cua's keyboard service, without the CLI text argument or trajectory recording. Do not run `--connection` through the ordinary shell tool: it can print a bearer token. Cua treats newlines as Enter, so the producer should not emit a trailing newline. The tool returns only status; verify the expected application state separately without inspecting the secret.
+The tool runs the action headlessly and sends the value through `--stdin`. It returns only status and does not submit the form. Check the result without inspecting the new value or taking a snapshot that might reveal it.
 
 ## Supply the credential with `secret_cmd`
 

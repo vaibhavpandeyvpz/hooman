@@ -18,7 +18,7 @@ const KNOWN_TOOL_KINDS = new Map<string, ToolKind>([
   ["get_file_info", "read"],
   ["shell", "execute"],
   ["fill_credentials_browser", "execute"],
-  ["fill_credentials_cua", "execute"],
+  ["fill_credentials_desktop", "execute"],
   ["shell_output", "execute"],
   ["shell_stop", "execute"],
   ["sleep", "other"],

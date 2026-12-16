@@ -90,7 +90,7 @@ Release tags publish `latest`, the full version, and major/minor tags; the curre
 
 - **Providers:** `anthropic`, `azure`, `bedrock`, `google`, `groq`, `llama-cpp`, `minimax`, `mlx`, `moonshot`, `ollama`, `openai`, `openrouter`, `xai` — see [Models](https://vaibhavpandey.com/hooman/guides/configuration/models/)
 - **Modes:** `agent` / `plan` / `ask` / `design` plus a separate Yolo auto-approve toggle — see [Modes](https://vaibhavpandey.com/hooman/guides/modes/) and [Design](https://vaibhavpandey.com/hooman/guides/modes/design/)
-- **Computer use:** the built-in `hooman-computer-use` skill uses [Playwright CLI](https://github.com/microsoft/playwright-cli) for browser workflows and [Cua CLI](https://github.com/trycua/cua) for desktop GUI tasks.
+- **Computer use:** the built-in `hooman-computer-use` skill uses [Playwright CLI](https://github.com/microsoft/playwright-cli) for browser workflows and [Agent Desktop](https://github.com/vercel-labs/agent-desktop) for desktop GUI tasks.
 - **MCP:** `stdio`, `streamable-http`, `sse` with OAuth (DCR + CIMD), lazy tool discovery, and `hooman daemon` channels — see [MCP](https://vaibhavpandey.com/hooman/guides/mcp/)
 - **Skills:** bundled built-ins (including `hooman-design`), `~/.hooman/skills`, and project-local `.hooman/skills` — see [Skills](https://vaibhavpandey.com/hooman/guides/skills/)
 - **Tools:** filesystem (respects `.gitignore`), ripgrep `grep`, background shell (`run_in_background` / `shell_output` / `shell_stop`), `ask_user`, and read-only `launch_subagent` kinds — see [Tools](https://vaibhavpandey.com/hooman/guides/tools/)

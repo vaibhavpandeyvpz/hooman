@@ -52,7 +52,7 @@ import {
 import { createShellTools } from "../shell/index.js";
 import {
   createFillCredentialsBrowserTool,
-  createFillCredentialsCuaTool,
+  createFillCredentialsDesktopTool,
 } from "../tools/credentials/index.js";
 import { createSessionModePromptPlugin } from "./session-mode-plugin.js";
 import {
@@ -131,7 +131,7 @@ function createTools({
       ? [
           ...createShellTools(),
           createFillCredentialsBrowserTool(),
-          createFillCredentialsCuaTool(),
+          createFillCredentialsDesktopTool(),
         ]
       : []),
     ...(config.search.enabled ? createWebSearchTools(config) : []),
