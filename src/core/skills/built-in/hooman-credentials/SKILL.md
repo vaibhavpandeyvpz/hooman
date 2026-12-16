@@ -21,6 +21,30 @@ Keep secret values out of chat, model context, tool arguments and output, screen
 - Pass the file directly to the authorized consumer through a trusted file-based integration, stdin redirection, or a direct file copy to an authorized private location. Do not put the value into Playwright fill calls, desktop type calls, command-line arguments, or shell substitutions. If no safe path exists, stop the transfer.
 - Remove the scratch file and its dedicated private temporary directory when finished or cancelled. Do not delete a user-owned credential source.
 
+## Fill a browser field directly
+
+Use `fill_credentials_browser` with `secret_cmd` and `browser: { session, action, target }` to fill through the existing Playwright CLI session's local daemon socket. The producer runs in the current workspace. Neither its output nor the daemon response is returned to the agent.
+
+Match the CLI's session selection: pass `session: "qa"` for a session opened with `playwright-cli -s=qa open <url>`. Omit `session` to use `PLAYWRIGHT_CLI_SESSION` if set, or the default session opened by `playwright-cli open <url>`. Run the tool and CLI in the same workspace. Outside a `.playwright` workspace, the tool only uses an unambiguous unscoped session. Verify the active tab before filling; the tool will not search other tabs or switch sessions. No CDP port is needed. Use only a trusted local daemon with tracing, protocol debug logging, and recording disabled.
+
+Use `browser.action: "fill"` (the default) with a Playwright selector or snapshot reference in `target`, or `browser.action: "type"` without `target` to send sequential keystrokes to the focused element. Verify the user-authorized page and field first, including focus for `type`; the tool uses Playwright’s usual input behavior and does not check the destination itself. Both actions support `browser.submit: true` to press Enter afterward; set it only when submission is authorized. Avoid snapshots or other artifacts that might reveal filled fields, especially unmasked keys. Verify the authorized result separately after any requested submission.
+
+## Type into a desktop app with Cua
+
+Select the authorized Cua target using `cua do switch`, then verify the intended app and focus its field. Call `fill_credentials_cua` with only `secret_cmd`; it uses the target selected by `cua do switch`, just like `cua do type`. For host control, the user must grant Cua's host consent first. The tool does not verify which window or field has focus; focus the field explicitly rather than relying on Cua's zoom behavior.
+
+Use a Cua CLI version that supports `cua sb info <target> --connection --json`. The tool uses that lookup privately and sends the credential directly to Cua's keyboard service, without the CLI text argument or trajectory recording. Do not run `--connection` through the ordinary shell tool: it can print a bearer token. Cua treats newlines as Enter, so the producer should not emit a trailing newline. The tool returns only status; verify the expected application state separately without inspecting the secret.
+
+## Supply the credential with `secret_cmd`
+
+Use a trusted command that emits exactly one credential to stdout and exits successfully. Run it only through the credential tool, not the ordinary shell tool. Output is used as-is, so suppress any newline or formatting that is not part of the value. Browser credentials must be UTF-8. Examples of sources:
+
+- A single-value file or `ask_user` scratch file: `cat '/path/to/secret'` where `cat` is available.
+- One field from an authorized JSON file: `jq -ej '.secrets.QA_PASSWORD | strings' '/path/to/credentials.json'`.
+- A trusted PowerShell script, such as `pwsh -NoProfile -File read-credential.ps1`, or an already-authorized password-manager CLI command that resolves one entry by reference. Do not use a command that needs interactive input.
+
+The command and arguments are visible for approval: include only non-secret paths and references. Do not embed literal values or interpolate them into another command's arguments. Do not use commands that log, persist, or send the value elsewhere.
+
 ## Use an existing credential file
 
 - Use only an authorized file and an exact selector for the confirmed account and destination: a literal property path for JSON, a variable name for `.env`, or the whole file only if it contains exactly one raw credential. Get the selector from the user or a non-secret schema or example file; do not dump or search the credential file to find it.

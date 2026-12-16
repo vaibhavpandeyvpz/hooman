@@ -29,6 +29,8 @@ export const MODE_DEFINITIONS: readonly ModeDefinition[] = [
       "launch_subagent",
       "sleep",
       "shell",
+      "fill_credentials_browser",
+      "fill_credentials_cua",
       "shell_output",
       "shell_stop",
       "convert_time",
