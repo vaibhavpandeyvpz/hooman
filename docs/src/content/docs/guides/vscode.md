@@ -49,6 +49,12 @@ Install it from the **[VS Code Marketplace](https://marketplace.visualstudio.com
 - **Hooman: Show Output Channel** — opens the "Hooman" output channel with the agent's logs.
 - **Hooman: Delete All Sessions** — deletes every persisted session after a confirmation prompt.
 
+## Voice chat
+
+In a local desktop window, enter `/voice test` to check the microphone. Click the mic between Attach and Send, wait for **Listening**, then speak a request. Speak again during a task to steer it. Switching chat tabs or hiding the panel stops listening.
+
+Open **Hooman: Open settings… → Open Hooman configuration → Voice & transcription** to change the provider, model or sharing options. If you opened a project config, choose **Open global configuration**. See [Voice chat](/hooman/guides/voice/) for downloads, privacy and shortcuts.
+
 ## Work in the editor
 
 - **Sessions** — Use the arrow keys to focus neighboring tabs, then Enter to switch. Double-click a saved tab to rename it. Right-click for session actions. The Sessions overlay searches saved sessions. To find a phrase from a previous conversation, ask the [session history skill](/hooman/guides/skills/#hooman-session-history).

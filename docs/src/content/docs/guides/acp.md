@@ -63,6 +63,7 @@ Hooman also exposes a small set of `_hoomanjs/*` extensions used by the VS Code 
 
 | Method                     | Purpose                                                                                                             |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `_hoomanjs/voice`          | Start or stop [voice capture](/hooman/guides/voice/) on the ACP host and receive session-scoped events.             |
 | `_hoomanjs/ask_secret_v2`  | Request masked input from an opted-in client.                                                                       |
 | `_hoomanjs/browser/open`   | Ask the client to open a preview URL. This is separate from the [browser automation tool](/hooman/guides/browser/). |
 | `_hoomanjs/model_retry`    | Report retry countdowns and attempts for a session.                                                                 |
@@ -75,6 +76,8 @@ Hooman also exposes a small set of `_hoomanjs/*` extensions used by the VS Code 
 Background shell job lifecycle updates are also pushed on tool/`session/update` traffic under `_meta["hoomanjs/shell_job"]` so clients can render an active-jobs strip without polling.
 
 Rewind only works for turns that still have an in-memory checkpoint (not for replayed history). The VS Code extension pairs it with restoring workspace file edits from that turn onward — see [VS Code](/hooman/guides/vscode/).
+
+For voice, check `agentCapabilities._meta["hoomanjs/voice"]` before requesting capture. Send `sessionId`, `action: "start"` and a unique `generation` string. Use `test: true` for a single test utterance. Match notifications to that session and generation. Send `action: "stop"` with the same identifiers to end capture. The VS Code client enables this only for local desktop sessions.
 
 ## Building an ACP client
 

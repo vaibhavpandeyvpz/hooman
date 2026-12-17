@@ -58,16 +58,17 @@ A minimal valid `config.json` needs `name`, `providers`, and a non-empty `llms` 
 
 ## Configuration reference
 
-| Section                                                | Covers                                                                                                                                                                                               |
-| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Models](/hooman/guides/configuration/models/)         | `providers` / `llms` — credentials, model options, reasoning, and metadata overrides for cost/context tracking.                                                                                      |
-| [Search](/hooman/guides/configuration/search/)         | `search` — enabling `web_search` and picking/configuring a provider.                                                                                                                                 |
-| [Prompts](/hooman/guides/configuration/prompts/)       | `prompts` — toggling bundled harness prompt sections.                                                                                                                                                |
-| [Tools](/hooman/guides/configuration/tools/)           | `tools` — enabling/disabling built-in tools.                                                                                                                                                         |
-| [Compaction](/hooman/guides/configuration/compaction/) | `compaction` — context-compaction tuning.                                                                                                                                                            |
-| [`reasoning`](#global-reasoning-display)               | global reasoning display in the CLI/chat UI (`collapsed` or `full`).                                                                                                                                 |
-| [`daemon`](/hooman/guides/mcp/channels/)               | `daemon` — `sessions.max` (default `10`) and `sessions.timeout` (default `300000` ms) for the ACP session pool, plus `mcproxy.port` (default: ephemeral) for `hooman daemon`'s local MCP tool proxy. |
-| [Instructions](#instructions)                          | `instructions.md` — free-form custom instructions, outside `config.json`.                                                                                                                            |
+| Section                                                  | Covers                                                                                                                                                                                               |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Voice chat](/hooman/guides/voice/#global-configuration) | `transcriptions` selects the speech model. `voice` controls spoken replies, shortcuts and context sharing. Both are global only.                                                                     |
+| [Models](/hooman/guides/configuration/models/)           | `providers` / `llms` — credentials, model options, reasoning, and metadata overrides for cost/context tracking.                                                                                      |
+| [Search](/hooman/guides/configuration/search/)           | `search` — enabling `web_search` and picking/configuring a provider.                                                                                                                                 |
+| [Prompts](/hooman/guides/configuration/prompts/)         | `prompts` — toggling bundled harness prompt sections.                                                                                                                                                |
+| [Tools](/hooman/guides/configuration/tools/)             | `tools` — enabling/disabling built-in tools.                                                                                                                                                         |
+| [Compaction](/hooman/guides/configuration/compaction/)   | `compaction` — context-compaction tuning.                                                                                                                                                            |
+| [`reasoning`](#global-reasoning-display)                 | global reasoning display in the CLI/chat UI (`collapsed` or `full`).                                                                                                                                 |
+| [`daemon`](/hooman/guides/mcp/channels/)                 | `daemon` — `sessions.max` (default `10`) and `sessions.timeout` (default `300000` ms) for the ACP session pool, plus `mcproxy.port` (default: ephemeral) for `hooman daemon`'s local MCP tool proxy. |
+| [Instructions](#instructions)                            | `instructions.md` — free-form custom instructions, outside `config.json`.                                                                                                                            |
 
 Tool approvals are session-scoped and are **not** persisted in `config.json` — see [Tools](/hooman/guides/tools/#approvals).
 
@@ -162,6 +163,7 @@ For app config (`config.json`):
 - plain objects are deep-merged
 - scalar values are overridden by the nearest file
 - `providers` and `llms` are merged by `name` (nearest entry with the same name replaces inherited entries)
+- Keep `voice` and `transcriptions` out of project files. Only the global config can select where microphone audio goes.
 
 For MCP config (`mcp.json`):
 

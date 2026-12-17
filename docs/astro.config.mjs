@@ -54,6 +54,7 @@ export default defineConfig({
           items: [
             { label: "CLI", slug: "guides/cli" },
             { label: "VS Code", slug: "guides/vscode" },
+            { label: "Voice chat", slug: "guides/voice" },
             { label: "ACP", slug: "guides/acp" },
             {
               label: "Modes",

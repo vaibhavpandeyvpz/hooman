@@ -7,6 +7,8 @@ Hooman is the **full-stack open-source agentic ecosystem**: CLI, VS Code, ACP, d
 
 Hooman shares home configuration across surfaces, stores sessions per project and uses the OS credential store for [secrets and the password encryption key](/hooman/guides/credentials/). **No account. No telemetry.** MIT licensed — BYOK, custom inference endpoints, or fully offline with llama.cpp / MLX.
 
+In the terminal or a local VS Code window, try [voice chat](/hooman/guides/voice/) to start a task or correct one while it runs. Speech recognition runs locally by default.
+
 ## Pick your path
 
 <div class="sl-flex" style="gap: 1rem; flex-wrap: wrap; margin-top: 1.5rem;">

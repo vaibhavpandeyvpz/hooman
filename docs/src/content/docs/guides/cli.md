@@ -54,18 +54,20 @@ The status bar under the composer has three rows:
 
 Type `/` inside a chat session to discover slash commands:
 
-| Command     | Purpose                                                                                        |
-| ----------- | ---------------------------------------------------------------------------------------------- |
-| `/model`    | Pick or set the chat model for this session.                                                   |
-| `/effort`   | Pick or set reasoning effort (`off`, `minimal`, `low`, `medium`, `high`); Shift+Tab cycles it. |
-| `/mode`     | Switch session mode (`agent`, `ask`, `plan`, `design`); see [Modes](/hooman/guides/modes/).    |
-| `/yolo`     | Toggle auto-approve of tool calls (`on` / `off`).                                              |
-| `/init`     | Generate or refresh `AGENTS.md` for the current project.                                       |
-| `/compact`  | Compact the conversation history now and persist the result.                                   |
-| `/new`      | Start a fresh chat session.                                                                    |
-| `/sessions` | Browse and resume saved sessions.                                                              |
-| `/tasks`    | List active [background shell jobs](/hooman/guides/tools/#shell) and stop one.                 |
-| `/config`   | Launch the [configuration workflow](#hooman-config).                                           |
+| Command       | Purpose                                                                                           |
+| ------------- | ------------------------------------------------------------------------------------------------- |
+| `/model`      | Pick or set the chat model for this session.                                                      |
+| `/effort`     | Pick or set reasoning effort (`off`, `minimal`, `low`, `medium`, `high`); Shift+Tab cycles it.    |
+| `/mode`       | Switch session mode (`agent`, `ask`, `plan`, `design`); see [Modes](/hooman/guides/modes/).       |
+| `/yolo`       | Toggle auto-approve of tool calls (`on` / `off`).                                                 |
+| `/init`       | Generate or refresh `AGENTS.md` for the current project.                                          |
+| `/compact`    | Compact the conversation history now and persist the result.                                      |
+| `/new`        | Start a fresh chat session.                                                                       |
+| `/sessions`   | Browse and resume saved sessions.                                                                 |
+| `/tasks`      | List active [background shell jobs](/hooman/guides/tools/#shell) and stop one.                    |
+| `/voice`      | Toggle [voice chat](/hooman/guides/voice/). Use `/voice on` or `/voice off` to set it explicitly. |
+| `/voice test` | Transcribe one utterance without sending it to the chat agent.                                    |
+| `/config`     | Launch the [configuration workflow](#hooman-config).                                              |
 
 User-installed and project [skills](/hooman/guides/skills/#install-and-run-a-skill) can also appear as `/name` commands. Ask for bundled skills in natural language.
 
@@ -145,6 +147,8 @@ Both commands support `create`, `list`, `search`, `get`, `update` and `delete`. 
 In Agent mode, ask Hooman to operate a [website](/hooman/guides/browser/) or [desktop app](/hooman/guides/computer/) and fill an authorized field by saved name. These tools require `tools.shell.enabled`.
 
 ## `hooman config`
+
+Choose **Transcription** to change the [speech provider and model](/hooman/guides/voice/#choose-a-transcription-model) or configure spoken replies and window sharing. Save and restart voice to apply changes.
 
 Open the interactive configuration UI (same workflow as chat `/config`). Pass **`-d` / `--debug`** to dump the merged runtime `config.json` for the current working directory instead (credential-like values redacted).
 

@@ -34,6 +34,7 @@ const slashCommands = [
   "/model",
   "/mode",
   "/effort",
+  "/voice",
   "/sessions",
   "/tasks",
   "/compact",
@@ -212,6 +213,11 @@ const modes = [
               }
             </div>
           </div>
+
+          <p class="text-sm leading-relaxed text-slate-400">
+            Try <a href={`${base}/guides/voice/`} class="text-hooman-cyan hover:underline">voice chat</a> in the terminal or VS Code.
+            Say a request or correct a running task with local speech recognition.
+          </p>
 
           <!-- Entry points -->
           <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
