@@ -5,6 +5,10 @@ description: Test your microphone, steer a running task, and configure local or 
 
 Speak a request in an interactive CLI chat or a local VS Code window. Hooman starts with the microphone off. The default speech model runs locally and works independently of your [chat model](/hooman/guides/configuration/models/).
 
+:::caution[Before starting voice chat]
+By default, Hooman reads short replies aloud and can send the foreground app, window title and focused-window screenshots to your chat model. To turn these off, set `readback`, `foreground` and `screenshot` to `false` in [global configuration](#global-configuration). The microphone stays off until you start it.
+:::
+
 ## Try it first
 
 1. Open `hooman chat` or the Hooman chat panel in VS Code. Type **`/voice test`** to transcribe one utterance without submitting a task. The first local test downloads about 259 MB. If you selected a cloud provider, the test sends audio to that service.
@@ -75,9 +79,9 @@ Merge the following fields into your [global config](/hooman/guides/configuratio
     }
   ],
   "voice": {
-    "readback": false,
-    "foreground": false,
-    "screenshot": false,
+    "readback": true,
+    "foreground": true,
+    "screenshot": true,
     "shortcuts": {
       "cancel": ["cancel task"],
       "off": ["stop listening"]
@@ -98,7 +102,7 @@ No spoken phrases are reserved by default. Assign a list of phrases in your lang
 
 ## Privacy and playback
 
-Local recognition keeps microphone audio on your device. Submitted transcripts enter chat history and go to the configured chat model, which may be remote. All three options below start off.
+Local recognition keeps microphone audio on your device. Submitted transcripts enter chat history and go to the configured chat model, which may be remote. All three options below are enabled by default during voice chat. Set any option to `false` to disable it.
 
 - **Read short replies aloud** (`readback`) uses Windows SAPI, macOS `say` or Linux `/usr/bin/espeak`. Speak to interrupt playback. Use headphones to reduce echo.
 - **Share foreground app and window title** (`foreground`) lets the chat model receive app names and window titles. This option alone captures no images.

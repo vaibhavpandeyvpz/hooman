@@ -88,7 +88,7 @@ export class VoiceController {
     };
     const interaction = test
       ? undefined
-      : new VoiceInteraction(config.voice ?? {}, dispatch, { images });
+      : new VoiceInteraction(config.voice, dispatch, { images });
     const current = { owner, interaction, steering };
     this.current = current;
     steering.listening = !test;

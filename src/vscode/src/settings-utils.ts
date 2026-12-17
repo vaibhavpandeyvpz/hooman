@@ -1,5 +1,8 @@
 import { GoogleProviderOptionsSchema } from "../../core/models/types";
-import type { VoiceSettings } from "../../core/voice/types";
+import {
+  resolveVoiceSettings,
+  type VoiceSettings,
+} from "../../core/voice/types";
 import {
   validateTranscriptions,
   usesProvider,
@@ -766,7 +769,7 @@ function configStateFromDoc(
     },
     prompts,
     tools,
-    voice: doc.voice ?? {},
+    voice: resolveVoiceSettings(doc.voice),
     transcriptions: doc.transcriptions ?? defaultTranscriptions(),
     search,
     providers,

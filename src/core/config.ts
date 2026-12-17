@@ -1,4 +1,4 @@
-import { VoiceOptionsSchema } from "./voice/types.js";
+import { resolveVoiceSettings, VoiceOptionsSchema } from "./voice/types.js";
 import { TranscriptionSchema } from "./transcription/types.js";
 import {
   defaultTranscription,
@@ -481,7 +481,7 @@ export class Config {
   }
 
   get voice() {
-    return clone(this.data.voice);
+    return resolveVoiceSettings(clone(this.data.voice));
   }
   get transcriptions() {
     return clone(this.data.transcriptions ?? defaultTranscriptions());

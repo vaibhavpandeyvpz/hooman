@@ -14,6 +14,15 @@ export const VoiceOptionsSchema = z.strictObject({
 
 export type VoiceSettings = z.infer<typeof VoiceOptionsSchema>;
 
+export function resolveVoiceSettings(settings: VoiceSettings = {}) {
+  return {
+    ...settings,
+    readback: settings.readback ?? true,
+    foreground: settings.foreground ?? true,
+    screenshot: settings.screenshot ?? true,
+  };
+}
+
 export type VoiceEvent = {
   text: string;
   screen?: boolean;

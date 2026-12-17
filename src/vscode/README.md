@@ -58,7 +58,7 @@ For Local, choose a model or custom folder, language, device and CPU thread coun
 
 Click the mic between Attach and Send or enter `/voice`. Wait for **Listening**. Speak to start a task or correct an active turn. Click the mic again to stop listening. Spoken shortcuts are opt-in. In the global config, set `voice.shortcuts.cancel` and `voice.shortcuts.off` to arrays of phrases in your language to cancel a task or stop listening. Switching chat tabs or hiding the view also stops listening. The local ACP CLI owns capture. Remote windows and older CLIs without voice support cannot activate it.
 
-Three options under **Voice & transcription** are off by default. Restart voice after changing them.
+Three options under **Voice & transcription** are on by default while listening. To keep window titles and images out of chat, disable foreground and screenshot sharing before starting voice. Restart voice after changing settings.
 
 - **Read short replies aloud** (`voice.readback`) uses Windows SAPI, macOS `say` or Linux `/usr/bin/espeak`. Speak to interrupt playback. Use headphones to reduce echo. Other people nearby may hear the reply.
 - **Share foreground app and window title** (`voice.foreground`) supports an optional local `voice.shortcuts.window` phrase list. For other voice requests the app and title can go to your chat model and enter chat history. Hooman skips missing, stale or changing observations. This option alone captures no images.

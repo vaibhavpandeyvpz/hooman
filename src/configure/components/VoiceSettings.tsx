@@ -42,7 +42,7 @@ export function VoiceSettings({
   setError,
   onBack,
 }: Props) {
-  const settings = config.voice ?? {};
+  const settings = config.voice;
   const models = config.transcriptions;
   const back = () => setVoiceDraft(null);
   const items: MenuItem[] = [];

@@ -197,7 +197,12 @@ function microphone() {
     () => ({
       providers: [],
       defaultTranscription: defaultTranscriptions()[0]!,
-      voice: { shortcuts: { cancel: ["stop"], off: ["mic off"] } },
+      voice: {
+        readback: false,
+        foreground: false,
+        screenshot: false,
+        shortcuts: { cancel: ["stop"], off: ["mic off"] },
+      },
     }),
   );
   function start(owner: string, test = false) {

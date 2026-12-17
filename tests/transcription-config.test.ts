@@ -157,7 +157,8 @@ test("saved transcription models resolve to named provider references without co
   const p = forProvider(saved);
   p.name = "GPT Live Transcribe";
   p.options.model = "openai-gpt-live-transcribe";
-  const voice = { screenshot: true };
+  const voice = { screenshot: false };
+  const effective = { readback: true, foreground: true, screenshot: false };
   const models = saveTranscription(defaultTranscriptions(), p);
   const base = JSON.parse(await readFile(path, "utf8"));
   const providers = [...init.providers, saved];
@@ -167,10 +168,10 @@ test("saved transcription models resolve to named provider references without co
   );
   const config = new Config(path);
   assert.equal(config.defaultTranscription.name, p.name);
-  assert.deepEqual(config.voice, { screenshot: true });
+  assert.deepEqual(config.voice, effective);
   config.persist();
   const disk = JSON.parse(await readFile(path, "utf8"));
-  assert.deepEqual(disk.voice, { screenshot: true });
+  assert.deepEqual(disk.voice, voice);
   assert.deepEqual(disk.transcriptions, [
     {
       name: "Zipformer Multilingual",
@@ -191,7 +192,7 @@ test("saved transcription models resolve to named provider references without co
       default: true,
     },
   ]);
-  assert.deepEqual(new Config(path).voice, voice);
+  assert.deepEqual(new Config(path).voice, effective);
   const renamed = { ...saved, name: "Proxy" };
   const transcriptions = disk.transcriptions.map((m: { provider: string }) =>
     m.provider === saved.name ? { ...m, provider: renamed.name } : m,
@@ -276,6 +277,15 @@ test("voice configuration examples match the defaults and parse in global config
   );
   assert.equal(examples.length, 3);
   assert.deepEqual(examples[0].transcriptions, config.transcriptions);
+  assert.deepEqual(config.voice, {
+    readback: true,
+    foreground: true,
+    screenshot: true,
+  });
+  assert.deepEqual(examples[0].voice, config.voice);
+  const disabled = { readback: false, foreground: false, screenshot: false };
+  config.update({ voice: disabled });
+  assert.deepEqual(config.voice, disabled);
   config.update({
     providers: [
       ...config.providers,

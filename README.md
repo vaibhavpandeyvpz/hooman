@@ -162,9 +162,9 @@ Under **Transcription**, choose a local model by name or language. The catalog i
 
 **Local devices** — CPU is the default on macOS, Windows and Linux. On Windows or Linux x64 with a compatible NVIDIA driver, select `cuda` to download and verify the optional CUDA 12 and cuDNN 9 runtime on first use (about 2 GB, allow 6 GB of free space). Linux requires tar and bzip2 for models, plus unzip for CUDA. Hooman caches the libraries privately and leaves system paths unchanged. Choose `auto` to use an installed CUDA runtime when detected or CPU otherwise, without downloading GPU libraries. Restart voice and check the device beside **Listening**. CPU can be faster for short streaming chunks.
 
-Cloud models send speech to the configured service. Local recognition keeps microphone audio on the device. Submitted transcripts go into ordinary chat history and to the configured chat model. Screen sharing is off by default. The default microphone must be available to the CLI process. Listening ends after five minutes of inactivity. A continuous utterance exceeding 30 seconds stops capture without submitting the fragment.
+Cloud models send speech to the configured service. Local recognition keeps microphone audio on the device. Submitted transcripts go into ordinary chat history and to the configured chat model. The default microphone must be available to the CLI process. Listening ends after five minutes of inactivity. A continuous utterance exceeding 30 seconds stops capture without submitting the fragment.
 
-Three options under **Transcription** are off by default. Restart voice after changing them.
+Three options under **Transcription** are on by default while listening. To keep window titles and images out of chat, disable foreground and screenshot sharing before starting voice. Restart voice after changing settings.
 
 - **Read short replies aloud** (`voice.readback`) uses Windows SAPI, macOS `say` or Linux `/usr/bin/espeak`. Speak to interrupt playback. Use headphones to reduce echo. Other people nearby may hear the reply.
 - **Share foreground app and window title** (`voice.foreground`) supports an optional local `voice.shortcuts.window` phrase list. For other voice requests the app and title can go to your chat model and enter chat history. Hooman skips missing, stale or changing observations. This option alone captures no images.
