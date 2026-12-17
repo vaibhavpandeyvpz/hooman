@@ -5,6 +5,11 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      repair_marketplace:
+        description: Publish only Linux x64 and Windows VS Code packages for an existing release
+        type: boolean
+        default: false
 
 permissions:
   id-token: write
@@ -13,6 +18,7 @@ permissions:
 jobs:
   npm:
     name: Publish npm
+    if: ${{ !inputs.repair_marketplace }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -99,6 +105,14 @@ jobs:
           test -f runtime/dist/cli.js
           test -f runtime/package.json
 
+      - name: Trim Linux x64 VSIX for Marketplace limit
+        if: matrix.target == 'linux-x64'
+        working-directory: src/vscode
+        run: |
+          rm -rf runtime/node_modules/@node-llama-cpp/linux-x64-vulkan \
+            runtime/node_modules/@node-llama-cpp/linux-arm64 \
+            runtime/node_modules/@node-llama-cpp/linux-armv7l
+
       - name: Package CLI tarball
         run: |
           VERSION="$(node -p "require('./package.json').version")"
@@ -117,6 +131,8 @@ jobs:
             --no-dependencies \
             --out "$VSIX"
           test -f "$VSIX"
+          SIZE="$(wc -c < "$VSIX")"
+          test "$SIZE" -lt 629145600
           node scripts/list-vsix.mjs "$VSIX" > dist-vsix/contents.txt
           grep -q 'extension/runtime/dist/cli.js' dist-vsix/contents.txt
           grep -q 'extension/runtime/package.json' dist-vsix/contents.txt
@@ -168,12 +184,20 @@ jobs:
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
         run: |
-          for vsix in dist-vsix/*.vsix; do
-            npx --yes @vscode/vsce publish --packagePath "$vsix" --pat "$VSCE_PAT"
-          done
+          if [[ "${{ inputs.repair_marketplace }}" == "true" ]]; then
+            for target in linux-x64 win32-x64; do
+              vsix="dist-vsix/hoomanjs-vscode-$(node -p "require('./src/vscode/package.json').version")-${target}.vsix"
+              npx --yes @vscode/vsce publish --packagePath "$vsix" --pat "$VSCE_PAT"
+            done
+          else
+            for vsix in dist-vsix/*.vsix; do
+              npx --yes @vscode/vsce publish --packagePath "$vsix" --pat "$VSCE_PAT"
+            done
+          fi
 
   github-release:
     name: Create GitHub release
+    if: ${{ !inputs.repair_marketplace }}
     needs: platform-bundles
     runs-on: ubuntu-latest
     steps:
