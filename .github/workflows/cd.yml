@@ -10,8 +10,13 @@ on:
         description: Publish only Linux x64 and Windows VS Code packages for an existing release
         type: boolean
         default: false
+      reuse_bundles_from_run:
+        description: Download platform VSIX artifacts from a completed workflow run
+        type: string
+        default: ""
 
 permissions:
+  actions: read
   id-token: write
   contents: write
 
@@ -53,7 +58,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.repair_marketplace && '[{"target":"linux-x64","runner":"ubuntu-latest"},{"target":"win32-x64","runner":"windows-latest"}]' || '[{"target":"darwin-arm64","runner":"macos-26"},{"target":"darwin-x64","runner":"macos-26-intel"},{"target":"linux-x64","runner":"ubuntu-latest"},{"target":"linux-arm64","runner":"ubuntu-24.04-arm"},{"target":"win32-x64","runner":"windows-latest"}]') }}
+        include: ${{ fromJSON(inputs.repair_marketplace && inputs.reuse_bundles_from_run != '' && '[]' || inputs.repair_marketplace && '[{"target":"linux-x64","runner":"ubuntu-latest"},{"target":"win32-x64","runner":"windows-latest"}]' || '[{"target":"darwin-arm64","runner":"macos-26"},{"target":"darwin-x64","runner":"macos-26-intel"},{"target":"linux-x64","runner":"ubuntu-latest"},{"target":"linux-arm64","runner":"ubuntu-24.04-arm"},{"target":"win32-x64","runner":"windows-latest"}]') }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -146,6 +151,7 @@ jobs:
   vscode:
     name: Publish VS Code extensions
     needs: platform-bundles
+    if: ${{ always() && (needs.platform-bundles.result == 'success' || inputs.reuse_bundles_from_run != '') }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -162,6 +168,8 @@ jobs:
           path: dist-vsix
           pattern: vscode-*
           merge-multiple: true
+          run-id: ${{ inputs.reuse_bundles_from_run || github.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Verify platform package set
         run: |
