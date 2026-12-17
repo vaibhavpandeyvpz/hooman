@@ -37,7 +37,7 @@ To create a profile, get authorization to save the credential first. Pass the ap
 Use `fill_credential` after verifying the destination. Pass a stored reference only. The tool transfers the selected value through stdin and returns only a status. Keep tracing, recording, and diagnostic logging off and avoid reading back the field.
 
 - For a browser, set `target_type` to `browser` and `target` to a current Agent Browser selector or snapshot ref. Include `session` if the ref came from a named session.
-- For desktop, set `target_type` to `desktop_app` and `target` to the qualified field ref from an app-scoped Agent Desktop snapshot. The optional `action` defaults to `type`. Use `set-value` for controls that support direct assignment. Use the same `session` that produced the ref. Start credential sessions with `agent-desktop session start --no-trace`.
+- For desktop, set `target_type` to `desktop_app` and `target` to the qualified field ref from an app-scoped Agent Desktop snapshot. The optional `action` defaults to `type`. Use `set-value` for controls that support direct assignment. Use the same `session` that produced the ref. Reuse the untraced `computer` session. If starting via CLI, follow the desktop CLI highlighting steps in `hooman-computer-use` to start with `--no-trace` and enable the Hooman cursor before taking the snapshot.
 
 ## Use an existing credential file
 

@@ -51,6 +51,8 @@ import {
   createCredentialSearchTool,
   createFillCredentialTool,
 } from "../tools/index.js";
+import { createComputerTool } from "../tools/computer.js";
+import { createBrowserTool } from "../tools/browser.js";
 import { createShellTools } from "../shell/index.js";
 import { createSessionModePromptPlugin } from "./session-mode-plugin.js";
 import {
@@ -126,7 +128,12 @@ function createTools({
     ...(config.tools.filesystem.enabled ? createFilesystemTools() : []),
     ...(config.tools.filesystem.enabled ? createGrepTools() : []),
     ...(config.tools.shell.enabled
-      ? [...createShellTools(), createFillCredentialTool()]
+      ? [
+          ...createShellTools(),
+          createBrowserTool(),
+          createComputerTool(),
+          createFillCredentialTool(),
+        ]
       : []),
     ...(config.search.enabled ? createWebSearchTools(config) : []),
     createCredentialSearchTool(),

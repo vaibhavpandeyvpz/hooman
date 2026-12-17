@@ -30,6 +30,8 @@ export const MODE_DEFINITIONS: readonly ModeDefinition[] = [
       "sleep",
       "shell",
       "search_credentials",
+      "browser",
+      "computer",
       "fill_credential",
       "shell_output",
       "shell_stop",

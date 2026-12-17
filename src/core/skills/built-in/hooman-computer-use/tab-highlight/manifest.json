@@ -1,0 +1,7 @@
+{
+  "manifest_version": 3,
+  "name": "Hooman Tab Highlight",
+  "version": "1.0.0",
+  "permissions": ["tabGroups", "storage"],
+  "background": { "service_worker": "worker.js" }
+}
