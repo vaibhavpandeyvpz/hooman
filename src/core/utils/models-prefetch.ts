@@ -376,7 +376,9 @@ async function finalizePrefetchModels(
   preferred: string,
   limit: number,
 ): Promise<PrefetchedModel[]> {
-  await ensureModelsDevCatalog();
+  const local =
+    provider === "ollama" || provider === "mlx" || provider === "llama-cpp";
+  if (!local) await ensureModelsDevCatalog();
   const hint = modelsDevProviderHint(provider);
   const requireCatalogLlm = requiresModelsDevLlmCheck(provider);
   const filtered: PrefetchedModel[] = [];
@@ -384,6 +386,7 @@ async function finalizePrefetchModels(
   for (const model of models) {
     const info = await resolveModelsDevModelInfo(model.id, hint, {
       exact: true,
+      cacheOnly: local,
     });
     if (info) {
       if (!info.isChatLlm) {
@@ -402,7 +405,14 @@ async function finalizePrefetchModels(
     filtered.push(model);
   }
 
-  const prioritized = prioritize(filtered, preferred, limit);
+  // Ollama lists installed models. Never synthesize an uninstalled default.
+  const prioritized = prioritize(
+    filtered,
+    provider === "ollama" && !filtered.some((m) => m.id === preferred)
+      ? ""
+      : preferred,
+    limit,
+  );
   // Re-check preferred inserts against models.dev for hosted providers.
   if (!requireCatalogLlm) {
     return prioritized;

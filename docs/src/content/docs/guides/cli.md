@@ -9,7 +9,7 @@ Hooman ships as a single `hooman` binary with five surfaces on the same agent co
 
 ## `hooman setup`
 
-Create `~/.hooman/config.json` with a guided wizard (inference provider + search). Credentials are validated before write: the provider is checked by listing models, and search with a one-result probe (DuckDuckGo needs no key). The wizard writes all available chat LLMs for the chosen provider (preferred model first as `default`).
+Create `~/.hooman/config.json` with a guided wizard with an inference provider and optional search. Choose **Skip web search** to disable it. Hosted search providers with keys are checked with a one-result probe. The wizard writes all available chat LLMs for the chosen provider (preferred model first as `default`).
 
 ```bash
 hooman setup
@@ -168,7 +168,7 @@ It currently lets you:
 
 - manage general settings such as name, prompts, tools, compaction, and global reasoning display
 - manage models and providers with field-by-field editors, including per-LLM metadata overrides
-- choose a search provider and set its API key (DuckDuckGo needs no key)
+- skip web search or choose a provider and set its API key (DuckDuckGo needs no key)
 - toggle bundled harness prompts (`behaviour`, `communication`, `execution`, `guardrails`)
 - edit `instructions.md` in your `$VISUAL` / `$EDITOR` (cross-platform fallback included)
 - add, edit, and delete MCP servers with field-by-field editors and confirmation

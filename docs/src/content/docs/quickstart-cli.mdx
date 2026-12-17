@@ -75,7 +75,7 @@ Both download [`hoomanjs`](https://www.npmjs.com/package/hoomanjs) on first use 
 
 1. Run `hooman` (or `npx hoomanjs`). If `~/.hooman/config.json` is missing, Hooman opens a **setup** wizard first:
    - pick an inference provider and enter credentials (validated against the provider)
-   - pick a search provider (DuckDuckGo needs no key; others are validated with a test search)
+   - choose **Skip web search** to use the LLM alone, or select a search provider. DuckDuckGo needs no key. Other providers are validated with a test search.
    - write `config.json` with the available chat LLMs for that provider
 2. Chat starts automatically after setup. Re-run setup anytime with `hooman setup`.
 3. Use `/config` inside chat (or `hooman config`) for advanced settings — MCP, skills, prompts, tools, and more.

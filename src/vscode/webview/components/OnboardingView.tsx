@@ -375,7 +375,7 @@ export default function OnboardingView() {
     };
   }
 
-  function onContinue(): void {
+  function onContinue(skipSearch = false): void {
     if (step() === 1) {
       if (!canContinueStep1() || onboardingBusy()) {
         return;
@@ -386,14 +386,14 @@ export default function OnboardingView() {
       });
       return;
     }
-    if (!canFinish()) {
+    if (onboardingBusy() || (!skipSearch && !canFinish())) {
       return;
     }
     post({
       type: "completeOnboarding",
       ...providerPayload(),
-      searchProvider: searchProvider(),
-      searchOptions: searchValues(),
+      searchProvider: skipSearch ? "disabled" : searchProvider(),
+      searchOptions: skipSearch ? {} : searchValues(),
     });
   }
 
@@ -409,7 +409,7 @@ export default function OnboardingView() {
             <p class="mt-0.5 text-[11.5px] text-muted">
               {step() === 1
                 ? "Choose an inference provider to get started."
-                : "Choose how Hooman searches the web."}
+                : "Choose a search provider or skip web search."}
             </p>
           </div>
         </div>
@@ -547,7 +547,7 @@ export default function OnboardingView() {
         <p class="text-center text-[11px] text-muted">
           Advanced settings are available later in Hooman settings.
         </p>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <div class="flex flex-1 items-center gap-1.5">
             <span
               class={`h-1.5 w-1.5 rounded-full ${step() === 1 ? "bg-accent" : "bg-muted/50"}`}
@@ -565,6 +565,14 @@ export default function OnboardingView() {
             >
               Back
             </button>
+            <button
+              type="button"
+              class="btn btn-secondary btn-control"
+              disabled={onboardingBusy()}
+              onClick={() => onContinue(true)}
+            >
+              Skip web search
+            </button>
           </Show>
           <button
             type="button"
@@ -574,7 +582,7 @@ export default function OnboardingView() {
                 ? !canContinueStep1() || onboardingBusy()
                 : !canFinish()
             }
-            onClick={onContinue}
+            onClick={() => onContinue()}
           >
             {onboardingBusy()
               ? "Validating…"

@@ -9,7 +9,9 @@ Use [credential references](/hooman/guides/credentials/#use-secrets-in-configura
 
 ## First-run setup
 
-When `~/.hooman/config.json` is missing, the CLI (`hooman` / `hooman setup`) and the VS Code chat panel open a shared **setup** wizard: pick an inference provider, validate it (list models), pick a search provider, validate it (test search), then write `config.json` with that provider's available chat LLMs. Prefer setup for creating the file; use `hooman config`, chat `/config`, or VS Code **Open Settings…** afterward for advanced edits (MCP, skills, prompts, tools, extra models).
+When `~/.hooman/config.json` is missing, the CLI (`hooman` / `hooman setup`) and the VS Code chat panel open a shared **setup** wizard. Choose an inference provider, then select **Skip web search** or configure a search provider. The wizard saves your models and search preference. Use `hooman config`, chat `/config`, or VS Code **Open Settings…** afterward for advanced edits (MCP, skills, prompts, tools, extra models).
+
+**Skip web search** writes `search.enabled: false`. A hand-written config that omits `search` keeps the DuckDuckGo default. Typed chat requires only `name`, `providers` and `llms`. Leave `voice` and `transcriptions` out unless you want to change their defaults.
 
 Choosing [llama.cpp](/hooman/guides/configuration/models/llama-cpp/) or [MLX](/hooman/guides/configuration/models/mlx/) in setup needs no API key. Opening Settings before setup still scaffolds an in-memory default with both local providers — that path is separate from the wizard.
 

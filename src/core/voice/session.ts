@@ -79,7 +79,8 @@ export class VoiceSession {
         if (!pending) continue;
         deadline = setTimeout(
           () => this.stop(Error("Transcription timed out. Please repeat.")),
-          4500,
+          // Short first utterances can finish while the CPU decoder is loading.
+          this.engine.loading ? 15000 : 4500,
         );
         await pending;
         clearTimeout(deadline);

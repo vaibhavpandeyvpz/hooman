@@ -285,3 +285,44 @@ test("the delivery deadline applies only to the outstanding correction", async (
   assert.equal(mic.cancellations, 1);
   mic.voice.dispose();
 });
+
+test("only cold decoder commits get extra startup time", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  for (const loading of [true, false]) {
+    const pending = Promise.withResolvers<string>(),
+      started = Promise.withResolvers<void>();
+    const events: VoiceEvent[] = [];
+    const session = new VoiceSession(
+      newTranscription("local"),
+      (e) => events.push(e),
+      async () => ({
+        loading,
+        send() {},
+        commit() {
+          started.resolve();
+          return pending.promise;
+        },
+        stop() {},
+      }),
+    );
+    const run = session.run(async function* (_, ready) {
+      ready();
+      for (let i = 0; i < 26; i++)
+        yield { samples: new Int16Array(320), speech: i < 4 };
+    });
+    await started.promise;
+    t.mock.timers.tick(5500);
+    assert.equal(session.stopped, !loading);
+    pending.resolve("短い");
+    await run;
+    assert.equal(
+      events.some((e) => e.type === "final"),
+      loading,
+    );
+    assert.equal(
+      events.some((e) => e.type === "error"),
+      !loading,
+    );
+    session.stop();
+  }
+});

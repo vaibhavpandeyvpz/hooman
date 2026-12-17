@@ -23,6 +23,8 @@ export type TranscriptionContext = {
 // Providers publish interim text through emit and return only confirmed text on commit.
 export interface TranscriptionSession {
   readonly device?: string;
+  /** The local decoder can accept queued frames while its weights load. */
+  readonly loading?: boolean;
   send(frame: Int16Array): void;
   commit(): Promise<string>;
   stop(): void;

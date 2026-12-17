@@ -31,7 +31,7 @@ code --install-extension VPZ.hoomanjs-vscode
 
 1. Click the **Hooman icon** in the activity bar. If `~/.hooman/config.json` is missing, the panel opens a **setup** wizard (same flow as the CLI):
    - pick an inference provider and enter credentials (validated against the provider)
-   - pick a search provider (DuckDuckGo needs no key; others are validated with a test search)
+   - choose **Skip web search** to use the LLM alone, or select a search provider. DuckDuckGo needs no key. Other providers are validated with a test search.
    - write `config.json` with the available chat LLMs for that provider
 2. After setup, chat opens automatically. The extension starts the bundled `hooman acp` process automatically.
 3. Explore the panel: streaming markdown and Mermaid, tool-call cards, a pinned **Changes** panel with diff/keep/undo, plan checklists, fork/copy on each turn's final reply, turn revert, and slash commands.

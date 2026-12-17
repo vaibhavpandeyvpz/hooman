@@ -27,10 +27,10 @@ Read these files (next to this SKILL.md) only when the task needs the details th
 ## Effective Runtime View
 
 When `~/.hooman/config.json` is missing, the CLI (`hooman` / `hooman setup`) and
-the VS Code chat panel run a first-run **setup** wizard: pick inference + search,
-validate credentials, then write `config.json` with that provider's chat LLMs.
+the VS Code chat panel run a first-run **setup** wizard. Choose inference and either **Skip web search** or a search provider.
+Skipping writes `search.enabled: false`. No voice provider is required.
 Do not invent a dual llama.cpp+MLX file as "what setup wrote" — setup writes
-only the chosen provider (and the chosen search block).
+only the chosen provider and search preference.
 
 Use `hooman config` to open the interactive configuration UI (same as chat
 `/config`). Pass `hooman config --debug` (or `-d`) to dump the merged runtime

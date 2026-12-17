@@ -43,7 +43,7 @@ Use [credential references](https://vaibhavpandey.com/hooman/guides/credentials/
 
 1. Install [Node.js](https://nodejs.org) `>= 24` (`npx` ships with it — that's all the extension needs).
 2. Install this extension.
-3. Click the **Hooman icon in the activity bar**. If `~/.hooman/config.json` is missing, a **setup** wizard runs in the panel (same flow as `hooman setup`): pick inference + search, validate, write config. After that, chat opens and the extension launches the agent via `npx hoomanjs acp` (CLI downloaded on first use — no separate install).
+3. Click the **Hooman icon in the activity bar**. If `~/.hooman/config.json` is missing, a **setup** wizard runs in the panel (same flow as `hooman setup`). Choose an inference provider, then select **Skip web search** or configure search. After that, chat opens and the extension launches the agent via `npx hoomanjs acp` (CLI downloaded on first use — no separate install).
 4. Setup defaults to local [llama.cpp](https://github.com/ggml-org/llama.cpp) (plus [MLX](https://github.com/vaibhavpandeyvpz/mlex) on Apple Silicon if you choose it) — no server or API key needed. Hosted providers are in the same wizard. Later: **Open Settings…** (gear), `npx hoomanjs config`, or `npx hoomanjs setup`.
 
    See the [Hooman configuration docs](https://vaibhavpandey.com/hooman/guides/configuration/) for the full schema, supported providers, and MCP server setup.

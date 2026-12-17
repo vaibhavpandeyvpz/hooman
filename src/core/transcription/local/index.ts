@@ -78,11 +78,15 @@ export const create: TranscriptionProvider["create"] = async (
   if (waitForReady) await ready.promise;
   else void ready.promise.catch(() => {});
   return {
+    get loading() {
+      return !loaded;
+    },
     get device() {
       return device;
     },
     send(frame) {
-      if (!loaded && ++queued > 250)
+      // Bound the startup queue to 15 seconds of 20 ms PCM frames.
+      if (!loaded && ++queued > 750)
         throw Error("Model startup took too long. Repeat the request.");
       worker.postMessage(frame);
     },

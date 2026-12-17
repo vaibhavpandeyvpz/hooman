@@ -13,7 +13,7 @@ export function registerSetup(program: Command) {
   program
     .command("setup")
     .description(
-      "Run first-run setup to create ~/.hooman/config.json (inference + search).",
+      "Run first-run setup to create ~/.hooman/config.json (inference and optional web search).",
     )
     .action(async () => {
       const ok = await runSetup();

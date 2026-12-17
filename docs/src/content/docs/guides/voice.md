@@ -11,6 +11,8 @@ By default, Hooman reads short replies aloud and can send the foreground app, wi
 
 Saved providers can use references such as `${secret:openai:api-key}` in their API key or AWS credential fields. Direct OpenAI and Deepgram transcription entries use `options.apiKey`. Saved providers supply their own credentials. Keep `credentialsFile` as a file path.
 
+Typed chat needs no voice configuration. Starting voice without a transcription entry uses the local recognizer, which downloads its model on first use. You can use cloud transcription with decisions off, or local transcription with cloud playback. Only the services you enable receive voice data.
+
 ## Try it first
 
 1. Open `hooman chat` or the Hooman chat panel in VS Code. Type **`/voice test`** to transcribe one utterance without submitting a task. The first local test downloads about 259 MB. If you selected a cloud provider, the test sends audio to that service.

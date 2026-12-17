@@ -281,7 +281,7 @@ export type InboundMessage =
       provider: ProviderKind;
       providerOptions: Record<string, string>;
       azureDeployment?: string;
-      searchProvider: SearchProvider;
+      searchProvider: SearchProvider | "disabled";
       searchOptions: Record<string, string>;
     };
 

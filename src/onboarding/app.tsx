@@ -45,7 +45,7 @@ export function OnboardingApp(props: {
   );
   const [providerFieldIndex, setProviderFieldIndex] = useState(0);
   const [searchProvider, setSearchProvider] =
-    useState<OnboardingSearchProvider>("duckduckgo");
+    useState<OnboardingSearchProvider>("disabled");
   const [searchValues, setSearchValues] = useState<Record<string, string>>({});
   const [searchFieldIndex, setSearchFieldIndex] = useState(0);
   const [status, setStatus] = useState<string | null>(null);
@@ -368,7 +368,7 @@ export function OnboardingApp(props: {
           <MenuScreen
             filterable
             chat
-            title="Search provider"
+            title="Web search (optional)"
             maxRows={limit - 2}
             items={searchItems.map((item) => ({
               label: item.label,

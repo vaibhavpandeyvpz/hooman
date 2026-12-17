@@ -95,6 +95,8 @@ Each LLM entry may carry an optional `metadata` block used to display context-wi
 - If neither the config nor models.dev yields the data, context usage and cost are simply not shown.
 - For local providers (llama.cpp, MLX, Ollama), catalog costs are never applied — local inference is free, and the catalog prices the hosted API serving the same model id — so only the context window resolves and no `$` cost is displayed. An explicit `metadata.costs` block still wins if you set one.
 
+Local providers (llama.cpp, MLX and Ollama) use cached catalog data only. Ollama setup offers models installed on the selected server. Local model files may require a separate first-use download.
+
 Resolution merges config-provided metadata over the models.dev catalog: model ids are matched with separator normalization plus boundary containment (so `claude-haiku-4.5`, `anthropic/claude-sonnet-4-5`, and Bedrock's region-prefixed ids all resolve), preferring the provider whose id equals the model's canonical lab. Per-request cost is computed from additive-shape usage and accumulated at the rates of the model that served each request; once a request with usage runs unpriced, cost reporting stops for the session rather than under-reporting.
 
 Context usage is a property of the conversation, not the model: switching models carries the `used` tokens over and rescales them against the new model's window, while accrued cost is kept.

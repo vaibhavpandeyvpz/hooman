@@ -19,7 +19,7 @@ import {
 import { configJsonPath } from "./paths.js";
 
 export type OnboardingProviderId = PrefetchProviderId;
-export type OnboardingSearchProvider = SearchProbeProvider;
+export type OnboardingSearchProvider = SearchProbeProvider | "disabled";
 
 export type OnboardingFieldDef = {
   key: string;
@@ -33,8 +33,8 @@ export type OnboardingInput = {
   provider: OnboardingProviderId;
   providerOptions: Record<string, string>;
   azureDeployment?: string;
-  searchProvider: OnboardingSearchProvider;
-  searchOptions: Record<string, string>;
+  searchProvider?: OnboardingSearchProvider;
+  searchOptions?: Record<string, string>;
 };
 
 export type OnboardingProviderInput = {
@@ -64,6 +64,7 @@ export const ONBOARDING_SEARCH_LABELS: Record<
   OnboardingSearchProvider,
   string
 > = {
+  disabled: "Skip web search",
   brave: "Brave",
   duckduckgo: "DuckDuckGo",
   exa: "Exa",
@@ -92,6 +93,7 @@ export const ONBOARDING_PROVIDERS: OnboardingProviderId[] = [
 
 /** Search providers offered during first-run onboarding. */
 export const ONBOARDING_SEARCH_PROVIDERS: OnboardingSearchProvider[] = [
+  "disabled",
   "duckduckgo",
   "brave",
   "exa",
@@ -184,7 +186,7 @@ export function onboardingProviderFields(
 export function onboardingSearchFields(
   provider: OnboardingSearchProvider,
 ): OnboardingFieldDef[] {
-  if (provider === "duckduckgo") {
+  if (provider === "duckduckgo" || provider === "disabled") {
     return [];
   }
   if (provider === "litellm") {
@@ -252,6 +254,7 @@ export async function validateOnboardingSearch(
   provider: OnboardingSearchProvider,
   options: Record<string, string>,
 ): Promise<void> {
+  if (provider === "disabled") return;
   await probeSearchProvider({
     provider,
     apiKey: options.apiKey,
@@ -291,16 +294,20 @@ export async function completeOnboardingConfig(
     );
   }
 
-  onStatus?.("listing", "Validating search…");
-  try {
-    await validateOnboardingSearch(input.searchProvider, input.searchOptions);
-  } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error);
-    throw new Error(
-      `Could not validate ${ONBOARDING_SEARCH_LABELS[input.searchProvider]} search: ${detail}`,
-    );
+  if (input.searchProvider && input.searchProvider !== "disabled") {
+    onStatus?.("listing", "Validating search…");
+    try {
+      await validateOnboardingSearch(
+        input.searchProvider,
+        input.searchOptions ?? {},
+      );
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      throw new Error(
+        `Could not validate ${ONBOARDING_SEARCH_LABELS[input.searchProvider]} search: ${detail}`,
+      );
+    }
   }
-
   onStatus?.("writing", "Writing config…");
   const config = buildHomeConfig(input, models);
   mkdirSync(dirname(configPath), { recursive: true });
@@ -313,7 +320,10 @@ function buildHomeConfig(
 ): Record<string, unknown> {
   const displayName = ONBOARDING_PROVIDER_LABELS[input.provider];
   const providerOptions = buildProviderOptions(input);
-  const search = buildSearchBlock(input.searchProvider, input.searchOptions);
+  const search = buildSearchBlock(
+    input.searchProvider ?? "disabled",
+    input.searchOptions ?? {},
+  );
 
   const fallback: PrefetchedModel = {
     id: DEFAULT_PREFETCH_MODEL_BY_PROVIDER[input.provider],
@@ -448,6 +458,7 @@ function buildSearchBlock(
   provider: OnboardingSearchProvider,
   options: Record<string, string>,
 ): Record<string, unknown> {
+  if (provider === "disabled") return { enabled: false };
   const block: Record<string, unknown> = {
     enabled: true,
     provider,

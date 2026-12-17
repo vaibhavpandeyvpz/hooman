@@ -33,7 +33,7 @@ Install it from the **[VS Code Marketplace](https://marketplace.visualstudio.com
 ## Quick start
 
 1. Install the platform-specific extension from the [Marketplace](https://marketplace.visualstudio.com/items?itemName=VPZ.hoomanjs-vscode).
-2. Click the **Hooman icon in the activity bar**. If `~/.hooman/config.json` is missing, a **setup** wizard runs in the panel (same flow as [`hooman setup`](/hooman/guides/cli/#hooman-setup)): pick inference + search, validate credentials, write config. After setup the panel starts the bundled CLI over ACP.
+2. Click the **Hooman icon in the activity bar**. If `~/.hooman/config.json` is missing, a **setup** wizard runs in the panel (same flow as [`hooman setup`](/hooman/guides/cli/#hooman-setup)). Choose an inference provider, then select **Skip web search** or configure search. After setup the panel starts the bundled CLI over ACP.
 3. Setup defaults to local [llama.cpp](/hooman/guides/configuration/models/llama-cpp/) (Gemma 4 E2B / Qwen3.5 2B); on Apple Silicon you can choose [MLX](/hooman/guides/configuration/models/mlx/). Hosted providers are in the same wizard. Later changes: **Open Settings…** (gear), `npx hoomanjs config`, or `npx hoomanjs setup`.
 
    See [Configuration](/hooman/guides/configuration/) and [Models](/hooman/guides/configuration/models/) for the full schema.
