@@ -5,7 +5,7 @@ import { defaultTranscriptions } from "../src/core/transcription/config.js";
 import { VoiceSession } from "../src/core/voice/session.js";
 import { newTranscription } from "../src/core/transcription/settings.js";
 import { actionGate, canDispatch } from "../src/core/voice/action-gate.js";
-import { shortcut, parseVoiceCommand } from "../src/core/voice/commands.js";
+import { parseVoiceCommand } from "../src/core/voice/commands.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Endpoint } from "../src/core/voice/audio/endpoint.js";
@@ -51,10 +51,6 @@ test("endpoint keeps pre-roll, discards brief noise and commits once after acous
     "status:Finishing…",
     "final:hello",
   ]);
-  assert.equal(shortcut("Stop!"), undefined);
-  assert.equal(shortcut("停止。", { cancel: ["停止"] }), "cancel");
-  assert.equal(shortcut("बंद करो।", { off: ["बंद करो"] }), "off");
-  assert.equal(shortcut("do not stop", { cancel: ["stop"] }), undefined);
 });
 
 test("speech holds the next tool until guidance supersedes it", async () => {
@@ -201,9 +197,11 @@ function microphone() {
         readback: false,
         foreground: false,
         screenshot: false,
-        shortcuts: { cancel: ["stop"], off: ["mic off"] },
+        decision: { provider: "test", model: "test" },
       },
     }),
+    () => async (text) =>
+      text === "mic off" ? "off" : text === "Stop!" ? "cancel" : "agent",
   );
   function start(owner: string, test = false) {
     voice.start({
@@ -229,7 +227,7 @@ function microphone() {
   };
 }
 
-test("a mic test ends after one transcript and stale callbacks cannot steer a new owner", () => {
+test("a mic test ends after one transcript and stale callbacks cannot steer a new owner", async () => {
   const { voice, events, start, steering } = microphone();
   const old = start("test", true);
   old({ type: "speech", text: "" });
@@ -244,12 +242,13 @@ test("a mic test ends after one transcript and stale callbacks cannot steer a ne
   send({ type: "speech", text: "" });
   assert.ok(steering.hearing);
   send({ type: "final", text: "mic off" });
+  await new Promise((resolve) => setImmediate(resolve));
   assert.equal(steering.hearing, undefined);
   assert.equal(steering.listening, false);
   assert.equal(voice.active, false);
 });
 
-test("empty speech releases tools, cancellation keeps listening, capture failure cancels held work", () => {
+test("empty speech releases tools, cancellation keeps listening, capture failure cancels held work", async () => {
   const mic = microphone();
   const send = mic.start("chat");
   const speak = () => send({ type: "speech", text: "" });
@@ -259,6 +258,7 @@ test("empty speech releases tools, cancellation keeps listening, capture failure
   assert.equal(mic.cancellations, 0);
   speak();
   send({ type: "final", text: "Stop!" });
+  await new Promise((resolve) => setImmediate(resolve));
   assert.equal(mic.cancellations, 1);
   assert.ok(mic.steering.listening);
   speak();
@@ -268,17 +268,19 @@ test("empty speech releases tools, cancellation keeps listening, capture failure
   assert.equal(mic.voice.active, false);
 });
 
-test("the delivery deadline applies only to the outstanding correction", (t) => {
+test("the delivery deadline applies only to the outstanding correction", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const mic = microphone();
   const send = mic.start("chat");
   send({ type: "speech", text: "" });
   send({ type: "final", text: "change course" });
+  await new Promise((resolve) => setImmediate(resolve));
   mic.steering.releaseSpeech();
   t.mock.timers.tick(3000);
   assert.equal(mic.cancellations, 0);
   send({ type: "speech", text: "" });
   send({ type: "final", text: "wait" });
+  await new Promise((resolve) => setImmediate(resolve));
   t.mock.timers.tick(3000);
   assert.equal(mic.cancellations, 1);
   mic.voice.dispose();

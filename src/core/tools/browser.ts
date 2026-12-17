@@ -1,4 +1,3 @@
-import { browserActivity } from "../agent/browser-shortcut.js";
 import {
   actionGate,
   canDispatch,
@@ -262,12 +261,7 @@ export function createBrowserTool() {
         rows.push(...response);
         if (response.some((r) => !r.success)) break;
       }
-      if (context?.agent)
-        browserActivity(
-          context.agent,
-          session,
-          started.has(session) && rows.every((row) => row.success),
-        );
+
       return rows.map(({ success, result, error, index }) => {
         if (!success) return { index, error };
         // Snapshot text already includes refs. Avoid sending duplicate trees

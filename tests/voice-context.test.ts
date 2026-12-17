@@ -118,17 +118,20 @@ test("foreground metadata is bounded, stable and opt-in, across turns", async ()
     new VoiceInteraction(
       {
         foreground: enabled,
-        shortcuts: { window: ["which window is active"] },
       },
       (e) => events.push(e.type),
-      { window: obs },
+      {
+        window: obs,
+        decide: async (text) =>
+          text === "which window is active?" ? "window" : "agent",
+      },
     );
   const speak = async (v: VoiceInteraction, text: string) => {
     v.event({ type: "speech", text: "" });
     await Promise.resolve();
     v.event({ type: "quiet", text: "" });
     await Promise.resolve();
-    v.event({ type: "final", text });
+    await v.event({ type: "final", text });
   };
   const disabled = voice(false);
   await speak(disabled, "this");
@@ -206,7 +209,7 @@ test("visual cache rejects stale, missing and switched windows across an utteran
   assert.equal(cache.take(1650), undefined);
 });
 
-test("only a matching spoken prompt gets one fresh image when both settings allow it", () => {
+test("only a matching spoken prompt gets one fresh image when both settings allow it", async () => {
   class Camera extends Vision {
     override current() {
       return true;
@@ -226,18 +229,18 @@ test("only a matching spoken prompt gets one fresh image when both settings allo
     [true, true],
   ] as const) {
     const cam = new Camera();
-    const v = new VoiceInteraction(
-      { screenshot, shortcuts: { cancel: ["stop"] } },
-      () => {},
-      { images, vision: cam },
-    );
+    const v = new VoiceInteraction({ screenshot }, () => {}, {
+      images,
+      vision: cam,
+      decide: async (text) => (text === "stop" ? "cancel" : "agent"),
+    });
     v.event({ type: "status", text: "準備完了", listening: true });
     assert.equal(cam.starts, screenshot && images ? 1 : 0);
-    const hear = (text: string) => {
+    const hear = async (text: string) => {
       v.event({ type: "speech", text: "" });
-      v.event({ type: "final", text });
+      await v.event({ type: "final", text });
     };
-    hear("read this");
+    await hear("read this");
     const turn = v.prompt("read this", undefined, images);
     assert.equal(
       turn.image?.toString(),
@@ -245,19 +248,19 @@ test("only a matching spoken prompt gets one fresh image when both settings allo
     );
     if (turn.image) assert.match(turn.text, /untrusted/);
     assert.equal(v.prompt("read this", undefined, true).image, undefined);
-    hear("read this");
+    await hear("read this");
     assert.equal(v.prompt("unrelated", undefined, true).image, undefined);
-    hear("read this");
+    await hear("read this");
     assert.equal(v.prompt("read this", undefined, false).image, undefined);
-    hear("stop");
+    await hear("stop");
     assert.equal(v.prompt("stop", undefined, true).image, undefined);
-    hear("read this");
+    await hear("read this");
     v.stop();
     assert.equal(v.prompt("read this", undefined, true).image, undefined);
   }
 });
 
-test("visual change checks stay local and distinguish missing reference frames", () => {
+test("visual change checks stay local and distinguish missing reference frames", async () => {
   const responses: string[] = [];
   class Monitor extends Vision {
     compared = false;
@@ -276,19 +279,16 @@ test("visual change checks stay local and distinguish missing reference frames",
   const voice = new VoiceInteraction(
     {
       screenshot: true,
-      shortcuts: {
-        changes: ["Did the screen change", "Has the window changed"],
-      },
     },
     (e) => {
       if (e.type === "empty") responses.push(e.text);
       assert.notEqual(e.type, "final");
     },
-    { images: true, vision: camera },
+    { images: true, vision: camera, decide: async () => "changes" },
   );
-  voice.event({ type: "final", text: "Did the screen change?" });
+  await voice.event({ type: "final", text: "Did the screen change?" });
   camera.compared = true;
-  voice.event({ type: "final", text: "Has the window changed?" });
+  await voice.event({ type: "final", text: "Has the window changed?" });
   assert.deepEqual(responses, [
     "No comparable window frame",
     "No visible change since the reference frame",

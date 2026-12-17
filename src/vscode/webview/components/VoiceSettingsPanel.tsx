@@ -1,3 +1,7 @@
+import {
+  supportsDecisions,
+  decisionModel,
+} from "../../../core/decisions/settings";
 import { Mic, AudioLines } from "lucide-solid";
 import type { VoiceSettings } from "../../../core/voice/types";
 import {
@@ -139,6 +143,72 @@ export function VoiceSettingsPanel(props: {
           </For>
         </div>
       </Section>
+      <Section
+        title="Voice decisions"
+        icon={<AudioLines size={15} class="text-accent" />}
+      >
+        <div class="grid gap-2">
+          <Field label="Decision provider">
+            <select
+              aria-label="Decision provider"
+              class={inputClass}
+              value={props.value.decision?.provider ?? ""}
+              onChange={(e) => {
+                const provider = props.providers.find(
+                  (p) => p.name === e.currentTarget.value,
+                );
+                sendConfigEditorAction({
+                  type: "saveVoice",
+                  voice: {
+                    ...props.value,
+                    decision: provider
+                      ? {
+                          provider: provider.name,
+                          model: decisionModel(provider),
+                        }
+                      : undefined,
+                  },
+                });
+              }}
+            >
+              <option value="">Off · send requests to chat</option>
+              <For each={props.providers.filter(supportsDecisions)}>
+                {(p) => <option value={p.name}>{p.name}</option>}
+              </For>
+            </select>
+          </Field>
+          <Show when={props.value.decision}>
+            {(decision) => (
+              <Field label="Decision model or LiteLLM alias">
+                <input
+                  class={inputClass}
+                  aria-label="Decision model or LiteLLM alias"
+                  value={decision().model}
+                  onChange={(e) => {
+                    const model = e.currentTarget.value.trim();
+                    if (!model) {
+                      e.currentTarget.value = decision().model;
+                      return;
+                    }
+                    sendConfigEditorAction({
+                      type: "saveVoice",
+                      voice: {
+                        ...props.value,
+                        decision: { ...decision(), model },
+                      },
+                    });
+                  }}
+                />
+              </Field>
+            )}
+          </Show>
+          <p class="text-[11px] leading-4 text-muted">
+            Send confirmed transcripts to a saved Google or OpenAI provider for
+            quick actions. For LiteLLM, choose its OpenAI connection and enter
+            the deployment alias. Restart voice after saving.
+          </p>
+        </div>
+      </Section>
       <Section title="Voice" icon={<Mic size={15} class="text-accent" />}>
         <div class="divide-y divide-border">
           <For
@@ -155,6 +225,12 @@ export function VoiceSettingsPanel(props: {
                   label: "Share foreground window details",
                   description:
                     "Send the active app and window title to the chat model. Titles can appear in chat history.",
+                },
+                {
+                  key: "controls",
+                  label: "Share control labels for named clicks",
+                  description:
+                    "Send up to 32 button, tab, link or menu labels to the decision provider. Labels may contain private text. Requires foreground sharing.",
                 },
                 {
                   key: "screenshot",

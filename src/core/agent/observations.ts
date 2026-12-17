@@ -1,4 +1,4 @@
-import { browserShortcut } from "./browser-shortcut.js";
+import { voiceActionModel } from "./voice-action.js";
 import {
   ImageBlock,
   InvokeModelStage,
@@ -279,10 +279,10 @@ export const observationPlugin: Plugin = {
     agent.addMiddleware(InvokeModelStage.Input, (context) => ({
       ...context,
       model:
-        browserShortcut(
+        voiceActionModel(
           agent,
           context.messages,
-          context.toolSpecs.some((s) => s.name === "browser"),
+          context.toolSpecs.map((s) => s.name),
         ) ?? context.model,
       messages: projectObservations(context.messages, agent),
     }));

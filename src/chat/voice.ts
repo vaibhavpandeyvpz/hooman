@@ -1,3 +1,4 @@
+import { getModeState } from "../core/state/session-mode.js";
 import type { VoiceEvent } from "../core/voice/types.js";
 import { parseVoiceCommand } from "../core/voice/commands.js";
 import { randomUUID } from "node:crypto";
@@ -152,6 +153,9 @@ export function useChatVoice({
           test: action === "test",
           images,
           steering,
+          canObserveControls: () =>
+            getModeState(agent).mode === "agent" &&
+            !!agent.toolRegistry.get("computer"),
           running: () => runningRef.current,
           cancel: () => {
             if (runningRef.current) agent.cancel();

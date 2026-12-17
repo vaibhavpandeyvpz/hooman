@@ -1,4 +1,8 @@
 import {
+  supportsDecisions,
+  decisionModel,
+} from "../../core/decisions/settings.js";
+import {
   forProvider,
   modelFields,
   supportsTranscription,
@@ -165,18 +169,63 @@ export function VoiceSettings({
     for (const [key, label] of [
       ["readback", "Read replies aloud"],
       ["foreground", "Share foreground window details"],
+      ["controls", "Share control labels for named clicks"],
       ["screenshot", "Share screenshots"],
     ] as const) {
       items.push({
         key,
         section: "Voice controls",
         label,
-        checked: settings[key],
+        checked: !!settings[key],
         value: () =>
           void updateConfig(
             { voice: { ...config.voice, [key]: !settings[key] } },
             "Saved. Restart voice to apply.",
           ),
+      });
+    }
+    const selected = settings.decision;
+    const section = "Voice decisions";
+    items.push({
+      section,
+      label: "Off · send requests to chat",
+      checked: !selected,
+      value: () => {
+        updateConfig(
+          { voice: { ...settings, decision: undefined } },
+          "Decision routing off. Restart voice to apply.",
+        );
+      },
+    });
+    for (const provider of config.providers.filter(supportsDecisions)) {
+      const active = selected?.provider === provider.name;
+      const initialValue = active ? selected.model : decisionModel(provider);
+      items.push({
+        section,
+        key: "decision:" + provider.name,
+        checked: active,
+        label: provider.name + (active ? " · " + initialValue : ""),
+        summary: "Send confirmed transcripts to this provider",
+        value: () =>
+          setPrompt({
+            title: provider.name,
+            label: "Decision model or LiteLLM alias",
+            initialValue,
+            onSubmit: async (raw) => {
+              if (
+                updateConfig(
+                  {
+                    voice: {
+                      ...settings,
+                      decision: { provider: provider.name, model: raw.trim() },
+                    },
+                  },
+                  "Decision model saved. Restart voice to apply.",
+                )
+              )
+                setPrompt(null);
+            },
+          }),
       });
     }
     for (const model of models.map((m) =>
@@ -222,11 +271,15 @@ export function VoiceSettings({
           : "Toggles save immediately. Cloud providers receive speech."
       }
       footerHint={(item) => {
+        if (item?.key?.startsWith("decision:"))
+          return "Sends confirmed transcripts to this provider. Enter to choose the decision model.";
         switch (item?.key) {
           case "readback":
             return "Use headphones to reduce echo during readback.";
           case "foreground":
             return "The active app and window title can reach the model and chat history.";
+          case "controls":
+            return "Send up to 32 foreground control labels to the decision provider. Requires foreground sharing.";
           case "screenshot":
             return "Samples the focused window continuously. A screenshot can enter chat history per request.";
           default:

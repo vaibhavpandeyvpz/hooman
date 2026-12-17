@@ -76,12 +76,26 @@ Example entries for direct OpenAI and a saved proxy named `LiteLLM OpenAI`. Incl
 
 `readback` reads short replies aloud. `foreground` shares the foreground app and window title. `screenshot` samples the focused window during voice and can send a screenshot with a request to a vision-capable model. Titles and images may enter chat history. All three default to `true` during voice chat. Preserve explicit `false` values unless the user requests a change.
 
-There are no default spoken commands. In the global JSON, assign arrays of phrases to `cancel`, `off`, `scrollUp`, `scrollDown`, `window` or `changes`. Cancel interrupts the task and keeps listening. Off stops listening and leaves accepted work running.
+## Voice decisions
+
+In global voice settings choose a saved provider and enter its decision model. Restart voice to apply. Omit `voice.decision` to send requests straight to chat. Legacy `voice.shortcuts` phrase lists are ignored.
+
+- Google Cloud ADC uses `gemini-decision-2` in global, us or eu. A saved Google API key uses the Gemini Developer API.
+- Direct OpenAI uses `gpt-6-luna`.
+- LiteLLM uses a saved OpenAI provider with a gateway base URL and the exact deployment alias. For example, if your provider is named LiteLLM OpenAI and exposes openai-gpt-6-luna, merge this into your global settings.
 
 ```json
 {
   "voice": {
-    "shortcuts": { "cancel": ["cancel task"], "off": ["stop listening"] }
+    "decision": { "provider": "LiteLLM OpenAI", "model": "openai-gpt-6-luna" }
   }
 }
 ```
+
+The decision provider receives confirmed transcripts, including those from local transcription. Audio, screenshots, window titles and conversation history stay out of the decision request. Microphone tests bypass decisions. A standalone request can cancel work, turn off listening, identify the active window or check for visible changes with the corresponding sharing setting enabled.
+
+Voice decisions can cancel work, stop listening or request a single foreground action through the `computer` tool. Supported browsers accept navigation, scrolling, tab, zoom and Find shortcuts. The regular `browser` tool stays available to the agent. Tool visibility and approvals still apply.
+
+Enable **Share control labels for named clicks** (`voice.controls`, off by default) together with foreground sharing and a decision provider. While idle in Agent mode, Hooman reads the focused app’s accessibility tree during speech. It sends up to 32 control labels and roles with the confirmed transcript in the same decision request. Labels may contain private text, even with screenshots off. Hooman skips duplicate labels, rechecks the window and selected control before clicking and uses no fuzzy text matching. Ambiguous or unavailable choices go to chat.
+
+Use the mic button or `/voice off` to stop listening independently of the model.

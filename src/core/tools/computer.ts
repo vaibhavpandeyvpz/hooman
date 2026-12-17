@@ -1,4 +1,11 @@
 import {
+  controlsHome,
+  readControls,
+  stillPresent,
+} from "../vision/controls.js";
+import { voiceControl, voiceTarget } from "../agent/voice-action.js";
+import { readWindow } from "../vision/window.js";
+import {
   actionGate,
   canDispatch,
   guardedBatches,
@@ -132,10 +139,13 @@ export function createComputerTool() {
       const input = JSON.stringify(commands ?? []);
       if (Buffer.byteLength(input) > 14000)
         throw new Error("Split this desktop batch into smaller calls.");
-      const created = !session;
+      // One-shot voice actions use a scoped window ID and need no persistent overlay.
+      const target =
+        context?.agent && voiceTarget(context.agent, context.toolUse.toolUseId);
+      const created = !session && !target;
       try {
         let cursor;
-        if (!session) {
+        if (created) {
           const status = await run(["status"]);
           if (!status.ok) return { error: status.error };
           const start = await run(["session", "start", "--no-trace"]);
@@ -171,9 +181,42 @@ export function createComputerTool() {
               error:
                 "Interrupted by user guidance. Inspect state before continuing.",
             };
+          if (target) {
+            const control = voiceControl(
+              context.agent,
+              context.toolUse.toolUseId,
+            );
+            if (control) {
+              if (
+                batch.length !== 1 ||
+                batch[0]?.command !== "click" ||
+                batch[0].args?.ref_id !== control.ref
+              )
+                throw Error("Voice click changed.");
+              const controls = await readControls(target, signal);
+              if (!stillPresent(control, controls))
+                return {
+                  error:
+                    "The selected control changed. Verify the target before continuing.",
+                };
+              env.AGENT_DESKTOP_HOME = controlsHome();
+            }
+            const current = await readWindow(signal);
+            if (
+              !current ||
+              current.id !== target.id ||
+              current.app !== target.app ||
+              current.title !== target.title ||
+              gate?.hearing ||
+              gate?.hasPending
+            )
+              return {
+                error:
+                  "The foreground window changed or input was interrupted. Verify the target before continuing.",
+              };
+          }
           const result = await run([
-            "--session",
-            session,
+            ...(session ? ["--session", session] : []),
             "batch",
             "--stop-on-error",
             gate ? JSON.stringify(batch) : input,

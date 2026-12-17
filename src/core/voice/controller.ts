@@ -1,3 +1,5 @@
+import { readControls } from "../vision/controls.js";
+import { createDecider } from "../decisions/index.js";
 import type { ChatTurnSteeringController } from "../agent/turn-steering.js";
 import { Config } from "../config.js";
 import { configJsonPath } from "../utils/paths.js";
@@ -13,6 +15,7 @@ interface VoiceStart {
   images?: boolean;
   steering: ChatTurnSteeringController;
   running(): boolean;
+  canObserveControls?(): boolean;
   cancel(): void;
   notify(event: VoiceEvent): void;
 }
@@ -33,6 +36,7 @@ export class VoiceController {
       Config,
       "defaultTranscription" | "providers" | "voice"
     > = () => new Config(configJsonPath()),
+    private readonly decider = createDecider,
   ) {}
 
   get active() {
@@ -88,7 +92,16 @@ export class VoiceController {
     };
     const interaction = test
       ? undefined
-      : new VoiceInteraction(config.voice, dispatch, { images });
+      : new VoiceInteraction(config.voice, dispatch, {
+          images,
+          scan: async (w, signal) => {
+            if (options.running() || !options.canObserveControls?.()) return [];
+            return readControls(w, signal);
+          },
+          decide: config.voice.decision
+            ? this.decider(config.voice.decision, config.providers)
+            : undefined,
+        });
     const current = { owner, interaction, steering };
     this.current = current;
     steering.listening = !test;

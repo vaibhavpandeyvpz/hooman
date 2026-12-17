@@ -15,7 +15,7 @@ the usual skills, approval, steering and session plugins.
    Speech onset holds the next action during a running turn. Partial text
    updates captions. Silence triggers one provider commit.
 3. [VoiceInteraction](interaction.ts) interrupts playback on speech and
-   handles local shortcuts. A normal final transcript carries optional window
+   routes confirmed transcripts through the optional [Decisions API](../decisions/index.ts). Session controls and context answers finish locally. With `voice.controls` enabled, [control observations](../vision/controls.ts) supply bounded, original accessibility labels for that same request. Eligible [voice actions](../agent/voice-action.ts) become ordinary SDK `computer` tool calls. A normal final transcript carries optional window
    context until the next matching prompt consumes it. [Prompt construction](prompt.ts)
    checks frame freshness and adds the [voice instructions](../prompts/static/voice.md).
 4. [Ink](../../chat/voice.ts) and [ACP](../../acp/acp-agent.ts) submit a new
@@ -39,10 +39,12 @@ the usual skills, approval, steering and session plugins.
 Run from the repository root with Node 24.
 
 ```sh
-node --import tsx --test tests/voice*.test.ts tests/transcription*.test.ts tests/observations.test.ts tests/google.test.ts
+node --import tsx --test tests/decisions.test.ts tests/voice*.test.ts tests/transcription*.test.ts tests/observations.test.ts tests/google.test.ts
 ```
 
 Start with [session and steering tests](../../../tests/voice.test.ts).
 [Context and playback](../../../tests/voice-context.test.ts),
 [model configuration](../../../tests/transcription-config.test.ts) and
 [provider protocols](../../../tests/transcription.test.ts) have separate suites.
+
+To run the opt-in live test, set `HOOMAN_DECISION_TEST_PROVIDER` to a saved global provider name and optionally `HOOMAN_DECISION_TEST_MODEL` to its deployment alias. Run `node --import tsx --test tests/decisions.test.ts`. This sends synthetic transcripts to that provider and exercises no desktop tools.

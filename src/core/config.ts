@@ -1,3 +1,4 @@
+import { decisionProvider } from "./decisions/settings.js";
 import { resolveVoiceSettings, VoiceOptionsSchema } from "./voice/types.js";
 import { TranscriptionSchema } from "./transcription/types.js";
 import {
@@ -141,6 +142,16 @@ const ConfigSchema = z
         });
       }
     }
+    if (input.voice?.decision)
+      try {
+        decisionProvider(input.voice.decision, input.providers);
+      } catch (e) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["voice", "decision"],
+          message: (e as Error).message,
+        });
+      }
     try {
       validateTranscriptions(input.transcriptions, input.providers);
     } catch (e) {

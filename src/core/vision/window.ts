@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { resolveAgentDesktopExecutable } from "../tools/credentials/backends/desktop.js";
 
-type WindowInfo = { app: string; title: string; id: string };
+export type WindowInfo = { app: string; title: string; id: string };
 export function foreground(data: unknown): WindowInfo | undefined {
   if (!Array.isArray(data)) return;
   const w = data.find(
@@ -48,15 +48,18 @@ export class WindowObservation {
   private version = 0;
   private abort = new AbortController();
   constructor(private read = readWindow) {}
-  start() {
+  start(observe?: (w: WindowInfo, signal: AbortSignal) => void) {
     this.stop();
     this.abort = new AbortController();
     const { signal } = this.abort;
     void this.read(signal).then((w) => {
-      if (!signal.aborted) this.initial = w;
+      if (!signal.aborted) {
+        this.initial = w;
+        if (w) observe?.(w, signal);
+      }
     });
   }
-  refresh() {
+  refresh(observe?: (w: WindowInfo, signal: AbortSignal) => void) {
     const version = ++this.version;
     this.latest = undefined;
     const { signal } = this.abort;
@@ -69,6 +72,7 @@ export class WindowObservation {
         w.title === this.initial.title
       ) {
         this.latest = w;
+        observe?.(w, signal);
         this.at = Date.now();
       }
     });

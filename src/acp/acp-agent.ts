@@ -518,6 +518,9 @@ export class HoomanAcpAgent {
       test,
       images: !!rec.metadata?.modality?.image,
       steering: rec.steering,
+      canObserveControls: () =>
+        getModeState(rec.agent).mode === "agent" &&
+        !!rec.agent.toolRegistry.get("computer"),
       running: () => this.#isTurnActive(rec),
       cancel: () => void this.cancel({ sessionId }),
       notify: (e) => {

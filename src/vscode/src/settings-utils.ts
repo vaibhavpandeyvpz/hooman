@@ -1,8 +1,10 @@
+import { decisionProvider } from "../../core/decisions/settings";
 import {
   BedrockProviderOptionsSchema,
   GoogleProviderOptionsSchema,
 } from "../../core/models/types";
 import {
+  VoiceOptionsSchema,
   resolveVoiceSettings,
   type VoiceSettings,
 } from "../../core/voice/types";
@@ -480,6 +482,7 @@ function configProviderUsageCount(
 ): number {
   return (
     configLlms(doc).filter((llm) => llm.provider === providerName).length +
+    Number(doc.voice?.decision?.provider === providerName) +
     (doc.transcriptions?.filter((m) => usesProvider(m, providerName)).length ??
       0)
   );
@@ -853,7 +856,9 @@ export function saveConfigTranscriptions(
 }
 export function saveConfigVoice(text: string, voice: VoiceSettings) {
   return updateConfigText(text, (doc) => {
-    doc.voice = voice;
+    doc.voice = VoiceOptionsSchema.parse(voice);
+    if (doc.voice.decision)
+      decisionProvider(doc.voice.decision, configProviders(doc));
   });
 }
 export function saveConfigSearch(
@@ -1108,6 +1113,8 @@ export function saveConfigProvider(
         )
       : [...providers, nextEntry];
     if (originalName && originalName !== name) {
+      if (doc.voice?.decision?.provider === originalName)
+        doc.voice.decision.provider = name;
       if (doc.transcriptions)
         doc.transcriptions = doc.transcriptions.map((m) =>
           usesProvider(m, originalName) ? { ...m, provider: name } : m,
@@ -1116,6 +1123,8 @@ export function saveConfigProvider(
         llm.provider === originalName ? { ...llm, provider: name } : llm,
       );
     }
+    if (doc.voice?.decision)
+      decisionProvider(doc.voice.decision, configProviders(doc));
     validateTranscriptions(doc.transcriptions, configProviders(doc));
   });
 }

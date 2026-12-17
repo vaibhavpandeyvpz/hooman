@@ -1,22 +1,26 @@
+import { DecisionSchema } from "../decisions/settings.js";
 import { z } from "zod";
 
-export const VoiceOptionsSchema = z.strictObject({
-  shortcuts: z
-    .partialRecord(
-      z.enum(["cancel", "off", "scrollUp", "scrollDown", "window", "changes"]),
-      z.array(z.string().trim().min(1)),
-    )
-    .optional(),
+const VoiceSchema = z.strictObject({
+  decision: DecisionSchema.optional(),
+  controls: z.boolean().optional(),
   readback: z.boolean().optional(),
   foreground: z.boolean().optional(),
   screenshot: z.boolean().optional(),
 });
 
+// Accept old configs without interpreting or retaining phrase lists.
+export const VoiceOptionsSchema = VoiceSchema.or(
+  VoiceSchema.extend({
+    shortcuts: z.record(z.string(), z.array(z.string())),
+  }).transform(({ shortcuts: _, ...voice }) => voice),
+);
 export type VoiceSettings = z.infer<typeof VoiceOptionsSchema>;
 
 export function resolveVoiceSettings(settings: VoiceSettings = {}) {
   return {
     ...settings,
+
     readback: settings.readback ?? true,
     foreground: settings.foreground ?? true,
     screenshot: settings.screenshot ?? true,

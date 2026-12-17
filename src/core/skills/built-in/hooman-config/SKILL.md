@@ -21,7 +21,7 @@ Prefer `${secret:service:name}` in credential fields. Type the reference directl
 Read these files (next to this SKILL.md) only when the task needs the details they cover:
 
 - `providers.md` — full `providers`/`llms` shapes, all supported provider ids, per-provider option and `reasoning` details, and worked examples. Read it before adding or changing any provider or LLM entry.
-- Read [voice.md](voice.md) before changing voice input, speech providers, local model downloads, spoken shortcuts, replies or window and screen sharing.
+- Read [voice.md](voice.md) before changing voice input, speech providers, local model downloads, voice decisions, replies or window and screen sharing.
 - `search.md` — the `search` section shape, supported search providers, and per-provider notes. Read it before enabling or changing web search.
 
 ## Effective Runtime View

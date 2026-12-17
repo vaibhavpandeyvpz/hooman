@@ -23,10 +23,9 @@ import {
   snapshotEdit,
 } from "../src/core/agent/observations.js";
 import {
-  browserActivity,
-  voiceShortcut,
-  browserShortcut,
-} from "../src/core/agent/browser-shortcut.js";
+  queueVoiceAction,
+  voiceActionModel,
+} from "../src/core/agent/voice-action.js";
 
 test("regional comparison handles a caret, small edits, status bar and navigation", () => {
   const w = 1200,
@@ -183,7 +182,7 @@ test("project only matching browser and computer observations, leave successful 
   assert.match(JSON.stringify(messages), /@sfirst/);
 });
 
-test("exact spoken scroll executes via SDK tools with no remote call, only for a unique recent session", async () => {
+test("voice actions target the foreground computer and never use a managed browser", async () => {
   class Offline extends Model {
     override updateConfig() {}
     override getConfig() {
@@ -193,42 +192,50 @@ test("exact spoken scroll executes via SDK tools with no remote call, only for a
       throw Error("unexpected model request");
     }
   }
-  const calls: unknown[] = [];
-  const browser = tool({
-    name: "browser",
-    description: "test",
-    inputSchema: z.object({
-      session: z.string(),
-      reuse: z.boolean(),
-      commands: z.array(z.array(z.string())),
-    }),
-    callback: async (input) => {
-      calls.push(input);
-      return [{ success: true }];
-    },
-  });
-  const agent = new Agent({
+  const text = "向下滚动\n[Voice input.]";
+  const desktopCalls: unknown[] = [];
+  const desktop = new Agent({
     model: new Offline(),
     plugins: [observationPlugin],
-    tools: [browser],
+    tools: [
+      tool({
+        name: "computer",
+        description: "test",
+        inputSchema: z.object({ commands: z.array(z.unknown()) }),
+        callback: async (input) => {
+          desktopCalls.push(input);
+          return { results: [{ ok: true }] };
+        },
+      }),
+    ],
     printer: false,
   });
-  const phrase = "向下滚动",
-    text = phrase + "\n[Voice input.]";
-  browserActivity(agent, "demo", true);
-  voiceShortcut(agent, phrase, "down");
-  const answer = await agent.invoke(text);
-  assert.match(answer.toString(), /Scroll command sent/);
-  assert.deepEqual(calls, [
-    { session: "demo", reuse: true, commands: [["scroll", "down"]] },
-  ]);
+  queueVoiceAction(desktop, text, "nextTab", {
+    app: "Chrome",
+    id: "w1",
+    title: "test",
+  });
+  assert.match((await desktop.invoke(text)).toString(), /Command sent/);
+  assert.deepEqual(desktopCalls.at(-1), {
+    commands: [
+      { command: "press", args: { window_id: "w1", combo: "ctrl+tab" } },
+    ],
+  });
+  const target = { app: "Chrome", id: "w1", title: "test" };
   const input = [new Message({ role: "user", content: [new TextBlock(text)] })];
-  assert.equal(browserShortcut(agent, input, true), undefined);
-  voiceShortcut(agent, phrase, "down");
-  assert.equal(browserShortcut(agent, input, false), undefined);
-  browserActivity(agent, "another", true);
-  voiceShortcut(agent, phrase, "down");
-  assert.equal(browserShortcut(agent, input, true), undefined);
+  queueVoiceAction(desktop, text, "scrollDown", target);
+  assert.equal(voiceActionModel(desktop, input, ["browser"]), undefined);
+  queueVoiceAction(desktop, text + " extra", "scrollDown", target);
+  assert.equal(voiceActionModel(desktop, input, ["computer"]), undefined);
+  queueVoiceAction(desktop, text, "nextTab", { ...target, app: "Terminal" });
+  assert.equal(voiceActionModel(desktop, input, ["computer"]), undefined);
+  queueVoiceAction(desktop, text, "scrollDown", target);
+  await desktop.invoke(text);
+  assert.deepEqual(desktopCalls.at(-1), {
+    commands: [
+      { command: "press", args: { window_id: "w1", combo: "pagedown" } },
+    ],
+  });
 });
 
 test("desktop value edits retain the previous text and never reuse superseded action refs", () => {

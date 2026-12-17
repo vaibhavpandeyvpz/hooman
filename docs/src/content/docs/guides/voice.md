@@ -63,7 +63,7 @@ Cloud providers receive microphone audio, including during `/voice test`. Use [s
 
 ## Global configuration
 
-Merge the following fields into your [global config](/hooman/guides/configuration/) at `~/.hooman/config.json` or `$HOOMAN_HOME/config.json`. Project overlays reject `transcriptions` and `voice`. The example makes the local defaults explicit and adds two optional spoken shortcuts.
+Merge the following fields into your [global config](/hooman/guides/configuration/) at `~/.hooman/config.json` or `$HOOMAN_HOME/config.json`. Project overlays reject `transcriptions` and `voice`. The example makes the local defaults explicit.
 
 ```json
 {
@@ -83,24 +83,36 @@ Merge the following fields into your [global config](/hooman/guides/configuratio
   "voice": {
     "readback": true,
     "foreground": true,
-    "screenshot": true,
-    "shortcuts": {
-      "cancel": ["cancel task"],
-      "off": ["stop listening"]
-    }
+    "screenshot": true
   }
 }
 ```
 
 Omit `transcriptions` to use the local default. If present, the array must contain at least one entry with a unique name. Mark at most one entry as default. Otherwise Hooman uses the first. To use a saved provider, put its exact name in `provider` and its speech model or deployment in `options.model`.
 
-## Spoken shortcuts
+## Voice decisions
 
-No spoken phrases are reserved by default. Assign a list of phrases in your language to each shortcut you want. Matching ignores case, repeated whitespace and trailing punctuation.
+In global voice settings choose a saved provider and enter its decision model. Restart voice to apply. Omit `voice.decision` to send requests straight to chat. Legacy `voice.shortcuts` phrase lists are ignored.
 
-- `cancel` interrupts the current task and keeps listening. `off` stops listening and lets accepted work continue.
-- `window` reports the foreground app and title locally when window context is enabled. `changes` compares the focused window with its recent reference image when screen context is active.
-- `scrollUp` and `scrollDown` can scroll a single recent [managed browser session](/hooman/guides/browser/) directly, subject to normal approvals. The managed tab may differ from the foreground window.
+- Google Cloud ADC uses `gemini-decision-2` in global, us or eu. A saved Google API key uses the Gemini Developer API.
+- Direct OpenAI uses `gpt-6-luna`.
+- LiteLLM uses a saved OpenAI provider with a gateway base URL and the exact deployment alias. For example, if your provider is named LiteLLM OpenAI and exposes openai-gpt-6-luna, merge this into your global settings.
+
+```json
+{
+  "voice": {
+    "decision": { "provider": "LiteLLM OpenAI", "model": "openai-gpt-6-luna" }
+  }
+}
+```
+
+The decision provider receives confirmed transcripts, including those from local transcription. Audio, screenshots, window titles and conversation history stay out of the decision request. Microphone tests bypass decisions. A standalone request can cancel work, turn off listening, identify the active window or check for visible changes with the corresponding sharing setting enabled.
+
+Voice decisions can cancel work, stop listening or request a single foreground action through the `computer` tool. Supported browsers accept navigation, scrolling, tab, zoom and Find shortcuts. The regular `browser` tool stays available to the agent. Tool visibility and approvals still apply.
+
+Enable **Share control labels for named clicks** (`voice.controls`, off by default) together with foreground sharing and a decision provider. While idle in Agent mode, Hooman reads the focused app’s accessibility tree during speech. It sends up to 32 control labels and roles with the confirmed transcript in the same decision request. Labels may contain private text, even with screenshots off. Hooman skips duplicate labels, rechecks the window and selected control before clicking and uses no fuzzy text matching. Ambiguous or unavailable choices go to chat.
+
+Use the mic button or `/voice off` to stop listening independently of the model.
 
 ## Privacy and playback
 

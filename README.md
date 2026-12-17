@@ -122,7 +122,7 @@ Use **Voice** in `hooman config` (or `/config` in chat) or the global VS Code se
 
 The global `transcriptions` array follows the `llms` convention. Use a display name, reference a saved provider by name, and keep the deployment alias under `options.model`. The first model is used when none is marked as default. The separate `voice` object holds playback and screen preferences.
 
-Spoken words have no built-in command meaning. To reserve exact phrases in your language, add e.g. `"voice": {"shortcuts": {"cancel": ["取消"], "off": ["停止收听"]}}` to the global config. Choose phrases your transcription model recognizes. Matching ignores case, repeated whitespace and trailing punctuation. `cancel` interrupts the task and keeps listening. `off` stops capture and leaves accepted work running.
+Enable **Voice decisions** in global voice settings to classify confirmed transcripts in any language. Select a saved Google or OpenAI provider and its decision model. LiteLLM uses the OpenAI connection and your deployment alias. Restart voice after saving. Without a decision provider, spoken requests go to chat.
 
 ```json
 {
@@ -169,12 +169,14 @@ Cloud models send speech to the configured service. Local recognition keeps micr
 Three options under **Voice** are on by default while listening. To keep window titles and images out of chat, disable foreground and screenshot sharing before starting voice. Restart voice after changing settings.
 
 - **Read replies aloud** (`voice.readback`) uses Windows SAPI, macOS `say` or Linux `/usr/bin/espeak`. Speak to interrupt playback. Use headphones to reduce echo. Other people nearby may hear the reply.
-- **Share foreground window details** (`voice.foreground`) supports an optional local `voice.shortcuts.window` phrase list. For other voice requests the app and title can go to your chat model and enter chat history. Hooman skips missing, stale or changing observations. This option alone captures no images.
+- **Share foreground window details** (`voice.foreground`) lets a voice decision identify the active window. For other voice requests the app and title can go to your chat model and enter chat history. Hooman skips missing, stale or changing observations. This option alone captures no images.
 - **Share screenshots** (`voice.screenshot`) continuously samples the focused window and keeps a recent image in memory while listening. Try “What does my note say?” or “Which choices are on this page?” Use a chat model with image input enabled. The CLI captures the focused window on its own machine. It skips stale frames and detected window changes, and never waits for a screenshot to submit speech. If capture is unavailable the request stays text-only.
 
-With screen context on, configure `voice.shortcuts.changes` with your own phrases to compare the focused window with the last full reference frame locally. A visible change alone cannot confirm an action succeeded. Hooman reuses a full frame in the model request when available and adds up to two cropped updates for small edits. It falls back to a full image for broader changes or a missing reference.
+With screen context on, a voice decision can compare the focused window with the last full reference frame locally. A visible change alone cannot confirm an action succeeded. Hooman reuses a full frame in the model request when available and adds up to two cropped updates for small edits. It falls back to a full image for broader changes or a missing reference.
 
-Phrases configured in `voice.shortcuts.scrollDown` and `voice.shortcuts.scrollUp` can skip chat inference when Hooman has one recent managed browser session and the browser tool is available. The shortcut uses normal tool approvals and targets that session, which can differ from the window in front. Other requests follow the usual chat path.
+Voice decisions can cancel work, stop listening or request a single foreground action through the `computer` tool. Supported browsers accept navigation, scrolling, tab, zoom and Find shortcuts. The regular `browser` tool stays available to the agent. Tool visibility and approvals still apply.
+
+Enable **Share control labels for named clicks** (`voice.controls`, off by default) together with foreground sharing and a decision provider. While idle in Agent mode, Hooman reads the focused app’s accessibility tree during speech. It sends up to 32 control labels and roles with the confirmed transcript in the same decision request. Labels may contain private text, even with screenshots off. Hooman skips duplicate labels, rechecks the window and selected control before clicking and uses no fuzzy text matching. Ambiguous or unavailable choices go to chat.
 
 **Privacy** — With screen context on, each spoken request or correction can add a full JPEG to saved chat history. Earlier images may travel with later chat history. The transcription service receives no images. Window titles and images may expose private information even with title filtering. Stop voice before switching to sensitive material. Typed messages, voice controls and `/voice test` do not attach a fresh screenshot.
 
@@ -184,7 +186,7 @@ Stopping voice closes the microphone. Hooman can keep the local recognizer loade
 
 Check `agentCapabilities._meta["hoomanjs/voice"]` before activation. After a user gesture, request `_hoomanjs/voice` with `{sessionId, action: "start", generation}`. Choose a fresh unique generation string each time. Optional `test: true` stops after one transcript. The microphone belongs to the machine running ACP. No audio crosses stdio.
 
-Subscribe to notifications on the same method. Match sessionId and generation. Display status, speech and partial events transiently. Ignore empty events and reset on error. For a normal final, route text exactly once through session/prompt, using `_meta["hoomanjs/steer"]` during an active turn. If a final contains `command` set to `cancel` or `off`, the server has handled a configured shortcut. Exclude that final from prompts. Never submit a test final. Send action `stop` with the same identifiers on deactivation. Close the connection on client exit.
+Subscribe to notifications on the same method. Match sessionId and generation. Display status, speech and partial events transiently. Ignore empty events and reset on error. For a normal final, route text exactly once through session/prompt, using `_meta["hoomanjs/steer"]` during an active turn. If a final contains `command` set to `cancel` or `off`, the server has handled a voice control. Exclude that final from prompts. Never submit a test final. Send action `stop` with the same identifiers on deactivation. Close the connection on client exit.
 
 ## Passwords and secrets in VS Code
 

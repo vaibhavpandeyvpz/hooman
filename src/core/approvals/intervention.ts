@@ -1,3 +1,4 @@
+import { voiceControl } from "../agent/voice-action.js";
 import { approvalPreview } from "./presentation.js";
 import { notifyAttention } from "../notifications/index.js";
 import {
@@ -272,7 +273,16 @@ export class HoomanToolApprovalIntervention extends InterventionHandler {
   private buildRequest(event: BeforeToolCallEvent): ToolApprovalRequest {
     const toolName = event.toolUse.name;
     const description = event.tool?.description?.trim();
-    const inputPreview = approvalPreview(event.toolUse.input);
+    const control = voiceControl(event.agent, event.toolUse.toolUseId);
+    const inputPreview = approvalPreview(
+      control
+        ? {
+            role: control.role,
+            label: control.name,
+            input: event.toolUse.input,
+          }
+        : event.toolUse.input,
+    );
     return {
       toolName,
       description,

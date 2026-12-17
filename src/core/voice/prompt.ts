@@ -1,4 +1,5 @@
-import { voiceShortcut } from "../agent/browser-shortcut.js";
+import type { Decision } from "../decisions/routes.js";
+import { queueVoiceAction } from "../agent/voice-action.js";
 import { rememberFrame } from "../agent/observations.js";
 import type { Vision, Frame } from "../vision/index.js";
 import { getSessionTitle, setSessionTitle } from "../state/session-title.js";
@@ -12,11 +13,11 @@ export interface Utterance {
   at: number;
   window?: ReturnType<WindowObservation["take"]>;
   frame?: Frame;
-  direction?: "up" | "down";
+  action?: Decision;
 }
 
 export function voicePrompt(
-  { text, window, frame, direction }: Utterance,
+  { text, window, frame, action }: Utterance,
   agent: Parameters<typeof getSessionTitle>[0] | undefined,
   vision: Vision,
   screenRequested: boolean,
@@ -31,7 +32,6 @@ export function voicePrompt(
         title.length > 80 ? title.slice(0, 79) + "…" : title,
       );
     }
-    voiceShortcut(agent, text, direction);
   }
   const lines = [text];
   if (window)
@@ -63,5 +63,7 @@ export function voicePrompt(
     );
   } else if (screenRequested) lines.push("[No current screenshot available.]");
   lines.push(instructions);
-  return { text: lines.join("\n"), image };
+  const prompt = lines.join("\n");
+  if (agent) queueVoiceAction(agent, prompt, action, window);
+  return { text: prompt, image };
 }
