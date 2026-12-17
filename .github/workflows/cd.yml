@@ -46,6 +46,7 @@ jobs:
 
   platform-bundles:
     name: Build ${{ matrix.target }} bundles
+    if: ${{ !inputs.repair_marketplace || matrix.target == 'linux-x64' || matrix.target == 'win32-x64' }}
     runs-on: ${{ matrix.runner }}
     defaults:
       run:
