@@ -13,6 +13,7 @@ permissions:
 jobs:
   npm:
     name: Publish npm
+    needs: platform-bundles
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
