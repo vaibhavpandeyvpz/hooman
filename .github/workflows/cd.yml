@@ -46,7 +46,6 @@ jobs:
 
   platform-bundles:
     name: Build ${{ matrix.target }} bundles
-    if: ${{ !inputs.repair_marketplace || matrix.target == 'linux-x64' || matrix.target == 'win32-x64' }}
     runs-on: ${{ matrix.runner }}
     defaults:
       run:
@@ -54,17 +53,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - target: darwin-arm64
-            runner: macos-26
-          - target: darwin-x64
-            runner: macos-26-intel
-          - target: linux-x64
-            runner: ubuntu-latest
-          - target: linux-arm64
-            runner: ubuntu-24.04-arm
-          - target: win32-x64
-            runner: windows-latest
+        include: ${{ fromJSON(inputs.repair_marketplace && '[{"target":"linux-x64","runner":"ubuntu-latest"},{"target":"win32-x64","runner":"windows-latest"}]' || '[{"target":"darwin-arm64","runner":"macos-26"},{"target":"darwin-x64","runner":"macos-26-intel"},{"target":"linux-x64","runner":"ubuntu-latest"},{"target":"linux-arm64","runner":"ubuntu-24.04-arm"},{"target":"win32-x64","runner":"windows-latest"}]') }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
