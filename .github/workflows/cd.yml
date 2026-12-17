@@ -166,7 +166,12 @@ jobs:
       - name: Verify platform package set
         run: |
           VERSION="$(node -p "require('./src/vscode/package.json').version")"
-          for target in darwin-arm64 darwin-x64 linux-x64 linux-arm64 win32-x64; do
+          if [[ "${{ inputs.repair_marketplace }}" == "true" ]]; then
+            targets="linux-x64 win32-x64"
+          else
+            targets="darwin-arm64 darwin-x64 linux-x64 linux-arm64 win32-x64"
+          fi
+          for target in $targets; do
             test -f "dist-vsix/hoomanjs-vscode-${VERSION}-${target}.vsix"
           done
 
