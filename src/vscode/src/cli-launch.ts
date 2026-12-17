@@ -19,8 +19,18 @@ function launchEnv(extra?: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   };
 }
 
-/** Resolve the CLI entry bundled beside the compiled extension. */
+declare const HOOMAN_DEV_BUILD: boolean;
+
+/** Watch builds use the repository CLI. Release builds always use the VSIX runtime. */
 function bundledCliPath(): string {
+  if (HOOMAN_DEV_BUILD) {
+    const local = path.resolve(__dirname, "../../../dist/cli.js");
+    if (!existsSync(local))
+      throw new Error(
+        "Run npm run build in the Hooman repository before debugging the extension.",
+      );
+    return local;
+  }
   const cliPath = path.resolve(__dirname, "../runtime/dist/cli.js");
   if (!existsSync(cliPath)) {
     throw new Error(

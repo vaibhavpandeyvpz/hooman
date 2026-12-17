@@ -81,6 +81,47 @@ test("webview messages support structured cloning", async (t) => {
       assert.equal(entries[0]?.default, true);
     },
   );
+  await t.test(
+    "a failed restore survives tab updates until retry",
+    async () => {
+      const { activeTab, isActiveSessionLoading, retrySession } =
+        await import("../src/vscode/webview/store.js");
+      const sessionId = "restored";
+      const tabs = (loading: boolean, loadError?: string) => {
+        host.dispatchEvent(
+          new MessageEvent("message", {
+            data: {
+              type: "tabs",
+              activeSessionId: sessionId,
+              tabs: [
+                {
+                  sessionId,
+                  title: "Saved chat",
+                  busy: false,
+                  pending: false,
+                  loading,
+                  loadError,
+                },
+              ],
+            },
+          }),
+        );
+      };
+      tabs(true);
+      assert.equal(isActiveSessionLoading(), true);
+      tabs(false, "Invalid configuration");
+      tabs(false, "Invalid configuration");
+      assert.equal(isActiveSessionLoading(), false);
+      assert.equal(activeTab()?.loadError, "Invalid configuration");
+      retrySession();
+      assert.deepEqual(sent.at(-1), { type: "retrySession", sessionId });
+      tabs(true);
+      assert.equal(activeTab()?.loadError, undefined);
+      assert.equal(isActiveSessionLoading(), true);
+      tabs(false);
+      assert.equal(isActiveSessionLoading(), false);
+    },
+  );
   await t.test("opening a selected file range preserves line numbers", () => {
     const attachment = {
       id: "range",

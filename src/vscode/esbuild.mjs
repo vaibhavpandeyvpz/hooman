@@ -29,6 +29,7 @@ const watchLogPlugin = {
 const options = {
   entryPoints: ["src/extension.ts"],
   bundle: true,
+  define: { HOOMAN_DEV_BUILD: JSON.stringify(watch) },
   outfile: "out/extension.js",
   platform: "node",
   target: "node20",

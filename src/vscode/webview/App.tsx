@@ -1,5 +1,5 @@
 import VaultView from "./components/VaultView";
-import { Match, Switch } from "solid-js";
+import { Match, Show, Switch } from "solid-js";
 import { Sparkles } from "lucide-solid";
 import TabStrip from "./components/TabStrip";
 import Transcript from "./components/Transcript";
@@ -16,7 +16,8 @@ import Composer from "./components/Composer";
 import PlanEditorView from "./components/PlanEditorView";
 import SettingsEditorView from "./components/SettingsEditorView";
 import OnboardingView from "./components/OnboardingView";
-import { state } from "./store";
+import SessionLoadError from "./components/SessionLoadError";
+import { activeTab, state } from "./store";
 
 export default function App() {
   return (
@@ -27,19 +28,28 @@ export default function App() {
       <Match when={state.route === "/chat"}>
         <div class="relative flex h-full min-h-0 flex-col">
           <TabStrip />
-          <Transcript />
-          <div class="scroll-thin max-h-[38vh] shrink-0 overflow-y-auto">
-            <PlanPanel />
-            <EditsPanel />
-            <QueuePanel />
-            <DownloadStrip />
-            <StatusStrip />
-            <UsageFooter />
-            <BackgroundJobsBar />
-          </div>
-          <Composer />
+          <Show
+            when={activeTab()?.loadError}
+            fallback={
+              <>
+                <Transcript />
+                <div class="scroll-thin max-h-[38vh] shrink-0 overflow-y-auto">
+                  <PlanPanel />
+                  <EditsPanel />
+                  <QueuePanel />
+                  <DownloadStrip />
+                  <StatusStrip />
+                  <UsageFooter />
+                  <BackgroundJobsBar />
+                </div>
+                <Composer />
+                <LoadingOverlay />
+              </>
+            }
+          >
+            {(error) => <SessionLoadError message={error()} />}
+          </Show>
           <SessionsPanel />
-          <LoadingOverlay />
         </div>
       </Match>
       <Match when={state.route.startsWith("/plans/")}>

@@ -1357,6 +1357,11 @@ export function openSessionRow(row: SessionRowInfo): void {
   });
 }
 
+export function retrySession(): void {
+  const tab = activeTab();
+  if (tab?.loadError) post({ type: "retrySession", sessionId: tab.sessionId });
+}
+
 export function newChatFromPanel(): void {
   closeSessionsPanel();
   post({ type: "newChat" });

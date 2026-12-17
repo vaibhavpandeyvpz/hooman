@@ -158,6 +158,7 @@ export interface TabInfo {
   title: string;
   busy: boolean;
   loading?: boolean;
+  loadError?: string;
   pendingPermissions?: number;
   unread?: boolean;
 }
@@ -244,6 +245,7 @@ export type InboundMessage =
   | { type: "listSessions" }
   | { type: "sessionsClosed" }
   | { type: "openSession"; sessionId: string; cwd: string; title: string }
+  | { type: "retrySession"; sessionId: string }
   | { type: "activateTab"; sessionId: string }
   | { type: "closeTab"; sessionId: string }
   | {

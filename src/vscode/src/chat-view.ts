@@ -5,6 +5,7 @@ import { basename, extname, join } from "node:path";
 import * as vscode from "vscode";
 import {
   methods,
+  RequestError,
   type ContentBlock,
   type RequestPermissionRequest,
   type RequestPermissionResponse,
@@ -45,7 +46,7 @@ import type {
 type SessionHostState = {
   title: string;
   cwd: string;
-  loaded: boolean;
+  loadState: "idle" | "loading" | "ready" | { error: string };
   configOptions: SessionConfigOption[];
   commands: CommandInfo[];
   busy: boolean;
@@ -201,8 +202,6 @@ export class HoomanChatViewProvider
   #sessionsRefreshTimer: NodeJS.Timeout | undefined;
   /** Attachments staged before the webview was ready, keyed by target session. */
   #pendingComposerAttachments = new Map<string, AttachmentInfo[]>();
-  /** Startup failure retained until the webview acknowledges readiness. */
-  #pendingStartupError: { sessionId: string; message: string } | null = null;
   /** Sessions with a cancellation notification in flight. */
   #cancellingSessions = new Set<string>();
 
@@ -323,7 +322,7 @@ export class HoomanChatViewProvider
           }
           state.liveTerminals.clear();
           state.busy = false;
-          state.loaded = false;
+          state.loadState = "idle";
           state.pendingUpdates = [];
           state.pendingConfigOptions.clear();
           state.queue = [];
@@ -381,7 +380,7 @@ export class HoomanChatViewProvider
     return {
       title: "New chat",
       cwd: defaultCwd(),
-      loaded: false,
+      loadState: "idle",
       configOptions: [],
       commands: [],
       busy: false,
@@ -474,7 +473,6 @@ export class HoomanChatViewProvider
         this.#createSessionState({
           title: tab.title || tab.sessionId,
           cwd: tab.cwd || defaultCwd(),
-          loaded: false,
         }),
       );
     }
@@ -488,15 +486,11 @@ export class HoomanChatViewProvider
   }
 
   async #ensureSessionLoaded(sessionId: string): Promise<void> {
-    if (this.#isPendingSessionId(sessionId)) {
-      return;
-    }
     const state = this.#sessions.get(sessionId);
-    if (!state || state.loaded) {
-      return;
-    }
-    this.#saveActiveSessionState();
-    this.#loadSessionState(sessionId);
+    if (!state || state.loadState !== "idle") return;
+    state.loadState = "loading";
+    const pending = this.#isPendingSessionId(sessionId);
+    if (!pending) this.#post({ type: "clear", sessionId });
     this.#post({
       type: "tabs",
       tabs: this.#tabInfo(),
@@ -508,19 +502,22 @@ export class HoomanChatViewProvider
       loading: true,
       title: state.title,
     });
-    this.#post({ type: "clear", sessionId });
-    this.#postQueue();
-    state.replayingHistory = true;
-    state.shellJobs.clear();
-    this.#postShellJobs(sessionId);
     try {
+      if (pending) {
+        await this.#ensureSession(sessionId);
+        return;
+      }
+      this.#postQueue();
+      state.replayingHistory = true;
+      state.shellJobs.clear();
+      this.#postShellJobs(sessionId);
       const agent = await this.client.ensureStarted();
       const response = await agent.request(methods.agent.session.load, {
         sessionId,
         cwd: state.cwd,
         mcpServers: [],
       });
-      state.loaded = true;
+      state.loadState = "ready";
       state.configOptions = response.configOptions ?? [];
       if (this.#sessionId === sessionId) {
         this.#configOptions = [...state.configOptions];
@@ -533,19 +530,16 @@ export class HoomanChatViewProvider
       this.#postEdits();
       this.#syncStatus();
     } catch (error) {
-      this.#post({
-        type: "error",
-        sessionId,
-        message: `Failed to load session: ${describe(error)}`,
-      });
+      this.#surfaceStartupError(sessionId, error);
     } finally {
       // Drop any jobs that slipped through from replayed tool results.
       state.replayingHistory = false;
-      if (state.shellJobs.size > 0) {
+      if (!pending && state.shellJobs.size > 0) {
         state.shellJobs.clear();
         this.#postShellJobs(sessionId);
       }
-      this.#post({ type: "sessionLoading", sessionId, loading: false });
+      if (this.#sessions.has(sessionId))
+        this.#post({ type: "sessionLoading", sessionId, loading: false });
       this.#post({
         type: "tabs",
         tabs: this.#tabInfo(),
@@ -563,7 +557,11 @@ export class HoomanChatViewProvider
         title: state?.title ?? sessionId,
         pending: this.#isPendingSessionId(sessionId),
         busy: state?.busy ?? false,
-        loading: !(state?.loaded ?? true),
+        loading: state?.loadState === "loading",
+        loadError:
+          typeof state?.loadState === "object"
+            ? state.loadState.error
+            : undefined,
         pendingPermissions: state?.pendingPermissionCount ?? 0,
         unread: state?.unread ?? false,
       };
@@ -638,10 +636,7 @@ export class HoomanChatViewProvider
     this.#flushPendingComposerAttachments();
     this.#syncStatus();
     this.focus();
-    const state = this.#sessions.get(sessionId);
-    if (state && !state.loaded && !this.#isPendingSessionId(sessionId)) {
-      void this.#ensureSessionLoaded(sessionId);
-    }
+    void this.#ensureSessionLoaded(sessionId);
   }
 
   #postActiveState(): void {
@@ -739,7 +734,6 @@ export class HoomanChatViewProvider
       this.#createSessionState({
         title: this.#sessionTitle,
         cwd: this.#cwd,
-        loaded: false,
       }),
     );
     this.#tabs.push(sessionId);
@@ -754,17 +748,9 @@ export class HoomanChatViewProvider
     this.#postActiveState();
     this.#postEdits();
     this.#postQueue();
-    this.#post({
-      type: "sessionLoading",
-      sessionId,
-      loading: true,
-      title: this.#sessionTitle,
-    });
     this.#persistTabs();
     this.#syncStatus();
-    void this.#ensureSession(sessionId).catch((error) => {
-      this.#surfaceStartupError(sessionId, error);
-    });
+    void this.#ensureSessionLoaded(sessionId);
   }
 
   /** Stage files/folders from the Explorer as composer attachments. */
@@ -876,7 +862,6 @@ export class HoomanChatViewProvider
     const loadingState = this.#createSessionState({
       title,
       cwd,
-      loaded: false,
     });
     this.#sessions.set(sessionId, loadingState);
     this.#tabs.push(sessionId);
@@ -982,33 +967,13 @@ export class HoomanChatViewProvider
           activeSessionId: this.#sessionId,
         });
         if (!shouldSkipOnboarding()) {
-          if (this.#pendingStartupError) {
-            const failure = this.#pendingStartupError;
-            this.#pendingStartupError = null;
-            this.#post({ type: "error", ...failure });
-            this.#post({
-              type: "sessionLoading",
-              sessionId: failure.sessionId,
-              loading: false,
-            });
-          }
           // Stay on `/` until the user finishes onboarding — do not seed ACP.
           return;
         }
         if (this.#sessionId) {
           this.#postActiveState();
           this.#postEdits();
-          const state = this.#sessions.get(this.#sessionId);
-          if (state && !state.loaded) {
-            if (this.#isPendingSessionId(this.#sessionId)) {
-              const sessionId = this.#sessionId;
-              void this.#ensureSession(sessionId).catch((error) => {
-                this.#surfaceStartupError(sessionId, error);
-              });
-            } else {
-              void this.#ensureSessionLoaded(this.#sessionId);
-            }
-          }
+          void this.#ensureSessionLoaded(this.#sessionId);
         } else {
           this.newChat();
         }
@@ -1196,6 +1161,17 @@ export class HoomanChatViewProvider
       case "openSession":
         await this.openSession(message.sessionId, message.cwd, message.title);
         return;
+      case "retrySession": {
+        const state = this.#sessions.get(message.sessionId);
+        if (
+          message.sessionId === this.#sessionId &&
+          typeof state?.loadState === "object"
+        ) {
+          state.loadState = "idle";
+          void this.#ensureSessionLoaded(message.sessionId);
+        }
+        return;
+      }
       case "activateTab":
         this.#activateTab(message.sessionId);
         return;
@@ -1285,18 +1261,7 @@ export class HoomanChatViewProvider
       if (this.#sessionId) {
         this.#postActiveState();
         this.#postEdits();
-        const state = this.#sessions.get(this.#sessionId);
-        if (state && !state.loaded) {
-          if (this.#isPendingSessionId(this.#sessionId)) {
-            void this.#ensureSession(this.#sessionId).catch((error) => {
-              this.outputChannel.warn(
-                `[chat-view] eager session creation failed: ${describe(error)}`,
-              );
-            });
-          } else {
-            void this.#ensureSessionLoaded(this.#sessionId);
-          }
-        }
+        void this.#ensureSessionLoaded(this.#sessionId);
       } else {
         this.newChat();
       }
@@ -1528,7 +1493,7 @@ export class HoomanChatViewProvider
       return;
     }
     const pending = [...state.pendingUpdates, ...this.#pendingUpdates];
-    state.loaded = true;
+    state.loadState = "ready";
     state.configOptions = [...configOptions];
     state.pendingUpdates = [];
     this.#pendingUpdates = [];
@@ -2761,11 +2726,16 @@ export class HoomanChatViewProvider
   }
 
   #surfaceStartupError(sessionId: string, error: unknown): void {
-    const message = `Failed to start Hooman: ${describe(error)}`;
+    const state = this.#sessions.get(sessionId);
+    if (!state || state.loadState !== "loading") return;
+    const action = this.#isPendingSessionId(sessionId)
+      ? "start Hooman"
+      : "load session";
+    const detail = describe(error) || "Unknown error";
+    const message = `Failed to ${action}: ${detail}`;
+    state.loadState = { error: detail };
     this.outputChannel.error(`[chat-view] ${message}`);
-    this.#pendingStartupError = { sessionId, message };
-    this.#post({ type: "error", sessionId, message });
-    this.#post({ type: "sessionLoading", sessionId, loading: false });
+    if (this.#webviewReady && shouldSkipOnboarding()) return;
     void vscode.window
       .showErrorMessage(message, "Show output")
       .then((action) => {
@@ -2880,6 +2850,19 @@ function defaultCwd(): string {
 }
 
 function describe(error: unknown): string {
+  // ACP wraps ordinary agent exceptions as "Internal error" with the cause in data.
+  if (
+    error instanceof RequestError &&
+    error.data &&
+    typeof error.data === "object"
+  ) {
+    const { details, message } = error.data as {
+      details?: unknown;
+      message?: unknown;
+    };
+    if (typeof details === "string" && details.trim()) return details;
+    if (typeof message === "string" && message.trim()) return message;
+  }
   return error instanceof Error ? error.message : String(error);
 }
 
