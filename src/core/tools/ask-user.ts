@@ -2,7 +2,7 @@ import {
   PROMPT_TIMEOUT_MS,
   waitForInput,
 } from "../approvals/prompt-deadline.js";
-import { saveSecret, secretNameSchema } from "../utils/secrets.js";
+import { secrets, secretNameSchema } from "../secrets/index.js";
 import { tool } from "@strands-agents/sdk";
 import type { JSONValue, ToolContext } from "@strands-agents/sdk";
 import { z } from "zod";
@@ -145,7 +145,7 @@ export function createAskUserTools() {
             if (!response.answer) {
               return toJsonValue({ status: "dismissed" });
             }
-            await saveSecret(
+            await secrets.set(
               ASK_USER_TOOL_NAME,
               input.secret_name,
               response.answer,

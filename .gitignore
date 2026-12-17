@@ -41,3 +41,6 @@ docs/.astro
 
 # Hooman specific files
 .hooman/mcp.json
+
+/src/generated/prisma/
+.hooman/prisma-dev.db*

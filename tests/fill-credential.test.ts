@@ -9,6 +9,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { secrets } from "../src/core/secrets/index.js";
 import { runWithCwd } from "../src/core/utils/cwd-context.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,10 +21,30 @@ import {
 } from "@strands-agents/sdk";
 import { HoomanToolApprovalIntervention } from "../src/core/approvals/intervention.js";
 import { YOLO_STATE_KEY } from "../src/core/state/yolo.js";
-import { createFillSecretDesktopTool } from "../src/core/tools/credentials/index.js";
+import { createFillCredentialTool } from "../src/core/tools/credentials/index.js";
+import { resolveAgentDesktopExecutable } from "../src/core/tools/credentials/backends/desktop.js";
 
 test(
-  "fill_secret_desktop transfers stdout privately over Agent Desktop stdin",
+  "Windows resolves the packaged Agent Desktop binary for the current architecture",
+  { skip: process.platform !== "win32" },
+  async (t) => {
+    let manifest: string;
+    try {
+      manifest = import.meta.resolve("agent-desktop/package.json");
+    } catch {
+      return t.skip("Optional agent-desktop package is absent");
+    }
+    assert.equal(
+      await resolveAgentDesktopExecutable(),
+      fileURLToPath(
+        new URL(`./bin/agent-desktop-win32-${process.arch}.exe`, manifest),
+      ),
+    );
+  },
+);
+
+test(
+  "fill_credential transfers a named secret privately over Agent Desktop stdin",
   { skip: process.platform === "win32" },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), "hooman-desktop-test-"));
@@ -35,7 +56,7 @@ test(
       await rm(dir, { recursive: true, force: true });
     });
     const value = "synthetic 🧪\n";
-    await writeFile(join(dir, "value"), value);
+    t.mock.method(secrets, "get", async () => Buffer.from(value));
     const runtime = join(dir, "runtime");
     const packageDir = join(runtime, "node_modules", "agent-desktop");
     await mkdir(join(packageDir, "bin"), { recursive: true });
@@ -62,7 +83,10 @@ if (args.join(' ') === 'session list') {
     const modulePath = join(runtime, "desktop.mts");
     await copyFile(
       fileURLToPath(
-        new URL("../src/core/tools/credentials/desktop.ts", import.meta.url),
+        new URL(
+          "../src/core/tools/credentials/backends/desktop.ts",
+          import.meta.url,
+        ),
       ),
       modulePath,
     );
@@ -70,35 +94,22 @@ if (args.join(' ') === 'session list') {
       fileURLToPath(new URL("../node_modules/zod", import.meta.url)),
       join(runtime, "node_modules", "zod"),
     );
-    const { desktopTargetSchema, fillDesktopCredential } = (await import(
+    const { fillDesktopCredential } = (await import(
       pathToFileURL(modulePath).href
-    )) as typeof import("../src/core/tools/credentials/desktop.js");
-    const args = { secret_cmd: "cat value", desktop: { ref: "@s123:e1" } };
+    )) as typeof import("../src/core/tools/credentials/backends/desktop.js");
+    const tool = createFillCredentialTool({ desktop: fillDesktopCredential });
+    const args = {
+      source_type: "secret",
+      source: "test--fixture",
+      target_type: "desktop_app",
+      target: "@s123:e1",
+    };
     const invoke = (
-      input: typeof args & { desktop: { action?: string; session?: string } },
-    ) =>
-      fillDesktopCredential(
-        desktopTargetSchema.parse(input.desktop),
-        Buffer.from(value),
-        dir,
-        AbortSignal.timeout(5000),
-      );
-    assert.deepEqual(
-      await invoke({
-        ...args,
-        desktop: { ...args.desktop, session: "traced" },
-      }),
-      { status: "desktop_session_requires_no_trace" },
-    );
-    assert.deepEqual(
-      await runWithCwd(dir, () =>
-        createFillSecretDesktopTool().invoke({
-          ...args,
-          secret_cmd: "cat value; exit 1",
-        }),
-      ),
-      { status: "secret_command_failed" },
-    );
+      input: typeof args & { action?: string; session?: string },
+    ) => runWithCwd(dir, () => tool.invoke(input));
+    assert.deepEqual(await invoke({ ...args, session: "traced" }), {
+      status: "desktop_session_requires_no_trace",
+    });
     await assert.rejects(readFile(join(dir, "observed")), { code: "ENOENT" });
     assert.deepEqual(await invoke(args), { status: "succeeded" });
     assert.deepEqual(
@@ -108,7 +119,8 @@ if (args.join(' ') === 'session list') {
     assert.deepEqual(
       await invoke({
         ...args,
-        desktop: { ...args.desktop, action: "set-value", session: "untraced" },
+        action: "set-value",
+        session: "untraced",
       }),
       { status: "succeeded" },
     );
@@ -150,9 +162,14 @@ test("the desktop credential tool follows standard YOLO approval behavior", asyn
   const event = {
     agent,
     toolUse: {
-      name: "fill_secret_desktop",
-      toolUseId: "fill_secret_desktop",
-      input: { secret_cmd: "cat fixture" },
+      name: "fill_credential",
+      toolUseId: "fill_credential",
+      input: {
+        source_type: "secret",
+        source: "test--fixture",
+        target_type: "desktop_app",
+        target: "@s123:e1",
+      },
     },
   } as BeforeToolCallEvent;
   assert.deepEqual(
@@ -160,4 +177,60 @@ test("the desktop credential tool follows standard YOLO approval behavior", asyn
     InterventionActions.proceed(),
   );
   assert.deepEqual(decisions, ["auto"]);
+});
+
+test("fill_credential validates target and secret arguments before reading and returns status only", async (t) => {
+  const value = "synthetic 🧪";
+  const get = t.mock.method(secrets, "get", async () => Buffer.from(value));
+  const observed: { target: unknown; value: string; buffer: Buffer }[] = [];
+  async function fill(target: unknown, buffer: Buffer) {
+    observed.push({ target, value: buffer.toString(), buffer });
+    return { status: "succeeded" as const, privateOutput: value };
+  }
+  const tool = createFillCredentialTool({ browser: fill, desktop: fill });
+  const input = {
+    source_type: "secret",
+    source: "ask_user--work",
+    target_type: "browser",
+    target: "#token",
+  };
+  for (const extra of [
+    { field: "username" },
+    { field: "password" },
+    { action: "type" },
+    { source: "crypt--encryption_key" },
+    { source_type: "command" },
+    { target_type: "desktop_app" },
+    { target_type: "desktop" },
+    { target: " " },
+  ])
+    await assert.rejects(tool.invoke({ ...input, ...extra }));
+  assert.equal(get.mock.callCount(), 0);
+  assert.deepEqual(await tool.invoke(input), { status: "succeeded" });
+  assert.deepEqual(
+    await tool.invoke({
+      ...input,
+      target_type: "desktop_app",
+      target: "@s123:e1",
+    }),
+    { status: "succeeded" },
+  );
+  assert.deepEqual(
+    observed.map((item) => item.target),
+    [
+      { target: "#token", session: undefined },
+      { ref: "@s123:e1", action: "type", session: undefined },
+    ],
+  );
+  for (const item of observed) {
+    assert.equal(item.value, value);
+    assert.ok(item.buffer.every((byte) => byte === 0));
+  }
+  assert.deepEqual(
+    get.mock.calls.map((call) => call.arguments),
+    [
+      ["ask_user", "work"],
+      ["ask_user", "work"],
+    ],
+  );
 });

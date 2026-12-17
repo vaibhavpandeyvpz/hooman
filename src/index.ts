@@ -419,3 +419,17 @@ export type {
   FileToolDisplay,
   StructuredPatchHunk as FileToolDisplayStructuredPatchHunk,
 } from "./core/state/file-tool-display.js";
+
+export {
+  PasswordService,
+  PasswordError,
+  type PasswordBackend,
+  type PasswordFields,
+  type PasswordField,
+} from "./core/passwords/index.js";
+export { CryptService, CryptError } from "./core/utils/crypt.js";
+export {
+  SecretService,
+  SecretError,
+  type SecretBackend,
+} from "./core/secrets/index.js";

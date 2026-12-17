@@ -7,6 +7,12 @@ description: Use for authorized website and app sign-ins and for entering passwo
 
 Keep secret values out of chat, model context, tool arguments and output, screenshots, logs, traces, and artifacts. A credential being known to the user or available locally does not make it safe to read or pass as ordinary form text.
 
+## Find a saved Hooman login
+
+Use `search_credentials` for a user-authorized lookup by app, username, entry name or qualified OS secret name. Supply only a non-secret query. Set `source_type` to `password` or `secret` to restrict the search, or omit it to search both. Copy `source_type` and `source` from the selected result into `fill_credential`. If `unavailable` lists a store, its results are missing. If multiple accounts match, confirm the intended one with the user. A password entry name is distinct from an OS vault `secret_name`. Never run `hooman passwd get` in the shell to inspect a password.
+
+Use `fill_credential` with `source_type` set to `password` and the exact matching name as `source`. Set `field` to `username` or `password` as requested. If the choice is unclear, ask. Use separate targets and calls for each field. Only fill a password into a verified password field. Never substitute the password for a missing username.
+
 ## Browser and desktop sign-in
 
 1. Confirm the account and destination are within the user's request. Verify the actual HTTPS origin and sign-in frame after redirects, or the foreground desktop app and its login window. If an identity provider opens, verify it is the expected provider. Use the account authorized for the task; do not substitute credentials from another site, account, or environment.
@@ -17,7 +23,7 @@ Keep secret values out of chat, model context, tool arguments and output, screen
 ## When you must ask for a secret
 
 - Confirm there is a safe transfer path before requesting the value. Call `ask_user` with a non-sensitive `secret_name` such as `github_token` and omit `options`. Ask for one value at a time and identify the account or setting and the intended destination. Never ask for the value in chat or an ordinary question.
-- Pass the full returned `secret_name` (for example, `ask_user--github_token`) unchanged to one of the fill tools below. Hooman stores the answer in the OS credential vault. Reuse the same name across sessions for the verified account and destination. Never guess names or overwrite a saved credential without authorization.
+- Pass the full returned `secret_name` (for example, `ask_user--github_token`) unchanged as `source` to `fill_credential` with `source_type` set to `secret`. Omit `field`. Hooman stores the answer in the OS credential vault. Reuse the same name across sessions for the verified account and destination. Never guess names or overwrite a saved credential without authorization.
 - Never pass the name to a shell, file tool, or external service. If masked input or the vault is unavailable, the named entry is missing, or the destination lacks a safe fill tool, offer direct entry. Continue only with independent work until the credential-dependent step is unblocked.
 
 ## Sign in with Agent Browser's Auth Vault
@@ -26,25 +32,12 @@ Use `agent-browser auth show <profile>` for metadata and confirm the saved accou
 
 To create a profile, get authorization to save the credential first. Pass the approved password file directly to the vault, for example `agent-browser auth save '<profile>' --url 'https://example.com/login' --username '<account>' --password-stdin < '/path/to/secret'`. Never pass real passwords with `--password`, read the vault file, or run a producer by itself. Configure vault encryption according to the [Auth Vault documentation](https://agent-browser.dev/commands#auth-vault) if needed. Do not overwrite or delete a profile without authorization. Use the fill-only tool below for arbitrary password or API-key fields or when submission is not authorized.
 
-## Fill a browser field without submitting
+## Fill one field without submitting
 
-After verifying the authorized page and field, call `fill_secret_browser` with either `secret_name` or `secret_cmd` and `browser: { target, session }`. Use a current Agent Browser snapshot ref or selector for `target` and the same `session` that produced the ref, if named. The producer may select one value from an authorized local file or password manager. Hooman sends that value to Agent Browser's fill operation through stdin and returns only status. No vault entry is created, and the tool does not submit the form. Keep tracing, recording, and diagnostic logging off for credential entry, and do not snapshot or read back the filled value.
+Use `fill_credential` after verifying the destination. Pass a stored reference only. The tool transfers the selected value through stdin and returns only a status. Keep tracing, recording, and diagnostic logging off and avoid reading back the field.
 
-## Fill a desktop field with Agent Desktop
-
-Take an interactive snapshot scoped to the authorized app or window and use the qualified ref of the intended field. Call `fill_secret_desktop` with either `secret_name` or `secret_cmd` and `desktop: { ref, action, session }`. The default action is `type`; use `set-value` when the field supports a direct value assignment. Use the same session that produced the ref, if any. Start credential sessions with `agent-desktop session start --no-trace`; the tool will not send a credential to a traced session. The tool uses only the Agent Desktop copy installed with Hooman. If it is missing, the tool returns `desktop_unavailable`; it does not try another installation.
-
-The tool runs the action headlessly and sends the value through `--stdin`. It returns only status and does not submit the form. Check the result without inspecting the new value or taking a snapshot that might reveal it.
-
-## Supply a credential with `secret_cmd`
-
-Use a trusted command that emits exactly one credential to stdout and exits successfully. Run it only through the credential tool, not the ordinary shell tool. Output is used as-is, so suppress any newline or formatting that is not part of the value. Examples of sources:
-
-- An authorized single-value file: `cat '/path/to/secret'` where `cat` is available.
-- One field from an authorized JSON file: `jq -ej '.credentials.password | strings' '/path/to/credentials.json'`.
-- A trusted PowerShell script, such as `pwsh -NoProfile -File read-credential.ps1`, or an already-authorized password-manager CLI command that resolves one entry by reference. Do not use a command that needs interactive input.
-
-The command and arguments are visible for approval: include only non-secret paths and references. Do not embed literal values or interpolate them into another command's arguments. Do not use commands that log, persist, or send the value elsewhere.
+- For a browser, set `target_type` to `browser` and `target` to a current Agent Browser selector or snapshot ref. Include `session` if the ref came from a named session.
+- For desktop, set `target_type` to `desktop_app` and `target` to the qualified field ref from an app-scoped Agent Desktop snapshot. The optional `action` defaults to `type`. Use `set-value` for controls that support direct assignment. Use the same `session` that produced the ref. Start credential sessions with `agent-desktop session start --no-trace`.
 
 ## Use an existing credential file
 

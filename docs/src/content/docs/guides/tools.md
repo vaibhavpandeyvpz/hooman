@@ -327,11 +327,27 @@ In agent mode, those tasks seed `update_todos` so the chat checklist stays align
 
 ## Desktop use (Agent Desktop)
 
-For native apps, windows, and dialogs, `hooman-computer-use` bundles the [Agent Desktop skills](https://github.com/vercel-labs/agent-desktop/tree/main/skills). On supported platforms, Hooman installs Agent Desktop as an optional dependency. Use `bin/agent-desktop` (`bin/agent-desktop.exe` on Windows) from Hooman's installed `agent-desktop` package. Run `status` with that executable and follow the platform's accessibility setup if needed. If the bundled executable is unavailable, reinstall Hooman with optional dependencies enabled; Hooman does not fall back to another Agent Desktop installation. Keep `tools.shell.enabled` on. No MCP server entry is needed.
+For native apps, windows, and dialogs, `hooman-computer-use` bundles the [Agent Desktop skills](https://github.com/vercel-labs/agent-desktop/tree/main/skills). On supported platforms, Hooman installs Agent Desktop as an optional dependency. Use `bin/agent-desktop` (`bin/agent-desktop-win32-x64.exe` or `bin/agent-desktop-win32-arm64.exe` on Windows, matching the Node.js architecture) from Hooman's installed `agent-desktop` package. Run `status` with that executable and follow the platform's accessibility setup if needed. If the bundled executable is unavailable, reinstall Hooman with optional dependencies enabled; Hooman does not fall back to another Agent Desktop installation. Keep `tools.shell.enabled` on. No MCP server entry is needed.
 
-For masked input, call `ask_user` with a plain `secret_name` such as `github_token` and omit `options`. Hooman saves the answer in the system credential vault. Pass the returned `secret_name` (`ask_user--github_token`) to `fill_secret_browser` or `fill_secret_desktop` to reuse it across sessions.
+For masked input, call `ask_user` with a plain `secret_name` such as `github_token` and omit `options`. Hooman saves the answer in the system credential vault. Pass the returned `secret_name` (`ask_user--github_token`) as `source` to `fill_credential` with `source_type` set to `secret`. Omit `field`.
 
-Agent Desktop uses the OS accessibility tree: take an app-scoped snapshot, act on a qualified element ref, then verify with a new observation. For credentials, `fill_secret_desktop` uses Agent Desktop's stdin input instead of passing the value as a command-line argument. Use an untraced session, or no session, for credential entry.
+Use `search_credentials` with a non-secret `query` to search saved login names, usernames, apps and qualified OS secret names. Omit `source_type` for both stores, or set it to `password` or `secret`. The combined `limit` defaults to 5 and accepts 1–20. Results include `matches` and `totalMatches`. If a store is unavailable, its type appears in `unavailable` and the count covers only the successful search.
+
+Copy `source_type` and `source` from the matching entry into `fill_credential`. For a password entry, choose `field` explicitly for each call.
+
+```json
+{
+  "target_type": "browser",
+  "target": "@e2",
+  "source_type": "password",
+  "source": "work/github",
+  "field": "username"
+}
+```
+
+Use `"field": "password"` for the verified password field. For desktop apps, use a qualified ref such as `@s123:e1` as `target`. Both targets accept an optional `session`. Desktop also accepts `action` set to `type` (default) or `set-value`. The tool returns status only.
+
+Agent Desktop uses the OS accessibility tree: take an app-scoped snapshot, act on a qualified element ref, then verify with a new observation. For credentials, `fill_credential` with `target_type` set to `desktop_app` uses Agent Desktop's stdin input instead of passing the value as a command-line argument. Use an untraced session, or no session, for credential entry.
 
 ## Browser use (Agent Browser)
 
@@ -339,7 +355,7 @@ For browser navigation, form interaction, and rendered-page checks, `hooman-comp
 
 Start an isolated browser with `agent-browser --session task open https://example.com/` and keep using the same session name for that task. To reuse an authorized Chrome profile's sign-in state, choose its name with `agent-browser profiles` and launch with `--profile "<profile name>"`; the original profile is not modified. To control tabs already open in a browser, see [CDP mode](https://agent-browser.dev/cdp-mode) and use an authorized dedicated profile with a local debugging endpoint. No MCP server entry is needed. Keep `tools.shell.enabled` on.
 
-Use the [Auth Vault](https://agent-browser.dev/commands#auth-vault) to sign in by profile name without sending a password through the agent. `auth save` accepts a password via `--password-stdin`; `auth login` fills and submits, so run it only when sign-in is authorized. Use `--no-navigate` when the active login page should be preserved. To fill a field from an authorized file or password-manager command without signing in or saving a vault entry, use `fill_secret_browser`.
+Use the [Auth Vault](https://agent-browser.dev/commands#auth-vault) to sign in by profile name without sending a password through the agent. `auth save` accepts a password via `--password-stdin`; `auth login` fills and submits, so run it only when sign-in is authorized. Use `--no-navigate` when the active login page should be preserved. To fill one field without submitting, use `fill_credential` with `target_type` set to `browser` and a selector or snapshot ref as `target`.
 
 ## Subagents
 

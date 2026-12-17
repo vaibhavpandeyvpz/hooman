@@ -10,6 +10,11 @@ const scriptDir = dirname(fileURLToPath(import.meta.url));
 const root = join(scriptDir, "..");
 
 const assets = [
+  ...["schema.prisma", "prisma.config.mjs", "migrations"].map((file) => ({
+    label: "Prisma " + file,
+    src: join(root, "src/core/database/prisma", file),
+    dest: join(root, "dist/core/database/prisma", file),
+  })),
   {
     label: "notification icon",
     src: join(root, "src/vscode/media/icon.png"),

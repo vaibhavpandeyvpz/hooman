@@ -22,6 +22,7 @@ Main surfaces:
 ## Repository layout
 
 - `src/cli.ts` — CLI entrypoint; compiled to `dist/cli.js` and exposed as the `hooman` bin
+- `src/cli/` — command registration in `index.ts`, individual command modules, and shared agent options and runtime helpers
 - `src/index.ts` — flat public library API
 - `src/core/` — shared runtime code
   - `agent/` — bootstrap and invocation loop
@@ -192,7 +193,7 @@ Component rules:
   - `exec` uses stdout for agent output
   - `chat` owns the Ink frame
   - `daemon` owns the Ink frame too when stdout is an interactive TTY (its dashboard); otherwise (piped/redirected/non-TTY, or `--no-dashboard`) it stays plain-log like the other commands
-    Avoid stray `console.*` output in shared/runtime paths; see `src/core/utils/logging.ts` and how it is applied in `src/cli.ts`.
+    Avoid stray `console.*` output in shared/runtime paths; see `src/core/utils/logging.ts` and how it is applied in `src/cli/`.
 - `reference/` is for reading only unless the task explicitly targets vendored reference material.
 
 ## Security and release notes

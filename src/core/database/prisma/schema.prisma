@@ -1,0 +1,17 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../../../generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Password {
+  name       String @id
+  ciphertext Bytes
+  username   String?
+  app        String?
+}

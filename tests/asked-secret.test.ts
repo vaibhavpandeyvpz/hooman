@@ -7,11 +7,8 @@ import {
   createAskUserTools,
   setAskUserBackend,
 } from "../src/core/tools/ask-user.js";
-import { retrieveSecret, saveSecret } from "../src/core/utils/secrets.js";
-import {
-  createFillSecretBrowserTool,
-  createFillSecretDesktopTool,
-} from "../src/core/tools/credentials/index.js";
+import { SecretService, secrets } from "../src/core/secrets/index.js";
+import { createFillCredentialTool } from "../src/core/tools/credentials/index.js";
 
 const sample = " synthetic 🧪\n";
 
@@ -77,11 +74,11 @@ test("masked answers are reusable native credentials", async (t) => {
     secret_name: "ask_user--github_token",
   });
   assert.equal(saved.get("github_token"), sample);
-  assert.equal((await retrieveSecret("ask_user", name))?.toString(), sample);
+  assert.equal((await secrets.get("ask_user", name))?.toString(), sample);
   controller.abort();
-  assert.equal((await retrieveSecret("ask_user", name))?.toString(), sample);
+  assert.equal((await secrets.get("ask_user", name))?.toString(), sample);
   assert.equal(
-    (await retrieveSecret("ask_user", "github_token"))?.toString(),
+    (await secrets.get("ask_user", "github_token"))?.toString(),
     sample,
   );
   saved.clear();
@@ -89,52 +86,70 @@ test("masked answers are reusable native credentials", async (t) => {
     agent: {},
     toolUse: { toolUseId: "next" },
   } as ToolContext;
-  for (const invalid of [name, "--name", "service--", "service--name--extra"]) {
+  const browser = {
+    source_type: "secret",
+    target_type: "browser",
+    target: "#field",
+  };
+  for (const invalid of [
+    name,
+    "--name",
+    "service--",
+    "service--name--extra",
+    "crypt--encryption_key",
+  ]) {
     await assert.rejects(
-      createFillSecretBrowserTool().invoke(
-        { secret_name: invalid, browser: { target: "#field" } },
+      createFillCredentialTool().invoke(
+        { ...browser, source: invalid },
         nextContext,
       ),
     );
   }
   assert.deepEqual(
-    await createFillSecretBrowserTool().invoke(
-      { secret_name: qualified, browser: { target: "#field" } },
+    await createFillCredentialTool().invoke(
+      { ...browser, source: qualified },
       nextContext,
     ),
     { status: "secret_unavailable" },
   );
   assert.deepEqual(
-    await createFillSecretDesktopTool().invoke(
-      { secret_name: qualified, desktop: { ref: "@s123:e1" } },
+    await createFillCredentialTool().invoke(
+      {
+        source_type: "secret",
+        source: qualified,
+        target_type: "desktop_app",
+        target: "@s123:e1",
+      },
       nextContext,
     ),
     { status: "secret_unavailable" },
   );
   await assert.rejects(
-    createFillSecretBrowserTool().invoke(
+    createFillCredentialTool().invoke(
       {
-        secret_name: qualified,
-        secret_cmd: "unused",
-        browser: { target: "#field" },
+        ...browser,
+        source: qualified,
+        field: "password",
       },
       nextContext,
     ),
   );
 });
 
-test("the vault helpers and fill tools accept other services", async (t) => {
+test("the secret service and fill tools accept other services", async (t) => {
   const set = t.mock.method(CredentialStore.prototype, "set", async () => {});
   const get = t.mock.method(CredentialStore.prototype, "get", async () => null);
-  await saveSecret("another_service", "work", sample);
+  await secrets.set("another_service", "work", sample);
   assert.deepEqual(set.mock.calls[0]?.arguments, [
     "another_service",
     "work",
     sample,
   ]);
-  await createFillSecretDesktopTool().invoke({
-    secret_name: "another_service--work",
-    desktop: { ref: "@s123:e1" },
+  await createFillCredentialTool().invoke({
+    source_type: "secret",
+    source: "another_service--work",
+    target_type: "desktop_app",
+    target: "@s123:e1",
   });
   assert.deepEqual(get.mock.calls[0]?.arguments, ["another_service", "work"]);
 });
@@ -161,4 +176,30 @@ test("vault errors cannot leak masked answers or trigger file fallback", async (
     { status: "secret_input_failed" },
   );
   assert.equal(remove.mock.callCount(), 0);
+});
+
+test("injected secret backends validate names, respect cancellation, and return independent buffers", async () => {
+  const saved = new Map<string, string>();
+  const service = new SecretService({
+    async get(namespace, name) {
+      return saved.get(namespace + "--" + name) ?? null;
+    },
+    async set(namespace, name, value) {
+      saved.set(namespace + "--" + name, value);
+    },
+  });
+  await assert.rejects(service.set("bad--name", "work", sample));
+  await assert.rejects(service.get("example", "bad--name"));
+  await assert.rejects(
+    service.set("example", "work", sample, AbortSignal.abort()),
+    { name: "AbortError" },
+  );
+  assert.equal(saved.size, 0);
+  assert.equal(await service.get("example", "work"), undefined);
+  await service.set(" example ", " work ", sample);
+  const value = await service.get("example", "work");
+  assert.equal(value?.toString(), sample);
+  value?.fill(0);
+  assert.equal((await service.get("example", "work"))?.toString(), sample);
+  assert.equal(await service.get("other", "work"), undefined);
 });

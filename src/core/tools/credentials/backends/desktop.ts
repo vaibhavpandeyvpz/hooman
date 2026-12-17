@@ -24,7 +24,9 @@ export const desktopTargetSchema = z.strictObject({
 });
 
 const executableName =
-  process.platform === "win32" ? "agent-desktop.exe" : "agent-desktop";
+  process.platform === "win32"
+    ? `agent-desktop-win32-${process.arch}.exe`
+    : "agent-desktop";
 
 export async function resolveAgentDesktopExecutable(): Promise<
   string | undefined

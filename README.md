@@ -79,6 +79,46 @@ docker run --rm -i -v hooman-data:/home/hooman/.hooman -v "$PWD:/workspace" ghcr
 
 Release tags publish `latest`, the full version, and major/minor tags; the current `main` branch publishes `edge`. Alpine is not used because Hooman's Playwright browser features require glibc and do not support Alpine's musl runtime.
 
+## OS secrets
+
+Use `hooman secret` to manage values in Hooman’s OS credential store. A bare name such as `github_token` means `secret--github_token`. Use a qualified `service--name` to access another service’s entries, including those saved through masked prompts.
+
+```bash
+hooman secret create github_token
+hooman secret list
+hooman secret search github
+hooman secret get secret--github_token
+hooman secret update github_token
+hooman secret delete github_token
+```
+
+Create and update accept hidden input or stdin. They strip one trailing line ending from piped input. Create rejects existing entries, and update requires an existing entry. List and search print qualified names only. Search ignores case. Get writes the value to stdout without a trailing newline. Delete takes effect immediately. The internal encryption key is excluded from these commands.
+
+Library users can instantiate `SecretService` with an optional `SecretBackend`. The default backend opens the OS vault lazily. Pass a secret service to `new CryptService(service)` to use that vault for encryption. Use the same context string for `encrypt(value, context)` and `decrypt(ciphertext, context)`.
+
+## Local passwords
+
+Use a unique, non-sensitive name for each login. Names, optional usernames, and app names are stored in plaintext and support case-insensitive substring search. List and search print only entry names. In Agent mode, `search_credentials` searches the same fields and qualified OS secret names. Omit `source_type` to search both stores or set it to `password` or `secret`. Each match provides `source_type` and `source` for `fill_credential` without returning credential values. With shell tools enabled, `fill_credential` takes `target_type` (`desktop_app` or `browser`), `target`, `source_type` (`password` or `secret`), and `source` (the saved name). Supply `field` (`username` or `password`) only for a password entry. Each call fills one field and returns only its status.
+
+```bash
+hooman passwd create work/github --username alice --app GitHub
+hooman passwd list
+hooman passwd search git
+hooman passwd get work/github
+hooman passwd get work/github --field username
+hooman passwd get work/github --field app
+hooman passwd update work/github --username alice-work
+hooman passwd update work/github --clear-app
+hooman passwd update work/github
+hooman passwd delete work/github
+```
+
+Create and update without field options read a password from a hidden prompt or stdin, removing one trailing line ending from piped input. Updating a username or app keeps the password unchanged unless you add `--password`. Use `--clear-username` or `--clear-app` to remove an optional field. By default, get writes the decrypted password to stdout without adding a newline. Avoid logging its output. Delete takes effect immediately.
+
+Hooman stores AES-256-GCM encrypted passwords in `~/.hooman/hooman.db` (or under `HOOMAN_HOME`). Hooman applies bundled Prisma migrations automatically when opening this shared database. Hooman loads the shared encryption key only when encrypting or decrypting a value and caches it for the process lifetime. When first encrypting a password in an empty vault, it generates a random 256-bit key if needed and saves it in the OS credential store. The key is shared across Hooman home directories for the same OS account. Keep the original key when migrating or restoring the database. Losing it makes the saved passwords unreadable.
+
+Library users can call `await PasswordService.open()` for Prisma with SQLite or pass a custom `PasswordBackend` to `open(backend)`. The service handles encryption before writes and decryption after reads. Call `await service.close()` when finished.
+
 ## Why Hooman
 
 - **Full-stack, not single-surface** — CLI, VS Code, ACP, daemon channels, and Design mode share one runtime and one local config.
@@ -94,7 +134,7 @@ Release tags publish `latest`, the full version, and major/minor tags; the curre
 - **MCP:** `stdio`, `streamable-http`, `sse` with OAuth (DCR + CIMD), lazy tool discovery, and `hooman daemon` channels — see [MCP](https://vaibhavpandey.com/hooman/guides/mcp/)
 - **Skills:** bundled built-ins (including `hooman-design`), `~/.hooman/skills`, and project-local `.hooman/skills` — see [Skills](https://vaibhavpandey.com/hooman/guides/skills/)
 - **Tools:** filesystem (respects `.gitignore`), ripgrep `grep`, background shell (`run_in_background` / `shell_output` / `shell_stop`), `ask_user`, and read-only `launch_subagent` kinds — see [Tools](https://vaibhavpandey.com/hooman/guides/tools/)
-- **Masked credentials:** Hooman uses [creditcrypt](https://github.com/vaibhavpandeyvpz/credicrypt) to store masked answers in Windows Credential Manager, macOS Keychain, or Linux Secret Service (requires a D-Bus session and an unlocked provider). Pass `secret_name` to `ask_user` to save or replace a credential. For example, `github_token` is saved under service `ask_user` and returned as `ask_user--github_token`. Pass that full name to `fill_secret_browser` or `fill_secret_desktop` across sessions. Names are visible in tool history. Delete the entry under `creditcrypt--hooman` in your system credential manager to revoke it. If the vault is unavailable, masked input fails without writing a file.
+- **Masked credentials:** Hooman uses [creditcrypt](https://github.com/vaibhavpandeyvpz/credicrypt) to store masked answers in Windows Credential Manager, macOS Keychain, or Linux Secret Service (requires a D-Bus session and an unlocked provider). Pass `secret_name` to `ask_user` to save or replace a credential. For example, `github_token` is saved under service `ask_user` and returned as `ask_user--github_token`. Pass that full name as `source` to `fill_credential` with `source_type` set to `secret` across sessions. Names are visible in tool history. Delete the entry under `creditcrypt--hooman` in your system credential manager to revoke it. If the vault is unavailable, masked input fails without writing a file.
 - **Desktop notifications:** Local interactive `hooman chat` and `hooman exec` runs send branded alerts for questions, approvals, and completed turns. Use `hooman chat --quiet` or `hooman exec --quiet "prompt"` to disable only the alerts. Redirected, CI, and SSH runs stay quiet. VS Code uses the same core sender, only when its window is unfocused. On macOS 13+, Hooman downloads and caches a pinned, verified copy of Alerter in the background on the first alert eligible for **Show**. Alerter uses the Hooman icon and offers **Show**, **Review approval**, or **Answer in Hooman**. These actions bring VS Code or a recognized terminal app to the front; replies and approvals stay in Hooman. If Alerter is unavailable, Hooman falls back to an informational alert. Windows and Linux use `node-notifier` when available, with native fallbacks.
 - **VS Code:** native chat panel with Mermaid, plan checklists, Changes keep/undo, fork/copy, turn revert, and background-terminals strip — see [VS Code](https://vaibhavpandey.com/hooman/guides/vscode/)
 

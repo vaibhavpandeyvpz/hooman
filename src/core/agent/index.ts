@@ -48,12 +48,10 @@ import {
   createTimeTools,
   createWebSearchTools,
   createMcpDiscoveryTools,
+  createCredentialSearchTool,
+  createFillCredentialTool,
 } from "../tools/index.js";
 import { createShellTools } from "../shell/index.js";
-import {
-  createFillSecretBrowserTool,
-  createFillSecretDesktopTool,
-} from "../tools/credentials/index.js";
 import { createSessionModePromptPlugin } from "./session-mode-plugin.js";
 import {
   clearAgentSkillsPromptInjectionState,
@@ -128,13 +126,10 @@ function createTools({
     ...(config.tools.filesystem.enabled ? createFilesystemTools() : []),
     ...(config.tools.filesystem.enabled ? createGrepTools() : []),
     ...(config.tools.shell.enabled
-      ? [
-          ...createShellTools(),
-          createFillSecretBrowserTool(),
-          createFillSecretDesktopTool(),
-        ]
+      ? [...createShellTools(), createFillCredentialTool()]
       : []),
     ...(config.search.enabled ? createWebSearchTools(config) : []),
+    createCredentialSearchTool(),
     ...createAskUserTools(),
     ...createDesignPreviewTools(),
     ...createExportTools(),
