@@ -260,14 +260,31 @@ Activate one or more connected MCP tools by name so they become available on the
 
 Activation is session-scoped. Tools that are blocked by the current session mode are skipped instead of being exposed.
 
+## `search_sessions`
+
+Ask about an earlier conversation with the [session history skill](/hooman/guides/skills/#hooman-session-history). Hooman searches the current user's saved conversations in this project, excluding the active session. For example, ask “When did we decide to lower the retry limit?”
+
+```json
+{ "query": "retry limit", "scope": "messages", "limit": 3 }
+```
+
+- `query` is a case-insensitive literal phrase of 1–200 characters. Try a short filename or symbol if a whole sentence finds nothing.
+- `scope` accepts `title`, `messages` or `all` (default). `limit` accepts 1–20 sessions and defaults to 5.
+- `matches` lists newest sessions first with excerpts and `snapshotPath`. Up to three matching turns appear per session. `messageIndex` is zero-based in `data.messages`. A paired message with `matched: false` supplies context. `unavailable` indicates missing session or user identity.
+
+Check later corrections and verify any old commands against today's project. Use `retrieve_context` for the current conversation and `search_memory` for durable preferences.
+
 ## `ask_user`
 
 Always registered (no config toggle) — approval-exempt, since the question itself is the interaction. Lets the agent ask a multiple-choice question mid-task and wait for the answer; the user may pick an option, type a free-form answer, or dismiss.
 
-| Argument   | Type     | Required | Description                                         |
-| ---------- | -------- | -------- | --------------------------------------------------- |
-| `question` | string   | yes      | The question to present to the user.                |
-| `options`  | string[] | yes      | 2–6 short answer choices, recommended option first. |
+| Argument      | Type     | Required           | Description                                                                                |
+| ------------- | -------- | ------------------ | ------------------------------------------------------------------------------------------ |
+| `question`    | string   | yes                | The question to present to the user.                                                       |
+| `options`     | string[] | Ordinary questions | 2–6 short answer choices, recommended option first.                                        |
+| `secret_name` | string   | Masked input       | Plain name. Omit `options`. Accepting saves or replaces `ask_user:<name>` in the OS vault. |
+
+See [masked prompts](/hooman/guides/credentials/#masked-prompts) for client support. The following table describes ordinary questions.
 
 ### Across surfaces
 
@@ -295,7 +312,7 @@ Only available in [design mode](/hooman/guides/modes/design/) (hidden in agent /
 
 ## `switch_mode`
 
-Always registered and available in every [session mode](/hooman/guides/modes/). Proposes switching the session to `agent`, `ask`, `plan`, or `design`. Switching to `plan` opens (or reopens) a Markdown plan document for findings, trade-offs, and intended steps; leaving `plan` for another mode is a proposal to start implementing that the user approves or declines.
+Available across [session modes](/hooman/guides/modes/) unless the session has a fixed mode. Proposes switching the session to `agent`, `ask`, `plan`, or `design`. Switching to `plan` opens (or reopens) a Markdown plan document for findings, trade-offs, and intended steps; leaving `plan` for another mode is a proposal to start implementing that the user approves or declines.
 
 | Argument | Type    | Required | Description                                                                                            |
 | -------- | ------- | -------- | ------------------------------------------------------------------------------------------------------ |
@@ -327,35 +344,17 @@ In agent mode, those tasks seed `update_todos` so the chat checklist stays align
 
 ## Desktop use (Agent Desktop)
 
-For native apps, windows, and dialogs, `hooman-computer-use` bundles the [Agent Desktop skills](https://github.com/vercel-labs/agent-desktop/tree/main/skills). On supported platforms, Hooman installs Agent Desktop as an optional dependency. Use `bin/agent-desktop` (`bin/agent-desktop-win32-x64.exe` or `bin/agent-desktop-win32-arm64.exe` on Windows, matching the Node.js architecture) from Hooman's installed `agent-desktop` package. Run `status` with that executable and follow the platform's accessibility setup if needed. If the bundled executable is unavailable, reinstall Hooman with optional dependencies enabled; Hooman does not fall back to another Agent Desktop installation. Keep `tools.shell.enabled` on. No MCP server entry is needed.
-
-For masked input, call `ask_user` with a plain `secret_name` such as `github_token` and omit `options`. Hooman saves the answer in the system credential vault. Pass the returned `secret_name` (`ask_user:github_token`) as `source` to `fill_credential` with `source_type` set to `secret`. Omit `field`.
-
-Use `search_credentials` with a non-secret `query` to search saved login names, usernames, apps and qualified OS secret names. Omit `source_type` for both stores, or set it to `password` or `secret`. The combined `limit` defaults to 5 and accepts 1–20. Results include `matches` and `totalMatches`. If a store is unavailable, its type appears in `unavailable` and the count covers only the successful search.
-
-Copy `source_type` and `source` from the matching entry into `fill_credential`. For a password entry, choose `field` explicitly for each call.
-
-```json
-{
-  "target_type": "browser",
-  "target": "@e2",
-  "source_type": "password",
-  "source": "work/github",
-  "field": "username"
-}
-```
-
-Use `"field": "password"` for the verified password field. For desktop apps, use a qualified ref such as `@s123:e1` as `target`. Both targets accept an optional `session`. Desktop also accepts `action` set to `type` (default) or `set-value`. The tool returns status only.
-
-Agent Desktop uses the OS accessibility tree: take an app-scoped snapshot, act on a qualified element ref, then verify with a new observation. For credentials, `fill_credential` with `target_type` set to `desktop_app` uses Agent Desktop's stdin input instead of passing the value as a command-line argument. Use an untraced session, or no session, for credential entry.
+In Agent mode, `computer` operates native applications. Omit `session` for the initial snapshot. Reuse the returned session and qualified references in later command batches. Send `end: true` with the session to detach. See [Computer use](/hooman/guides/computer/) for prerequisites, commands and failure handling.
 
 ## Browser use (Agent Browser)
 
-For browser navigation, form interaction, and rendered-page checks, `hooman-computer-use` uses [Agent Browser](https://agent-browser.dev/), installed as an optional Hooman dependency. Use `agent-browser` or run the bundled launcher with `node <path-to-hooman>/node_modules/agent-browser/bin/agent-browser.js`. If no supported browser executable is available, `agent-browser install` installs Chromium.
+In Agent mode, `browser` accepts a session name and an ordered batch of command arrays. Choose an isolated session, a temporary copy of an authorized Chrome profile or a dedicated persistent profile. See [Browser use](/hooman/guides/browser/) for launch, reuse, snapshots and cleanup.
 
-Start an isolated browser with `agent-browser --session task open https://example.com/` and keep using the same session name for that task. To reuse an authorized Chrome profile's sign-in state, choose its name with `agent-browser profiles` and launch with `--profile "<profile name>"`; the original profile is not modified. To control tabs already open in a browser, see [CDP mode](https://agent-browser.dev/cdp-mode) and use an authorized dedicated profile with a local debugging endpoint. No MCP server entry is needed. Keep `tools.shell.enabled` on.
+## `search_credentials` and `fill_credential`
 
-Use the [Auth Vault](https://agent-browser.dev/commands#auth-vault) to sign in by profile name without sending a password through the agent. `auth save` accepts a password via `--password-stdin`; `auth login` fills and submits, so run it only when sign-in is authorized. Use `--no-navigate` when the active login page should be preserved. To fill one field without submitting, use `fill_credential` with `target_type` set to `browser` and a selector or snapshot ref as `target`.
+Both tools are available in Agent mode. `search_credentials` finds references by login metadata or qualified secret name. `fill_credential` transfers a selected value to one browser or desktop field. A password entry requires `field` (`username` or `password`). A secret takes a qualified `source` and no `field`. See [Passwords and secrets](/hooman/guides/credentials/#fill-a-field-by-name) for inputs and examples.
+
+Disabling `tools.shell.enabled` removes `browser`, `computer` and `fill_credential`. Credential search remains available in Agent mode.
 
 ## Subagents
 
@@ -380,7 +379,7 @@ Arguments:
 
 By default, Hooman asks for approval before running tools that write, execute, or otherwise act with side effects (`shell`, `fetch`, `edit_file`, `edit_multiple_files`, `create_directory`, `move_file`, `switch_mode`, design tools outside `.hooman/design/`, etc.). Read-only and internal tools — `think`, `update_todos`, `sleep`, `ask_user`, `search_tools`, `activate_tools`, `shell_output`, `shell_stop`, `get_current_time`, `convert_time`, `directory_tree`, `get_file_info`, `list_directory`, `grep`, and `launch_subagent` — are always allowed and never prompt. Filesystem reads under trusted app-home directories (`~/.hooman/projects/<uuid>/attachments`, plans) are implicitly allowed; plan-mode writes under `~/.hooman/projects/<uuid>/plans` are too. In design mode, `edit_file` / `edit_multiple_files` operations under `.hooman/design/` are auto-allowed, as are `preview_design`, `stop_design_preview`, and `export_design` when `path` is under that tree.
 
-When a user approves with "always", Hooman persists a reusable rule to `~/.hooman/allowlist.json`: shell commands are broadened to a command-prefix pattern (e.g. `git log *`), filesystem tools and `fetch` with `save_as` are scoped to the exact resolved path, and argument-less tools are allowed tool-wide. `switch_mode` never offers or persists "always allow".
+When a user approves with "always", Hooman persists a reusable rule to `~/.hooman/allowlist.json`: shell commands are broadened to a command-prefix pattern (e.g. `git log *`), filesystem tools and `fetch` with `save_as` are scoped to the exact resolved path, and tools without a recognized command or path scope get a tool-wide rule. For `browser`, `computer` and `fill_credential`, prefer one-time approval when you want to review each batch or destination. `switch_mode` never offers or persists "always allow".
 
 ### Surfaces
 

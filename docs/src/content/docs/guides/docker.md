@@ -133,10 +133,13 @@ Add the ports, environment variables, or network configuration required by your 
 | `1.61.0`  | Exact Hooman release                 |
 | `1.61`    | Latest patch in a minor release      |
 | `1`       | Latest release in a major version    |
-| `edge`    | Current `main` branch build          |
 | `sha-...` | Build for a specific Git commit      |
 
-Use an exact version or digest in production. `edge` and the bundled latest toolchains can change when a new image is built.
+Use an exact version or digest in production. The image workflow runs on version tags.
+
+## Desktop and credential access
+
+The container has its own environment. A mounted Hooman home can expose the password database without providing the OS credential key needed for decryption. Use the original host for [credential management](/hooman/guides/credentials/). For graphical [desktop tasks](/hooman/guides/computer/), run Hooman in the session that owns the windows. [Browser use](/hooman/guides/browser/) defaults to headless on Linux without a display.
 
 ## Build locally
 

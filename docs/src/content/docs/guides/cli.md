@@ -1,6 +1,6 @@
 ---
 title: CLI
-description: hooman chat, setup, exec, daemon, config, session modes, and flags — the terminal surface of the full-stack agent.
+description: hooman chat, setup, exec, daemon, config, passwords, secrets, session modes and flags — the terminal surface of the full-stack agent.
 ---
 
 ![Hooman CLI chat session](/hooman/screenshots/ask-mode.png)
@@ -67,6 +67,8 @@ Type `/` inside a chat session to discover slash commands:
 | `/tasks`    | List active [background shell jobs](/hooman/guides/tools/#shell) and stop one.                 |
 | `/config`   | Launch the [configuration workflow](#hooman-config).                                           |
 
+User-installed and project [skills](/hooman/guides/skills/#install-and-run-a-skill) can also appear as `/name` commands. Ask for bundled skills in natural language.
+
 While background jobs are running, the composer chrome also shows a compact count (`N background jobs · /tasks to stop`).
 
 ## `hooman exec`
@@ -79,6 +81,10 @@ hooman exec "What changed?" --session my-session
 hooman exec "Map the architecture" --mode ask --effort low
 hooman exec "Summarize this repo" --yolo
 ```
+
+### Desktop notifications
+
+Local interactive chat and exec runs can show alerts for questions, approvals and completed turns. To suppress them without changing terminal output, use `hooman --quiet chat` or `hooman --quiet exec "Summarize the changes"`. Redirected, CI and SSH runs stay quiet. VS Code uses alerts when its window is unfocused. Respond to questions and approvals inside Hooman.
 
 ## `hooman daemon`
 
@@ -120,6 +126,23 @@ List and inspect saved CLI sessions for the current project.
 ```bash
 hooman sessions list
 ```
+
+To find an earlier decision without resuming the session, ask Hooman to [search past conversations](/hooman/guides/tools/#search_sessions) for a distinctive phrase.
+
+## `hooman passwd` and `hooman secret`
+
+Use `passwd` for a login with optional username and app metadata. Use `secret` for a single OS credential. Run create and update in a private terminal. Hooman prompts for values with input hidden.
+
+```bash
+hooman passwd create work/calendar --username alice --app Calendar
+hooman passwd search calendar
+hooman secret create staging:deploy_token
+hooman secret list
+```
+
+Both commands support `create`, `list`, `search`, `get`, `update` and `delete`. **Get prints the value** by default. **Delete is immediate**. See [Passwords and secrets](/hooman/guides/credentials/) for field updates, JSON output, storage and recovery.
+
+In Agent mode, ask Hooman to operate a [website](/hooman/guides/browser/) or [desktop app](/hooman/guides/computer/) and fill an authorized field by saved name. These tools require `tools.shell.enabled`.
 
 ## `hooman config`
 

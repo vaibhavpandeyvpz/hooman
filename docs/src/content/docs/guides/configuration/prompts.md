@@ -41,4 +41,4 @@ Drop the guardrails section (e.g. because your own `instructions.md` fully repla
 }
 ```
 
-`/config` in an interactive `chat` session can toggle these without hand-editing JSON — see [`/config`](/hooman/guides/cli/#config).
+`/config` in an interactive `chat` session can toggle these without hand-editing JSON — see [`/config`](/hooman/guides/cli/#hooman-config).

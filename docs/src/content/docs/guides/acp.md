@@ -53,17 +53,24 @@ Each turn ends with a `usage_update` carrying:
 
 ## Ask-user questions
 
-The built-in `ask_user` tool is presented as a `session/request_permission` request whose options are the answer choices plus Dismiss, tagged `_meta["hoomanjs/ask_user"]` so clients like the VS Code extension can render a question-styled card instead of the generic shield permission card. See [Tools](/hooman/guides/tools/#across-surfaces).
+An ordinary `ask_user` question is presented as a `session/request_permission` request whose options are the answer choices plus Dismiss, tagged `_meta["hoomanjs/ask_user"]` so clients like the VS Code extension can render a question-styled card instead of the generic shield permission card. See [Tools](/hooman/guides/tools/#across-surfaces).
+
+[Masked prompts](/hooman/guides/credentials/#masked-prompts) take a separate path. The VS Code client advertises `clientCapabilities._meta["hoomanjs/ask_secret_v2"] = true` and handles `_hoomanjs/ask_secret_v2` with `sessionId` and `question`. A compatible client must collect masked input and return the answer privately to the agent process. Keep request and response logging off for this exchange. Without the capability, the tool reports that masked input is unavailable.
 
 ## Custom methods
 
 Hooman also exposes a small set of `_hoomanjs/*` extensions used by the VS Code client (and available to other clients that opt in):
 
-| Method                     | Purpose                                                                                                   |
-| -------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `_hoomanjs/rewind_session` | Turn revert: splice agent history back to a prior user turn's in-memory checkpoint (`messageId`).         |
-| `_hoomanjs/model_download` | Notification stream for local llama.cpp weight downloads (progress for the download strip in VS Code).    |
-| `_hoomanjs/stop_shell_job` | Stop a [background shell job](/hooman/guides/tools/#shell) by `jobId` (used by the VS Code Stop control). |
+| Method                     | Purpose                                                                                                             |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `_hoomanjs/ask_secret_v2`  | Request masked input from an opted-in client.                                                                       |
+| `_hoomanjs/browser/open`   | Ask the client to open a preview URL. This is separate from the [browser automation tool](/hooman/guides/browser/). |
+| `_hoomanjs/model_retry`    | Report retry countdowns and attempts for a session.                                                                 |
+| `_hoomanjs/update_session` | Update a saved session by `sessionId` with optional `title`, `pinned` and `archived` fields.                        |
+| `_hoomanjs/window_focus`   | Notify the agent of client window focus using `focused` for desktop notification handling.                          |
+| `_hoomanjs/rewind_session` | Turn revert: splice agent history back to a prior user turn's in-memory checkpoint (`messageId`).                   |
+| `_hoomanjs/model_download` | Notification stream for local llama.cpp weight downloads (progress for the download strip in VS Code).              |
+| `_hoomanjs/stop_shell_job` | Stop a [background shell job](/hooman/guides/tools/#shell) by `jobId` (used by the VS Code Stop control).           |
 
 Background shell job lifecycle updates are also pushed on tool/`session/update` traffic under `_meta["hoomanjs/shell_job"]` so clients can render an active-jobs strip without polling.
 

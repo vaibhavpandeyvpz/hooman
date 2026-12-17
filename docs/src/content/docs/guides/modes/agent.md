@@ -16,6 +16,9 @@ hooman chat
 ## Behavior
 
 - Full filesystem tools (`read_file`, `read_multiple_files`, `edit_file`, `edit_multiple_files`, `create_directory`, `move_file`, …)
+- [Browser use](/hooman/guides/browser/) and [native desktop apps](/hooman/guides/computer/) with the built-in `browser` and `computer` tools
+- [Credential search and filling](/hooman/guides/credentials/) by saved reference
+- [Earlier conversations](/hooman/guides/tools/#search_sessions) in the same project
 - Shell with background jobs (`shell` / `shell_output` / `shell_stop`)
 - Search, fetch, skills, MCP discovery (`search_tools` / `activate_tools`), subagents, todos
 - `switch_mode` to move into Plan, Ask, or Design when the task calls for it

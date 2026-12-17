@@ -29,7 +29,7 @@
 
 Hooman is a mature, local-first AI agent runtime for teams that want the full stack — not a thin chat wrapper. It reads your codebase, edits files, runs commands, automates channels, and ships design artifacts — from a terminal, VS Code, or any [Agent Client Protocol](https://agentclientprotocol.com) client.
 
-**Open source (MIT). No account. No telemetry.** Bring your own keys, point at private inference endpoints, or run fully offline with llama.cpp / MLX. Config, secrets, and sessions stay in `~/.hooman`.
+**Open source (MIT). No account. No telemetry.** Bring your own keys, point at private inference endpoints, or run fully offline with llama.cpp / MLX. Home configuration and sessions live under `~/.hooman`. Named secrets and the password encryption key live in the OS credential store.
 
 | Surface         | What it is                                                                                                                  |
 | --------------- | --------------------------------------------------------------------------------------------------------------------------- |
@@ -77,7 +77,11 @@ docker run --rm -it -v hooman-data:/home/hooman/.hooman ghcr.io/vaibhavpandeyvpz
 docker run --rm -i -v hooman-data:/home/hooman/.hooman -v "$PWD:/workspace" ghcr.io/vaibhavpandeyvpz/hooman:latest exec "Summarize this repository"
 ```
 
-Release tags publish `latest`, the full version, and major/minor tags; the current `main` branch publishes `edge`. Alpine is not used because Hooman's Playwright browser features require glibc and do not support Alpine's musl runtime.
+Stable release tags publish `latest`, the full version and major/minor tags. Alpine is not used because Hooman's Playwright browser features require glibc and do not support Alpine's musl runtime.
+
+## Passwords and secrets in VS Code
+
+Run **Hooman: Manage passwords and secrets** from the Command Palette or the Hooman settings menu. Search the same entries used by the CLI, edit metadata, replace values in a masked prompt or delete with confirmation. Copy places the value on the system clipboard. For agent-assisted entry, see [Passwords and secrets](https://vaibhavpandey.com/hooman/guides/credentials/), [Browser use](https://vaibhavpandey.com/hooman/guides/browser/) and [Computer use](https://vaibhavpandey.com/hooman/guides/computer/).
 
 ## OS secrets
 
@@ -98,7 +102,7 @@ Library users can instantiate `SecretService` with an optional `SecretBackend`. 
 
 ## Local passwords
 
-Use a unique, non-sensitive name for each login. Names, optional usernames, and app names are stored in plaintext and support case-insensitive substring search. List and search print only entry names. In Agent mode, `search_credentials` searches the same fields and qualified OS secret names. Omit `source_type` to search both stores or set it to `password` or `secret`. Each match provides `source_type` and `source` for `fill_credential` without returning credential values. With shell tools enabled, `fill_credential` takes `target_type` (`desktop_app` or `browser`), `target`, `source_type` (`password` or `secret`), and `source` (the saved name). Supply `field` (`username` or `password`) only for a password entry. Each call fills one field and returns only its status.
+Use a unique, non-sensitive name for each login. Names, optional usernames, and app names are stored in plaintext and support case-insensitive substring search. Plain list and search print only entry names. `hooman passwd list --json` includes usernames and apps. In Agent mode, `search_credentials` searches the same fields and qualified OS secret names. Omit `source_type` to search both stores or set it to `password` or `secret`. Each match provides `source_type` and `source` for `fill_credential` without returning credential values. With shell tools enabled, `fill_credential` takes `target_type` (`desktop_app` or `browser`), `target`, `source_type` (`password` or `secret`), and `source` (the saved name). Supply `field` (`username` or `password`) only for a password entry. Each call fills one field and returns only its status.
 
 ```bash
 hooman passwd create work/github --username alice --app GitHub
@@ -134,9 +138,9 @@ Library users can call `await PasswordService.open()` for Prisma with SQLite or 
   To reuse an authorized Chrome profile, list profiles with `commands: [["profiles"]]` and pass its `directory` as `profile` when starting a new browser session. An absolute path selects a dedicated persistent profile. Continue with the same session and `reuse: true`, omitting `profile`.
   The `computer` tool batches native app actions using accessibility controls. It starts a session with tracing off, displays a Hooman cursor and control highlights where supported, and shares its session with `fill_credential`. Ending the session leaves the application open.
 - **MCP:** `stdio`, `streamable-http`, `sse` with OAuth (DCR + CIMD), lazy tool discovery, and `hooman daemon` channels — see [MCP](https://vaibhavpandey.com/hooman/guides/mcp/)
-- **Skills:** bundled built-ins (including `hooman-design`), `~/.hooman/skills`, and project-local `.hooman/skills` — see [Skills](https://vaibhavpandey.com/hooman/guides/skills/)
+- **Skills:** nine built-ins covering coding, design, browser and desktop use, credentials, session history, configuration, MCP, channels and skill management, `~/.hooman/skills`, and project-local `.hooman/skills` — see [Skills](https://vaibhavpandey.com/hooman/guides/skills/)
 - **Tools:** filesystem (respects `.gitignore`), ripgrep `grep`, background shell (`run_in_background` / `shell_output` / `shell_stop`), `ask_user`, and read-only `launch_subagent` kinds — see [Tools](https://vaibhavpandey.com/hooman/guides/tools/)
-- **Masked credentials:** Hooman uses [credicrypt](https://github.com/vaibhavpandeyvpz/credicrypt) to store masked answers in Windows Credential Manager, macOS Keychain, or Linux Secret Service (requires a D-Bus session and an unlocked provider). Pass `secret_name` to `ask_user` to save or replace a credential. For example, `github_token` is saved under service `ask_user` and returned as `ask_user:github_token`. Pass that full name as `source` to `fill_credential` with `source_type` set to `secret` across sessions. Names are visible in tool history. Run `hooman secret delete ask_user:github_token` to revoke it. The corresponding native vault key is `hooman:ask_user:github_token`. Colons are reserved in service and secret names. If the vault is unavailable, masked input fails without writing a file.
+- **Masked credentials:** Hooman uses [credicrypt](https://github.com/vaibhavpandeyvpz/credicrypt) to store masked answers in Windows Credential Manager, macOS Keychain, or Linux Secret Service (requires a D-Bus session and an unlocked provider). Pass `secret_name` to `ask_user` to save or replace a credential. For example, `github_token` is saved under service `ask_user` and returned as `ask_user:github_token`. Pass that full name as `source` to `fill_credential` with `source_type` set to `secret` across sessions. Names are visible in tool history. Run `hooman secret delete ask_user:github_token` to remove the saved copy. Revoke the token separately at its provider. The corresponding native vault key is `hooman:ask_user:github_token`. Colons are reserved in service and secret names. If the vault is unavailable, masked input fails without writing a file.
 - **Desktop notifications:** Local interactive `hooman chat` and `hooman exec` runs send branded alerts for questions, approvals, and completed turns. Use `hooman chat --quiet` or `hooman exec --quiet "prompt"` to disable only the alerts. Redirected, CI, and SSH runs stay quiet. VS Code uses the same core sender, only when its window is unfocused. On macOS 13+, Hooman downloads and caches a pinned, verified copy of Alerter in the background on the first alert eligible for **Show**. Alerter uses the Hooman icon and offers **Show**, **Review approval**, or **Answer in Hooman**. These actions bring VS Code or a recognized terminal app to the front; replies and approvals stay in Hooman. If Alerter is unavailable, Hooman falls back to an informational alert. Windows and Linux use `node-notifier` when available, with native fallbacks.
 - **VS Code:** native chat panel with Mermaid, plan checklists, Changes keep/undo, fork/copy, turn revert, and background-terminals strip — see [VS Code](https://vaibhavpandey.com/hooman/guides/vscode/)
 
