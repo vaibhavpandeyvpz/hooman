@@ -17,6 +17,8 @@ When an MCP server exposes a large tool surface, Hooman keeps those MCP tools hi
 
 At runtime, project-local `.hooman/mcp.json` files are merged on top of `~/.hooman/mcp.json` from git root to the current directory. On name conflicts, the nearest `mcpServers.<name>` entry wins — see [repo-local overlays](/hooman/guides/configuration/#repo-local-runtime-overlays).
 
+Use [credential references](/hooman/guides/credentials/#use-secrets-in-configuration) such as `${secret:openai:api-key}` to keep values in the OS credential store. Create the matching entry with `hooman secret create openai:api-key` or use **Copy reference** in VS Code. References work in stdio `env`, HTTP and SSE `headers`, `oauth.clientId` and `oauth.clientSecret`. Review project overrides before connecting.
+
 ## Server types
 
 ### stdio
@@ -43,7 +45,7 @@ At runtime, project-local `.hooman/mcp.json` files are merged on top of `~/.hoom
     "remote": {
       "type": "streamable-http",
       "url": "https://example.com/mcp",
-      "headers": { "Authorization": "Bearer token" }
+      "headers": { "Authorization": "Bearer ${secret:demo:token}" }
     }
   }
 }
@@ -57,7 +59,7 @@ At runtime, project-local `.hooman/mcp.json` files are merged on top of `~/.hoom
     "legacy": {
       "type": "sse",
       "url": "https://example.com/sse",
-      "headers": { "Authorization": "Bearer token" }
+      "headers": { "Authorization": "Bearer ${secret:demo:token}" }
     }
   }
 }

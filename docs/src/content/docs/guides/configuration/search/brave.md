@@ -3,6 +3,8 @@ title: Brave
 description: Configure the brave search provider — options and an example config.
 ---
 
+Examples use [OS secret references](/hooman/guides/credentials/#use-secrets-in-configuration). Create the named entries first or substitute your own references.
+
 Runtime provider id: `brave`. Calls the [Brave Search API](https://brave.com/search/api/) directly.
 
 ## Options
@@ -22,7 +24,7 @@ Brave supports the full normalized parameter set: `count`, `freshness` (mapped t
   "search": {
     "enabled": true,
     "provider": "brave",
-    "brave": { "apiKey": "BSA..." }
+    "brave": { "apiKey": "${secret:brave:api-key}" }
   }
 }
 ```

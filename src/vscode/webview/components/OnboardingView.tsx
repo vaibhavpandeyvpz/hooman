@@ -443,6 +443,8 @@ export default function OnboardingView() {
                     <label class="flex flex-col gap-1">
                       <span class="text-[11px] font-medium text-muted">
                         {field.label}
+                        {field.sensitive &&
+                          " (literal or ${secret:service:name})"}
                         <Show when={field.required}>
                           <span class="text-error"> *</span>
                         </Show>
@@ -508,6 +510,8 @@ export default function OnboardingView() {
                   <label class="flex flex-col gap-1">
                     <span class="text-[11px] font-medium text-muted">
                       {field.label}
+                      {field.sensitive &&
+                        " (literal or ${secret:service:name})"}
                       <Show when={field.required}>
                         <span class="text-error"> *</span>
                       </Show>

@@ -19,7 +19,7 @@ export function registerSecrets(program: Command, service = secrets) {
     .description("Manage secrets in the OS credential store")
     .addHelpText(
       "after",
-      "\nUse service:name or a bare name for the default secret service.",
+      "\nUse service:name or a bare name for the default secret service.\nUse ${secret:service:name} in config.json and mcp.json credential fields.",
     );
 
   async function run(action: () => Promise<void>) {

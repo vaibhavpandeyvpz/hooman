@@ -329,7 +329,7 @@ test("Deepgram resolves a vault name, joins confirmed segments and flushes once"
     new AbortController().signal,
     assert.fail,
   );
-  assert.equal(p.options.apiKey, undefined);
+  assert.equal(p.options.apiKey, "${secret:deepgram:api-key}");
   assert.equal(
     key.every((x) => x === 0),
     true,

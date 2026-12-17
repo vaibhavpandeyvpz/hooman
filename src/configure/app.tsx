@@ -39,7 +39,6 @@ import {
   DEFAULT_INSTRUCTIONS,
   compactJson,
   folderNameForSkill,
-  paramsPreview,
   normalizeOptional,
   noticeColor,
   parseOptionalBoolean,
@@ -91,7 +90,7 @@ const MCP_STDIO_FIELDS: McpDraftField[] = [
   {
     key: "env",
     label: "Environment variables",
-    placeholder: '{"API_KEY":"..."}',
+    placeholder: '{"API_KEY":"${secret:demo:token}"}',
     note: "Optional JSON object with string values.",
   },
   {
@@ -108,7 +107,7 @@ const MCP_REMOTE_BASE_FIELDS: McpDraftField[] = [
   {
     key: "headers",
     label: "Headers",
-    placeholder: '{"Authorization":"Bearer ..."}',
+    placeholder: '{"Authorization":"Bearer ${secret:demo:token}"}',
     note: "Optional JSON object with string values.",
   },
   {
@@ -187,10 +186,11 @@ function formatDraftFieldValue(
   }
   if (
     field.key === "clientSecret" ||
+    field.key === "clientId" ||
     field.key === "env" ||
     field.key === "headers"
   ) {
-    return paramsPreview(normalized);
+    return "[REDACTED]";
   }
   return truncate(normalized, 44);
 }
@@ -822,7 +822,7 @@ function formatTypedFieldValue(
     return value ? "[REDACTED]" : "not set";
   }
   if (definition.kind === "stringRecord") {
-    return paramsPreview(value);
+    return "[REDACTED]";
   }
   return truncate(String(value), 44);
 }
@@ -1545,6 +1545,9 @@ export function ConfigureApp({
       promptValue({
         title: `Update ${field.label}`,
         label: field.label,
+        credential: ["clientSecret", "clientId", "env", "headers"].includes(
+          field.key,
+        ),
         initialValue,
         placeholder: field.placeholder,
         note: field.note,
@@ -1562,6 +1565,7 @@ export function ConfigureApp({
       promptValue({
         title: `Update ${definition.label}`,
         label: definition.label,
+        credential: definition.sensitive || definition.kind === "stringRecord",
         initialValue,
         placeholder: definition.placeholder,
         note: definition.note,
@@ -2153,31 +2157,56 @@ export function ConfigureApp({
         label: `Type • ${providerType}`,
         value: () => setScreen({ kind: "config-provider-create-type" }),
       },
-      ...providerFields.map((definition) => ({
-        key: `provider-create-field:${definition.key}`,
-        label: `${definition.label} • ${formatDraftFieldValue(
-          {
-            key: definition.key,
-            label: definition.label,
-            placeholder: definition.placeholder,
-            note: definition.note,
-          },
-          providerDraft[definition.key],
-        )}`,
-        value: () => {
-          if (definition.kind === "optionalBoolean") {
-            updateProviderDraftField(
-              definition.key,
-              isTruthyToggle(providerDraft[definition.key]) ? "no" : "yes",
+      ...providerFields
+        .flatMap((field): TypedFieldDefinition[] =>
+          field.kind === "bedrockCredentials"
+            ? [
+                {
+                  key: "accessKeyId",
+                  label: "Access key ID",
+                  kind: "string",
+                  sensitive: true,
+                  note: field.note,
+                },
+                {
+                  key: "secretAccessKey",
+                  label: "Secret access key",
+                  kind: "string",
+                  sensitive: true,
+                  note: field.note,
+                },
+              ]
+            : [field],
+        )
+        .map((definition) => ({
+          key: `provider-create-field:${definition.key}`,
+          label: `${definition.label} • ${
+            definition.sensitive && providerDraft[definition.key]
+              ? "[REDACTED]"
+              : formatDraftFieldValue(
+                  {
+                    key: definition.key,
+                    label: definition.label,
+                    placeholder: definition.placeholder,
+                    note: definition.note,
+                  },
+                  providerDraft[definition.key],
+                )
+          }`,
+          value: () => {
+            if (definition.kind === "optionalBoolean") {
+              updateProviderDraftField(
+                definition.key,
+                isTruthyToggle(providerDraft[definition.key]) ? "no" : "yes",
+              );
+              return;
+            }
+            editProviderDraftField(
+              definition,
+              providerDraft[definition.key] ?? "",
             );
-            return;
-          }
-          editProviderDraftField(
-            definition,
-            providerDraft[definition.key] ?? "",
-          );
-        },
-      })),
+          },
+        })),
       {
         label: "Save",
         value: () => {
@@ -2447,6 +2476,7 @@ export function ConfigureApp({
                 promptValue({
                   title: "Update static credentials",
                   label: "Access key ID",
+                  credential: true,
                   initialValue:
                     typeof providerOptions.accessKeyId === "string"
                       ? providerOptions.accessKeyId
@@ -2457,6 +2487,7 @@ export function ConfigureApp({
                     promptValue({
                       title: "Update static credentials",
                       label: "Secret access key",
+                      credential: true,
                       initialValue:
                         typeof providerOptions.secretAccessKey === "string"
                           ? providerOptions.secretAccessKey
@@ -2496,6 +2527,8 @@ export function ConfigureApp({
               promptValue({
                 title: `Update ${definition.label}`,
                 label: definition.label,
+                credential:
+                  definition.sensitive || definition.kind === "stringRecord",
                 initialValue:
                   definition.kind === "stringRecord"
                     ? providerOptions[definition.key]
@@ -3226,6 +3259,8 @@ export function ConfigureApp({
               promptValue({
                 title: `Update ${definition.label}`,
                 label: definition.label,
+                credential:
+                  definition.sensitive || definition.kind === "stringRecord",
                 initialValue:
                   llmOptions[definition.key] !== undefined
                     ? String(llmOptions[definition.key])
@@ -3307,6 +3342,8 @@ export function ConfigureApp({
               promptValue({
                 title: `Update ${definition.label}`,
                 label: definition.label,
+                credential:
+                  definition.sensitive || definition.kind === "stringRecord",
                 initialValue:
                   definition.key === "metadataName"
                     ? typeof llmMetadata.name === "string"
@@ -3759,6 +3796,7 @@ export function ConfigureApp({
               promptValue({
                 title: `Update ${activeProviderLabel} ${credentialLabel.toLowerCase()}`,
                 label: credentialLabel,
+                credential: true,
                 initialValue: apiKey ?? "",
                 onSubmit: async (value) => {
                   const nextApiKey = value.trim();

@@ -37,7 +37,21 @@ const options = {
   sourcemap: true,
   external: ["vscode"],
   logLevel: "silent",
-  plugins: [watchLogPlugin],
+  plugins: [
+    watchLogPlugin,
+    {
+      name: "staged-keyring",
+      setup(build) {
+        // Keep native bindings next to the platform packages staged with the CLI.
+        build.onResolve({ filter: /^@napi-rs\/keyring$/ }, () => ({
+          path: watch
+            ? "@napi-rs/keyring"
+            : "../runtime/node_modules/@napi-rs/keyring",
+          external: true,
+        }));
+      },
+    },
+  ],
 };
 
 if (watch) {

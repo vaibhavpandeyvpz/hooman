@@ -3,6 +3,8 @@ title: MLX
 description: Configure the mlx provider — in-process Apple MLX inference via mlex.js, with MLX-format models fetched from the Hugging Face Hub.
 ---
 
+Examples use [OS secret references](/hooman/guides/credentials/#use-secrets-in-configuration). Create the named entries first or substitute your own references.
+
 Runtime provider id: `mlx`. Runs MLX-format models in-process on Apple Silicon via [mlex.js](https://github.com/vaibhavpandeyvpz/mlex) (Metal GPU) — no separate server required. Choosing MLX in first-run [setup](/hooman/guides/cli/#hooman-setup) writes two presets — `Gemma 4 E2B (MLX)` ([mlx-community/gemma-4-e2b-it-OptiQ-4bit](https://huggingface.co/mlx-community/gemma-4-e2b-it-OptiQ-4bit)) and `Qwen3.5 2B (MLX)` ([mlx-community/Qwen3.5-2B-OptiQ-4bit](https://huggingface.co/mlx-community/Qwen3.5-2B-OptiQ-4bit)). (Setup defaults to [llama.cpp](/hooman/guides/configuration/models/llama-cpp/); pick MLX explicitly on Apple Silicon.) Both presets are small enough for fast prefill on CPU-bound agent turns (large system prompt + tool schemas); bigger MLX checkpoints work but prefill noticeably slower. Weights are downloaded from the Hugging Face Hub (via `@huggingface/hub`) into `~/.hooman/cache/huggingface` on first use and reused afterwards.
 
 :::note
@@ -106,7 +108,7 @@ Gated repo with an access token:
   "name": "mlx gated",
   "provider": "mlx",
   "options": {
-    "hfToken": "hf_..."
+    "hfToken": "${secret:huggingface:token}"
   }
 }
 ```

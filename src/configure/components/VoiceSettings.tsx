@@ -104,11 +104,15 @@ export function VoiceSettings({
     }
     const field = (key: string, label: string, value: string) =>
       items.push({
-        label: label + " • " + (value || "(unset)"),
+        label:
+          label +
+          " • " +
+          (value ? (key === "apiKey" ? "[REDACTED]" : value) : "(unset)"),
         value: () =>
           setPrompt({
             title: model.name,
             label,
+            credential: key === "apiKey",
             initialValue: value,
             onSubmit: async (raw) => {
               const val = raw.trim();

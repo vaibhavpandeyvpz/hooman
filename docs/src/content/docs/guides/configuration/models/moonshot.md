@@ -3,6 +3,8 @@ title: Moonshot
 description: Configure the moonshot provider — options, reasoning, and example configs.
 ---
 
+Examples use [OS secret references](/hooman/guides/credentials/#use-secrets-in-configuration). Create the named entries first or substitute your own references.
+
 Runtime provider id: `moonshot`. Served through the reasoning-aware openai-compatible adapter, so Kimi's `reasoning_content` streams as thinking — the right provider for reaching Kimi through an OpenAI-compatible proxy (e.g. LiteLLM), where the `openai` provider's Chat adapter would drop reasoning.
 
 ## Provider options
@@ -25,7 +27,7 @@ Setting `reasoning.effort` enables Kimi thinking (`thinking: { type: "enabled" }
   "name": "Moonshot",
   "provider": "moonshot",
   "options": {
-    "apiKey": "sk-..."
+    "apiKey": "${secret:moonshot:api-key}"
   }
 }
 ```
@@ -48,7 +50,7 @@ Through an OpenAI-compatible proxy (e.g. LiteLLM), with thinking enabled:
   "name": "Kimi via Proxy",
   "provider": "moonshot",
   "options": {
-    "apiKey": "sk-...",
+    "apiKey": "${secret:moonshot:api-key}",
     "baseURL": "https://litellm.internal/v1",
     "reasoning": { "effort": "high" }
   }

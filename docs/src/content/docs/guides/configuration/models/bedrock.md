@@ -3,6 +3,8 @@ title: Bedrock
 description: Configure the bedrock provider — options, reasoning, and example configs.
 ---
 
+Examples use [OS secret references](/hooman/guides/credentials/#use-secrets-in-configuration). Create the named entries first or substitute your own references.
+
 Runtime provider id: `bedrock`. Talks to Amazon Bedrock's Converse API.
 
 ## Provider options
@@ -64,8 +66,8 @@ With explicit credentials and reasoning display on Opus:
   "provider": "bedrock",
   "options": {
     "region": "us-west-2",
-    "accessKeyId": "AKIA...",
-    "secretAccessKey": "...",
+    "accessKeyId": "${secret:aws:id}",
+    "secretAccessKey": "${secret:aws:key}",
     "reasoning": { "effort": "high", "display": "summarized" }
   }
 }

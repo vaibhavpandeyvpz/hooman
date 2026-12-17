@@ -13,10 +13,10 @@ export type { Transcription } from "./types.js";
 
 type Provider = { name: string; provider: string; options: object };
 
-// Secret-backed direct models explicitly store a vault reference. A named
+// Direct OpenAI models carry their own API key. A named
 // OpenAI provider (even one named "openai") stays bound to its own endpoint.
 function builtinKind(m: Transcription) {
-  if (m.provider === "openai" && !Object.hasOwn(m.options, "secret")) return;
+  if (m.provider === "openai" && !Object.hasOwn(m.options, "apiKey")) return;
   return builtins.find((k) => k === m.provider);
 }
 export function usesProvider(model: Transcription, name: string) {
@@ -59,14 +59,14 @@ export function forProvider(provider: Provider): ResolvedTranscription {
     provider.name,
   );
   model.provider = provider.name;
-  delete model.options.secret;
+  delete model.options.apiKey;
 
   return model;
 }
 
 export function modelFields(provider: ResolvedTranscription) {
   return Object.entries(presets[provider.kind].fields).filter(([key]) => {
-    if (key === "secret") return Object.hasOwn(provider.options, key);
+    if (key === "apiKey") return Object.hasOwn(provider.options, key);
     if (provider.kind !== "local") return true;
     return key === "modelDir"
       ? provider.options.model === "custom"
@@ -90,7 +90,7 @@ export function resolveTranscription(
   const options: Record<string, string> = {};
   for (const [key, value] of Object.entries(model.options)) {
     if (
-      (key === "secret" && !kind) ||
+      (key === "apiKey" && !kind) ||
       !Object.hasOwn(presets[resolved.kind].fields, key)
     )
       throw Error("Unsupported transcription option: " + key);

@@ -49,13 +49,13 @@ export const presets = {
     defaults: {
       model: "nova-3",
       language: "multi",
-      secret: "deepgram:api-key",
+      apiKey: "${secret:deepgram:api-key}",
     },
     label: "Deepgram",
     fields: {
       model: "Streaming model",
       language: "Language or multi",
-      secret: "Hooman secret (service:name)",
+      apiKey: "API key",
     },
   },
   bedrock: {
@@ -67,12 +67,12 @@ export const presets = {
     defaults: {
       model: "gpt-live-transcribe",
       language: "",
-      secret: "openai:api-key",
+      apiKey: "${secret:openai:api-key}",
     },
     label: "OpenAI",
     fields: {
       model: "Transcription model",
-      secret: "Hooman secret (service:name)",
+      apiKey: "API key",
       language: "Language hint (optional)",
     },
   },
@@ -146,8 +146,8 @@ export function validateModel(model: ResolvedTranscription) {
     throw Error("Choose a Deepgram streaming model and language.");
   if (model.kind === "bedrock" && !o.model?.trim())
     throw Error("Choose a Nova Sonic model ID.");
-  if (o.secret !== undefined && !/^[^:*\p{Cc}]+:[^:*\p{Cc}]+$/u.test(o.secret))
-    throw Error("Choose a Hooman secret in service:name format.");
+  if (o.apiKey !== undefined && !o.apiKey.trim())
+    throw Error("Enter an API key or a credential reference.");
   if ((model.kind === "gemini" || model.kind === "openai") && !o.model?.trim())
     throw Error("Choose a transcription model.");
   if (model.kind === "litellm") {

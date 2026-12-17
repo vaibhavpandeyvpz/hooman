@@ -7,6 +7,8 @@ description: Add and configure Hooman channel MCP servers for cron, Slack, Teleg
 
 Use this skill when the user asks to add channel-driven MCP integrations to Hooman. Channel servers are normal MCP stdio servers in `~/.hooman/mcp.json` that are started with the package's own `--channels` arg, advertise `hooman/channel`, and emit `notifications/hooman/channel` into `hooman daemon`.
 
+Prefer `${secret:service:name}` in credential fields. Type the reference directly or use **Copy reference** in VS Code. Never use `secret get` to populate config. Verify the destination and preserve existing references. Keep values out of chat, logs, URLs and arguments. Use references in MCP `env` and `headers` values or `oauth.clientId` and `oauth.clientSecret`. For example, `"Authorization": "Bearer ${secret:demo:token}"`.
+
 ## Source Of Truth
 
 - MCP servers live in `~/.hooman/mcp.json` under top-level `mcpServers` (minimal shape: `{"mcpServers": {}}`).

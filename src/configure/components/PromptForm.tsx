@@ -23,6 +23,13 @@ export function PromptForm({
     <Box flexDirection="column" marginTop={1}>
       <Text bold>{prompt.title}</Text>
       <Text color={theme.muted}>{prompt.label}</Text>
+      {prompt.credential && (
+        <Text color={theme.muted}>
+          {
+            "Use ${secret:service:name} or a literal. Manage with hooman secret."
+          }
+        </Text>
+      )}
       {prompt.note ? <Text color={theme.muted}>{prompt.note}</Text> : null}
       <Box
         marginTop={1}
@@ -32,6 +39,7 @@ export function PromptForm({
       >
         <Text color={theme.muted}>{"> "}</Text>
         <TextInput
+          mask={prompt.credential ? "*" : undefined}
           value={value}
           onChange={setValue}
           onSubmit={() => void onSubmit(value)}

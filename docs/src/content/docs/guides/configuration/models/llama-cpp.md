@@ -3,6 +3,8 @@ title: llama.cpp
 description: Configure the llama-cpp provider — in-process GGUF inference via node-llama-cpp, with models fetched from the Hugging Face Hub.
 ---
 
+Examples use [OS secret references](/hooman/guides/credentials/#use-secrets-in-configuration). Create the named entries first or substitute your own references.
+
 Runtime provider id: `llama-cpp`. Runs GGUF models in-process via [node-llama-cpp](https://node-llama-cpp.withcat.ai/) — no separate server required. This is the default choice in first-run [setup](/hooman/guides/cli/#hooman-setup): selecting llama.cpp writes two model presets — `unsloth/gemma-4-E2B-it-GGUF:Q4_K_M` and `unsloth/Qwen3.5-2B-MTP-GGUF:Q4_K_M` — so you can start with no API keys. On Apple Silicon you can pick [MLX](/hooman/guides/configuration/models/mlx/) in the same wizard instead. Weights are downloaded from the Hugging Face Hub (via `@huggingface/hub`) into `~/.hooman/cache/huggingface` on first use and reused afterwards.
 
 ## Provider options
@@ -78,7 +80,7 @@ Gated repo with a pinned quant file and CPU-only inference:
   "name": "llama.cpp CPU",
   "provider": "llama-cpp",
   "options": {
-    "hfToken": "hf_...",
+    "hfToken": "${secret:huggingface:token}",
     "gpu": false,
     "context": 8192
   }

@@ -3,6 +3,8 @@ title: Groq
 description: Configure the groq provider — options, reasoning, and example configs.
 ---
 
+Examples use [OS secret references](/hooman/guides/credentials/#use-secrets-in-configuration). Create the named entries first or substitute your own references.
+
 Runtime provider id: `groq`. Talks to the Groq API.
 
 ## Provider options
@@ -25,7 +27,7 @@ Runtime provider id: `groq`. Talks to the Groq API.
   "name": "Groq",
   "provider": "groq",
   "options": {
-    "apiKey": "gsk_..."
+    "apiKey": "${secret:groq:api-key}"
   }
 }
 ```
@@ -48,7 +50,7 @@ With reasoning enabled on a reasoning-capable model:
   "name": "Groq Reasoning",
   "provider": "groq",
   "options": {
-    "apiKey": "gsk_...",
+    "apiKey": "${secret:groq:api-key}",
     "reasoning": { "effort": "medium" }
   }
 }

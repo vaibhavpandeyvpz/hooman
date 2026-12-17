@@ -407,6 +407,11 @@ function FieldPrompt(props: {
       </Text>
       <Text bold>
         {props.field.label}
+        {props.field.sensitive && (
+          <Text color={theme.muted}>
+            {" (literal or ${secret:service:name})"}
+          </Text>
+        )}
         {props.field.required ? <Text color={theme.error}> *</Text> : null}
       </Text>
       <Box

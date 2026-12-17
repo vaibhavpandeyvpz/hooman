@@ -7,6 +7,8 @@ description: Use for authorized website and app sign-ins and for entering passwo
 
 Keep secret values out of chat, model context, tool arguments and output, screenshots, logs, traces, and artifacts. A credential being known to the user or available locally does not make it safe to read or pass as ordinary form text.
 
+Prefer `${secret:service:name}` in credential fields. Type the reference directly or use **Copy reference** in VS Code. Never use `secret get` to populate config. Verify the destination and preserve existing references. Keep values out of chat, logs, URLs and arguments. Supported fields include provider `apiKey`, `headers` values, `hfToken`, AWS `accessKeyId`, `secretAccessKey` and `sessionToken`, and search `apiKey`. Use references in MCP `env` and `headers` values or `oauth.clientId` and `oauth.clientSecret`. For example, `"Authorization": "Bearer ${secret:demo:token}"`.
+
 ## Find a saved Hooman login
 
 Use `search_credentials` for a user-authorized lookup by app, username, entry name or qualified OS secret name. Supply only a non-secret query. Set `source_type` to `password` or `secret` to restrict the search, or omit it to search both. Copy `source_type` and `source` from the selected result into `fill_credential`. If `unavailable` lists a store, its results are missing. If multiple accounts match, confirm the intended one with the user. A password entry name is distinct from an OS vault `secret_name`. Never run `hooman passwd get` in the shell to inspect a password.

@@ -39,6 +39,8 @@ Hooman is a mature, local-first AI agent runtime for teams that want the full st
 | `hooman acp`    | ACP agent over stdio — powers the [VS Code extension](https://vaibhavpandey.com/hooman/guides/vscode/) and editors like Zed |
 | Design mode     | HTML → preview → Figma / Sketch / PDF / PPTX                                                                                |
 
+Use [credential references](https://vaibhavpandey.com/hooman/guides/credentials/#use-secrets-in-configuration) such as `${secret:openai:api-key}` to keep values in the OS credential store. Create the matching entry with `hooman secret create openai:api-key` or use **Copy reference** in VS Code. Use references for provider and search keys, AWS credentials, Hugging Face tokens, custom headers, MCP environment values and OAuth client credentials.
+
 ## Quick start
 
 macOS & Linux:
@@ -84,7 +86,7 @@ Stable release tags publish `latest`, the full version and major/minor tags. Alp
 Google chat models and Gemini Live transcriptions can share a named Google provider. In **Providers**, choose one method.
 
 - For Vertex AI, run `gcloud auth application-default login` once for local development, enable the Vertex AI API, enter the project ID, and set `auth` to `adc`. Location defaults to `global`. Leave the key and secret fields blank.
-- For the Gemini Developer API, create a key in [AI Studio](https://aistudio.google.com/apikey), save it with `hooman secret create gemini:api-key`, and set `secret` to `gemini:api-key`. An inline `apiKey` is also supported. Billing and quotas are separate from Vertex AI.
+- For the Gemini Developer API, create a key in [AI Studio](https://aistudio.google.com/apikey), save it with `hooman secret create gemini:api-key`, and set `apiKey` to `${secret:gemini:api-key}`. Billing and quotas are separate from Vertex AI.
 
 ```json
 {
@@ -101,7 +103,7 @@ Google chat models and Gemini Live transcriptions can share a named Google provi
     {
       "name": "Gemini Developer API",
       "provider": "google",
-      "options": { "auth": "apiKey", "secret": "gemini:api-key" }
+      "options": { "auth": "apiKey", "apiKey": "${secret:gemini:api-key}" }
     }
   ]
 }
@@ -151,12 +153,12 @@ Spoken words have no built-in command meaning. To reserve exact phrases in your 
 | Local (default)   | First use downloads a checksum-verified multilingual Sherpa-ONNX Zipformer archive (~259 MB). Requires system tar with bzip2 support. For a compatible custom streaming transducer, set a folder containing encoder.onnx, decoder.onnx, joiner.onnx and tokens.txt. |
 | Google Cloud      | Choose `google-cloud` for Speech-to-Text V2. Set project, location, model and language. Leave `credentialsFile` blank for ADC or supply the absolute path to a service account JSON file.                                                                           |
 | Gemini Live       | Select a saved Google provider using Vertex AI with ADC or the Gemini Developer API. Choose a live transcription model and optionally a language hint.                                                                                                              |
-| OpenAI            | Choose a saved direct provider or use `openai` with the Hooman secret reference `openai:api-key`. Defaults to `gpt-live-transcribe`.                                                                                                                                |
-| Deepgram          | Choose `deepgram` with the Hooman secret reference `deepgram:api-key`. The streaming default is `nova-3` with language `multi`.                                                                                                                                     |
+| OpenAI            | Choose a saved direct provider or use `openai` with `apiKey` set to `${secret:openai:api-key}`. Defaults to `gpt-live-transcribe`.                                                                                                                                |
+| Deepgram          | Choose `deepgram` with `apiKey` set to `${secret:deepgram:api-key}`. The streaming default is `nova-3` with language `multi`.                                                                                                                                     |
 | Amazon Nova Sonic | Select a saved Bedrock provider with a region and an AWS profile or access key pair for signing streaming events. Defaults to `amazon.nova-2-5-sonic`. Hooman forwards only user transcripts to chat. Sonic can generate billable responses that Hooman discards.   |
 | LiteLLM           | Select a saved OpenAI-compatible provider with a proxy URL. Set the deployment alias and choose `live` for realtime captions or `file` to upload a WAV after each utterance.                                                                                        |
 
-For direct OpenAI and Deepgram, `options.secret` holds a qualified Hooman secret name. Save the key once using `hooman secret create deepgram:api-key` or `hooman secret create openai:api-key`. The audio worker reads the selected secret at startup. Keep key values out of model options.
+For direct OpenAI and Deepgram, put the reference in `options.apiKey`. Save the key once using `hooman secret create deepgram:api-key` or `hooman secret create openai:api-key`. The audio worker reads the selected secret at startup. Keep key values out of model options.
 
 Under **Voice**, choose a local model by name or language. The catalog includes English, compact English 20M and multilingual (Arabic, English, Indonesian, Japanese, Russian, Thai, Vietnamese and Chinese). Language selects a compatible model. The multilingual model detects speech without a forced language. Each model downloads once on first use. For your own model, choose **Custom folder** (`model: "custom"` and an absolute `modelDir`). Set `threads` to an integer from 1 to 64 for CPU work.
 

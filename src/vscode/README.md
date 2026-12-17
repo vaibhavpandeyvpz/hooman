@@ -15,6 +15,8 @@ Hooman adds a native chat panel to your activity bar, powered by the [Hooman CLI
 - **No special subscription**, no proposed APIs, no gating of any kind.
 - **Local-first & enterprise-friendly**: configuration, API keys, and sessions live in `~/.hooman`. No account, no telemetry. MIT licensed.
 
+Use [credential references](https://vaibhavpandey.com/hooman/guides/credentials/#use-secrets-in-configuration) such as `${secret:openai:api-key}` to keep values in the OS credential store. Create the matching entry with `hooman secret create openai:api-key` or use **Copy reference** in VS Code. Use references for provider and search keys, AWS credentials, Hugging Face tokens, custom headers, MCP environment values and OAuth client credentials.
+
 ## Features
 
 - **Passwords and secrets** — Open **Hooman: Manage passwords and secrets** from the Command Palette or the Hooman settings menu. Search, add, edit, copy and delete entries from the same stores as `hooman passwd` and `hooman secret`. Values go through a masked VS Code prompt. Copy places the value on your system clipboard. The manager uses the bundled CLI unless you override `hooman.acp.command` and its arguments in user settings. Workspace overrides are ignored for credentials.
@@ -50,9 +52,9 @@ Hooman adds a native chat panel to your activity bar, powered by the [Hooman CLI
 
 Run **Hooman: Open settings…** and choose **Open Hooman configuration**. Under **Voice**, use **Add a model** to select Local, Google Cloud Speech, Gemini Live, OpenAI, Deepgram, Amazon Nova Sonic via Bedrock or LiteLLM. Save the configuration and run `/voice test` to check one utterance without starting a task. The default local Sherpa-ONNX Zipformer Multilingual model downloads about 259 MB on first use. Cloud models send speech to their configured service. For a saved LiteLLM provider, select its name under **Add a model**, enter the deployment alias and transport, and choose **Save and use**. Hooman stores the model in `transcriptions` alongside `llms` and reuses the provider’s URL and key.
 
-For Gemini chat and Live transcription, add a Google provider with a Vertex AI project ID and `adc` authentication after running `gcloud auth application-default login`. For the Gemini Developer API, use the Google API key secret field with a name such as `gemini:api-key`.
+For Gemini chat and Live transcription, add a Google provider with a Vertex AI project ID and `adc` authentication after running `gcloud auth application-default login`. For the Gemini Developer API, enter `${secret:gemini:api-key}` in **API key**.
 
-For Deepgram or direct OpenAI, use a saved Hooman secret name such as `deepgram:api-key` or `openai:api-key`. For Nova 2.5 Sonic, select a saved Bedrock provider. Only the user transcript goes into the current chat.
+For Deepgram or direct OpenAI, enter `${secret:deepgram:api-key}` or `${secret:openai:api-key}` in **API key**. For Nova 2.5 Sonic, select a saved Bedrock provider. Only the user transcript goes into the current chat.
 
 For Local, choose a model or custom folder, language, device and CPU thread count. The display name follows the selected model until you give it a custom name. CPU works on macOS, Windows and Linux. On Windows or Linux x64 with an NVIDIA driver, **NVIDIA CUDA** downloads the verified runtime on first use (about 2 GB). Linux needs tar and bzip2 for models and unzip for CUDA. **Auto** uses an installed GPU runtime or CPU. The CLI reports the device beside **Listening**.
 

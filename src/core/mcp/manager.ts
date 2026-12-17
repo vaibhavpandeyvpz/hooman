@@ -1,3 +1,4 @@
+import { resolveValues } from "../secrets/config.js";
 import { PROMPT_TIMEOUT_MS } from "../approvals/prompt-deadline.js";
 import { SWITCH_MODE_TOOL } from "../state/tool-approvals.js";
 import { McpClient } from "@strands-agents/sdk";
@@ -175,29 +176,72 @@ function isOAuthRemoteTransport(
   return !hasAuthHeader;
 }
 
+// Discovery constructs clients synchronously. Read vault entries only when
+// connecting this server, so an unavailable key cannot break other servers.
+export function configuredTransport(
+  name: string,
+  spec: McpTransport,
+  oauth: McpOAuthService,
+): Transport {
+  const values = spec.type === "stdio" ? spec.env : spec.headers;
+  if (
+    !values ||
+    !Object.values(values).some((value) => value.includes("${secret:"))
+  )
+    return transportFor(name, spec, oauth);
+  let active: Transport | undefined;
+  let closed = false;
+  return {
+    get sessionId() {
+      return active?.sessionId;
+    },
+    setProtocolVersion(version) {
+      active?.setProtocolVersion?.(version);
+    },
+    async start() {
+      const resolved = await resolveValues(values);
+      if (closed) throw Error("MCP connection closed.");
+      active = transportFor(name, spec, oauth, resolved);
+      active.onmessage = (message, extra) => this.onmessage?.(message, extra);
+      active.onerror = (error) => this.onerror?.(error);
+      active.onclose = () => this.onclose?.();
+      await active.start();
+    },
+    async send(message, options) {
+      if (!active) throw Error("MCP transport is not connected.");
+      await active.send(message, options);
+    },
+    async close() {
+      closed = true;
+      await active?.close();
+    },
+  };
+}
+
 function transportFor(
   name: string,
   spec: McpTransport,
   oauth: McpOAuthService,
+  values?: Record<string, string>,
 ): Transport {
   switch (spec.type) {
     case "stdio":
       return new StdioClientTransport({
         command: spec.command,
         args: spec.args,
-        env: spec.env,
+        env: values ?? spec.env,
         cwd: spec.cwd,
         stderr: "ignore",
       });
     case "streamable-http": {
-      const headers = spec.headers;
+      const headers = values ?? spec.headers;
       return new StreamableHTTPClientTransport(new URL(spec.url), {
         authProvider: oauth.getProvider(name, spec),
         requestInit: headers ? { headers } : undefined,
       });
     }
     case "sse": {
-      const headers = spec.headers;
+      const headers = values ?? spec.headers;
       return new SSEClientTransport(new URL(spec.url), {
         authProvider: oauth.getProvider(name, spec),
         requestInit: headers ? { headers } : undefined,
@@ -312,14 +356,18 @@ export class Manager {
     const previous = this.instances;
     const next = new Map<string, McpClient>();
     const transports = [
-      ...(this.acp ? [] : this.config.list()),
+      ...(this.acp
+        ? []
+        : this.config.list().map((server) => ({ ...server, local: true }))),
       // Session-scoped servers override local config entries on name conflicts.
-      ...this.servers,
+      ...this.servers.map((server) => ({ ...server, local: false })),
     ];
-    for (const { name, transport } of transports) {
+    for (const { name, transport, local } of transports) {
       const client = new McpClient({
         applicationName: "Hooman",
-        transport: transportFor(name, transport, this.oauth),
+        transport: local
+          ? configuredTransport(name, transport, this.oauth)
+          : transportFor(name, transport, this.oauth),
       });
       this.readOnlyHints.set(client, trackReadOnlyHints(client));
       next.set(name, client);

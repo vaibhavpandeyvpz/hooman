@@ -3,6 +3,8 @@ title: xAI
 description: Configure the xai provider — options, reasoning, and example configs.
 ---
 
+Examples use [OS secret references](/hooman/guides/credentials/#use-secrets-in-configuration). Create the named entries first or substitute your own references.
+
 Runtime provider id: `xai`. Talks to the xAI (Grok) API.
 
 ## Provider options
@@ -25,7 +27,7 @@ Runtime provider id: `xai`. Talks to the xAI (Grok) API.
   "name": "xAI",
   "provider": "xai",
   "options": {
-    "apiKey": "xai-..."
+    "apiKey": "${secret:xai:api-key}"
   }
 }
 ```
@@ -48,7 +50,7 @@ With reasoning enabled on a reasoning model:
   "name": "xAI Reasoning",
   "provider": "xai",
   "options": {
-    "apiKey": "xai-...",
+    "apiKey": "${secret:xai:api-key}",
     "reasoning": { "effort": "high" }
   }
 }

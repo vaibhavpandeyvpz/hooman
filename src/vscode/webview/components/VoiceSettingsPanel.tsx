@@ -215,6 +215,11 @@ export function VoiceSettingsPanel(props: {
               <For each={modelFields(d()).map(([key]) => key)}>
                 {(key) => (
                   <Field
+                    note={
+                      key === "apiKey"
+                        ? "Use ${secret:service:name} or a literal API key."
+                        : undefined
+                    }
                     label={
                       (presets[d().kind].fields as Record<string, string>)[key]
                     }
@@ -224,6 +229,7 @@ export function VoiceSettingsPanel(props: {
                       fallback={
                         <input
                           class={inputClass}
+                          type={key === "apiKey" ? "password" : "text"}
                           value={d().options[key] ?? ""}
                           onInput={(e) =>
                             setDraft(

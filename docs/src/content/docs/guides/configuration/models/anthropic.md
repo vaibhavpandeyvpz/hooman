@@ -3,6 +3,8 @@ title: Anthropic
 description: Configure the anthropic provider — options, reasoning, and example configs.
 ---
 
+Examples use [OS secret references](/hooman/guides/credentials/#use-secrets-in-configuration). Create the named entries first or substitute your own references.
+
 Runtime provider id: `anthropic`. Talks to the native Anthropic Messages API.
 
 ## Provider options
@@ -36,7 +38,7 @@ Anthropic without reasoning:
   "name": "Anthropic",
   "provider": "anthropic",
   "options": {
-    "apiKey": "sk-ant-..."
+    "apiKey": "${secret:anthropic:api-key}"
   }
 }
 ```
@@ -59,7 +61,7 @@ Anthropic with extended thinking:
   "name": "Anthropic Thinking",
   "provider": "anthropic",
   "options": {
-    "apiKey": "sk-ant-...",
+    "apiKey": "${secret:anthropic:api-key}",
     "reasoning": { "effort": "high" }
   }
 }

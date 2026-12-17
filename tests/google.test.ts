@@ -1,3 +1,4 @@
+import { resolveCredentials } from "../src/core/secrets/config.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { GoogleGenAI } from "@google/genai";
@@ -50,7 +51,7 @@ test("Vertex chat and live transcription use the configured ADC project and loca
   for (const option of [
     { auth: "adc" },
     { ...adc, apiKey: "fixture" },
-    { ...adc, secret: "gemini:api-key" },
+    { secret: "gemini:api-key" },
     { ...adc, location: "evil.example/" },
     { apiKey: "fixture", secret: "service:key" },
   ])
@@ -58,7 +59,7 @@ test("Vertex chat and live transcription use the configured ADC project and loca
 });
 
 test("Gemini Developer API resolves the saved key for chat and speech without mutating config", async (t) => {
-  const options = { secret: "gemini:api-key" };
+  const options = { apiKey: "${secret:gemini:api-key}" };
   const p = provider(options);
   let calls = 0;
   t.mock.method(secrets, "get", async (service: string, name: string) => {
@@ -67,8 +68,12 @@ test("Gemini Developer API resolves the saved key for chat and speech without mu
     return Buffer.from("fixture");
   });
   const live = runtimeModel(model, { providers: [p] });
-  assert.equal(live.options.secret, options.secret);
-  assert.ok(await createModel(options, { model: "gemini-3.5-flash" }));
+  assert.equal(live.options.apiKey, options.apiKey);
+  assert.ok(
+    await createModel(await resolveCredentials(options), {
+      model: "gemini-3.5-flash",
+    }),
+  );
   const sdk = new GoogleGenAI({ apiKey: "fixture" });
   t.mock.method(Object.getPrototypeOf(sdk.live), "connect", async () => ({
     close() {},
@@ -77,7 +82,7 @@ test("Gemini Developer API resolves the saved key for chat and speech without mu
   session.stop();
   assert.equal(calls, 2);
   assert.deepEqual(p.options, options);
-  assert.equal(live.options.apiKey, undefined);
+  assert.equal(live.options.apiKey, options.apiKey);
 });
 
 test(

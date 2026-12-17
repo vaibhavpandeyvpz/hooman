@@ -1,3 +1,4 @@
+import { resolveCredentials } from "../../secrets/config.js";
 import { randomBytes } from "node:crypto";
 import type {
   OAuthClientInformationMixed,
@@ -126,9 +127,13 @@ export class HoomanMcpOAuthProvider implements OAuthClientProvider {
   > {
     const oauth = this.options.transport.oauth;
     if (oauth?.clientId) {
+      const credentials = await resolveCredentials({
+        clientId: oauth.clientId,
+        clientSecret: oauth.clientSecret,
+      });
       return {
-        client_id: oauth.clientId,
-        client_secret: oauth.clientSecret,
+        client_id: credentials.clientId,
+        client_secret: credentials.clientSecret,
       };
     }
     const entry = await this.store.get(this.key);

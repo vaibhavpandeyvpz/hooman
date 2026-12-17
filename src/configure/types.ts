@@ -68,6 +68,7 @@ export type Notice = {
 };
 
 export type PromptState = {
+  credential?: boolean;
   title: string;
   label: string;
   initialValue?: string;

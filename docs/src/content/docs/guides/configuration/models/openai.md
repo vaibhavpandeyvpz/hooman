@@ -3,6 +3,8 @@ title: OpenAI
 description: Configure the openai provider — options, reasoning, and example configs.
 ---
 
+Examples use [OS secret references](/hooman/guides/credentials/#use-secrets-in-configuration). Create the named entries first or substitute your own references.
+
 Runtime provider id: `openai`. Defaults to the OpenAI Responses API.
 
 ## Provider options
@@ -32,7 +34,7 @@ Reasoning controls only apply to the Responses API (`api: "responses"`):
   "name": "OpenAI",
   "provider": "openai",
   "options": {
-    "apiKey": "sk-..."
+    "apiKey": "${secret:openai:api-key}"
   }
 }
 ```
@@ -42,7 +44,7 @@ Reasoning controls only apply to the Responses API (`api: "responses"`):
   "name": "OpenAI Reasoning",
   "provider": "openai",
   "options": {
-    "apiKey": "sk-...",
+    "apiKey": "${secret:openai:api-key}",
     "reasoning": { "effort": "high", "summary": "detailed" }
   }
 }
@@ -66,7 +68,7 @@ Chat Completions mode against an OpenAI-compatible proxy that doesn't implement 
   "name": "OpenAI Proxy",
   "provider": "openai",
   "options": {
-    "apiKey": "sk-...",
+    "apiKey": "${secret:openai:api-key}",
     "baseURL": "https://litellm.internal/v1",
     "api": "chat"
   }

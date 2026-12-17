@@ -5,6 +5,8 @@ description: The ~/.hooman layout and config.json shape, with a guide to every c
 
 Hooman stores its data under `~/.hooman/` (or `$HOOMAN_HOME` when set). The main file is `config.json`: a single top-level `name`, plus one section per configuration area, each covered in its own page below.
 
+Use [credential references](/hooman/guides/credentials/#use-secrets-in-configuration) such as `${secret:openai:api-key}` to keep values in the OS credential store. Create the matching entry with `hooman secret create openai:api-key` or use **Copy reference** in VS Code.
+
 ## First-run setup
 
 When `~/.hooman/config.json` is missing, the CLI (`hooman` / `hooman setup`) and the VS Code chat panel open a shared **setup** wizard: pick an inference provider, validate it (list models), pick a search provider, validate it (test search), then write `config.json` with that provider's available chat LLMs. Prefer setup for creating the file; use `hooman config`, chat `/config`, or VS Code **Open Settings…** afterward for advanced edits (MCP, skills, prompts, tools, extra models).

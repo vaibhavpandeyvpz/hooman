@@ -67,6 +67,38 @@ List and search print qualified names only. Create rejects duplicates. Update re
 `hooman passwd delete work/calendar` and `hooman secret delete staging:deploy_token` delete immediately without a confirmation prompt. Removing the local entry does not revoke the login or token at its provider.
 :::
 
+## Use secrets in configuration
+
+Run `hooman secret create openai:api-key` and enter the key at the hidden prompt. Enter `${secret:openai:api-key}` in the credential field. In VS Code, open **Hooman: Manage passwords and secrets**, choose **Secrets**, then **Copy reference**. Paste the reference into setup, settings or JSON. A bare CLI name like `github_token` uses the reference `${secret:secret:github_token}`.
+
+In `config.json`, put the reference directly in the credential field. For example, an OpenAI provider can use `"options": {"apiKey": "${secret:openai:api-key}"}`.
+
+| Location | Supported fields |
+| --- | --- |
+| Model provider options | `apiKey`, `headers` values, `hfToken`, Bedrock `accessKeyId`, `secretAccessKey` and `sessionToken` where supported |
+| Web search | Each keyed provider's `apiKey`, including LiteLLM virtual keys |
+| Voice | Reuses the selected provider's credentials. Direct transcription models use `apiKey` too. |
+| MCP stdio | Each `env` value, for example `"TOKEN": "${secret:demo:token}"` |
+| MCP HTTP and SSE | Each `headers` value, plus `oauth.clientId` and `oauth.clientSecret` |
+
+For example, after creating `demo:token`, a remote entry in `mcp.json` can combine a literal prefix with the reference.
+
+```json
+{
+  "mcpServers": {
+    "demo": {
+      "type": "streamable-http",
+      "url": "https://example.com/mcp",
+      "headers": { "Authorization": "Bearer ${secret:demo:token}" }
+    }
+  }
+}
+```
+
+Literal credentials still work and are saved as plaintext. References use the OS store of the account running Hooman. Use names without braces. Missing or invalid references fail when used. Check `hooman secret list`, rotate with `hooman secret update service:name`, then reconnect or restart the affected client. Commands, arguments, URLs, paths and arbitrary settings do not expand references.
+
+**Review project overlays and destinations before running Hooman.** A configured provider or MCP server receives the resolved value. Only use references with trusted endpoints and subprocesses. Keep credentials out of command lines, URLs and version control.
+
 ## Fill a field by name
 
 In [Agent mode](/hooman/guides/modes/agent/), identify the account, destination and stopping point. For example:

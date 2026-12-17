@@ -55,6 +55,13 @@ async function perform(action: VaultAction): Promise<VaultResult> {
         })),
       };
     }
+    case "reference": {
+      if (password || /[{}]/.test(action.name)) throw new Error();
+      await vscode.env.clipboard.writeText("${secret:" + action.name + "}");
+      return {
+        notice: "Copied the config reference. The secret stays in the vault.",
+      };
+    }
     case "copy": {
       const value = await run([store, "get", "--", action.name]);
       if (!value) throw new Error();

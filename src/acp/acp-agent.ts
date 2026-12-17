@@ -1,3 +1,4 @@
+import { resolveCredentials } from "../core/secrets/config.js";
 import { VoiceController } from "../core/voice/controller.js";
 import type { VoiceEvent } from "../core/voice/types.js";
 import { setSessionTitle } from "../core/state/session-title.js";
@@ -1432,7 +1433,7 @@ export class HoomanAcpAgent {
       const resolved = rec.config.llm;
       const provider = await modelProviders[resolved.provider]!();
       rec.agent.model = await provider.create(
-        resolved.providerOptions,
+        await resolveCredentials(resolved.providerOptions),
         await resolveEffectiveLlmOptions(resolved),
       );
       rec.metadata = await resolveLlmMetadata(

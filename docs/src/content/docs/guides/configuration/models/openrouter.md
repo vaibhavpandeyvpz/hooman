@@ -3,6 +3,8 @@ title: OpenRouter
 description: Configure the openrouter provider — options, reasoning, and example configs.
 ---
 
+Examples use [OS secret references](/hooman/guides/credentials/#use-secrets-in-configuration). Create the named entries first or substitute your own references.
+
 Runtime provider id: `openrouter`. Uses the openai-compatible adapter, so reasoning streams for reasoning models.
 
 ## Provider options
@@ -27,7 +29,7 @@ Model names are usually provider-qualified ids such as `anthropic/claude-sonnet-
   "name": "OpenRouter",
   "provider": "openrouter",
   "options": {
-    "apiKey": "sk-or-..."
+    "apiKey": "${secret:openrouter:api-key}"
   }
 }
 ```
@@ -50,7 +52,7 @@ With reasoning enabled on a reasoning model:
   "name": "OpenRouter Reasoning",
   "provider": "openrouter",
   "options": {
-    "apiKey": "sk-or-...",
+    "apiKey": "${secret:openrouter:api-key}",
     "reasoning": { "effort": "high" }
   }
 }

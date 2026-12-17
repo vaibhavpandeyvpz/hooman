@@ -194,7 +194,27 @@ export default function VaultView() {
                                 .join(" · ")}
                             </div>
                           </div>
-                          <div class="flex items-center gap-1">
+                          <div class="flex flex-wrap items-center gap-1">
+                            <Show
+                              when={
+                                store() === "secret" && !/[{}]/.test(row.name)
+                              }
+                            >
+                              <button
+                                class="btn btn-secondary py-1"
+                                title="Copy a config reference without reading the secret"
+                                disabled={busy()}
+                                onClick={() =>
+                                  send({
+                                    type: "reference",
+                                    store: "secret",
+                                    name: row.name,
+                                  })
+                                }
+                              >
+                                <Copy size={12} /> Copy reference
+                              </button>
+                            </Show>
                             <button
                               class="btn btn-secondary py-1"
                               title={"Copy " + noun() + " to system clipboard"}

@@ -1,3 +1,4 @@
+import { resolveCredentials } from "../secrets/config.js";
 import { observationPlugin } from "./observations.js";
 import {
   Agent,
@@ -247,7 +248,7 @@ export async function create(
     return resolved;
   }
 
-  function createLiveModel(name?: string) {
+  async function createLiveModel(name?: string) {
     const current = resolveLiveLlm(name);
     const provider = providerCache.get(current.provider);
     if (!provider) {
@@ -256,7 +257,7 @@ export async function create(
     const effectiveName =
       name ?? config.resolvedLlms.find((entry) => entry.default)?.name;
     return provider.create(
-      current.providerOptions,
+      await resolveCredentials(current.providerOptions),
       (effectiveName ? effectiveOptions.get(effectiveName) : undefined) ??
         current.llmOptions,
     );

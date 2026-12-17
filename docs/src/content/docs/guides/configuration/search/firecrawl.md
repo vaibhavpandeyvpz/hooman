@@ -3,6 +3,8 @@ title: Firecrawl
 description: Configure the firecrawl search provider — options and an example config.
 ---
 
+Examples use [OS secret references](/hooman/guides/credentials/#use-secrets-in-configuration). Create the named entries first or substitute your own references.
+
 Runtime provider id: `firecrawl`. Uses [Firecrawl](https://www.firecrawl.dev)'s search-with-scrape, returning markdown-derived snippets.
 
 ## Options
@@ -22,7 +24,7 @@ Firecrawl supports `count` (`limit`) and `freshness`/`start_date`/`end_date` (ma
   "search": {
     "enabled": true,
     "provider": "firecrawl",
-    "firecrawl": { "apiKey": "fc-..." }
+    "firecrawl": { "apiKey": "${secret:firecrawl:api-key}" }
   }
 }
 ```

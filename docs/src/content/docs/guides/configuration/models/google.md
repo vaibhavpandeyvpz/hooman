@@ -3,6 +3,8 @@ title: Google
 description: Configure the google provider — options, reasoning, and example configs.
 ---
 
+Examples use [OS secret references](/hooman/guides/credentials/#use-secrets-in-configuration). Create the named entries first or substitute your own references.
+
 Runtime provider id: `google`. Talks to the Gemini API.
 
 ## Provider options
@@ -10,8 +12,7 @@ Runtime provider id: `google`. Talks to the Gemini API.
 | Field       | Type   | Notes                                                                              |
 | ----------- | ------ | ---------------------------------------------------------------------------------- |
 | `auth`      | string | Use `apiKey` for the Gemini Developer API or `adc` for Vertex AI.                  |
-| `secret`    | string | A [Hooman secret](/hooman/guides/credentials/) such as `gemini:api-key`.           |
-| `apiKey`    | string | An alternative to `secret`. Never set both.                                        |
+| `apiKey`    | string | A key or a reference such as `${secret:gemini:api-key}`.                                        |
 | `project`   | string | Google Cloud project ID. Required for ADC.                                         |
 | `location`  | string | Optional Vertex AI location.                                                       |
 | `reasoning` | object | Optional. See [Reasoning](/hooman/guides/configuration/models/#reasoning-options). |
@@ -20,13 +21,13 @@ Normalized `maxTokens` on the LLM entry is mapped internally to the SDK's `maxOu
 
 ## Gemini Live transcription
 
-Select a saved Google provider by name in [voice settings](/hooman/guides/voice/#choose-a-transcription-model). For Vertex AI, configure Application Default Credentials and set `auth` to `adc` with a project ID. Omit both `apiKey` and `secret` for ADC. For the Gemini Developer API, save a key with `hooman secret create gemini:api-key` and use the provider entry below. Google Cloud Speech-to-Text V2 is a separate transcription option.
+Select a saved Google provider by name in [voice settings](/hooman/guides/voice/#choose-a-transcription-model). For Vertex AI, configure Application Default Credentials and set `auth` to `adc` with a project ID. Omit `apiKey` for ADC. For the Gemini Developer API, save a key with `hooman secret create gemini:api-key` and use the provider entry below. Google Cloud Speech-to-Text V2 is a separate transcription option.
 
 ```json
 {
   "name": "Gemini",
   "provider": "google",
-  "options": { "auth": "apiKey", "secret": "gemini:api-key" }
+  "options": { "auth": "apiKey", "apiKey": "${secret:gemini:api-key}" }
 }
 ```
 
@@ -41,7 +42,7 @@ Setting `reasoning.effort` enables Gemini thinking (`thinkingConfig: { includeTh
   "name": "Google",
   "provider": "google",
   "options": {
-    "apiKey": "..."
+    "apiKey": "${secret:gemini:api-key}"
   }
 }
 ```
@@ -65,7 +66,7 @@ With thinking enabled:
   "name": "Google Thinking",
   "provider": "google",
   "options": {
-    "apiKey": "...",
+    "apiKey": "${secret:gemini:api-key}",
     "reasoning": { "effort": "high" }
   }
 }

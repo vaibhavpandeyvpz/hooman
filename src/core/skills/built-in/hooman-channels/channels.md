@@ -91,6 +91,8 @@ Use cron_add_job with schedule "*/15 * * * *" and prompt "Check failed builds an
 
 ## Jira
 
+Create the named Hooman secrets before connecting or use existing references. Omit the webhook secret if signature verification is unused.
+
 ```json
 {
   "jira": {
@@ -100,10 +102,10 @@ Use cron_add_job with schedule "*/15 * * * *" and prompt "Check failed builds an
     "env": {
       "JIRA_HOST": "https://your-domain.atlassian.net",
       "JIRA_EMAIL": "you@example.com",
-      "JIRA_API_TOKEN": "...",
+      "JIRA_API_TOKEN": "${secret:jira:api-token}",
       "JIRA_WEBHOOK_HOST": "127.0.0.1",
       "JIRA_WEBHOOK_PORT": "6543",
-      "JIRA_WEBHOOK_SECRET": "..."
+      "JIRA_WEBHOOK_SECRET": "${secret:jira:webhook}"
     }
   }
 }

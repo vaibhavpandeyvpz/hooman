@@ -247,7 +247,25 @@ test("custom models and provider destinations are validated before starting capt
   }
 });
 
-test("named openai gateways never inherit the direct OpenAI secret", () => {
+test("direct transcription uses apiKey and rejects unsupported credential fields", () => {
+  for (const provider of ["openai", "deepgram"] as const) {
+    const [model] = saveTranscription([], newTranscription(provider));
+    assert.equal(model!.options.apiKey, "${secret:" + provider + ":api-key}");
+    assert.throws(
+      () =>
+        resolveTranscription(
+          {
+            ...model!,
+            options: { ...model!.options, secret: "service:key" },
+          },
+          [],
+        ),
+      /Unsupported transcription option/,
+    );
+  }
+});
+
+test("named openai gateways never inherit the direct OpenAI API key", () => {
   const saved = {
     name: "openai",
     provider: "openai",
@@ -258,7 +276,7 @@ test("named openai gateways never inherit the direct OpenAI secret", () => {
   const [proxy] = saveTranscription([], gateway);
   assert.equal(resolveTranscription(direct!, [saved]).kind, "openai");
   assert.equal(resolveTranscription(proxy!, [saved]).kind, "litellm");
-  assert.equal(resolveTranscription(proxy!, [saved]).options.secret, undefined);
+  assert.equal(resolveTranscription(proxy!, [saved]).options.apiKey, undefined);
 });
 
 test("voice configuration examples match the defaults and parse in global config", async (t) => {

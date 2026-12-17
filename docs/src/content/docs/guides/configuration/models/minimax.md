@@ -3,6 +3,8 @@ title: MiniMax
 description: Configure the minimax provider — options, reasoning, and example configs.
 ---
 
+Examples use [OS secret references](/hooman/guides/credentials/#use-secrets-in-configuration). Create the named entries first or substitute your own references.
+
 Runtime provider id: `minimax`. Served through the AI SDK Anthropic adapter (`@ai-sdk/anthropic` via the Strands `VercelModel`), because it reads token usage from the stream's final `message_delta` — MiniMax reports `input_tokens: 0` in `message_start`, which the native Anthropic model would trust.
 
 ## Provider options
@@ -25,7 +27,7 @@ Providing `reasoning` enables MiniMax's adaptive thinking (`thinking: { type: "a
   "name": "MiniMax",
   "provider": "minimax",
   "options": {
-    "apiKey": "..."
+    "apiKey": "${secret:minimax:api-key}"
   }
 }
 ```
@@ -50,7 +52,7 @@ Through a LiteLLM gateway, with reasoning display:
   "name": "MiniMax via LiteLLM",
   "provider": "minimax",
   "options": {
-    "apiKey": "...",
+    "apiKey": "${secret:minimax:api-key}",
     "baseURL": "https://litellm.internal/anthropic",
     "reasoning": { "effort": "high", "display": "summarized" }
   }

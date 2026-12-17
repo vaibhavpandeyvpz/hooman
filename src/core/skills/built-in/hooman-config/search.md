@@ -8,25 +8,25 @@
     "enabled": true,
     "provider": "duckduckgo",
     "brave": {
-      "apiKey": "..."
+      "apiKey": "${secret:brave:api-key}"
     },
     "duckduckgo": {},
     "exa": {
-      "apiKey": "..."
+      "apiKey": "${secret:exa:api-key}"
     },
     "firecrawl": {
-      "apiKey": "..."
+      "apiKey": "${secret:firecrawl:api-key}"
     },
     "litellm": {
       "baseURL": "https://your-litellm-host",
-      "apiKey": "sk-...",
+      "apiKey": "${secret:litellm:api-key}",
       "tool": "perplexity-search"
     },
     "serper": {
-      "apiKey": "..."
+      "apiKey": "${secret:serper:api-key}"
     },
     "tavily": {
-      "apiKey": "..."
+      "apiKey": "${secret:tavily:api-key}"
     }
   }
 }

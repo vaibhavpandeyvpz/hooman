@@ -11,7 +11,7 @@ export function runtimeModel(
   if (
     resolved.kind === "local" ||
     resolved.kind === "google-cloud" ||
-    resolved.options.secret
+    resolved.options.apiKey
   )
     return resolved;
   const saved = providers.find((p) => p.name === model.provider);
@@ -42,10 +42,6 @@ export function runtimeModel(
       ...resolved,
       options: { ...resolved.options, auth: "adc", project, location },
     };
-  }
-  if (saved.provider === "google" && saved.options.secret) {
-    resolved.options.secret = saved.options.secret;
-    return resolved;
   }
   const { apiKey } = saved.options;
   if (apiKey) resolved.options.apiKey = apiKey;

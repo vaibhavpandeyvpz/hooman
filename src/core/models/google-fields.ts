@@ -1,13 +1,6 @@
 // Shared by the terminal and VS Code settings editors.
 export const googleFields = [
   {
-    key: "secret",
-    label: "Google API key secret",
-    kind: "string",
-    placeholder: "gemini:api-key",
-    note: "Hooman secret name for the Gemini Developer API. Leave the inline API key blank.",
-  },
-  {
     key: "project",
     label: "Vertex AI project ID",
     kind: "string",

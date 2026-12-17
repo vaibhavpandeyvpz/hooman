@@ -3,6 +3,8 @@ title: LiteLLM
 description: Configure the litellm search provider — options and an example config.
 ---
 
+Examples use [OS secret references](/hooman/guides/credentials/#use-secrets-in-configuration). Create the named entries first or substitute your own references.
+
 Runtime provider id: `litellm`. Routes search through a [LiteLLM](https://www.litellm.ai) proxy's `/v1/search/<tool>` endpoint — useful for centralizing search credentials/routing behind a gateway you already run for models.
 
 ## Options
@@ -26,7 +28,7 @@ LiteLLM supports `count` (`max_results`) and `country`. `freshness`, `start_date
     "provider": "litellm",
     "litellm": {
       "baseURL": "https://litellm.internal",
-      "apiKey": "sk-litellm-...",
+      "apiKey": "${secret:litellm:api-key}",
       "tool": "tavily_search"
     }
   }

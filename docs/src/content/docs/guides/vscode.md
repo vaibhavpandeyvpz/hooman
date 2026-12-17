@@ -43,7 +43,7 @@ Install it from the **[VS Code Marketplace](https://marketplace.visualstudio.com
 - **Hooman: New Chat** — start a fresh session (new tab) in the chat panel.
 - **Hooman: Open Session…** — opens the Sessions overlay: saved sessions grouped by day, searchable, ongoing marked, click-to-open, per-session delete.
 - **Hooman: Open settings…** — choose the configuration editor, MCP editor, instructions, skills manager or credential manager.
-- **Hooman: Manage passwords and secrets** — search, add, edit, copy or delete [saved credentials](/hooman/guides/credentials/#manage-entries-in-vs-code).
+- **Hooman: Manage passwords and secrets** — search, add, edit, copy or delete [saved credentials](/hooman/guides/credentials/#manage-entries-in-vs-code). Under **Secrets**, use **Copy reference** to paste `${secret:service:name}` into a credential field in setup, configuration or MCP settings. **Copy secret** copies the actual value.
 - **Add to Hooman Chat** / **Add to New Hooman Chat** — Explorer context-menu commands that send the selected file(s) into the current or a new chat tab.
 - **Add Selection to Hooman Chat** / **Add Selection to New Hooman Chat** — editor context-menu commands (shown when text is selected) that send the selection into the current or a new chat tab.
 - **Hooman: Show Output Channel** — opens the "Hooman" output channel with the agent's logs.

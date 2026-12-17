@@ -3,6 +3,8 @@ title: Models
 description: BYOK providers, local llama.cpp & MLX, and custom inference endpoints — shared config shape for the full stack.
 ---
 
+Use [credential references](/hooman/guides/credentials/#use-secrets-in-configuration) such as `${secret:openai:api-key}` to keep values in the OS credential store. Create the matching entry with `hooman secret create openai:api-key` or use **Copy reference** in VS Code.
+
 Hooman is **bring-your-own-model** by design: local llama.cpp / MLX with no API keys, hosted providers with your keys, or OpenAI-compatible `baseUrl`s pointed at private gateways and vLLM clusters. First-run [setup](/hooman/guides/cli/#hooman-setup) (CLI and VS Code) validates one provider and writes its available chat LLMs into `config.json`. That file splits model configuration into reusable `providers` (credentials and provider-level options) and `llms` (named model presets that reference a provider by name). Each provider page below covers its `options` fields, reasoning support, and example configs.
 
 ## Supported providers
@@ -30,7 +32,7 @@ Hooman is **bring-your-own-model** by design: local llama.cpp / MLX with no API 
   "name": "MiniMax",
   "provider": "minimax",
   "options": {
-    "apiKey": "..."
+    "apiKey": "${secret:minimax:api-key}"
   }
 }
 ```

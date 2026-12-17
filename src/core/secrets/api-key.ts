@@ -4,11 +4,14 @@ export async function readApiKey(reference: string) {
     import("./reference.js"),
   ]);
   const parts = secretParts.safeParse(reference.split(":"));
-  if (!parts.success) throw Error("Invalid API key secret reference.");
-  const bytes = await secrets.get(...parts.data);
+  if (!parts.success)
+    throw Error("Invalid credential reference. Expected service:name.");
+  const bytes = await secrets.get(...parts.data).catch(() => {
+    throw Error("Cannot access Hooman secrets. Check the OS credential store.");
+  });
   try {
-    const key = bytes?.toString("utf8").trim();
-    if (!key) throw Error("API key unavailable. Check Hooman secrets.");
+    const key = bytes?.toString("utf8");
+    if (!key) throw Error("Credential unavailable. Check hooman secret list.");
     return key;
   } finally {
     bytes?.fill(0);

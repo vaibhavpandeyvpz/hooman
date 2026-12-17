@@ -1,3 +1,5 @@
+const credentialHint =
+  "Use ${secret:service:name} or a literal. Choose Copy reference in Hooman: Manage passwords and secrets.";
 import {
   Section,
   Drawer,
@@ -641,6 +643,7 @@ function SearchSettings(props: { search: SearchSettingsState }) {
         </Field>
         <Show when={provider() !== "duckduckgo"}>
           <Field
+            note={credentialHint}
             label={provider() === "litellm" ? "Virtual key" : "API key"}
             error={
               !key().trim() ? "Enter a key to apply this provider." : undefined
@@ -965,13 +968,9 @@ function ProviderDrawer(props: {
     if (kind() === "google") {
       const adc = draft().auth?.trim() === "adc";
       const apiKey = draft().apiKey?.trim();
-      const secret = draft().secret?.trim();
       if (adc && !draft().project?.trim())
         next.project = "Enter a Vertex AI project for ADC.";
-      if (adc && (apiKey || secret))
-        next.auth = "Clear the API key and secret to use ADC.";
-      if (!adc && secret && apiKey)
-        next.secret = "Choose either a secret or an inline API key.";
+      if (adc && apiKey) next.auth = "Clear the API key to use ADC.";
     }
     for (const field of PROVIDER_FIELD_DEFINITIONS[kind()] ?? []) {
       const value = (draft()[field.key] ?? "").trim();
@@ -1043,7 +1042,15 @@ function ProviderDrawer(props: {
           {(field) => (
             <Field
               label={field.label}
-              note={field.note}
+              note={[
+                field.note,
+                (field.sensitive ||
+                  field.key === "headers" ||
+                  field.key === "accessKeyId") &&
+                  credentialHint,
+              ]
+                .filter(Boolean)
+                .join(" ")}
               error={errors()[field.key]}
             >
               <input
@@ -1395,7 +1402,7 @@ function McpDrawer(props: {
             <Field
               label="Environment variables"
               error={errors().env}
-              note='JSON object with string values, e.g. {"API_KEY":"...","DEBUG":"1"}.'
+              note='JSON object with string values, e.g. {"API_KEY":"${secret:demo:token}","DEBUG":"1"}.'
             >
               <input
                 class={inputClassFor(errors().env)}
@@ -1467,7 +1474,7 @@ function RemoteFields(props: {
           <Field
             label="Headers"
             error={props.errors.headers}
-            note='JSON object of request headers, e.g. {"Authorization":"Bearer ..."}'
+            note='JSON object of request headers, e.g. {"Authorization":"Bearer ${secret:demo:token}"}'
           >
             <input
               class={inputClassFor(props.errors.headers)}
@@ -1507,7 +1514,7 @@ function RemoteFields(props: {
               description="Used when the remote server requires explicit OAuth client details."
             >
               <div class="grid gap-3 md:grid-cols-2">
-                <Field label="OAuth client ID">
+                <Field label="OAuth client ID" note={credentialHint}>
                   <input
                     class={inputClass}
                     value={props.draft.clientId ?? ""}
@@ -1519,7 +1526,7 @@ function RemoteFields(props: {
                     }
                   />
                 </Field>
-                <Field label="OAuth client secret">
+                <Field label="OAuth client secret" note={credentialHint}>
                   <input
                     type="password"
                     autocomplete="off"

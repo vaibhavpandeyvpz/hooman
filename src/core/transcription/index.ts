@@ -1,3 +1,4 @@
+import { resolveCredentials } from "../secrets/config.js";
 import type { Kind, ResolvedTranscription } from "./settings.js";
 import type { TranscriptionContext, TranscriptionProvider } from "./types.js";
 
@@ -20,11 +21,7 @@ export async function createTranscription(
 ) {
   const provider = await transcriptionProviders[model.kind]();
   context.signal.throwIfAborted();
-  const { secret, ...options } = model.options;
-  if (secret) {
-    const { readApiKey } = await import("../secrets/api-key.js");
-    options.apiKey = await readApiKey(secret);
-    context.signal.throwIfAborted();
-  }
+  const options = await resolveCredentials(model.options);
+  context.signal.throwIfAborted();
   return provider.create(options, context);
 }

@@ -3,6 +3,8 @@ title: Azure
 description: Configure the azure provider — options, reasoning, and example configs.
 ---
 
+Examples use [OS secret references](/hooman/guides/credentials/#use-secrets-in-configuration). Create the named entries first or substitute your own references.
+
 Runtime provider id: `azure`. Uses the Vercel AI SDK `@ai-sdk/azure` provider to reach Azure OpenAI.
 
 ## Provider options
@@ -31,7 +33,7 @@ Reasoning is forwarded to the Azure OpenAI Responses API; only reasoning-capable
   "provider": "azure",
   "options": {
     "resourceName": "my-resource",
-    "apiKey": "...",
+    "apiKey": "${secret:azure:api-key}",
     "apiVersion": "2024-10-21"
   }
 }
@@ -56,7 +58,7 @@ With reasoning summaries on a reasoning-capable deployment:
   "provider": "azure",
   "options": {
     "resourceName": "my-resource",
-    "apiKey": "...",
+    "apiKey": "${secret:azure:api-key}",
     "reasoning": { "effort": "medium", "summary": "detailed" }
   }
 }

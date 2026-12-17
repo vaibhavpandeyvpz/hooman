@@ -414,6 +414,7 @@ export const PROVIDER_FIELD_DEFINITIONS: Record<
     {
       key: "accessKeyId",
       label: "Access key ID",
+      sensitive: true,
       kind: "string",
     },
     {
@@ -810,7 +811,7 @@ export const MCP_STDIO_FIELDS = [
   {
     key: "env",
     label: "Environment variables",
-    placeholder: '{"API_KEY":"..."}',
+    placeholder: '{"API_KEY":"${secret:demo:token}"}',
   },
   {
     key: "cwd",
@@ -825,7 +826,7 @@ export const MCP_REMOTE_BASE_FIELDS = [
   {
     key: "headers",
     label: "Headers",
-    placeholder: '{"Authorization":"Bearer ..."}',
+    placeholder: '{"Authorization":"Bearer ${secret:demo:token}"}',
   },
   {
     key: "oauthEnabled",

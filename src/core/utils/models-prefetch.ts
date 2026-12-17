@@ -1,3 +1,4 @@
+import { resolveCredentials } from "../secrets/config.js";
 /**
  * Prefetch model ids from provider-specific list endpoints (or curated
  * local defaults). Used by VS Code onboarding and available to other
@@ -225,6 +226,7 @@ const CURATED_DISPLAY_NAMES: Partial<
 export async function prefetchProviderModels(
   options: PrefetchModelsOptions,
 ): Promise<PrefetchedModel[]> {
+  options = await resolveCredentials(options);
   const preferred =
     options.preferredModel?.trim() ||
     DEFAULT_PREFETCH_MODEL_BY_PROVIDER[options.provider];
@@ -613,14 +615,17 @@ async function listGoogleModels(
   if (!apiKey) {
     throw new Error("API key is required.");
   }
-  const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models`;
   const json = await fetchJson<{
     models?: Array<{
       name?: string;
       displayName?: string;
       supportedGenerationMethods?: string[];
     }>;
-  }>(url, { headers: { Accept: "application/json" }, signal });
+  }>(url, {
+    headers: { "x-goog-api-key": apiKey, Accept: "application/json" },
+    signal,
+  });
   const rows = Array.isArray(json.models) ? json.models : [];
   return rows
     .map((row) => {
@@ -688,10 +693,7 @@ async function fetchJson<T>(
       signal: controller.signal,
     });
     if (!response.ok) {
-      const body = await response.text().catch(() => "");
-      throw new Error(
-        `Model list failed (${response.status})${body ? `: ${body.slice(0, 200)}` : ""}`,
-      );
+      throw new Error(`Model list failed (${response.status})`);
     }
     return (await response.json()) as T;
   } finally {

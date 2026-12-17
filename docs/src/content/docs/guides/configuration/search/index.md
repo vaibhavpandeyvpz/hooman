@@ -5,6 +5,8 @@ description: Enable web search and pick a provider for the built-in web_search t
 
 Hooman ships a `web_search` tool that normalizes results from a single configured search provider. First-run [setup](/hooman/guides/cli/#hooman-setup) asks you to pick a search provider (DuckDuckGo needs no API key; others are validated with a test search) and writes the `search` block into `config.json`. Search is controlled by that block. Each provider page below covers its config options and one example config.
 
+Use [OS secret references](/hooman/guides/credentials/#use-secrets-in-configuration) in any search API key, including LiteLLM virtual keys. For example, run `hooman secret create brave:api-key` and set `search.brave.apiKey` to `${secret:brave:api-key}`.
+
 ## Supported providers
 
 | Provider                                                      | Runtime id   |

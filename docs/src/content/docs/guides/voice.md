@@ -9,6 +9,8 @@ Speak a request in an interactive CLI chat or a local VS Code window. Hooman sta
 By default, Hooman reads short replies aloud and can send the foreground app, window title and focused-window screenshots to your chat model. To turn these off, set `readback`, `foreground` and `screenshot` to `false` in [global configuration](#global-configuration). The microphone stays off until you start it.
 :::
 
+Saved providers can use references such as `${secret:openai:api-key}` in their API key or AWS credential fields. Direct transcription models use `apiKey` too. Keep `credentialsFile` as a file path.
+
 ## Try it first
 
 1. Open `hooman chat` or the Hooman chat panel in VS Code. Type **`/voice test`** to transcribe one utterance without submitting a task. The first local test downloads about 259 MB. If you selected a cloud provider, the test sends audio to that service.
@@ -48,14 +50,14 @@ For a custom model, select **Custom folder** and set `modelDir` to an absolute d
 
 ### Cloud recognition
 
-Cloud providers receive microphone audio, including during `/voice test`. Use [saved credentials](/hooman/guides/credentials/) for keys. For example, run `hooman secret create deepgram:api-key` and enter the key at the prompt. Put only the reference in `options.secret`.
+Cloud providers receive microphone audio, including during `/voice test`. Use [saved credentials](/hooman/guides/credentials/) for keys. For example, run `hooman secret create deepgram:api-key` and enter the key at the prompt. Set `options.apiKey` to `${secret:deepgram:api-key}`.
 
 | Provider                       | How to configure it                                                                                                                                                                                                                                           |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Google Cloud Speech-to-Text V2 | Choose `google-cloud` and enter a project. Defaults are `global`, `long` and `en-US`. Leave `credentialsFile` blank for Application Default Credentials or supply a service account JSON path.                                                                |
 | Gemini Live                    | Select a saved [Google provider](/hooman/guides/configuration/models/google/) using Vertex AI or the Gemini Developer API. The default is `gemini-3.5-transcribe-live`.                                                                                       |
-| OpenAI                         | Choose a saved direct OpenAI provider or use `openai` with `secret` set to `openai:api-key`. The default is `gpt-live-transcribe`.                                                                                                                            |
-| Deepgram                       | Choose `deepgram` with `secret` set to `deepgram:api-key`. Defaults are `nova-3` and `multi`.                                                                                                                                                                 |
+| OpenAI                         | Choose a saved direct OpenAI provider or use `openai` with `apiKey` set to `${secret:openai:api-key}`. The default is `gpt-live-transcribe`.                                                                                                                            |
+| Deepgram                       | Choose `deepgram` with `apiKey` set to `${secret:deepgram:api-key}`. Defaults are `nova-3` and `multi`.                                                                                                                                                                 |
 | Amazon Nova Sonic              | Select a saved [Bedrock provider](/hooman/guides/configuration/models/bedrock/) with a region and signing credentials. The default is `amazon.nova-2-5-sonic`. Hooman uses the user transcript and discards generated replies, which can still incur charges. |
 | LiteLLM                        | Select a saved OpenAI-compatible provider with a proxy URL. Enter the deployment alias as `model`. Set `transport` to `live` for streaming captions or `file` for a WAV upload after each utterance.                                                          |
 

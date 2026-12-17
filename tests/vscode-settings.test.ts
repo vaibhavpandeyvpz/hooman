@@ -48,7 +48,7 @@ test("webview messages support structured cloning", async (t) => {
         {
           name: "Notes",
           provider: "openai",
-          options: { secret: "openai:api-key" },
+          options: { apiKey: "${secret:openai:api-key}" },
           default: false,
         },
       ];

@@ -7,6 +7,8 @@ description: Read and update Hooman's own ~/.hooman/config.json and instructions
 
 Use this skill when the user asks you to inspect, explain, or change Hooman's own `config.json` or `instructions.md`.
 
+Prefer `${secret:service:name}` in credential fields. Type the reference directly or use **Copy reference** in VS Code. Never use `secret get` to populate config. Verify the destination and preserve existing references. Keep values out of chat, logs, URLs and arguments. Supported fields include provider `apiKey`, `headers` values, `hfToken`, AWS `accessKeyId`, `secretAccessKey` and `sessionToken`, and search `apiKey`.
+
 ## Source Of Truth
 
 - Hooman stores user data under `~/.hooman` unless `HOOMAN_HOME` overrides it.
