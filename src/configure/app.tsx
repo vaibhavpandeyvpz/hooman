@@ -1764,11 +1764,15 @@ export function ConfigureApp({
     const defaultLlm = config.llms.find((m) => m.default) ?? config.llms[0];
     const items: MenuItem[] = [
       {
+        section: "Preferences",
         label: "General",
+        summary: "Name, prompts and tools",
         value: () => setScreen({ kind: "config-general" }),
       },
       {
-        label: "Instructions • edit instructions.md",
+        section: "Preferences",
+        label: "Instructions",
+        summary: "Edit instructions.md",
         value: () => {
           try {
             const path = instructionsMdPath();
@@ -1787,19 +1791,27 @@ export function ConfigureApp({
         },
       },
       {
-        label: defaultLlm ? `Models • ${defaultLlm.name}` : "Models",
+        section: "AI and voice",
+        label: "Models",
+        summary: defaultLlm?.name ?? "Choose a model",
         value: () => setScreen({ kind: "config" }),
       },
       {
-        label: "Voice • " + config.defaultTranscription.name,
+        section: "AI and voice",
+        label: "Voice",
+        summary: config.defaultTranscription.name,
         value: () => setScreen({ kind: "config-voice" }),
       },
       {
-        label: `MCP servers • ${mcpServers.length} configured`,
+        section: "Integrations",
+        label: "MCP servers",
+        summary: mcpServers.length + " configured",
         value: () => setScreen({ kind: "mcp" }),
       },
       {
-        label: `Skills • ${installedSkills.length} installed`,
+        section: "Integrations",
+        label: "Skills",
+        summary: installedSkills.length + " installed",
         value: () => setScreen({ kind: "skills" }),
       },
       {
@@ -1827,7 +1839,9 @@ export function ConfigureApp({
     const totalPrompts = Object.keys(configData.prompts).length;
     const items: MenuItem[] = [
       {
-        label: `Name • ${configData.name}`,
+        section: "Assistant",
+        label: "Name",
+        summary: configData.name,
         value: () =>
           promptValue({
             title: "Update app name",
@@ -1845,15 +1859,21 @@ export function ConfigureApp({
           }),
       },
       {
-        label: `Prompts • ${enabledPrompts}/${totalPrompts} enabled`,
+        section: "Assistant",
+        label: "Prompts",
+        summary: `${enabledPrompts}/${totalPrompts} enabled`,
         value: () => setScreen({ kind: "config-prompts" }),
       },
       {
-        label: "Tools • configure enabled tools",
+        section: "Assistant",
+        label: "Tools",
+        summary: "Configure enabled tools",
         value: () => setScreen({ kind: "config-tools" }),
       },
       {
-        label: `Compaction ratio • ${configData.compaction.ratio}`,
+        section: "Conversation",
+        label: "Compaction ratio",
+        summary: String(configData.compaction.ratio),
         value: () =>
           promptValue({
             title: "Update compaction ratio",
@@ -1881,7 +1901,9 @@ export function ConfigureApp({
           }),
       },
       {
-        label: `Compaction keep • ${configData.compaction.keep}`,
+        section: "Conversation",
+        label: "Compaction keep",
+        summary: String(configData.compaction.keep),
         value: () =>
           promptValue({
             title: "Update compaction keep",
@@ -1910,7 +1932,9 @@ export function ConfigureApp({
       },
       {
         key: "reasoning-display",
-        label: `Reasoning display • ${configData.reasoning}`,
+        section: "Conversation",
+        label: "Reasoning display",
+        summary: configData.reasoning,
         value: () => {
           const next =
             configData.reasoning === "collapsed" ? "full" : "collapsed";
@@ -1940,11 +1964,13 @@ export function ConfigureApp({
     const defaultLlm = config.llms.find((m) => m.default) ?? config.llms[0]!;
     const items: MenuItem[] = [
       {
-        label: `LLMs • ${config.llms.length} configured (default: ${defaultLlm.name})`,
+        label: "LLMs",
+        summary: `${config.llms.length} configured · Default ${defaultLlm.name}`,
         value: () => setScreen({ kind: "config-llms" }),
       },
       {
-        label: `Providers • ${config.providers.length} configured`,
+        label: "Providers",
+        summary: `${config.providers.length} configured`,
         value: () => setScreen({ kind: "config-providers" }),
       },
       {

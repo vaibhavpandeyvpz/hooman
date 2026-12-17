@@ -1,5 +1,6 @@
+import { theme } from "../../core/theme.js";
 import { useState } from "react";
-import { Box, useInput } from "ink";
+import { Box, Text, useInput } from "ink";
 import type { ReasoningDisplay } from "../../core/config.js";
 import type { ChatLine } from "../types.js";
 import { ChatMessage } from "./ChatMessage.js";
@@ -113,6 +114,12 @@ export function LiveTranscript({
           agent={agent}
         />
       ))}
+      {interactive && newest && (
+        <Text color={theme.muted} wrap="truncate-end">
+          {" "}
+          Ctrl+O {expanded ? "Collapse" : "Expand"} · /tools History
+        </Text>
+      )}
     </Box>
   );
 }

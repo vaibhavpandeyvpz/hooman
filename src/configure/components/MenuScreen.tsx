@@ -81,7 +81,8 @@ function Menu({
   const [filter, setFilter] = useState<string | null>(null);
   const matches = filter
     ? items.filter((item) =>
-        (item.label + " " + (item.detail ?? ""))
+        [item.label, item.section, item.summary, item.detail]
+          .join(" ")
           .toLowerCase()
           .includes(filter.toLowerCase()),
       )
@@ -91,14 +92,30 @@ function Menu({
   const hint =
     typeof footerHint === "function" ? footerHint(selected) : footerHint;
   const toggle = selected?.checked !== undefined;
+  // Reserve the longest toggle hint so moving between rows doesn't shift headings.
+  const hintRows = items.reduce((max, item) => {
+    if (item.checked === undefined) return max;
+    const text =
+      typeof footerHint === "function" ? footerHint(item) : footerHint;
+    return Math.max(
+      max,
+      Math.ceil((text?.length ?? 0) / Math.max(1, columns - 4)),
+    );
+  }, 0);
   const limit = Math.max(
     2,
     (maxRows ??
       rows - (chat ? 10 : description ? 9 : 6) - (columns < 65 ? 2 : 0)) -
       (selected?.detail ? 2 : 0) -
-      (toggle && hint ? Math.ceil(hint.length / Math.max(1, columns - 4)) : 0) -
+      hintRows -
       (filter !== null ? 1 : 0),
   );
+  // Section labels are decoration. Keep every keypress tied to a selectable row.
+  const sections = new Set(items.map((item) => item.section).filter(Boolean))
+    .size;
+  const grouped =
+    filter === null && sections > 0 && limit >= items.length + sections;
+  const spacious = grouped && limit >= items.length + sections * 2;
   const start = Math.max(
     0,
     Math.min(index - Math.floor(limit / 2), matches.length - limit),
@@ -177,21 +194,48 @@ function Menu({
         {matches.slice(start, start + limit).map((item, i) => {
           const active = start + i === index;
           return (
-            <Box key={item.key ?? start + i}>
-              <Text color={theme.primary}>{active ? "❯ " : "  "}</Text>
-              <Box flexGrow={1} flexBasis={0} minWidth={0}>
-                <SelectMenuItem
-                  label={item.label}
-                  boldSubstring={item.boldSubstring}
-                  oauthStatus={item.oauthStatus}
-                  isSelected={active}
-                />
+            <Box key={item.key ?? start + i} flexDirection="column">
+              {grouped &&
+                item.section &&
+                item.section !== matches[start + i - 1]?.section && (
+                  <Box marginTop={spacious && i > 0 ? 1 : 0}>
+                    <Text color={theme.secondary} bold>
+                      {item.section}
+                    </Text>
+                  </Box>
+                )}
+              <Box marginTop={spacious && !item.section ? 1 : 0}>
+                <Text color={theme.primary}>{active ? "❯ " : "  "}</Text>
+                <Box
+                  flexGrow={item.summary ? 0 : 1}
+                  flexBasis={
+                    item.summary ? Math.min(24, Math.floor(columns * 0.4)) : 0
+                  }
+                  minWidth={0}
+                >
+                  <SelectMenuItem
+                    label={item.label}
+                    boldSubstring={item.boldSubstring}
+                    oauthStatus={item.oauthStatus}
+                    isSelected={active}
+                  />
+                </Box>
+                {item.summary && (
+                  <Box flexGrow={1} flexBasis={0} minWidth={0}>
+                    <Text
+                      wrap="truncate-end"
+                      color={active ? theme.info : theme.muted}
+                    >
+                      {item.summary}
+                    </Text>
+                  </Box>
+                )}
+                {item.checked !== undefined && (
+                  <Text color={item.checked ? theme.success : theme.muted}>
+                    {item.checked ? "● On " : "○ Off"}
+                  </Text>
+                )}
               </Box>
-              {item.checked !== undefined && (
-                <Text color={item.checked ? theme.success : theme.muted}>
-                  {item.checked ? "● On " : "○ Off"}
-                </Text>
-              )}
             </Box>
           );
         })}

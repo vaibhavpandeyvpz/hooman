@@ -1,3 +1,4 @@
+import { EmptyChatBanner } from "../src/chat/components/EmptyChatBanner.js";
 import { DetailPanel } from "../src/chat/components/DetailPanel.js";
 import {
   LiveTranscript,
@@ -156,7 +157,13 @@ test("dashboard selection scrolls and diagnostics have an empty state", async (t
     createdAt: snapshot.now,
     lastActiveAt: snapshot.now,
     queueDepth: 0,
-    usage: { inputTokens: 0, outputTokens: 0 },
+    usage: {
+      inputTokens: 500,
+      outputTokens: 60,
+      costUsd: 0.125,
+      contextUsed: 650,
+      contextSize: 1000,
+    },
   }));
   t.mock.method(store, "snapshot", () => snapshot);
   const screen = await frame(
@@ -174,6 +181,8 @@ test("dashboard selection scrolls and diagnostics have an empty state", async (t
     ["\x1b[B", "\r"],
   );
   assert.match(details, /Session 1/);
+  assert.match(details, /Tokens · 500 in/);
+  assert.match(details, /Cost · \$0.125/);
   assert.match(details, /Esc Close/);
 });
 
@@ -359,4 +368,60 @@ test("clearing a skill description filter keeps the selected shortcut target", a
     ["/", "p", "a", "t", "c", "h", "\x15", "d"],
   );
   assert.equal(target, "d Review");
+});
+
+test("welcome keeps the model and shortcuts visible without filling tall terminals", async () => {
+  for (const [cols, rows] of [
+    [48, 16],
+    [94, 30],
+    [120, 45],
+  ] as const) {
+    const screen = await frame(
+      h(EmptyChatBanner, { model: "Demo model" }),
+      cols,
+      rows,
+    );
+    assert.match(screen, /Demo model/);
+    assert.match(screen, /\/sessions/);
+    assert.ok(screen.split("\n").length < 16);
+  }
+});
+test("settings headings do not take focus and summaries remain searchable", async () => {
+  let choice = "";
+  const items = ["General", "Instructions", "Models", "Voice"].map(
+    (label, i) => ({
+      label,
+      summary: i === 3 ? "Zipformer" : "Default",
+      section: i < 2 ? "Preferences" : "AI and voice",
+      value: () => {
+        choice = label;
+      },
+    }),
+  );
+  const menu = h(MenuScreen, { title: "Settings", items, filterable: true });
+  const full = await frame(menu, 86, 26, ["\x1b[B", "\x1b[B", "\r"]);
+  assert.match(full, /Preferences/);
+  assert.equal(choice, "Models");
+  const filtered = await frame(menu, 44, 12, ["/", "z", "i", "p", "\r"]);
+  assert.match(filtered, /Zipformer/);
+  assert.equal(choice, "Voice");
+});
+test("compact tool headings keep durations visible and avoid repeated hints", async () => {
+  const lines: ChatLine[] = ["first", "second"].map((id) => ({
+    id,
+    role: "tool",
+    toolName: "shell",
+    content: JSON.stringify({
+      command: "run --token hidden " + "a".repeat(100),
+    }),
+    done: true,
+    resultContent: "ok",
+    startedAt: 10,
+    finishedAt: 1510,
+  }));
+  const screen = await frame(h(LiveTranscript, { lines }), 48, 16);
+  assert.doesNotMatch(screen, /hidden/);
+  assert.match(screen, /REDACTED/);
+  assert.equal(screen.match(/1\.5s/g)?.length, 2);
+  assert.equal(screen.match(/Ctrl\+O/g)?.length, 1);
 });

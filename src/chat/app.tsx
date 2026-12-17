@@ -2049,10 +2049,6 @@ export function ChatApp({
     [lines, committedCount],
   );
 
-  // Before the first prompt there is nothing in scrollback yet, so grow the live
-  // region to the full viewport and vertically center the banner (with the
-  // composer pinned to the bottom). Once any line exists the region collapses to
-  // its natural height and finished lines flow into the terminal scrollback.
   const isEmpty = lines.length === 0;
 
   return (
@@ -2069,23 +2065,15 @@ export function ChatApp({
           </Box>
         )}
       </Static>
-      <Box
-        flexDirection="column"
-        width="100%"
-        paddingX={1}
-        {...(isEmpty ? { height: Math.max(1, windowSize.rows - 1) } : {})}
-      >
-        {isEmpty ? (
-          <Box flexDirection="column" flexGrow={1} justifyContent="center">
-            {!panel &&
-              !picker &&
-              !slashMenu &&
-              !pendingApproval &&
-              !pendingQuestion && (
-                <EmptyChatBanner model={currentModelLabel(config)} />
-              )}
-          </Box>
-        ) : null}
+      <Box flexDirection="column" width="100%" paddingX={1}>
+        {isEmpty &&
+          !panel &&
+          !picker &&
+          !slashMenu &&
+          !pendingApproval &&
+          !pendingQuestion && (
+            <EmptyChatBanner model={currentModelLabel(config)} />
+          )}
         <LiveTranscript
           interactive={
             !panel &&

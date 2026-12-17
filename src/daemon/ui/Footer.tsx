@@ -9,8 +9,8 @@ export function Footer({
   return (
     <Box marginTop={1}>
       <Text color={theme.muted}>
-        ↑↓ Card ←→ Lane Enter View L {showingDiagnostics ? "Hide" : "Log"} Q
-        Stop
+        ↑↓ Card · ←→ Lane · Enter View · L {showingDiagnostics ? "Hide" : "Log"}{" "}
+        · Q Stop
       </Text>
     </Box>
   );

@@ -65,10 +65,3 @@ export function originLabel(card: DaemonSessionCard): string {
   }
   return parts.join(" \u00b7 ");
 }
-
-export function sessionSuffix(acpSessionId: string | undefined): string {
-  if (!acpSessionId) {
-    return "";
-  }
-  return acpSessionId.slice(-6);
-}

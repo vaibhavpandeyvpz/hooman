@@ -1,4 +1,9 @@
 import {
+  formatCostUsd,
+  formatTokenCount,
+} from "../../core/utils/usage-format.js";
+import { phaseLabel, disposeReasonLabel } from "./format.js";
+import {
   DetailPanel,
   type DetailPage,
 } from "../../chat/components/DetailPanel.js";
@@ -82,7 +87,14 @@ export function DaemonDashboardApp({ store, onQuit }: DaemonDashboardAppProps) {
         body: [
           "Session " + card.externalKey,
           card.acpSessionId && "ACP " + card.acpSessionId,
-          [card.status, card.phase, card.toolLabel].filter(Boolean).join(" · "),
+          [
+            card.status === "in_progress"
+              ? phaseLabel(card.phase)
+              : card.status,
+            card.toolLabel,
+          ]
+            .filter(Boolean)
+            .join(" · "),
           "Queued " + card.queueDepth,
           card.usage &&
             "Tokens · " +
@@ -90,10 +102,19 @@ export function DaemonDashboardApp({ store, onQuit }: DaemonDashboardAppProps) {
               " in · " +
               card.usage.outputTokens +
               " out",
+          card.usage.contextSize &&
+            "Context · " +
+              formatTokenCount(card.usage.contextUsed ?? 0) +
+              " / " +
+              formatTokenCount(card.usage.contextSize),
+          card.usage.tokensPerSecond !== undefined &&
+            "Speed · " + card.usage.tokensPerSecond.toFixed(1) + " tokens/s",
+          card.usage.costUsd !== undefined &&
+            "Cost · " + formatCostUsd(card.usage.costUsd),
           card.promptPreview && "\nPrompt\n" + card.promptPreview,
           card.streamPreview && "\nLatest output\n" + card.streamPreview,
           card.errorMessage,
-          card.disposeReason,
+          card.disposeReason && disposeReasonLabel(card.disposeReason),
         ]
           .filter(Boolean)
           .join("\n"),
@@ -142,10 +163,10 @@ export function DaemonDashboardApp({ store, onQuit }: DaemonDashboardAppProps) {
       )
     : 0;
   const availableRows = rows - 8 - (showDiagnostics ? diagnosticRows + 3 : 0);
-  const compact = availableRows < 6;
+  const compact = availableRows < 5;
   const maxVisiblePerLane = Math.max(
     1,
-    Math.floor(availableRows / (compact ? 2 : 6)),
+    Math.floor(availableRows / (compact ? 2 : 4)),
   );
 
   return (

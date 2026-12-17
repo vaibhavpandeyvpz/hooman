@@ -28,14 +28,16 @@ export function Lane({
   const visible = cards.slice(start, start + maxVisible);
   return (
     <Box flexDirection="column" width={width}>
-      <Text bold color={accent}>
-        {selectedIndex !== undefined ? "❯ " : ""}
-        {title} ·{" "}
-        {selectedIndex !== undefined && cards.length
-          ? selectedIndex + 1 + "/"
-          : ""}
-        {cards.length}
-      </Text>
+      <Box marginBottom={compact ? 0 : 1}>
+        <Text bold color={accent}>
+          {selectedIndex !== undefined ? "❯ " : ""}
+          {title} ·{" "}
+          {selectedIndex !== undefined && cards.length
+            ? selectedIndex + 1 + "/"
+            : ""}
+          {cards.length}
+        </Text>
+      </Box>
       {visible.length === 0 ? (
         <Text color={theme.muted}>none</Text>
       ) : (

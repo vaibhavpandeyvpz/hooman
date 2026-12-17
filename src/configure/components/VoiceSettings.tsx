@@ -169,6 +169,7 @@ export function VoiceSettings({
     ] as const) {
       items.push({
         key,
+        section: "Voice controls",
         label,
         checked: settings[key],
         value: () =>
@@ -182,6 +183,7 @@ export function VoiceSettings({
       resolveTranscription(m, config.providers),
     ))
       items.push({
+        section: "Transcription",
         label:
           modelLabel(model) +
           (config.defaultTranscription.name === model.name ? " • Default" : ""),
@@ -189,13 +191,17 @@ export function VoiceSettings({
       });
     for (const saved of config.providers.filter(supportsTranscription)) {
       items.push({
-        label: "Add model • " + saved.name,
+        section: "Add a model",
+        label: saved.name,
+        summary: "Use saved provider",
         value: () => setVoiceDraft({ model: forProvider(saved) }),
       });
     }
     for (const k of builtins)
       items.push({
-        label: "Add model • " + presets[k].label,
+        section: "Add a model",
+        label: presets[k].label,
+        summary: "Set up model",
         value: () => setVoiceDraft({ model: newTranscription(k) }),
       });
     items.push({ label: "Back", value: onBack });

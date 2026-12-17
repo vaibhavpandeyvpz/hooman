@@ -81,6 +81,8 @@ export type PromptState = {
 export type MenuAction = () => void | Promise<void>;
 
 export type MenuItem = {
+  section?: string;
+  summary?: string;
   detail?: string;
   checked?: boolean;
   key?: string;
