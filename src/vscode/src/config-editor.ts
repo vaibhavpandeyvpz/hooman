@@ -13,6 +13,9 @@ import {
   deleteConfigProvider,
   deleteMcpServer,
   homeMcpPath,
+  homeConfigPath,
+  defaultConfigScaffold,
+  ensureTextFile,
   isHoomanConfigPath,
   isHoomanMcpPath,
   loadConfigState,
@@ -161,12 +164,9 @@ export class HoomanConfigEditorProvider
         return;
       case "openRelatedGlobal":
         if (scopeForPath(document.uri.fsPath) === "project") {
-          const uri = vscode.Uri.file(
-            document.uri.fsPath.replace(
-              /\.hooman\/config\.json$/,
-              "/.hooman/config.json",
-            ),
-          );
+          const path = homeConfigPath();
+          await ensureTextFile(path, defaultConfigScaffold(true));
+          const uri = vscode.Uri.file(path);
           try {
             await this.revealDocument(uri);
           } catch {

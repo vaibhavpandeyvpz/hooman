@@ -8,11 +8,14 @@ import {
 } from "../../core/transcription/config";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdir, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import * as vscode from "vscode";
+import { hoomanHomePath, scopeForPath } from "./settings-paths";
+export { scopeForPath } from "./settings-paths";
 import { resolveHoomanLaunch } from "./cli-launch";
 import type {
   ConfigEditorStateInfo,
@@ -234,9 +237,16 @@ const DEFAULT_HOME_CONFIG: ConfigJson = {
   reasoning: "collapsed",
 };
 
-function hoomanHomePath(): string {
-  const override = process.env.HOOMAN_HOME?.trim();
-  return override || join(homedir(), ".hooman");
+export async function ensureTextFile(
+  path: string,
+  scaffold: string,
+): Promise<void> {
+  try {
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, scaffold, { flag: "wx" });
+  } catch {
+    // Already exists.
+  }
 }
 
 export function homeConfigPath(): string {
@@ -263,12 +273,6 @@ export function isHoomanConfigPath(path: string): boolean {
 
 export function isHoomanMcpPath(path: string): boolean {
   return basename(path) === "mcp.json" && basename(dirname(path)) === ".hooman";
-}
-
-export function scopeForPath(path: string): "global" | "project" {
-  return resolve(path).startsWith(resolve(hoomanHomePath()))
-    ? "global"
-    : "project";
 }
 
 export function defaultConfigScaffold(isGlobal: boolean): string {
@@ -1545,11 +1549,9 @@ function mcpFieldMap(
 
 export function loadMcpState(path: string, text: string): McpEditorStateInfo {
   const doc = getMcpDoc(text);
-  const currentPath = resolve(path);
-  const globalPath = resolve(homeMcpPath());
+  const isGlobal = scopeForPath(path) === "global";
   const relatedProjectPath = relatedProjectHoomanPath("mcp.json");
-  const relatedPath =
-    currentPath === globalPath ? relatedProjectPath : resolve(homeMcpPath());
+  const relatedPath = isGlobal ? relatedProjectPath : resolve(homeMcpPath());
   const relatedDoc =
     relatedPath && existsSync(relatedPath)
       ? getMcpDoc(readFileSync(relatedPath, "utf8"))
@@ -1568,11 +1570,11 @@ export function loadMcpState(path: string, text: string): McpEditorStateInfo {
       fields: mcpFieldMap(name, transport),
       authStatus: authStatusForServer(name, transport),
       shadows:
-        relatedPath && relatedServers[name] && currentPath !== globalPath
+        relatedPath && relatedServers[name] && !isGlobal
           ? truncate(relatedPath, 90)
           : undefined,
       shadowedBy:
-        relatedPath && relatedServers[name] && currentPath === globalPath
+        relatedPath && relatedServers[name] && isGlobal
           ? truncate(relatedPath, 90)
           : undefined,
     }));
@@ -1581,9 +1583,8 @@ export function loadMcpState(path: string, text: string): McpEditorStateInfo {
     name: basename(path),
     dirty: false,
     scope: scopeForPath(path),
-    relatedGlobalPath: currentPath === globalPath ? undefined : homeMcpPath(),
-    relatedProjectPath:
-      currentPath === globalPath ? relatedProjectPath : undefined,
+    relatedGlobalPath: isGlobal ? undefined : homeMcpPath(),
+    relatedProjectPath: isGlobal ? relatedProjectPath : undefined,
     servers,
   };
 }

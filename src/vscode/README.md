@@ -48,7 +48,7 @@ Hooman adds a native chat panel to your activity bar, powered by the [Hooman CLI
 
 ## Voice
 
-In Hooman’s global settings, use **Transcription** to select Local, Google Cloud Speech, Gemini Live, OpenAI, Deepgram, Amazon Nova Sonic via Bedrock or LiteLLM. Save the configuration and run `/voice test` to check one utterance without starting a task. The default local English model downloads about 310 MB on first use. Cloud models send speech to their configured service. For a saved LiteLLM provider, select its name under **Add transcription model**, enter the deployment alias and transport, and choose **Save and use**. Hooman stores the model in `transcriptions` alongside `llms` and reuses the provider’s URL and key.
+Run **Hooman: Open settings…** and choose **Open Hooman configuration**. Under **Voice & transcription**, use **Transcription provider** to select Local, Google Cloud Speech, Gemini Live, OpenAI, Deepgram, Amazon Nova Sonic via Bedrock or LiteLLM. Save the configuration and run `/voice test` to check one utterance without starting a task. The default local Sherpa-ONNX Zipformer Multilingual model downloads about 259 MB on first use. Cloud models send speech to their configured service. For a saved LiteLLM provider, select its name under **Transcription provider**, enter the deployment alias and transport, and choose **Save and use**. Hooman stores the model in `transcriptions` alongside `llms` and reuses the provider’s URL and key.
 
 For Gemini chat and Live transcription, add a Google provider with a Vertex AI project ID and `adc` authentication after running `gcloud auth application-default login`. For the Gemini Developer API, use the Google API key secret field with a name such as `gemini:api-key`.
 
@@ -58,7 +58,7 @@ For Local, choose a model or custom folder, language, device and CPU thread coun
 
 Click the mic between Attach and Send or enter `/voice`. Wait for **Listening**. Speak to start a task or correct an active turn. Click the mic again to stop listening. Spoken shortcuts are opt-in. In the global config, set `voice.shortcuts.cancel` and `voice.shortcuts.off` to arrays of phrases in your language to cancel a task or stop listening. Switching chat tabs or hiding the view also stops listening. The local ACP CLI owns capture. Remote windows and older CLIs without voice support cannot activate it.
 
-Three options under **Transcription** are off by default. Restart voice after changing them.
+Three options under **Voice & transcription** are off by default. Restart voice after changing them.
 
 - **Read short replies aloud** uses Windows SAPI, macOS `say` or Linux `/usr/bin/espeak`. Speak to interrupt playback. Use headphones to reduce echo. Other people nearby may hear the reply.
 - **Share foreground app and window title** supports an optional local `voice.shortcuts.window` phrase list. For other voice requests the app and title can go to your chat model and enter chat history. Hooman skips missing, stale or changing observations. This option alone captures no images.

@@ -4,6 +4,7 @@ import {
   selectLocal,
   localModel,
   localDefaults,
+  defaultLocalModel,
 } from "./local/catalog.js";
 
 // Also used by the settings webview. No Node or SDK imports here.
@@ -100,7 +101,7 @@ export type ResolvedTranscription = {
 export function newTranscription(
   provider: Kind,
   name: string = provider === "local"
-    ? catalog[0]!.name
+    ? defaultLocalModel.name
     : presets[provider].label,
 ): ResolvedTranscription {
   return {

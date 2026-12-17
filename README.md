@@ -126,11 +126,11 @@ Spoken words have no built-in command meaning. To reserve exact phrases in your 
 {
   "transcriptions": [
     {
-      "name": "Zipformer English",
+      "name": "Zipformer Multilingual",
       "provider": "local",
       "options": {
-        "model": "sherpa-onnx-streaming-zipformer-en-2023-06-26",
-        "language": "en",
+        "model": "sherpa-onnx-streaming-zipformer-ar_en_id_ja_ru_th_vi_zh-2025-02-10",
+        "language": "multi",
         "device": "cpu",
         "threads": 2
       },
@@ -146,15 +146,15 @@ Spoken words have no built-in command meaning. To reserve exact phrases in your 
 }
 ```
 
-| Provider          | Setup                                                                                                                                                                                                                                                             |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Local (default)   | First use downloads a checksum-verified English Sherpa-ONNX Zipformer archive (~310 MB). Requires system tar with bzip2 support. For a compatible custom streaming transducer, set a folder containing encoder.onnx, decoder.onnx, joiner.onnx and tokens.txt.    |
-| Google Cloud      | Choose `google-cloud` for Speech-to-Text V2. Set project, location, model and language. Leave `credentialsFile` blank for ADC or supply the absolute path to a service account JSON file.                                                                         |
-| Gemini Live       | Select a saved Google provider using Vertex AI with ADC or the Gemini Developer API. Choose a live transcription model and optionally a language hint.                                                                                                            |
-| OpenAI            | Choose a saved direct provider or use `openai` with the Hooman secret reference `openai:api-key`. Defaults to `gpt-live-transcribe`.                                                                                                                              |
-| Deepgram          | Choose `deepgram` with the Hooman secret reference `deepgram:api-key`. The streaming default is `nova-3` with language `multi`.                                                                                                                                   |
-| Amazon Nova Sonic | Select a saved Bedrock provider with a region and an AWS profile or access key pair for signing streaming events. Defaults to `amazon.nova-2-5-sonic`. Hooman forwards only user transcripts to chat. Sonic can generate billable responses that Hooman discards. |
-| LiteLLM           | Select a saved OpenAI-compatible provider with a proxy URL. Set the deployment alias and choose `live` for realtime captions or `file` to upload a WAV after each utterance.                                                                                      |
+| Provider          | Setup                                                                                                                                                                                                                                                               |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Local (default)   | First use downloads a checksum-verified multilingual Sherpa-ONNX Zipformer archive (~259 MB). Requires system tar with bzip2 support. For a compatible custom streaming transducer, set a folder containing encoder.onnx, decoder.onnx, joiner.onnx and tokens.txt. |
+| Google Cloud      | Choose `google-cloud` for Speech-to-Text V2. Set project, location, model and language. Leave `credentialsFile` blank for ADC or supply the absolute path to a service account JSON file.                                                                           |
+| Gemini Live       | Select a saved Google provider using Vertex AI with ADC or the Gemini Developer API. Choose a live transcription model and optionally a language hint.                                                                                                              |
+| OpenAI            | Choose a saved direct provider or use `openai` with the Hooman secret reference `openai:api-key`. Defaults to `gpt-live-transcribe`.                                                                                                                                |
+| Deepgram          | Choose `deepgram` with the Hooman secret reference `deepgram:api-key`. The streaming default is `nova-3` with language `multi`.                                                                                                                                     |
+| Amazon Nova Sonic | Select a saved Bedrock provider with a region and an AWS profile or access key pair for signing streaming events. Defaults to `amazon.nova-2-5-sonic`. Hooman forwards only user transcripts to chat. Sonic can generate billable responses that Hooman discards.   |
+| LiteLLM           | Select a saved OpenAI-compatible provider with a proxy URL. Set the deployment alias and choose `live` for realtime captions or `file` to upload a WAV after each utterance.                                                                                        |
 
 For direct OpenAI and Deepgram, `options.secret` holds a qualified Hooman secret name. Save the key once using `hooman secret create deepgram:api-key` or `hooman secret create openai:api-key`. The audio worker reads the selected secret at startup. Keep key values out of model options.
 

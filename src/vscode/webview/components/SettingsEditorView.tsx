@@ -241,7 +241,26 @@ function ConfigModeView(props: {
         </div>
       </Section>
 
-      <Show when={cfg().scope === "global"}>
+      <Show
+        when={cfg().scope === "global"}
+        fallback={
+          <Section title="Voice & transcription">
+            <p class="mb-3 text-xs text-muted">
+              Choose the transcription provider, model and voice settings in
+              your global configuration.
+            </p>
+            <button
+              type="button"
+              class={ghostButtonClass}
+              onClick={() =>
+                sendConfigEditorAction({ type: "openRelatedGlobal" })
+              }
+            >
+              Open global configuration <ArrowUpRight size={13} />
+            </button>
+          </Section>
+        }
+      >
         <VoiceSettingsPanel
           value={cfg().voice}
           models={cfg().transcriptions}

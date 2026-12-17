@@ -38,9 +38,10 @@ export const devices = [
   ["auto", "Auto (installed CUDA or CPU)"],
   ["cuda", "NVIDIA CUDA (Windows/Linux x64, ~2 GB on first use)"],
 ] as const;
+export const defaultLocalModel = catalog.find((m) => m.language === "multi")!;
 export const localDefaults = {
-  model: catalog[0]!.id,
-  language: "en",
+  model: defaultLocalModel.id,
+  language: defaultLocalModel.language,
   device: "cpu",
   threads: "2",
   modelDir: "",
@@ -66,7 +67,7 @@ export function localModel(options: Record<string, string>) {
   const model = catalog.find((m) =>
     options.model
       ? m.id === options.model
-      : m.language === (options.language || "en"),
+      : m.language === (options.language || localDefaults.language),
   );
   if (!model) throw Error("Choose a supported local model or language.");
   if (options.language && options.language !== model.language)

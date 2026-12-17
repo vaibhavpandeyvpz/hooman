@@ -1,5 +1,4 @@
-import { basename, dirname } from "node:path";
-import { mkdir, writeFile } from "node:fs/promises";
+import { basename } from "node:path";
 import * as vscode from "vscode";
 import { methods } from "@agentclientprotocol/sdk";
 import { HoomanAcpClient } from "./acp-client";
@@ -17,6 +16,7 @@ import { PermissionPrompts } from "./permissions";
 import { SelectionActionsCodeLensProvider } from "./selection-actions";
 import {
   defaultConfigScaffold,
+  ensureTextFile,
   defaultMcpScaffold,
   homeConfigPath,
   homeInstructionsPath,
@@ -38,20 +38,11 @@ type LauncherAction =
   | "open-raw-config"
   | "open-raw-mcp";
 
-async function ensureTextFile(path: string, scaffold: string): Promise<void> {
-  try {
-    await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, scaffold, { flag: "wx" });
-  } catch {
-    // Already exists.
-  }
-}
-
 async function pickLauncherAction(): Promise<LauncherAction | undefined> {
   const items: Array<vscode.QuickPickItem & { value: LauncherAction }> = [
     {
       label: "$(settings-gear) Open Hooman configuration",
-      description: "Visual editor for .hooman/config.json",
+      description: "Global settings, voice, transcription and models",
       value: "open-config",
     },
     {

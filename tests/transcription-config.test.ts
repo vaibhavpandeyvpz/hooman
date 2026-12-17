@@ -102,9 +102,12 @@ test("Auto stays on CPU without a cached runtime and CUDA paths stay private", a
 
 test("Local model names track model choices and preserve custom names", () => {
   const p = newTranscription("local");
-  assert.equal(p.name, "Zipformer English");
-  const selected = selectOption(p, "language", "multi");
-  assert.equal(selected.name, "Zipformer Multilingual");
+  assert.equal(p.name, "Zipformer Multilingual");
+  assert.equal(localModel({})?.id, p.options.model);
+  assert.equal(p.options.language, "multi");
+  const selected = selectOption(p, "language", "en");
+  assert.equal(selected.name, "Zipformer English");
+  assert.equal(localModel({ model: selected.options.model! })?.language, "en");
   assert.equal(
     selectOption({ ...selected, name: "My captions" }, "model", catalog[1]!.id)
       .name,
@@ -170,13 +173,14 @@ test("saved transcription models resolve to named provider references without co
   assert.deepEqual(disk.voice, { screenContext: true });
   assert.deepEqual(disk.transcriptions, [
     {
-      name: "Zipformer English",
+      name: "Zipformer Multilingual",
       provider: "local",
       default: false,
       options: {
-        model: models[0]!.options.model,
+        model:
+          "sherpa-onnx-streaming-zipformer-ar_en_id_ja_ru_th_vi_zh-2025-02-10",
         device: "cpu",
-        language: "en",
+        language: "multi",
         threads: 2,
       },
     },
@@ -254,4 +258,37 @@ test("named openai gateways never inherit the direct OpenAI secret", () => {
   assert.equal(resolveTranscription(direct!, [saved]).kind, "openai");
   assert.equal(resolveTranscription(proxy!, [saved]).kind, "litellm");
   assert.equal(resolveTranscription(proxy!, [saved]).options.secret, undefined);
+});
+
+test("voice configuration examples match the defaults and parse in global config", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "hooman-voice-docs-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const config = new Config(join(dir, "config.json"));
+  const guide = await readFile(
+    new URL(
+      "../src/core/skills/built-in/hooman-config/voice.md",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const examples = Array.from(guide.matchAll(/```json\s+([\s\S]+?)```/g), (m) =>
+    JSON.parse(m[1]!),
+  );
+  assert.equal(examples.length, 3);
+  assert.deepEqual(examples[0].transcriptions, config.transcriptions);
+  config.update({
+    providers: [
+      ...config.providers,
+      {
+        name: "LiteLLM OpenAI",
+        provider: "openai",
+        options: {
+          baseURL: "https://example.org/v1",
+          apiKey: "fixture",
+          api: "chat",
+        },
+      },
+    ],
+  });
+  for (const example of examples) config.update(example);
 });
