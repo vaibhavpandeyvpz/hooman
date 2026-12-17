@@ -43,9 +43,10 @@ export type CardProps = {
   now: number;
   width: number;
   selected: boolean;
+  compact: boolean;
 };
 
-export function Card({ card, now, width, selected }: CardProps) {
+export function Card({ card, now, width, selected, compact }: CardProps) {
   const identity = card.title?.trim() || originLabel(card);
   const suffix = sessionSuffix(card.acpSessionId);
   const ageMs =
@@ -57,6 +58,28 @@ export function Card({ card, now, width, selected }: CardProps) {
       ? Math.round(((usage.contextUsed ?? 0) / usage.contextSize) * 100)
       : undefined;
 
+  if (compact)
+    return (
+      <Box flexDirection="column">
+        <Text
+          bold={selected}
+          color={selected ? theme.primary : theme.muted}
+          wrap="truncate-end"
+        >
+          {selected ? "❯ " : "  "}
+          {identity}
+        </Text>
+        <Text wrap="truncate-end" color={phaseColor(card)}>
+          {" "}
+          {statusBadge(card)} ·{" "}
+          {card.errorMessage ||
+            card.toolLabel ||
+            card.streamPreview ||
+            card.promptPreview ||
+            formatElapsed(ageMs, now)}
+        </Text>
+      </Box>
+    );
   return (
     <Box
       flexDirection="column"
@@ -64,7 +87,6 @@ export function Card({ card, now, width, selected }: CardProps) {
       borderStyle="round"
       borderColor={selected ? theme.primary : theme.muted}
       paddingX={1}
-      marginBottom={1}
     >
       <Text bold color={selected ? theme.primary : undefined} wrap="truncate">
         {identity}
@@ -75,7 +97,7 @@ export function Card({ card, now, width, selected }: CardProps) {
           </Text>
         ) : null}
       </Text>
-      <Text>
+      <Text wrap="truncate-end">
         <Text color={phaseColor(card)}>{statusBadge(card)}</Text>
         <Text color={theme.muted}>
           {" \u00b7 "}

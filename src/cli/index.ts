@@ -59,6 +59,19 @@ export async function createProgram(cliPath: string) {
   registerDaemon(program, cliPath);
   registerMcp(program);
   registerAcp(program);
+  for (const cmd of program.commands) {
+    cmd.helpGroup(
+      ["chat", "exec", "sessions", "session"].includes(cmd.name())
+        ? "Conversations:"
+        : ["daemon", "acp", "mcp"].includes(cmd.name())
+          ? "Integrations:"
+          : "Setup and credentials:",
+    );
+  }
+  program.addHelpText(
+    "after",
+    '\nExamples:\n  hooman setup\n  hooman chat\n  hooman exec "Summarize the changes in this project"\n  hooman config\n  hooman mcp status\n  hooman daemon --no-dashboard',
+  );
   return program;
 }
 

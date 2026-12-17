@@ -44,11 +44,11 @@ hooman chat --effort medium     # off | minimal | low | medium | high
 hooman chat --yolo              # auto-approve tool calls
 ```
 
-The status bar under the composer has three rows:
+The compact status bar shows the active mode, model, context usage and elapsed time. Watch for **YOLO**, **Mic** and **MCP!** indicators. Use `/status` to toggle detailed usage, including token counts, cost, tools, skills and MCP connectivity.
 
-- model / effort / mode / yolo
-- a usage row — `context: N% (used/size)`, the latest request's `tokens` (`in`/`cin`/`out`), and cumulative session `cost: $…` — each segment only appears once it has data (context and cost require resolvable [LLM metadata](/hooman/guides/configuration/models/#llm-metadata))
-- an mcp/tools/skills row, with a live `elapsed` timer while a turn runs
+In longer menus, press `/` to filter, use arrow keys or Page Up and Page Down to navigate, and press Enter to select. Ctrl+U clears the filter. In voice settings, Space toggles a setting and saves immediately. Model drafts require **Save and use**.
+
+Approval prompts explain what **Always allow** saves. Check the tool name and scope before granting ongoing access. **Allow once** applies to the current call only.
 
 ### Chat commands
 
@@ -56,6 +56,9 @@ Type `/` inside a chat session to discover slash commands:
 
 | Command       | Purpose                                                                                           |
 | ------------- | ------------------------------------------------------------------------------------------------- |
+| `/help` | Show keyboard shortcuts and available commands. |
+| `/tools` | Press Ctrl+O in chat to expand or collapse recent tool previews inline. Use `/tools` to browse completed calls with ← and →. Scroll input and results with ↑, ↓ or Page Up/Down. Esc closes the panel. |
+| `/status` | Toggle detailed session statistics. |
 | `/model`      | Pick or set the chat model for this session.                                                      |
 | `/effort`     | Pick or set reasoning effort (`off`, `minimal`, `low`, `medium`, `high`); Shift+Tab cycles it.    |
 | `/mode`       | Switch session mode (`agent`, `ask`, `plan`, `design`); see [Modes](/hooman/guides/modes/).       |
@@ -74,6 +77,8 @@ User-installed and project [skills](/hooman/guides/skills/#install-and-run-a-ski
 While background jobs are running, the composer chrome also shows a compact count (`N background jobs · /tasks to stop`).
 
 ## `hooman exec`
+
+When stderr is a terminal, long-running tools report elapsed time after five seconds and at increasing intervals up to one minute. Progress pauses for approvals and questions. Each completed call reports its name, outcome and duration. Redirect stdout to capture the response.
 
 Run a single prompt once, without an interactive session. Accepts the same shared flags as `chat` (`--session`, `--continue`, `--mode`, `--effort`, `--model`, `--yolo`). Choose the mode with `--mode` before starting the run; `switch_mode` is unavailable in `exec`, even with `--yolo`.
 
@@ -94,7 +99,7 @@ Run a long-lived daemon that **always** subscribes to MCP servers advertising th
 
 ![Hooman daemon dashboard](/hooman/screenshots/daemon-command.png)
 
-When stdout is an interactive terminal, `hooman daemon` renders a live kanban-style dashboard instead of a scrolling log: **Idle** (sessions holding a slot with no active turn), **In progress** (queued, waiting for a slot, setting up, generating, running a tool, or awaiting approval), and **Disposed** (the 10 most recently closed sessions, with a reason — idle timeout, pool pressure, shutdown, or an ACP child restart). Each card shows the conversation identity, current activity, a truncated prompt/output preview, and live token/context/cost usage. The header tracks channel/MCP/ACP-child health, pool occupancy, and aggregate usage. Use `←`/`→` to switch lanes on narrow terminals, `l` to toggle a diagnostics drawer, and `q` or Ctrl+C to stop the daemon gracefully. Pass `--no-dashboard`, or run with stdout redirected/piped (services, CI, `launchd`/`systemd`), to keep the original plain-text log output instead.
+When stdout is an interactive terminal, `hooman daemon` renders a live kanban-style dashboard instead of a scrolling log: **Idle** (sessions holding a slot with no active turn), **In progress** (queued, waiting for a slot, setting up, generating, running a tool, or awaiting approval), and **Disposed** (the 10 most recently closed sessions, with a reason — idle timeout, pool pressure, shutdown, or an ACP child restart). Each card shows the conversation identity, current activity, a truncated prompt/output preview, and live token/context/cost usage. The header tracks channel/MCP/ACP-child health, pool occupancy, and aggregate usage. Use `←`/`→` to switch lanes, `↑`/`↓` to select and scroll through cards, `Enter` to inspect a snapshot of the selected session, `Esc` to close it, `l` to toggle a diagnostics drawer, and `q` or Ctrl+C to stop the daemon gracefully. Pass `--no-dashboard`, or run with stdout redirected/piped (services, CI, `launchd`/`systemd`), to keep the original plain-text log output instead.
 
 Accepts `-s/--session` (fallback conversation id, not `--continue` — daemon owns many ACP sessions, so "latest session" has no single meaning), `-m/--mode`, `--effort`, `--model`, `--yolo`, `--session-idle <seconds>`, `--max-active-sessions <count>`, `--mcp-proxy-port <port>`, `--debug` for raw notification payloads, and `--no-dashboard` to force plain-log output in a TTY.
 
@@ -147,6 +152,8 @@ Both commands support `create`, `list`, `search`, `get`, `update` and `delete`. 
 In Agent mode, ask Hooman to operate a [website](/hooman/guides/browser/) or [desktop app](/hooman/guides/computer/) and fill an authorized field by saved name. These tools require `tools.shell.enabled`.
 
 ## `hooman config`
+
+In long setup and settings menus press `/` to filter and `Ctrl+U` to clear. Skill search includes descriptions. On an MCP server, press `T` outside filter mode to connect and count available tools. Testing a local server can launch its configured command. The same check is available with `hooman mcp status --test <server>`. Add `--file <path>` to select a single MCP file.
 
 Choose **Voice** to change the [speech provider and model](/hooman/guides/voice/#choose-a-transcription-model) or configure spoken replies and window sharing. Save and restart voice to apply changes.
 

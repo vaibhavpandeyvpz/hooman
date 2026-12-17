@@ -1680,12 +1680,18 @@ function mcpAuthCwd(mcpPath: string): string {
   return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? homedir();
 }
 
-export async function authenticateMcpServer(
+export async function runMcpServerAction(
   name: string,
   mcpPath: string,
+  action: "authenticate" | "testServer",
 ): Promise<void> {
-  const invocation = await resolveHoomanLaunch(["mcp", "auth", name]);
-  const title = `Hooman: authenticating MCP server “${name}”`;
+  const test = action === "testServer";
+  const invocation = await resolveHoomanLaunch(
+    test
+      ? ["mcp", "status", "--file", mcpPath, "--test", name]
+      : ["mcp", "auth", name],
+  );
+  const title = "Hooman · " + (test ? "Testing " : "Signing in to ") + name;
   try {
     await vscode.window.withProgress(
       {
@@ -1699,12 +1705,22 @@ export async function authenticateMcpServer(
           controller.abort(),
         );
         try {
-          await execFileAsync(invocation.command, invocation.args, {
-            cwd: mcpAuthCwd(mcpPath),
-            env: invocation.env,
-            maxBuffer: 10 * 1024 * 1024,
-            signal: controller.signal,
-          });
+          const { stdout } = await execFileAsync(
+            invocation.command,
+            invocation.args,
+            {
+              cwd: mcpAuthCwd(mcpPath),
+              env: invocation.env,
+              maxBuffer: 10 * 1024 * 1024,
+              signal: controller.signal,
+            },
+          );
+          if (test) {
+            const result = stdout.trim().split("\n").at(-1);
+            if (!result?.startsWith("Connected to " + name + " · "))
+              throw new Error("Unexpected MCP response");
+            void vscode.window.showInformationMessage(result);
+          }
         } finally {
           subscription.dispose();
         }
@@ -1715,7 +1731,11 @@ export async function authenticateMcpServer(
       return;
     }
     void vscode.window.showErrorMessage(
-      `Hooman: failed to authenticate MCP server “${name}”: ${describeCliError(error)}`,
+      test
+        ? "Could not connect to " +
+            name +
+            ". Check the server configuration and credentials."
+        : `Hooman: failed to authenticate MCP server “${name}”: ${describeCliError(error)}`,
     );
   }
 }

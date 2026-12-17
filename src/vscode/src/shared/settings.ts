@@ -157,6 +157,7 @@ export interface SkillInstalledEntryInfo {
 }
 
 export interface SkillSearchResultInfo {
+  description?: string;
   name: string;
   slug: string;
   source: string;
@@ -164,6 +165,8 @@ export interface SkillSearchResultInfo {
 }
 
 export interface SkillsViewStateInfo {
+  error?: string;
+  notice?: string;
   homePath: string;
   installed: SkillInstalledEntryInfo[];
   query: string;
@@ -223,6 +226,7 @@ export type McpEditorAction =
       fields: Record<string, string>;
     }
   | { type: "deleteServer"; name: string }
+  | { type: "testServer"; name: string }
   | { type: "authenticate"; name: string }
   | { type: "logout"; name: string };
 
@@ -230,6 +234,7 @@ export type SkillsViewAction =
   | { type: "refresh" }
   | { type: "search"; query: string }
   | { type: "installSource"; source: string }
+  | { type: "describeSkill"; slug: string }
   | { type: "installSearchResult"; slug: string; name: string }
   | { type: "remove"; folder: string; displayName: string }
   | { type: "openSkill"; path: string };

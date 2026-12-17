@@ -81,7 +81,11 @@ export class SpeechOutput {
       resemblesPlayback(text, this.recent)
     );
   }
-  speak(text: string, onFailure: () => void) {
+  speak(
+    text: string,
+    onFailure: () => void,
+    onPlayback?: (active: boolean) => void,
+  ) {
     const line = spokenSummary(text);
     if (!line) return;
     this.interrupt();
@@ -97,11 +101,13 @@ export class SpeechOutput {
     this.startup = undefined;
     this.child = child;
     this.recent = line;
+    onPlayback?.(true);
     const done = (ok: boolean) => {
       if (this.child !== child) return;
       this.child = undefined;
       this.until = Date.now() + 800;
       if (!ok) onFailure();
+      else onPlayback?.(false);
     };
     child.once("error", () => done(false));
     child.once("exit", (code) => done(code === 0));

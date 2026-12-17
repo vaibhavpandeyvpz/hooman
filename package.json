@@ -120,6 +120,7 @@
     "cheerio": "^1.2.0",
     "cli-highlight": "^2.1.11",
     "cli-spinners": "^3.4.0",
+    "cli-truncate": "^6.2.0",
     "commander": "^14.0.3",
     "credicrypt": "^0.2.1",
     "eventsource-parser": "^3.1.1",
@@ -154,6 +155,7 @@
     "sherpa-onnx-node": "2.0.4",
     "slugify": "^1.6.9",
     "turndown": "^7.2.5",
+    "wrap-ansi": "^10.0.2",
     "ws": "^8.23.3",
     "zod": "^4.6.7",
     "zstd-codec": "^0.1.5"

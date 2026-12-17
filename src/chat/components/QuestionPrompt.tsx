@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Box, Text } from "ink";
+import { Box, Text, useWindowSize } from "ink";
 import SelectInput from "ink-select-input";
 import TextInput from "ink-text-input";
 import type { ChatQuestion } from "../questions.js";
@@ -19,6 +19,7 @@ export function QuestionPrompt({
   onAnswer,
   onDismiss,
 }: QuestionPromptProps) {
+  const { rows } = useWindowSize();
   const [freeTextMode, setFreeTextMode] = useState(false);
   const [freeText, setFreeText] = useState("");
 
@@ -59,6 +60,7 @@ export function QuestionPrompt({
         {question.question}
       </Text>
       <SelectInput<string>
+        limit={Math.max(2, rows - 11)}
         items={[
           ...question.options.map((option) => ({
             label: option,

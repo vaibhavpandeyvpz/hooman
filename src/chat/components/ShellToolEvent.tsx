@@ -2,7 +2,7 @@ import { Box, Text } from "ink";
 import { useEffect, useState } from "react";
 import type { ChatLine } from "../types.js";
 import { formatToolArgs } from "./shared.js";
-import { Spinner } from "./Spinner.js";
+import { ToolProgress } from "./ToolProgress.js";
 import { theme } from "../../core/theme.js";
 import { peekShellJobManager } from "../../core/shell/index.js";
 
@@ -106,19 +106,14 @@ export function ShellToolEvent({ line, agent }: ShellToolEventProps) {
 
   return (
     <Box flexDirection="column" width="100%">
-      <Text color={theme.warning} bold>
-        Tool
+      <Text color={line.failed ? theme.error : theme.warning} bold>
+        {line.failed ? "Tool failed" : "Tool"}
       </Text>
       <Text>
         <Text bold>{line.toolName ?? "shell"}</Text>
         <Text>{args ? `: ${args}` : ""}</Text>
       </Text>
-      {line.phase === "running" ? (
-        <Box flexDirection="row">
-          <Spinner type="dots" color={theme.warning} />
-          <Text color={theme.muted}> running...</Text>
-        </Box>
-      ) : null}
+      <ToolProgress line={line} />
       {jobId ? (
         <Text color={theme.secondary}>
           {jobActive ? "background" : "stopped"} · {jobId}

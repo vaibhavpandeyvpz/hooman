@@ -555,6 +555,7 @@ export class HoomanChatViewProvider
       return {
         sessionId,
         title: state?.title ?? sessionId,
+        cwd: state?.cwd,
         pending: this.#isPendingSessionId(sessionId),
         busy: state?.busy ?? false,
         loading: state?.loadState === "loading",

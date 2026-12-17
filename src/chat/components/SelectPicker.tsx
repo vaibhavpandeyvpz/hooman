@@ -1,6 +1,4 @@
-import { Box, Text } from "ink";
-import SelectInput from "ink-select-input";
-import { theme } from "../../core/theme.js";
+import { MenuScreen } from "../../configure/components/MenuScreen.js";
 
 export type SelectPickerItem = {
   label: string;
@@ -15,17 +13,13 @@ type SelectPickerProps = {
 
 export function SelectPicker({ title, items, onSelect }: SelectPickerProps) {
   return (
-    <Box flexDirection="column">
-      <Text bold>{title}</Text>
-      <SelectInput<string>
-        items={items}
-        onSelect={(item) => onSelect(item.value)}
-      />
-      <Box marginTop={1}>
-        <Text color={theme.muted}>
-          up/down choose • enter select • esc cancel
-        </Text>
-      </Box>
-    </Box>
+    <MenuScreen
+      chat
+      title={title}
+      items={items.map((item) => ({
+        label: item.label,
+        value: () => onSelect(item.value),
+      }))}
+    />
   );
 }

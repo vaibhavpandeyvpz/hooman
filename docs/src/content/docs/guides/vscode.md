@@ -80,6 +80,12 @@ The credential manager ignores workspace overrides. To test a local build, set b
 }
 ```
 
+In a trusted workspace, save the MCP file and choose **Test connection** to list the server’s tools. For a local command, confirm before it starts. **Signed in** indicates saved OAuth credentials.
+
+Type `/help` in chat to open keyboard shortcuts. Press Esc to return to the composer. Expand **Details** on a completed tool call to inspect its input and output.
+
+Use the filter in long model menus and settings lists to find providers, models, MCP servers or installed skills. Approval cards show which calls **Always allow** would cover.
+
 Everything else — providers, models, API keys, MCP servers, skills — is Hooman's own configuration under `~/.hooman/`, shared with the CLI.
 
 ## Troubleshooting

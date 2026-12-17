@@ -1,3 +1,4 @@
+import { approvalPreview } from "./presentation.js";
 import { notifyAttention } from "../notifications/index.js";
 import {
   InterventionHandler,
@@ -24,7 +25,6 @@ import {
   type PromptDeadline,
 } from "./prompt-deadline.js";
 
-const INPUT_PREVIEW_LIMIT = 1_024;
 const PLAN_PREVIEW_MAX_BYTES = 8 * 1024;
 
 export type ToolApprovalDecision = "allow" | "always";
@@ -88,17 +88,6 @@ export type HoomanToolApprovalInterventionConfig = ToolApprovalCallbacks & {
 /** Display name for a session mode id (falls back to the raw id). */
 export function modeDisplayName(modeId: string): string {
   return getModeDefinition(modeId)?.name ?? modeId;
-}
-
-function previewInput(input: unknown): string {
-  try {
-    const text = JSON.stringify(input, null, 2) ?? "null";
-    return text.length > INPUT_PREVIEW_LIMIT
-      ? `${text.slice(0, INPUT_PREVIEW_LIMIT)}\n... (truncated)`
-      : text;
-  } catch {
-    return String(input);
-  }
 }
 
 function isPlainObjectRecord(value: unknown): value is Record<string, unknown> {
@@ -283,7 +272,7 @@ export class HoomanToolApprovalIntervention extends InterventionHandler {
   private buildRequest(event: BeforeToolCallEvent): ToolApprovalRequest {
     const toolName = event.toolUse.name;
     const description = event.tool?.description?.trim();
-    const inputPreview = previewInput(event.toolUse.input);
+    const inputPreview = approvalPreview(event.toolUse.input);
     return {
       toolName,
       description,

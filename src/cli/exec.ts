@@ -1,3 +1,4 @@
+import { ExecProgress } from "../exec/progress.js";
 import type { Command } from "commander";
 
 import { createToolApprovalIntervention } from "../exec/approvals.js";
@@ -40,6 +41,7 @@ export function registerExec(program: Command) {
       redirectLogs();
       const { bootstrap } = await import("../core/index.js");
       const config = createSessionConfig();
+      const progress = new ExecProgress();
       applyCliModelAndEffort(config, options);
       const sessionId =
         (await resolveCliSessionId(options)) || crypto.randomUUID();
@@ -54,13 +56,27 @@ export function registerExec(program: Command) {
           yolo: Boolean(options.yolo),
           mode: options.mode,
           desktopNotifications: () => terminalNotificationsEnabled(program),
-          interventions: [createToolApprovalIntervention()],
+          interventions: [createToolApprovalIntervention(progress)],
         },
         true,
         config,
       );
+      if (process.stderr.isTTY) {
+        const { BeforeToolCallEvent, AfterToolCallEvent, HookOrder } =
+          await import("@strands-agents/sdk");
+        agent.addHook(
+          BeforeToolCallEvent,
+          ({ toolUse, cancel }) => {
+            if (!cancel) progress.start(toolUse.toolUseId, toolUse.name);
+          },
+          { order: HookOrder.SDK_LAST },
+        );
+        agent.addHook(AfterToolCallEvent, ({ toolUse, result }) =>
+          progress.finish(toolUse.toolUseId, result.status === "success"),
+        );
+      }
       if (canPromptForQuestion()) {
-        setAskUserBackend(agent, createExecAskUserBackend());
+        setAskUserBackend(agent, createExecAskUserBackend(progress));
       }
       setBrowserPreviewBackend(agent, createOsBrowserPreviewBackend());
       // Model weights download progress (llama.cpp GGUF fetch on first use):
@@ -71,6 +87,7 @@ export function registerExec(program: Command) {
       try {
         await runWithAgentMemoryScope(agent, () => agent.invoke(prompt));
       } finally {
+        progress.stop();
         stopDownloadProgress();
         try {
           await flushAgentMemory(agent);

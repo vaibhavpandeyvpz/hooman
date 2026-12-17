@@ -29,13 +29,23 @@ export default function Picker(props: {
   onSelect: (value: string) => void;
   title?: string;
 }) {
+  const [query, setQuery] = createSignal("");
+  const matches = () =>
+    props.options.filter((option) =>
+      (option.label + " " + (option.description ?? ""))
+        .toLowerCase()
+        .includes(query().trim().toLowerCase()),
+    );
   const [open, setOpen] = createSignal(false);
   let rootRef: HTMLDivElement | undefined;
 
   let trigger!: HTMLButtonElement;
   let menu!: HTMLDivElement;
   createEffect(() => {
-    if (!open()) return;
+    if (!open()) {
+      setQuery("");
+      return;
+    }
     const closeOutside = (event: Event) => {
       if (!rootRef?.contains(event.target as Node)) setOpen(false);
     };
@@ -50,6 +60,7 @@ export default function Picker(props: {
       if (!open()) return;
       position();
       (
+        menu.querySelector("input") ??
         menu.querySelector<HTMLButtonElement>('[aria-pressed="true"]') ??
         menu.querySelector("button")
       )?.focus();
@@ -70,7 +81,13 @@ export default function Picker(props: {
       ref={rootRef}
       onKeyDown={(event) => {
         if (!open()) return;
+        if (event.target instanceof HTMLInputElement && event.key === "Enter") {
+          event.preventDefault();
+          menu.querySelector("button")?.click();
+          return;
+        }
         if (event.key === "Escape") {
+          event.stopPropagation();
           setOpen(false);
           trigger.focus();
         }
@@ -79,7 +96,14 @@ export default function Picker(props: {
           const options = Array.from(menu.querySelectorAll("button"));
           const index = options.indexOf(event.target as HTMLButtonElement);
           const offset = event.key === "ArrowDown" ? 1 : -1;
-          options[(index + offset + options.length) % options.length]?.focus();
+          if (!options.length) return;
+          options[
+            index < 0
+              ? offset === 1
+                ? 0
+                : options.length - 1
+              : (index + offset + options.length) % options.length
+          ]?.focus();
         }
       }}
     >
@@ -100,7 +124,26 @@ export default function Picker(props: {
           ref={menu}
           class="absolute bottom-full left-0 z-10 mb-1 w-max max-w-[min(22rem,90vw)] min-w-[11em] overflow-y-auto rounded-md border border-border bg-panel py-1 shadow-lg scroll-thin"
         >
-          <For each={props.options}>
+          <Show when={props.options.length >= 6}>
+            <div class="sticky top-0 bg-panel p-1">
+              <input
+                type="search"
+                class="field-control"
+                aria-label="Filter choices"
+                placeholder="Filter choices"
+                value={query()}
+                onInput={(e) => setQuery(e.currentTarget.value)}
+              />
+            </div>
+          </Show>
+          <For
+            each={matches()}
+            fallback={
+              <div role="status" class="px-2 py-1 text-xs text-muted">
+                No matches
+              </div>
+            }
+          >
             {(option) => (
               <button
                 type="button"

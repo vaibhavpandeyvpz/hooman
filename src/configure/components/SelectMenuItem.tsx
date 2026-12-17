@@ -38,7 +38,7 @@ export function SelectMenuItem(props: {
   };
 
   return (
-    <Text color={color}>
+    <Text wrap="truncate-end" color={color}>
       {renderLabel(baseLabel)}
       {oauthSegment ? (
         <Text
@@ -47,7 +47,7 @@ export function SelectMenuItem(props: {
           }
         >
           {oauthStatus === "authenticated"
-            ? " • OAuth connected"
+            ? " • OAuth signed in"
             : oauthStatus === "expired"
               ? " • OAuth expired"
               : " • OAuth needed"}

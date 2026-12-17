@@ -18,7 +18,7 @@ import {
 
 import type { Config, ConfigData } from "../../core/config.js";
 import type { MenuItem, PromptState } from "../types.js";
-import { MenuScreen } from "./MenuScreen.js";
+import { Confirmation, MenuScreen } from "./MenuScreen.js";
 
 export type VoiceDraft = {
   model: ResolvedTranscription;
@@ -54,28 +54,25 @@ export function VoiceSettings({
     const returnToEditor = () => setVoiceDraft({ model, original });
     if (voiceDraft.removing && original)
       return (
-        <MenuScreen
+        <Confirmation
           title="Remove transcription model?"
           description={
             models.length === 1
               ? "Removing this model restores the default local model."
               : original
           }
-          items={[
-            { label: "Keep model", value: returnToEditor },
-            {
-              label: "Remove " + original,
-              value: () => {
-                if (
-                  updateConfig(
-                    { transcriptions: removeTranscription(models, original) },
-                    "Transcription model removed.",
-                  )
-                )
-                  back();
-              },
-            },
-          ]}
+          cancelLabel="Keep model"
+          onCancel={returnToEditor}
+          confirmLabel={"Remove " + original}
+          onConfirm={() => {
+            if (
+              updateConfig(
+                { transcriptions: removeTranscription(models, original) },
+                "Transcription model removed.",
+              )
+            )
+              back();
+          }}
         />
       );
     if (voiceDraft.choosing) {
@@ -172,11 +169,12 @@ export function VoiceSettings({
     ] as const) {
       items.push({
         key,
-        label: label + " • " + (settings[key] ? "On" : "Off"),
+        label,
+        checked: settings[key],
         value: () =>
           void updateConfig(
             { voice: { ...config.voice, [key]: !settings[key] } },
-            "Restart voice to apply this setting.",
+            "Saved. Restart voice to apply.",
           ),
       });
     }
@@ -215,7 +213,7 @@ export function VoiceSettings({
       description={
         voiceDraft
           ? "Save and use sets this model as the default."
-          : "Cloud providers receive your speech. Restart voice to apply changes."
+          : "Toggles save immediately. Cloud providers receive speech."
       }
       footerHint={(item) => {
         switch (item?.key) {
@@ -226,7 +224,7 @@ export function VoiceSettings({
           case "screenshot":
             return "Samples the focused window continuously. A screenshot can enter chat history per request.";
           default:
-            return "enter: select | esc: back | ctrl+c: exit";
+            return "↑↓ Move · Enter Select · Esc Back";
         }
       }}
       items={items}

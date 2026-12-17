@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState, type ReactNode } from "react";
-import { Box, Text } from "ink";
+import { Box, Text, useWindowSize } from "ink";
 import type { Manager as McpManager } from "../../core/mcp/index.js";
 import { theme } from "../../core/theme.js";
 import {
@@ -19,6 +19,8 @@ function contextUsageColor(ratio: number): string {
 }
 
 type StatusBarProps = {
+  details: boolean;
+  voiceActive: boolean;
   running: boolean;
   currentModel: string;
   reasoningEffort?: string;
@@ -100,6 +102,8 @@ function reasoningEffortColor(effort: string): string {
 }
 
 export function StatusBar({
+  details,
+  voiceActive,
   running,
   currentModel,
   reasoningEffort,
@@ -140,6 +144,43 @@ export function StatusBar({
     contextUsage && contextUsage.size > 0
       ? contextUsage.used / contextUsage.size
       : null;
+  const { columns } = useWindowSize();
+  if (!details) {
+    const narrow = columns < 70;
+    const percent =
+      contextRatio === null
+        ? null
+        : Math.min(100, Math.round(contextRatio * 100));
+    return (
+      <Box gap={1}>
+        <Text color={sessionModeValueColor(sessionMode)} bold>
+          {sessionMode}
+        </Text>
+        {yoloOn && (
+          <Text bold color={theme.error}>
+            YOLO
+          </Text>
+        )}
+        {voiceActive && <Text color={theme.secondary}>Mic</Text>}
+        {mcpNeedsAttention && <Text color={theme.warning}>MCP!</Text>}
+        <Box flexGrow={1} flexBasis={0} minWidth={0}>
+          <Text wrap="truncate-end" color={theme.muted}>
+            {currentModel}
+            {!narrow && reasoningEffort ? " · " + reasoningEffort : ""}
+          </Text>
+        </Box>
+        {percent !== null && (
+          <Text color={contextUsageColor(contextRatio!)}>
+            {percent}% {narrow ? "ctx" : "context"}
+          </Text>
+        )}
+        {!narrow && costUsd !== undefined && (
+          <Text color={theme.muted}>{formatCostUsd(costUsd)}</Text>
+        )}
+        {running && <Text color={theme.primary}>{elapsedLabel}</Text>}
+      </Box>
+    );
+  }
   // Middle row: context • tokens • cost (each hidden until it has data).
   // The row collapses when empty.
   const usageSegments: ReactNode[] = [];
@@ -161,11 +202,7 @@ export function StatusBar({
   if (hasTokens) {
     usageSegments.push(<Text color={theme.muted}>tokens: {tokensLabel}</Text>);
   }
-  if (costUsd !== undefined) {
-    usageSegments.push(
-      <Text color={theme.muted}>cost: {formatCostUsd(costUsd)}</Text>,
-    );
-  }
+
   return (
     <Box marginTop={1} flexDirection="column">
       <Text>
@@ -206,6 +243,8 @@ export function StatusBar({
         ) : null}
         {` • tools: ${totalTools} • skills: ${skillsFound}`}
         {running ? ` • elapsed ${elapsedLabel}` : ""}
+        {costUsd !== undefined ? " • " + formatCostUsd(costUsd) : ""}
+        {voiceActive ? " • Mic" : ""}
       </Text>
     </Box>
   );

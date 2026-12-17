@@ -84,6 +84,7 @@ export type ChannelSubscriptionHandle = {
 };
 
 type ChannelPermissionRequest = {
+  scope?: string;
   requestId: string;
   tool: string;
   description: string;
@@ -641,6 +642,25 @@ export class Manager {
     return client;
   }
 
+  public async testConnection(name: string): Promise<string> {
+    try {
+      const tools = await this.listServerTools(name);
+      return (
+        "Connected to " +
+        name +
+        " · " +
+        tools.length +
+        (tools.length === 1 ? " tool" : " tools")
+      );
+    } catch {
+      throw new Error(
+        "Cannot connect to " +
+          name +
+          ". Check the server configuration and credentials.",
+      );
+    }
+  }
+
   /**
    * Raw MCP `tools/list` for one configured server, forwarded over its
    * single already-connected client. Used by the daemon's local MCP tool
@@ -971,10 +991,17 @@ export class Manager {
           request_id: requestId,
           tool_name: request.tool,
           description: request.description,
-          input_preview: request.preview,
+          input_preview: request.scope
+            ? "Always saves permission for " +
+              request.scope +
+              "\n" +
+              request.preview
+            : request.preview,
           options: [
             { id: "allow_once", label: "Allow once" },
-            { id: "allow_always", label: "Always allow" },
+            ...(request.scope
+              ? [{ id: "allow_always", label: "Always allow" }]
+              : []),
             { id: "deny", label: "Deny" },
           ],
           meta: {

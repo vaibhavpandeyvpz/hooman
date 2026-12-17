@@ -78,8 +78,9 @@ The three sources are additive. `HOOMAN_HOME` changes the default home location.
 ## Install and run a skill
 
 1. Open `hooman config` or `/config` in CLI chat. In VS Code choose **Hooman: Open settings… → Open skills manager**.
-2. Search the catalog or install from a repository, URL or local path. Refresh the installed list to confirm the result. Removal asks for confirmation and targets the user catalog.
-3. Start a fresh agent session to load changes. In chat or an ACP client such as VS Code, type `/` to see eligible installed and project skills. Text after the command becomes the skill's input.
+2. Search the catalog or install from a repository, URL or local path. On a catalog result, use `D` in the terminal or **Show description** in VS Code to fetch the description. A local match means the folder name matches the catalog identifier. Check the source before installing.
+3. The installed list reads local files and refreshes after changes. Filter by name, folder or description. In the terminal, press `/` to filter, `Ctrl+U` to clear, `Enter` to inspect the selected skill and `D` to request removal. In VS Code use **Open** or **Remove**. Removal asks for confirmation and targets the user catalog.
+4. Start a fresh agent session to load changes. In chat or an ACP client such as VS Code, type `/` to see eligible installed and project skills. Text after the command becomes the skill's input.
 
 Command names are lowercased and must start with a letter or digit. The remaining characters may include digits, letters, hyphens and underscores. Duplicate names share one menu entry. Reserved commands such as `/init` and `/compact` take precedence.
 

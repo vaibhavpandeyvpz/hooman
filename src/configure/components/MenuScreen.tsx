@@ -1,12 +1,17 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Box, Text, useInput, useStdout } from "ink";
-import SelectInput from "ink-select-input";
-import type { MenuAction, MenuActionErrorHandler, MenuItem } from "../types.js";
+import { PanelBody, PanelHeader, PanelFooter } from "./Chrome.js";
+import { useState, type ReactNode } from "react";
+import { Box, Text, useInput, useWindowSize } from "ink";
+import type { MenuActionErrorHandler, MenuItem } from "../types.js";
 import { SelectMenuItem } from "./SelectMenuItem.js";
 import { theme } from "../../core/theme.js";
 
 type MenuScreenProps = {
   title?: string;
+  overlay?: ReactNode;
+  maxRows?: number;
+  filterable?: boolean;
+  confirm?: boolean;
+  chat?: boolean;
   description?: string;
   items: MenuItem[];
   footerHint?: string | ((item: MenuItem | undefined) => string);
@@ -18,122 +23,197 @@ type MenuScreenProps = {
   onActionError?: MenuActionErrorHandler;
 };
 
-export function MenuScreen({
+export function Confirmation({
   title,
   description,
-  items,
-  footerHint = "enter: select | esc: back | ctrl+c: exit",
-  initialIndex = 0,
-  onShortcut,
+  cancelLabel,
+  confirmLabel,
+  onCancel,
+  onConfirm,
   onActionError,
-}: MenuScreenProps): React.JSX.Element {
-  const { stdout } = useStdout();
-  const limit = Math.max(4, (stdout.rows || 24) - 10);
-  const hasHeader = Boolean(title?.trim()) || Boolean(description?.trim());
-  // `ink-select-input` resets its highlight to index 0 whenever the items' `value`
-  // references change (it deep-compares them). Callers rebuild their item arrays
-  // (with fresh closures) on every render, so without stabilizing the `value`
-  // references, any state update — e.g. toggling an inline setting — would snap
-  // the cursor back to the first item. We key a stable wrapper by each item's key
-  // and always delegate to the latest closure.
-  const valueMapRef = useRef(new Map<string, MenuAction>());
-  const wrapperMapRef = useRef(new Map<string, MenuAction>());
-  const keyedItems = useMemo(() => {
-    const latestValues = new Map<string, MenuAction>();
-    const mapped = items.map((item, index) => {
-      const key = item.key ?? `${title ?? "menu"}:${index}:${item.label}`;
-      latestValues.set(key, item.value);
-      let wrapper = wrapperMapRef.current.get(key);
-      if (!wrapper) {
-        wrapper = () => valueMapRef.current.get(key)?.();
-        wrapperMapRef.current.set(key, wrapper);
-      }
-      return { ...item, key, value: wrapper };
-    });
-    valueMapRef.current = latestValues;
-    for (const key of [...wrapperMapRef.current.keys()]) {
-      if (!latestValues.has(key)) {
-        wrapperMapRef.current.delete(key);
-      }
-    }
-    return mapped;
-  }, [items, title]);
-  const [highlightedKey, setHighlightedKey] = useState<string | undefined>(
-    keyedItems[Math.max(0, Math.min(initialIndex, keyedItems.length - 1))]?.key,
-  );
-
-  useEffect(() => {
-    if (keyedItems.length === 0) {
-      setHighlightedKey(undefined);
-      return;
-    }
-    if (
-      highlightedKey &&
-      keyedItems.some((item) => item.key === highlightedKey)
-    ) {
-      return;
-    }
-    setHighlightedKey(
-      keyedItems[Math.max(0, Math.min(initialIndex, keyedItems.length - 1))]
-        ?.key,
-    );
-  }, [highlightedKey, initialIndex, keyedItems]);
-
-  const highlightedItem = keyedItems.find(
-    (item) => item.key === highlightedKey,
-  );
-  const resolvedFooterHint =
-    typeof footerHint === "function" ? footerHint(highlightedItem) : footerHint;
-
-  useInput((input, key) => {
-    if (key.ctrl || key.escape || key.return || key.upArrow || key.downArrow) {
-      return;
-    }
-    if (!input) {
-      return;
-    }
-    void onShortcut?.(input, highlightedItem);
-  });
-
+  chat,
+}: {
+  title: string;
+  description?: string;
+  cancelLabel: string;
+  confirmLabel: string;
+  onCancel: MenuItem["value"];
+  onConfirm: MenuItem["value"];
+  onActionError?: MenuActionErrorHandler;
+  chat?: boolean;
+}) {
   return (
-    <Box flexDirection="column" marginTop={1}>
-      {title?.trim() ? (
-        <Text bold color={theme.secondary}>
-          {title}
-        </Text>
-      ) : null}
-      {description ? <Text color={theme.muted}>{description}</Text> : null}
-      <Box marginTop={hasHeader ? 1 : 0}>
-        <SelectInput<MenuAction>
-          limit={limit}
-          indicatorComponent={MenuIndicator}
-          items={keyedItems}
-          initialIndex={initialIndex}
-          itemComponent={SelectMenuItem}
-          onSelect={(item) => {
-            void Promise.resolve()
-              .then(() => item.value())
-              .catch((error) => {
-                onActionError?.(error);
-              });
-          }}
-          onHighlight={(item) => {
-            setHighlightedKey(item.key);
-          }}
-        />
-      </Box>
-      <Box marginTop={1}>
-        <Text color={theme.muted}>
-          {items.length > limit
-            ? `${keyedItems.indexOf(highlightedItem!) + 1}/${items.length} · `
-            : ""}
-          {resolvedFooterHint}
-        </Text>
-      </Box>
-    </Box>
+    <MenuScreen
+      key={description}
+      chat={chat}
+      confirm
+      title={title}
+      description={description}
+      items={[
+        { label: cancelLabel, value: onCancel },
+        { label: confirmLabel, value: onConfirm },
+      ]}
+      onActionError={onActionError}
+    />
   );
 }
 
-function MenuIndicator({ isSelected }: { isSelected?: boolean }) {
-  return <Text color={theme.primary}>{isSelected ? "❯ " : "  "}</Text>;
+export function MenuScreen(props: MenuScreenProps) {
+  return <Menu key={props.title} {...props} />;
+}
+
+function Menu({
+  title,
+  overlay,
+  maxRows,
+  filterable,
+  confirm,
+  description,
+  items,
+  footerHint,
+  initialIndex = 0,
+  onShortcut,
+  onActionError,
+  chat,
+}: MenuScreenProps) {
+  const { rows, columns } = useWindowSize();
+  const [cursor, setCursor] = useState(initialIndex);
+  const [filter, setFilter] = useState<string | null>(null);
+  const matches = filter
+    ? items.filter((item) =>
+        (item.label + " " + (item.detail ?? ""))
+          .toLowerCase()
+          .includes(filter.toLowerCase()),
+      )
+    : items;
+  const index = Math.max(0, Math.min(cursor, matches.length - 1));
+  const selected = matches[index];
+  const hint =
+    typeof footerHint === "function" ? footerHint(selected) : footerHint;
+  const toggle = selected?.checked !== undefined;
+  const limit = Math.max(
+    2,
+    (maxRows ??
+      rows - (chat ? 10 : description ? 9 : 6) - (columns < 65 ? 2 : 0)) -
+      (selected?.detail ? 2 : 0) -
+      (toggle && hint ? Math.ceil(hint.length / Math.max(1, columns - 4)) : 0) -
+      (filter !== null ? 1 : 0),
+  );
+  const start = Math.max(
+    0,
+    Math.min(index - Math.floor(limit / 2), matches.length - limit),
+  );
+  const searchable = filterable || items.length >= 6 || filter !== null;
+  useInput(
+    (input, key) => {
+      if (key.ctrl && input === "u") {
+        setFilter(null);
+        setCursor(selected ? items.indexOf(selected) : 0);
+        return;
+      }
+      if (key.ctrl || key.meta || key.escape) return;
+      const move =
+        key.upArrow || (filter === null && input === "k")
+          ? -1
+          : key.downArrow || (filter === null && input === "j")
+            ? 1
+            : 0;
+      if (move && matches.length) {
+        setCursor((index + move + matches.length) % matches.length);
+        return;
+      }
+      if (key.pageDown || key.pageUp) {
+        setCursor(
+          Math.max(
+            0,
+            Math.min(
+              matches.length - 1,
+              index + (key.pageDown ? limit : -limit),
+            ),
+          ),
+        );
+        return;
+      }
+      if (key.return || (filter === null && toggle && input === " ")) {
+        if (selected)
+          void Promise.resolve()
+            .then(() => selected.value())
+            .catch((error) => onActionError?.(error));
+        return;
+      }
+      if (filter !== null) {
+        if (key.backspace || key.delete)
+          setFilter(filter ? Array.from(filter).slice(0, -1).join("") : null);
+        else if (input && !/[\x00-\x1f]/.test(input)) setFilter(filter + input);
+        else return;
+        setCursor(0);
+      } else if (searchable && input === "/") {
+        setFilter("");
+        setCursor(0);
+      } else if (input) void onShortcut?.(input, selected);
+    },
+    { isActive: !overlay },
+  );
+  if (overlay) return <>{overlay}</>;
+  return (
+    <PanelBody compact={chat}>
+      <Box justifyContent="space-between">
+        <PanelHeader confirm={confirm}>{title}</PanelHeader>
+        {searchable && (
+          <Text color={theme.muted}>
+            {matches.length ? index + 1 : 0}/{matches.length}{" "}
+            {filter === null ? "/ Filter" : "Ctrl+U Clear"}
+          </Text>
+        )}
+      </Box>
+      {description && <Text color={theme.muted}>{description}</Text>}
+      {filter !== null && (
+        <Text color={theme.primary} wrap="truncate-start">
+          Filter › {filter}▏
+        </Text>
+      )}
+      <Box flexDirection="column" marginY={chat ? 0 : 1}>
+        {!matches.length && <Text color={theme.muted}>No matches</Text>}
+        {matches.slice(start, start + limit).map((item, i) => {
+          const active = start + i === index;
+          return (
+            <Box key={item.key ?? start + i}>
+              <Text color={theme.primary}>{active ? "❯ " : "  "}</Text>
+              <Box flexGrow={1} flexBasis={0} minWidth={0}>
+                <SelectMenuItem
+                  label={item.label}
+                  boldSubstring={item.boldSubstring}
+                  oauthStatus={item.oauthStatus}
+                  isSelected={active}
+                />
+              </Box>
+              {item.checked !== undefined && (
+                <Text color={item.checked ? theme.success : theme.muted}>
+                  {item.checked ? "● On " : "○ Off"}
+                </Text>
+              )}
+            </Box>
+          );
+        })}
+      </Box>
+      {selected?.detail && (
+        <Box height={2} overflow="hidden">
+          <Text color={theme.muted}>{selected.detail}</Text>
+        </Box>
+      )}
+      {toggle && hint && <Text color={theme.muted}>{hint}</Text>}
+      <PanelFooter>
+        {confirm
+          ? "↑↓ Move · Enter Select · Esc Cancel"
+          : filter !== null
+            ? "↑↓ Move · Enter Select · Ctrl+U Clear"
+            : toggle
+              ? "Space Toggle & save · Esc Back"
+              : (hint ??
+                (chat
+                  ? "↑↓ Move · Enter Select · Esc Cancel"
+                  : "↑↓ Move · Enter Select · Esc Back"))}
+      </PanelFooter>
+    </PanelBody>
+  );
 }

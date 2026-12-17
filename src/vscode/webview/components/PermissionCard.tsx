@@ -36,7 +36,7 @@ export default function PermissionCard(props: {
             : "self-stretch rounded-md border border-warning/50 bg-warning/10 px-3 py-2.5"
         }
       >
-        <div class="flex items-center gap-1.5 font-medium">
+        <div class="flex flex-wrap items-center gap-1.5 font-medium break-all">
           <Show
             when={isQuestion()}
             fallback={<ShieldAlert size={14} class="text-warning" />}
@@ -51,7 +51,7 @@ export default function PermissionCard(props: {
           </Show>
         </div>
         <Show when={props.item.detail}>
-          <div class="mt-1 max-h-36 overflow-y-auto whitespace-pre-wrap text-[12px] text-muted scroll-thin">
+          <div class="mt-1 max-h-36 overflow-y-auto whitespace-pre-wrap break-all text-[12px] text-muted scroll-thin">
             {props.item.detail}
           </div>
         </Show>
@@ -67,7 +67,7 @@ export default function PermissionCard(props: {
               <button
                 type="button"
                 class={`${
-                  option.kind?.startsWith("allow")
+                  option.kind === "allow_once"
                     ? "btn btn-primary"
                     : "btn btn-secondary"
                 }${isQuestion() ? " justify-start text-left" : ""}`}

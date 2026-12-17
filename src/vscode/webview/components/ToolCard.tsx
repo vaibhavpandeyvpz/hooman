@@ -2,6 +2,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  onCleanup,
   For,
   Match,
   Show,
@@ -79,6 +80,18 @@ function ToolLocationLink(props: {
 export default function ToolCard(props: {
   item: Extract<TranscriptItem, { kind: "tool" }>;
 }) {
+  const [seconds, setSeconds] = createSignal(0);
+  const running = createMemo(() => props.item.status === "in_progress");
+  createEffect(() => {
+    if (!running()) return;
+    const start = Date.now();
+    setSeconds(0);
+    const timer = setInterval(
+      () => setSeconds(Math.floor((Date.now() - start) / 1000)),
+      1000,
+    );
+    onCleanup(() => clearInterval(timer));
+  });
   const [outputOpen, setOutputOpen] = createSignal(false);
   const [locationsOpen, setLocationsOpen] = createSignal(false);
   const extraLocations = createMemo(
@@ -120,6 +133,11 @@ export default function ToolCard(props: {
         </span>
         <Wrench size={13} class="shrink-0 text-muted" />
         <span class="min-w-0 flex-1 truncate">{props.item.title}</span>
+        <Show when={running()}>
+          <span class="shrink-0 text-muted tabular-nums">
+            Running · {seconds()}s
+          </span>
+        </Show>
         <Show when={props.item.locations?.length}>
           <div class="flex min-w-0 max-w-1/2 items-center gap-2 @max-[300px]:max-w-full @max-[300px]:basis-full">
             <div class="flex min-w-0 items-center gap-1.5">
@@ -149,7 +167,9 @@ export default function ToolCard(props: {
           </For>
         </div>
       </Show>
-      <Show when={hasInput()}>
+      <Show
+        when={hasInput() && (props.item.status !== "completed" || outputOpen())}
+      >
         <div class="mt-1 max-h-24 overflow-y-auto whitespace-pre-wrap break-all rounded bg-code-bg px-2 py-1 font-mono text-[11.5px] scroll-thin">
           {truncate(toolInputText(props.item.rawInput), 600)}
         </div>
@@ -169,11 +189,18 @@ export default function ToolCard(props: {
           </For>
         </div>
       </Show>
-      <Show when={detail().length > 0}>
+      <Show
+        when={
+          detail().length > 0 ||
+          (hasInput() && props.item.status === "completed")
+        }
+      >
         <div class="mt-1">
           <button
             type="button"
             class="flex items-center gap-1 text-[11.5px] text-muted hover:text-foreground"
+            aria-expanded={Boolean(outputOpen() || forceOpen())}
+            disabled={Boolean(forceOpen())}
             onClick={() => setOutputOpen((v) => !v)}
           >
             {outputOpen() || forceOpen() ? (
@@ -181,9 +208,11 @@ export default function ToolCard(props: {
             ) : (
               <ChevronRight size={12} />
             )}
-            Output
+            {props.item.status === "completed" && hasInput()
+              ? "Details"
+              : "Output"}
           </button>
-          <Show when={outputOpen() || forceOpen()}>
+          <Show when={detail().length > 0 && (outputOpen() || forceOpen())}>
             <div
               ref={detailRef}
               class="mt-1 max-h-48 overflow-y-auto whitespace-pre-wrap break-words font-mono text-[11.5px] text-muted scroll-thin"

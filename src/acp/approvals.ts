@@ -1,3 +1,4 @@
+import { approvalScope } from "../core/approvals/presentation.js";
 import {
   type AgentContext,
   type PermissionOption,
@@ -95,6 +96,9 @@ export function createAcpToolApprovalIntervention(
       const cancelledReason = `Tool "${request.toolName}" permission request was cancelled.`;
 
       const isSwitchMode = request.toolName === SWITCH_MODE_TOOL;
+      const scope = isSwitchMode
+        ? undefined
+        : approvalScope(request.toolName, request.input);
       const currentName = modeDisplayName(request.currentMode ?? "agent");
       const targetName = modeDisplayName(request.targetMode ?? "agent");
       const startsFreshPlan = request.switchModeAction === "start_fresh_plan";
@@ -152,12 +156,30 @@ export function createAcpToolApprovalIntervention(
               title,
               kind,
               status: "pending",
+              ...(scope
+                ? {
+                    content: [
+                      {
+                        type: "content" as const,
+                        content: {
+                          type: "text" as const,
+                          text:
+                            "Always saves permission for " +
+                            scope +
+                            "\n" +
+                            request.inputPreview,
+                        },
+                      },
+                    ],
+                  }
+                : {}),
               rawInput: request.input,
               ...(locations ? { locations } : {}),
             },
             options,
             _meta: {
               "hoomanjs/tool_name": request.toolName,
+              ...(scope ? { "hoomanjs/approval_scope": scope } : {}),
               "hoomanjs/expires_at": deadline.expiresAt,
               ...(toolDescription
                 ? { "hoomanjs/tool_description": toolDescription }

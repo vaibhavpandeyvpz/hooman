@@ -1,4 +1,5 @@
-import { Box } from "ink";
+import { useState } from "react";
+import { Box, useInput } from "ink";
 import type { ReasoningDisplay } from "../../core/config.js";
 import type { ChatLine } from "../types.js";
 import { ChatMessage } from "./ChatMessage.js";
@@ -8,6 +9,7 @@ import { RetryEvent } from "./RetryEvent.js";
 
 type TranscriptLineProps = {
   line: ChatLine;
+  expanded?: boolean;
   assistantName?: string;
   reasoningDisplay?: ReasoningDisplay;
   agent?: object;
@@ -16,14 +18,19 @@ type TranscriptLineProps = {
 /** Renders a single transcript entry by role. Shared by the committed (Static) history and the live region. */
 export function TranscriptLine({
   line,
+  expanded,
   assistantName,
   reasoningDisplay,
   agent,
 }: TranscriptLineProps) {
   return (
-    <Box flexDirection="column" marginBottom={1} width="100%">
+    <Box
+      flexDirection="column"
+      marginBottom={line.role === "tool" && line.done && !line.failed ? 0 : 1}
+      width="100%"
+    >
       {line.role === "tool" ? (
-        <ToolEvent line={line} agent={agent} />
+        <ToolEvent expanded={expanded} line={line} agent={agent} />
       ) : line.role === "thought" ? (
         <ThoughtEvent
           line={line}
@@ -41,23 +48,56 @@ export function TranscriptLine({
 
 type LiveTranscriptProps = {
   lines: ChatLine[];
+  interactive?: boolean;
   assistantName?: string;
   reasoningDisplay?: ReasoningDisplay;
   agent?: object;
 };
 
-/**
- * The in-progress tail of the transcript: entries that have not finalized yet
- * (streaming assistant text, running tools, active reasoning). Finished entries
- * are flushed to the terminal scrollback via Ink's <Static> in the app shell,
- * so this region stays small and only it re-renders each frame.
- */
+function isInspectable(line: ChatLine) {
+  return (
+    line.role === "tool" &&
+    line.done &&
+    !line.failed &&
+    !line.shellJobId &&
+    line.resultContent !== undefined &&
+    line.toolName !== "write_file" &&
+    line.toolName !== "edit_file"
+  );
+}
+
+// Ink cannot redraw scrollback. Keep only a bounded, chronological tail
+// interactive, and never commit past an unfinished parallel call.
+export function scrollbackCount(lines: ChatLine[]) {
+  let end = 0;
+  while (end < lines.length && lines[end]?.done) end++;
+  let start = end;
+  for (let i = end - 1; i >= Math.max(0, end - 5); i--) {
+    const line = lines[i]!;
+    if (line.role === "user") break;
+    if (isInspectable(line)) start = Math.min(start, i);
+  }
+  return start;
+}
+
+/** Render recent calls alongside streaming entries, leaving older lines in scrollback. */
 export function LiveTranscript({
   lines,
+  interactive = true,
   assistantName,
   reasoningDisplay,
   agent,
 }: LiveTranscriptProps) {
+  const [expandedId, setExpandedId] = useState<string>();
+  const newest = lines.findLast(isInspectable)?.id;
+  const expanded = Boolean(newest && expandedId === newest);
+  useInput(
+    (input, key) => {
+      if (key.ctrl && input.toLowerCase() === "o")
+        setExpandedId(expanded ? undefined : newest);
+    },
+    { isActive: interactive && Boolean(newest) },
+  );
   if (lines.length === 0) {
     return null;
   }
@@ -66,6 +106,7 @@ export function LiveTranscript({
       {lines.map((line) => (
         <TranscriptLine
           key={line.id}
+          expanded={interactive && isInspectable(line) ? expanded : undefined}
           line={line}
           assistantName={assistantName}
           reasoningDisplay={reasoningDisplay}

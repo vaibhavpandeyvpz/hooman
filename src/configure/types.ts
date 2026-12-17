@@ -81,6 +81,8 @@ export type PromptState = {
 export type MenuAction = () => void | Promise<void>;
 
 export type MenuItem = {
+  detail?: string;
+  checked?: boolean;
   key?: string;
   label: string;
   /** First occurrence in `label` is rendered bold (MCP server name, skill title, etc.). */

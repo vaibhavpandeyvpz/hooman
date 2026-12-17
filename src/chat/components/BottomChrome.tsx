@@ -24,6 +24,8 @@ type QueuedPrompt = {
 };
 
 type BottomChromeProps = {
+  details: boolean;
+  voiceActive: boolean;
   config: Config;
   running: boolean;
   currentModel: string;
@@ -79,6 +81,8 @@ type BottomChromeProps = {
 };
 
 export function BottomChrome({
+  details,
+  voiceActive,
   config,
   running,
   currentModel,
@@ -176,6 +180,14 @@ export function BottomChrome({
       {downloadProgress ? <DownloadPanel progress={downloadProgress} /> : null}
 
       <StatusBar
+        details={
+          details &&
+          !pendingApproval &&
+          !pendingQuestion &&
+          !picker &&
+          !slashCommands.length
+        }
+        voiceActive={voiceActive}
         running={running}
         currentModel={currentModel}
         reasoningEffort={reasoningEffort}

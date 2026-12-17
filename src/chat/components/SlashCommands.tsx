@@ -1,4 +1,4 @@
-import { Box, Text } from "ink";
+import { Box, Text, useWindowSize } from "ink";
 import { theme } from "../../core/theme.js";
 
 type SlashCommandItem = {
@@ -11,24 +11,23 @@ type SlashCommandsProps = {
   highlightIndex: number;
 };
 
-/** Rows shown at once; the window follows the highlighted command. */
-const MAX_VISIBLE = 8;
-
 export function SlashCommands({ items, highlightIndex }: SlashCommandsProps) {
+  const { rows } = useWindowSize();
+  const limit = Math.max(2, Math.min(8, Math.floor(rows / 3) - 1));
   if (items.length === 0) {
     return null;
   }
 
   const safeIndex = Math.min(Math.max(0, highlightIndex), items.length - 1);
   const start = Math.min(
-    Math.max(0, safeIndex - Math.floor(MAX_VISIBLE / 2)),
-    Math.max(0, items.length - MAX_VISIBLE),
+    Math.max(0, safeIndex - Math.floor(limit / 2)),
+    Math.max(0, items.length - limit),
   );
-  const visible = items.slice(start, start + MAX_VISIBLE);
+  const visible = items.slice(start, start + limit);
   const hidden = items.length - visible.length;
 
   return (
-    <Box flexDirection="column" marginBottom={1}>
+    <Box flexDirection="column" marginBottom={rows < 20 ? 0 : 1}>
       {visible.map((item, offset) => {
         const selected = start + offset === safeIndex;
         const cmd = `/${item.name}`;
@@ -45,9 +44,9 @@ export function SlashCommands({ items, highlightIndex }: SlashCommandsProps) {
           </Text>
         );
       })}
-      <Text dimColor>
-        {hidden > 0 ? `${safeIndex + 1}/${items.length} • ` : ""}↑↓ • tab
-        complete • enter submit
+      <Text dimColor wrap="truncate-end">
+        {hidden > 0 ? `${safeIndex + 1}/${items.length} • ` : ""}↑↓ Move · Tab
+        Fill · Enter Send
       </Text>
     </Box>
   );

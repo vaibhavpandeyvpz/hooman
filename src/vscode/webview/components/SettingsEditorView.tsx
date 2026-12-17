@@ -13,7 +13,7 @@ import {
   Subsection,
 } from "./SettingsControls";
 import { VoiceSettingsPanel } from "./VoiceSettingsPanel";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, Show, type JSX } from "solid-js";
 import {
   ArrowUpRight,
   Settings2,
@@ -124,6 +124,7 @@ function Header(props: { mode: Mode }) {
         <button
           type="button"
           class="btn btn-ghost h-8"
+          disabled={props.mode === "skills" && skillsState()?.busy}
           aria-label="Refresh"
           title="Refresh"
           onClick={() => {
@@ -167,6 +168,55 @@ function Header(props: { mode: Mode }) {
         </Show>
       </div>
     </div>
+  );
+}
+
+function FilterList<T extends { name: string }>(props: {
+  items: readonly T[];
+  label: string;
+  empty?: JSX.Element;
+  alwaysFilter?: boolean;
+  searchText?: (entry: T) => string;
+  children: (entry: T) => JSX.Element;
+}) {
+  const [query, setQuery] = createSignal("");
+  const matching = createMemo(() => {
+    const needle = query().trim().toLowerCase();
+    return needle
+      ? props.items.filter((item) =>
+          (item.name + " " + (props.searchText?.(item) ?? ""))
+            .toLowerCase()
+            .includes(needle),
+        )
+      : props.items;
+  });
+  return (
+    <>
+      <Show when={props.alwaysFilter || props.items.length >= 6 || query()}>
+        <input
+          type="search"
+          class={inputClass + " mb-2"}
+          aria-label={"Filter " + props.label}
+          placeholder={"Filter " + props.label}
+          value={query()}
+          onInput={(event) => setQuery(event.currentTarget.value)}
+        />
+      </Show>
+      <For
+        each={matching()}
+        fallback={
+          query() ? (
+            <p role="status" class="py-2 text-xs text-muted">
+              No matching {props.label}
+            </p>
+          ) : (
+            props.empty
+          )
+        }
+      >
+        {props.children}
+      </For>
+    </>
   );
 }
 
@@ -356,9 +406,11 @@ function ConfigModeView(props: {
             </button>
           </div>
           <div class="min-w-0">
-            <For
-              each={cfg().providers}
-              fallback={
+            <FilterList
+              label="providers"
+              searchText={(item) => providerKindLabel(item.provider)}
+              items={cfg().providers}
+              empty={
                 <p class="py-2 text-xs text-muted">
                   Add a provider to configure your first model.
                 </p>
@@ -377,7 +429,7 @@ function ConfigModeView(props: {
                   }
                 />
               )}
-            </For>
+            </FilterList>
           </div>
         </Section>
         <Section
@@ -439,9 +491,11 @@ function ConfigModeView(props: {
             </button>
           </div>
           <div class="min-w-0">
-            <For
-              each={cfg().llms}
-              fallback={
+            <FilterList
+              label="models"
+              searchText={(item) => item.provider + " " + item.options.model}
+              items={cfg().llms}
+              empty={
                 <p class="py-2 text-xs text-muted">
                   No language models configured.
                 </p>
@@ -477,7 +531,7 @@ function ConfigModeView(props: {
                   }
                 />
               )}
-            </For>
+            </FilterList>
           </div>
         </Section>
       </Show>
@@ -744,9 +798,11 @@ function McpModeView(props: {
           </button>
         </div>
         <div class="min-w-0">
-          <For
-            each={mcp().servers}
-            fallback={
+          <FilterList
+            label="servers"
+            searchText={(item) => item.transportType}
+            items={mcp().servers}
+            empty={
               <p class="py-3 text-xs text-muted">
                 No servers yet. Add a server to connect tools over stdio, HTTP
                 or SSE.
@@ -758,6 +814,9 @@ function McpModeView(props: {
                 title={server.name}
                 subtitle={`${transportTypeLabel(server.transportType)} · ${server.summary}`}
                 accent={displayMcpAuthStatus(server)}
+                onTest={() =>
+                  sendMcpEditorAction({ type: "testServer", name: server.name })
+                }
                 onEdit={() => setEditingServer(server)}
                 onDelete={() =>
                   sendMcpEditorAction({
@@ -783,7 +842,7 @@ function McpModeView(props: {
                 }
               />
             )}
-          </For>
+          </FilterList>
         </div>
       </Section>
 
@@ -843,17 +902,22 @@ function SkillsModeView(props: {
           class="flex flex-wrap items-stretch gap-2"
           onSubmit={(e) => {
             e.preventDefault();
-            sendSkillsViewAction({ type: "search", query: query() });
+            if (!skills().busy && query().trim().length >= 2)
+              sendSkillsViewAction({ type: "search", query: query().trim() });
           }}
         >
           <input
             class={`${inputClass} min-w-0 flex-1 basis-44`}
             aria-label="Search skills catalog"
-            placeholder="Search skills catalog"
+            placeholder="Search catalog (2+ characters)"
             value={query()}
             onInput={(event) => setQuery(event.currentTarget.value)}
           />
-          <button type="submit" class={primaryButtonClass}>
+          <button
+            type="submit"
+            disabled={skills().busy || query().trim().length < 2}
+            class={primaryButtonClass}
+          >
             <Search size={14} /> Search
           </button>
         </form>
@@ -868,13 +932,30 @@ function SkillsModeView(props: {
           <button
             type="button"
             class={`${primaryButtonClass} shrink-0`}
+            disabled={skills().busy || !source().trim()}
             onClick={() =>
-              sendSkillsViewAction({ type: "installSource", source: source() })
+              sendSkillsViewAction({
+                type: "installSource",
+                source: source().trim(),
+              })
             }
           >
             <Plus size={14} /> Install from source
           </button>
         </div>
+        <Show when={skills().error}>
+          <p
+            role="alert"
+            class="mt-3 whitespace-pre-wrap break-words text-sm text-error"
+          >
+            {skills().error}
+          </p>
+        </Show>
+        <Show when={skills().notice}>
+          <p role="status" class="mt-3 text-sm text-success">
+            {skills().notice}
+          </p>
+        </Show>
         <Show when={skills().busy && skills().busyMessage}>
           <div class="mt-3 rounded-lg border border-border bg-panel/40 px-3 py-2 text-sm text-muted">
             {skills().busyMessage}
@@ -883,7 +964,7 @@ function SkillsModeView(props: {
         <Show
           when={skills().results.length > 0}
           fallback={
-            <Show when={!skills().busy && skills().searched}>
+            <Show when={!skills().busy && !skills().error && skills().searched}>
               <div class="mt-4 rounded-lg border border-border bg-panel/25 px-4 py-3 text-sm text-muted">
                 No skills found for “{skills().query}”.
               </div>
@@ -892,14 +973,22 @@ function SkillsModeView(props: {
         >
           <div class="mt-4 space-y-3">
             <For each={skills().results}>
-              {(result) => <SkillSearchCard result={result} />}
+              {(result) => (
+                <SkillSearchCard
+                  result={result}
+                  busy={skills().busy}
+                  local={skills().installed.find(
+                    (item) => item.folder === result.slug.split("@").at(-1),
+                  )}
+                />
+              )}
             </For>
           </div>
         </Show>
       </Section>
 
       <Section
-        title="Installed skills"
+        title={"Installed skills · " + skills().installed.length}
         icon={<Plug size={15} class="text-accent" />}
       >
         <Show
@@ -911,10 +1000,18 @@ function SkillsModeView(props: {
           }
         >
           <div class="space-y-3">
-            <For each={skills().installed}>
+            <FilterList
+              label="installed skills"
+              alwaysFilter
+              searchText={(item) =>
+                item.folder + " " + (item.description ?? "")
+              }
+              items={skills().installed}
+            >
               {(skill) => (
                 <InstalledSkillCard
                   skill={skill}
+                  busy={skills().busy}
                   onRemove={() =>
                     sendSkillsViewAction({
                       type: "remove",
@@ -924,7 +1021,7 @@ function SkillsModeView(props: {
                   }
                 />
               )}
-            </For>
+            </FilterList>
           </div>
         </Show>
       </Section>
@@ -1589,7 +1686,11 @@ function RemoteFields(props: {
   );
 }
 
-function SkillSearchCard(props: { result: SkillSearchResultInfo }) {
+function SkillSearchCard(props: {
+  result: SkillSearchResultInfo;
+  local?: SkillInstalledEntryInfo;
+  busy: boolean;
+}) {
   return (
     <div class="rounded-md border border-border bg-panel/40 p-3">
       <div class="flex flex-wrap items-center justify-between gap-3">
@@ -1598,22 +1699,54 @@ function SkillSearchCard(props: { result: SkillSearchResultInfo }) {
           <div class="truncate text-xs text-muted">
             {props.result.source || props.result.slug}
           </div>
+          <Show
+            when={props.result.description}
+            fallback={
+              <button
+                type="button"
+                class="text-xs text-accent hover:underline"
+                disabled={props.busy}
+                onClick={() =>
+                  sendSkillsViewAction({
+                    type: "describeSkill",
+                    slug: props.result.slug,
+                  })
+                }
+              >
+                Show description
+              </button>
+            }
+          >
+            <p class="mt-1 break-words text-sm">{props.result.description}</p>
+          </Show>
           <div class="mt-1 text-[11px] text-muted">
-            {props.result.installs} installs
+            {props.result.installs.toLocaleString()} installs
           </div>
         </div>
         <button
           type="button"
           class={`${primaryButtonClass} shrink-0`}
+          disabled={props.busy}
           onClick={() =>
-            sendSkillsViewAction({
-              type: "installSearchResult",
-              slug: props.result.slug,
-              name: props.result.name,
-            })
+            props.local
+              ? sendSkillsViewAction({
+                  type: "openSkill",
+                  path: props.local.path,
+                })
+              : sendSkillsViewAction({
+                  type: "installSearchResult",
+                  slug: props.result.slug,
+                  name: props.result.name,
+                })
           }
         >
-          <Plus size={14} /> Install
+          {props.local ? (
+            "Open local match"
+          ) : (
+            <>
+              <Plus size={14} /> Install
+            </>
+          )}
         </button>
       </div>
     </div>
@@ -1622,6 +1755,7 @@ function SkillSearchCard(props: { result: SkillSearchResultInfo }) {
 
 function InstalledSkillCard(props: {
   skill: SkillInstalledEntryInfo;
+  busy: boolean;
   onRemove: () => void;
 }) {
   return (
@@ -1631,7 +1765,7 @@ function InstalledSkillCard(props: {
           <div class="truncate text-sm font-medium">{props.skill.name}</div>
           <div class="truncate text-xs text-muted">{props.skill.path}</div>
           <Show when={props.skill.description}>
-            <div class="mt-1 line-clamp-3 text-sm text-muted">
+            <div class="mt-1 break-words text-sm text-muted">
               {props.skill.description}
             </div>
           </Show>
@@ -1652,6 +1786,7 @@ function InstalledSkillCard(props: {
           <button
             type="button"
             class={`${ghostButtonClass} text-error`}
+            disabled={props.busy}
             onClick={props.onRemove}
           >
             <Trash2 size={13} /> Remove
@@ -1725,7 +1860,7 @@ function transportTypeLabel(
 function displayMcpAuthStatus(server: McpServerEntryState): string | undefined {
   switch (server.authStatus) {
     case "authenticated":
-      return "Connected";
+      return "Signed in";
     case "expired":
       return "Sign-in expired";
     case "unauthenticated":

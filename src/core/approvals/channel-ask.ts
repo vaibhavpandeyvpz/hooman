@@ -1,3 +1,5 @@
+import { approvalScope, approvalPreview } from "./presentation.js";
+import { SWITCH_MODE_TOOL } from "../state/tool-approvals.js";
 import type { Manager as McpManager } from "../mcp/index.js";
 import type { ToolApprovalAsk } from "./intervention.js";
 
@@ -19,23 +21,6 @@ function randomRequestId(): string {
 
 function truncateWithEllipsis(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max)}…` : text;
-}
-
-function truncateWithHiddenCharCount(text: string, max: number): string {
-  if (text.length <= max) {
-    return text;
-  }
-  const hidden = text.length - max;
-  return `${text.slice(0, max)}…(${hidden} chars)`;
-}
-
-function inputPreview(input: unknown): string {
-  try {
-    const text = JSON.stringify(input) ?? "null";
-    return truncateWithHiddenCharCount(text, TOOL_ARGS_PREVIEW_LIMIT);
-  } catch {
-    return truncateWithHiddenCharCount(String(input), TOOL_ARGS_PREVIEW_LIMIT);
-  }
 }
 
 /** Reads the `origin` an {@link McpManager}-backed channel job stashes on `appState`. */
@@ -107,7 +92,11 @@ export function createChannelPermissionAsk(
               `Run tool "${request.toolName}" via channel.`,
             TOOL_DESCRIPTION_PREVIEW_LIMIT,
           ),
-          preview: inputPreview(request.input),
+          preview: approvalPreview(request.input, TOOL_ARGS_PREVIEW_LIMIT),
+          scope:
+            request.toolName === SWITCH_MODE_TOOL
+              ? undefined
+              : approvalScope(request.toolName, request.input),
           source: origin.source,
           user: origin.user,
           session: origin.session,

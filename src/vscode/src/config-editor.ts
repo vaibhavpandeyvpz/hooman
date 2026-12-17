@@ -8,7 +8,7 @@ import type {
   McpEditorStateInfo,
 } from "./shared/settings";
 import {
-  authenticateMcpServer,
+  runMcpServerAction,
   deleteConfigLlm,
   deleteConfigProvider,
   deleteMcpServer,
@@ -514,8 +514,37 @@ export class HoomanMcpEditorProvider
           deleteMcpServer(document.getText(), action.name),
         );
         return;
+      case "testServer":
       case "authenticate":
-        await authenticateMcpServer(action.name, document.uri.fsPath);
+        if (action.type === "testServer") {
+          if (
+            !vscode.workspace.isTrusted ||
+            document.isDirty ||
+            document.uri.scheme !== "file"
+          ) {
+            void vscode.window.showWarningMessage(
+              "Test a saved MCP file in a trusted workspace.",
+            );
+            return;
+          }
+          const server = loadMcpState(
+            document.uri.fsPath,
+            document.getText(),
+          ).servers.find((entry) => entry.name === action.name);
+          if (!server) return;
+          if (
+            server.transportType === "stdio" &&
+            (await vscode.window.showWarningMessage(
+              "Start the configured local command for " +
+                server.name +
+                " to list its tools?",
+              { modal: true },
+              "Test",
+            )) !== "Test"
+          )
+            return;
+        }
+        await runMcpServerAction(action.name, document.uri.fsPath, action.type);
         return;
       case "logout": {
         const state = loadMcpState(document.uri.fsPath, document.getText());

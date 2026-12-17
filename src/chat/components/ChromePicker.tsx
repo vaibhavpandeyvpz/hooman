@@ -1,3 +1,4 @@
+import { Confirmation } from "../../configure/components/MenuScreen.js";
 import { Text } from "ink";
 import type { Config } from "../../core/config.js";
 import { MODE_DEFINITIONS, type SessionMode } from "../../core/modes/index.js";
@@ -112,7 +113,7 @@ export function ChromePicker({
       <SelectPicker
         title="Choose model"
         items={config.llms.map((entry) => ({
-          label: `${entry.name} • ${entry.provider}/${entry.options.model}${entry.default ? " • current" : ""}`,
+          label: `${entry.default ? "✓ " : ""}${entry.name} • ${entry.provider}/${entry.options.model}`,
           value: entry.name,
         }))}
         onSelect={onModelSelect}
@@ -211,13 +212,14 @@ export function ChromePicker({
 
   if (picker === "stop-task" && pendingStopJob) {
     return (
-      <SelectPicker
-        title={`Stop “${pendingStopJob.description}” (${pendingStopJob.id})?`}
-        items={[
-          { label: "Stop this job", value: "stop" },
-          { label: "Keep running", value: "keep" },
-        ]}
-        onSelect={(value) => onStopTaskConfirm(value === "stop")}
+      <Confirmation
+        chat
+        title="Stop background job?"
+        description={pendingStopJob.description + " · " + pendingStopJob.id}
+        cancelLabel="Keep running"
+        confirmLabel="Stop this job"
+        onCancel={() => onStopTaskConfirm(false)}
+        onConfirm={() => onStopTaskConfirm(true)}
       />
     );
   }

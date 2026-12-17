@@ -1,3 +1,5 @@
+import { DetailPanel } from "../chat/components/DetailPanel.js";
+import { SettingsPath } from "./components/Chrome.js";
 import { googleFields } from "../core/models/google-fields.js";
 import { usesProvider } from "../core/transcription/config.js";
 import { VoiceSettings, type VoiceDraft } from "./components/VoiceSettings.js";
@@ -25,7 +27,7 @@ import type {
 } from "../core/skills/registry.js";
 import { instructionsMdPath } from "../core/utils/paths.js";
 import { BusyScreen } from "./components/BusyScreen.js";
-import { MenuScreen } from "./components/MenuScreen.js";
+import { Confirmation, MenuScreen } from "./components/MenuScreen.js";
 import { PromptForm } from "./components/PromptForm.js";
 import { openFileInEditor } from "./open-in-editor.js";
 import type {
@@ -1072,6 +1074,9 @@ export function ConfigureApp({
   >(null);
   const [llmDraft, setLlmDraft] = useState<Record<string, string> | null>(null);
   const [installedSkills, setInstalledSkills] = useState<SkillListEntry[]>([]);
+  const [skillPreview, setSkillPreview] = useState<
+    SkillListEntry | SkillSearchResult | null
+  >(null);
   const [searchResults, setSearchResults] = useState<SkillSearchResult[]>([]);
   const [mcpAuthStatuses, setMcpAuthStatuses] = useState<
     Record<string, McpAuthStatus>
@@ -1222,7 +1227,10 @@ export function ConfigureApp({
         setScreen({ kind: "mcp" });
         return;
       }
-      if (screen.kind === "skills-delete-confirm") {
+      if (
+        screen.kind === "skills-delete-confirm" ||
+        screen.kind === "skills-search-results"
+      ) {
         setScreen({ kind: "skills" });
         return;
       }
@@ -1259,7 +1267,7 @@ export function ConfigureApp({
       onExit();
       exit();
     },
-    { isActive: true },
+    { isActive: !skillPreview },
   );
 
   const setSuccess = useCallback((text: string) => {
@@ -1804,12 +1812,9 @@ export function ConfigureApp({
     ];
     return (
       <MenuScreen
-        title={configData.name}
-        description={`Model • ${llmSummary(
-          config.llms.find((m) => m.default) ?? config.llms[0]!,
-        )}`}
+        title={configData.name + " · Settings"}
         items={items}
-        footerHint="enter: select | esc: back"
+        footerHint="↑↓ Move · Enter Select · Esc Exit"
         onActionError={handleActionError}
       />
     );
@@ -1964,7 +1969,8 @@ export function ConfigureApp({
         value: () => setScreen({ kind: "config-search" }),
       },
       {
-        label: `Todo tool • ${yesNo(configData.tools.todo.enabled)}`,
+        label: "Todo tool",
+        checked: configData.tools.todo.enabled,
         value: () => {
           if (
             updateConfig(
@@ -1984,7 +1990,8 @@ export function ConfigureApp({
         },
       },
       {
-        label: `Fetch tool • ${yesNo(configData.tools.fetch.enabled)}`,
+        label: "Fetch tool",
+        checked: configData.tools.fetch.enabled,
         value: () => {
           if (
             updateConfig(
@@ -2004,7 +2011,8 @@ export function ConfigureApp({
         },
       },
       {
-        label: `Filesystem tool • ${yesNo(configData.tools.filesystem.enabled)}`,
+        label: "Filesystem tool",
+        checked: configData.tools.filesystem.enabled,
         value: () => {
           if (
             updateConfig(
@@ -2024,7 +2032,8 @@ export function ConfigureApp({
         },
       },
       {
-        label: `Shell tool • ${yesNo(configData.tools.shell.enabled)}`,
+        label: "Shell tool",
+        checked: configData.tools.shell.enabled,
         value: () => {
           if (
             updateConfig(
@@ -2044,7 +2053,8 @@ export function ConfigureApp({
         },
       },
       {
-        label: `Sleep tool • ${yesNo(configData.tools.sleep.enabled)}`,
+        label: "Sleep tool",
+        checked: configData.tools.sleep.enabled,
         value: () => {
           if (
             updateConfig(
@@ -2064,7 +2074,8 @@ export function ConfigureApp({
         },
       },
       {
-        label: `Subagents • ${yesNo(configData.tools.subagents.enabled)}`,
+        label: "Subagents",
+        checked: configData.tools.subagents.enabled,
         value: () => {
           if (
             updateConfig(
@@ -2932,16 +2943,14 @@ export function ConfigureApp({
       return null;
     }
     const { name } = screen;
-    const items: MenuItem[] = [
-      {
-        key: `provider-del-cancel:${name}`,
-        label: "No — keep provider",
-        value: () => setScreen({ kind: "config-provider-edit", name }),
-      },
-      {
-        key: `provider-del-confirm:${name}`,
-        label: "Yes — remove provider",
-        value: () => {
+    return (
+      <Confirmation
+        title="Delete provider?"
+        description={`Remove "${name}" from the configured providers?`}
+        cancelLabel="Keep provider"
+        onCancel={() => setScreen({ kind: "config-provider-edit", name })}
+        confirmLabel={"Remove provider"}
+        onConfirm={() => {
           if (
             updateConfig(
               { providers: removeProvider(name) },
@@ -2950,15 +2959,7 @@ export function ConfigureApp({
           ) {
             setScreen({ kind: "config-providers" });
           }
-        },
-      },
-    ];
-
-    return (
-      <MenuScreen
-        title="Delete provider?"
-        description={`Remove "${name}" from the configured providers?`}
-        items={items}
+        }}
       />
     );
   };
@@ -3591,30 +3592,20 @@ export function ConfigureApp({
       return null;
     }
     const { name } = screen;
-    const items: MenuItem[] = [
-      {
-        key: `llm-del-cancel:${name}`,
-        label: "No — keep LLM",
-        value: () => setScreen({ kind: "config-llm-edit", name }),
-      },
-      {
-        key: `llm-del-confirm:${name}`,
-        label: "Yes — remove LLM",
-        value: () => {
+    return (
+      <Confirmation
+        title="Delete LLM?"
+        description={`Remove "${name}" from the configured LLMs?`}
+        cancelLabel="Keep LLM"
+        onCancel={() => setScreen({ kind: "config-llm-edit", name })}
+        confirmLabel={"Remove LLM"}
+        onConfirm={() => {
           if (
             updateConfig({ llms: removeLlm(name) }, `Deleted LLM "${name}".`)
           ) {
             setScreen({ kind: "config-llms" });
           }
-        },
-      },
-    ];
-
-    return (
-      <MenuScreen
-        title="Delete LLM?"
-        description={`Remove "${name}" from the configured LLMs?`}
-        items={items}
+        }}
       />
     );
   };
@@ -3628,7 +3619,8 @@ export function ConfigureApp({
         const enabled = configData.prompts[key];
         const label = PROMPT_LABELS[key];
         return {
-          label: `${label} • ${yesNo(enabled)}`,
+          label,
+          checked: enabled,
           value: () => {
             if (
               updateConfig(
@@ -3825,7 +3817,8 @@ export function ConfigureApp({
         ];
     const items: MenuItem[] = [
       {
-        label: `Enabled • ${yesNo(configData.search.enabled)}`,
+        label: "Enabled",
+        checked: configData.search.enabled,
         value: () => {
           if (
             updateConfig(
@@ -3991,6 +3984,16 @@ export function ConfigureApp({
       const oauthStatus = mcpAuthStatuses[server.name];
       return {
         key: `mcp-server:${server.name}`,
+        detail: [
+          formatMcpScope(server.scope),
+          server.transport.type,
+          oauthStatus && oauthStatus !== "unsupported"
+            ? "OAuth " + oauthStatus
+            : "",
+          "T Test connection",
+        ]
+          .filter(Boolean)
+          .join(" · "),
         label: `Edit ${server.name} • ${formatMcpServerLabel(
           server.transport,
           oauthStatus,
@@ -4063,6 +4066,13 @@ export function ConfigureApp({
           }
           const status = mcpAuthStatuses[server.name];
           const key = input.toLowerCase();
+          if (key === "t") {
+            await runTask("Checking " + server.name, async () => {
+              mcpManager.reload();
+              setSuccess(await mcpManager.testConnection(server.name));
+            });
+            return;
+          }
           if (key === "d") {
             setScreen({
               kind: "mcp-delete-confirm",
@@ -4092,18 +4102,31 @@ export function ConfigureApp({
     );
   };
 
+  const skillOverlay = skillPreview ? (
+    <DetailPanel
+      pages={[
+        {
+          title: "Skills › " + skillPreview.name,
+          body: [
+            skillPreview.description || "No description provided.",
+            "path" in skillPreview ? skillPreview.path : skillPreview.slug,
+          ].join("\n\n"),
+        },
+      ]}
+      onClose={() => setSkillPreview(null)}
+    />
+  ) : busyMessage ? (
+    <BusyScreen message={busyMessage} />
+  ) : null;
   const renderSkillsMenu = () => {
     const skillItems: MenuItem[] = installedSkills.map((skill) => {
       const folder = folderNameForSkill(skill);
       return {
-        label: `Remove ${skill.name} • ${folder}`,
+        key: "skill:" + folder,
+        label: skill.name + (folder !== skill.name ? " · " + folder : ""),
+        detail: skill.description || "No description provided.",
         boldSubstring: skill.name,
-        value: () =>
-          setScreen({
-            kind: "skills-delete-confirm",
-            folder,
-            displayName: skill.name,
-          }),
+        value: () => setSkillPreview(skill),
       };
     });
 
@@ -4169,8 +4192,28 @@ export function ConfigureApp({
 
     return (
       <MenuScreen
-        title="Skills"
-        description="Search, install, and remove skills under ~/.hooman/skills."
+        title={"Skills · " + installedSkills.length + " installed"}
+        overlay={skillOverlay}
+        filterable={installedSkills.length > 0}
+        description="Search the catalog or review installed skills."
+        footerHint={(item) =>
+          item?.key?.startsWith("skill:")
+            ? "Enter Details · D Remove · Esc Back"
+            : "↑↓ Move · Enter Select · Esc Back"
+        }
+        onShortcut={(key, item) => {
+          if (key.toLowerCase() !== "d" || !item?.key?.startsWith("skill:"))
+            return;
+          const skill = installedSkills.find(
+            (s) => "skill:" + folderNameForSkill(s) === item.key,
+          );
+          if (skill)
+            setScreen({
+              kind: "skills-delete-confirm",
+              folder: folderNameForSkill(skill),
+              displayName: skill.name,
+            });
+        }}
         items={items}
       />
     );
@@ -4181,16 +4224,14 @@ export function ConfigureApp({
       return null;
     }
     const { name, sourcePath, scope } = screen;
-    const items: MenuItem[] = [
-      {
-        key: `mcp-del-cancel:${name}`,
-        label: "No — keep server",
-        value: () => setScreen({ kind: "mcp" }),
-      },
-      {
-        key: `mcp-del-confirm:${name}`,
-        label: `Yes — remove from ${formatMcpScope(scope)} mcp.json`,
-        value: () => {
+    return (
+      <Confirmation
+        title="Delete MCP server?"
+        description={formatMcpDeleteDescription(name, sourcePath, scope)}
+        cancelLabel="Keep server"
+        onCancel={() => setScreen({ kind: "mcp" })}
+        confirmLabel={`Remove from ${formatMcpScope(scope)} mcp.json`}
+        onConfirm={() => {
           try {
             mcpConfig.removeFromPath(sourcePath, name);
             refresh();
@@ -4201,15 +4242,7 @@ export function ConfigureApp({
             handleActionError(error);
           }
           setScreen({ kind: "mcp" });
-        },
-      },
-    ];
-
-    return (
-      <MenuScreen
-        title="Delete MCP server?"
-        description={formatMcpDeleteDescription(name, sourcePath, scope)}
-        items={items}
+        }}
         onActionError={handleActionError}
       />
     );
@@ -4220,53 +4253,61 @@ export function ConfigureApp({
       return null;
     }
     const { folder, displayName } = screen;
-    const items: MenuItem[] = [
-      {
-        key: `skill-del-cancel:${folder}`,
-        label: "No — keep skill",
-        value: () => setScreen({ kind: "skills" }),
-      },
-      {
-        key: `skill-del-confirm:${folder}`,
-        label: "Yes — uninstall",
-        value: async () => {
+    return (
+      <Confirmation
+        title="Remove skill?"
+        description={`Uninstall "${displayName}" (${folder}) from ~/.hooman/skills?`}
+        cancelLabel="Keep skill"
+        onCancel={() => setScreen({ kind: "skills" })}
+        confirmLabel={"Uninstall"}
+        onConfirm={async () => {
           await runTask(`Removing ${displayName}...`, async () => {
             await skills.delete(folder);
             await refreshSkills("Refreshing installed skills...");
             setSuccess(`Removed skill "${displayName}".`);
           });
           setScreen({ kind: "skills" });
-        },
-      },
-    ];
-
-    return (
-      <MenuScreen
-        title="Remove skill?"
-        description={`Uninstall "${displayName}" (${folder}) from ~/.hooman/skills?`}
-        items={items}
+        }}
       />
     );
   };
 
   const renderSearchResults = () => {
     const items: MenuItem[] = [
-      ...searchResults.map((result) => ({
-        label: truncate(
-          `${result.name} • ${result.installs} installs • ${result.source || result.slug}`,
-          100,
-        ),
-        boldSubstring: result.name,
-        value: () => {
-          const source = result.slug || result.source;
-          void runTask(`Installing ${result.name}...`, async () => {
-            await skills.install(source);
-            await refreshSkills("Refreshing installed skills...");
-            setScreen({ kind: "skills" });
-            setSuccess(`Installed "${result.name}".`);
-          });
-        },
-      })),
+      ...searchResults.map((result) => {
+        const local = installedSkills.find(
+          (skill) =>
+            folderNameForSkill(skill) === result.slug.split("@").at(-1),
+        );
+        return {
+          key: result.slug,
+          detail: [result.source, result.description]
+            .filter(Boolean)
+            .join(" · "),
+          label: truncate(
+            (local ? "Local match · " : "") +
+              result.name +
+              " · " +
+              result.installs.toLocaleString() +
+              " installs",
+            100,
+          ),
+          boldSubstring: result.name,
+          value: () => {
+            if (local) {
+              setSkillPreview(local);
+              return;
+            }
+            const source = result.slug || result.source;
+            void runTask(`Installing ${result.name}...`, async () => {
+              await skills.install(source);
+              await refreshSkills("Refreshing installed skills...");
+              setScreen({ kind: "skills" });
+              setSuccess(`Installed "${result.name}".`);
+            });
+          },
+        };
+      }),
       {
         label: "Back",
         value: () => setScreen({ kind: "skills" }),
@@ -4275,15 +4316,55 @@ export function ConfigureApp({
 
     return (
       <MenuScreen
+        overlay={skillOverlay}
+        footerHint={(item) =>
+          item?.key
+            ? "D Description · Enter " +
+              (installedSkills.some(
+                (skill) =>
+                  folderNameForSkill(skill) === item.key?.split("@").at(-1),
+              )
+                ? "Open local"
+                : "Install") +
+              " · Esc Back"
+            : "Enter Back · Esc Back"
+        }
+        onShortcut={async (key, item) => {
+          if (key.toLowerCase() !== "d") return;
+          const result = searchResults.find(
+            (entry) => entry.slug === item?.key,
+          );
+          if (!result) return;
+          await runTask("Loading " + result.name + "…", async () => {
+            const updated = {
+              ...result,
+              description: await skills.describe(result),
+            };
+            setSearchResults((list) =>
+              list.map((entry) =>
+                entry.slug === result.slug ? updated : entry,
+              ),
+            );
+            setSkillPreview(updated);
+          });
+        }}
         title={`Search Results • "${screen.kind === "skills-search-results" ? screen.query : ""}"`}
-        description="Select a result to install it."
+        description={
+          searchResults.length
+            ? "Enter installs a skill or opens the matching local folder’s details."
+            : "No matches. Go back and try another search."
+        }
         items={items}
       />
     );
   };
 
   const body = (() => {
-    if (busyMessage) {
+    if (
+      busyMessage &&
+      screen.kind !== "skills" &&
+      screen.kind !== "skills-search-results"
+    ) {
       return <BusyScreen message={busyMessage} />;
     }
     if (prompt) {
@@ -4402,11 +4483,28 @@ export function ConfigureApp({
         </Box>
       ) : null}
 
-      {body}
+      <SettingsPath.Provider
+        value={settingsPath(screen.kind, Boolean(voiceDraft))}
+      >
+        {body}
+      </SettingsPath.Provider>
     </Box>
   );
 }
 
+function settingsPath(kind: Screen["kind"], editingVoice: boolean) {
+  if (kind === "home") return "";
+  if (kind === "config-providers" || kind === "config-llms")
+    return "Settings › Models";
+  if (kind.startsWith("config-provider-"))
+    return "Settings › Models › Providers";
+  if (kind.startsWith("config-llm-")) return "Settings › Models › LLMs";
+  if (kind === "config-voice" && editingVoice) return "Settings › Voice";
+  if (kind.startsWith("mcp-")) return "Settings › MCP";
+  if (kind.startsWith("skills-")) return "Settings › Skills";
+  if (kind === "config-search-provider") return "Settings › Search";
+  return "Settings";
+}
 function formatMcpServerLabel(
   transport: Stdio | StreamableHttp | Sse,
   status: McpAuthStatus | undefined,
@@ -4454,16 +4552,16 @@ function formatMcpFooterHint(
 ): string {
   const server = findMcpServerFromMenuItem(item, servers);
   const status = server ? statuses[server.name] : undefined;
-  const parts = ["enter: edit"];
+  const parts = [server ? "Enter Edit" : "Enter Select"];
   if (server && server.transport.type !== "stdio" && status !== "unsupported") {
-    parts.push(status === "authenticated" ? "r: re-auth" : "r: authenticate");
+    parts.push(status === "authenticated" ? "R Sign in again" : "R Sign in");
     if (status === "authenticated" || status === "expired") {
-      parts.push("l: logout");
+      parts.push("L Sign out");
     }
   }
   if (server) {
-    parts.push("d: delete");
+    parts.push("D Delete");
   }
-  parts.push("esc: back", "ctrl+c: exit");
-  return parts.join(" | ");
+  parts.push("Esc Back");
+  return parts.join(" · ");
 }

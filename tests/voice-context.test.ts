@@ -28,19 +28,31 @@ test("short replies exclude code, credentials and overlong readbacks", () => {
 
 test("readback requires a voice turn and stops on speech, with no tool narration", async () => {
   const spoken: string[] = [];
+  const captions: string[] = [];
+  let playback: ((active: boolean) => void) | undefined;
   let cuts = 0;
   class Playback extends SpeechOutput {
     override warm() {}
     override interrupt() {
       cuts++;
     }
-    override speak(s: string) {
+    override speak(
+      s: string,
+      _failed: () => void,
+      onPlayback?: (active: boolean) => void,
+    ) {
+      playback = onPlayback;
+      playback?.(true);
       spoken.push(s);
     }
   }
-  const v = new VoiceInteraction({ readback: true }, () => {}, {
-    speech: new Playback(),
-  });
+  const v = new VoiceInteraction(
+    { readback: true },
+    (event) => captions.push(event.text),
+    {
+      speech: new Playback(),
+    },
+  );
   class Reply extends Model {
     override getConfig() {
       return {};
@@ -65,10 +77,17 @@ test("readback requires a voice turn and stops on speech, with no tool narration
   v.prompt("typed");
   await reply();
   assert.deepEqual(spoken, []);
+  v.event({ type: "speech", text: "Hearing you…" });
+  v.event({ type: "partial", text: "open" });
+  assert.equal(captions.at(-1), "Transcribing · open");
   v.event({ type: "final", text: "open file" });
   v.prompt("open file");
   await reply();
   assert.deepEqual(spoken, ["Done."]);
+  v.event({ type: "status", text: "Listening · local", listening: true });
+  assert.match(captions.at(-1)!, /Reading aloud/);
+  playback?.(false);
+  assert.match(captions.at(-1)!, /Listening · local · readback on/);
   v.event({ type: "final", text: "another" });
   v.prompt("another");
   const before = cuts;

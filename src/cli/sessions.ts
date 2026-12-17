@@ -1,3 +1,4 @@
+import cliTruncate from "cli-truncate";
 import type { Command } from "commander";
 
 import {
@@ -36,6 +37,26 @@ function printSessionList(rows: CliSessionSummary[]): void {
     updated: formatSessionAge(row.updatedAt),
     title: row.title,
   }));
+  const columns = process.stdout.isTTY ? process.stdout.columns : undefined;
+  if (columns && tableRows.length) {
+    const idWidth = Math.max(7, ...tableRows.map((row) => row.session.length));
+    const ageWidth = Math.max(7, ...tableRows.map((row) => row.updated.length));
+    if (columns - idWidth - ageWidth < 22) {
+      for (const row of tableRows) {
+        console.log(cliTruncate(row.title || "Untitled session", columns));
+        console.log(
+          row.session +
+            (row.session.length + row.updated.length + 2 <= columns
+              ? "  "
+              : "\n") +
+            row.updated,
+        );
+      }
+      return;
+    }
+    for (const row of tableRows)
+      row.title = cliTruncate(row.title, columns - idWidth - ageWidth - 4);
+  }
   const widths = headers.map((header) =>
     Math.max(
       header.length,
@@ -44,7 +65,11 @@ function printSessionList(rows: CliSessionSummary[]): void {
   );
   const formatColumns = (values: string[]): string =>
     values
-      .map((value, index) => value.padEnd(widths[index] ?? value.length))
+      .map((value, index) =>
+        columns && index === 2
+          ? value
+          : value.padEnd(widths[index] ?? value.length),
+      )
       .join("  ");
 
   console.log(formatColumns(headers.map((header) => header)));

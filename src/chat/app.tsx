@@ -1,3 +1,6 @@
+import { DetailPanel, type DetailPage } from "./components/DetailPanel.js";
+import { displayToolValue } from "./components/ToolEvent.js";
+import { resolveCredentials } from "../core/secrets/config.js";
 import { theme } from "../core/theme.js";
 import React, {
   useCallback,
@@ -61,7 +64,11 @@ import { ChatApprovalController } from "./approvals.js";
 import { ChatQuestionController, type ChatQuestion } from "./questions.js";
 import { ChatTurnSteeringController } from "./steering.js";
 import { BottomChrome } from "./components/BottomChrome.js";
-import { LiveTranscript, TranscriptLine } from "./components/Transcript.js";
+import {
+  LiveTranscript,
+  TranscriptLine,
+  scrollbackCount,
+} from "./components/Transcript.js";
 import { EmptyChatBanner } from "./components/EmptyChatBanner.js";
 import type { ApprovalRequest, ChatLine } from "./types.js";
 import { getTodoViewState, type TodoViewState } from "../core/state/todos.js";
@@ -148,11 +155,6 @@ function normalizePromptSubmission(
     ],
   };
 }
-
-const INPUT_HINT =
-  "shift/meta+enter or \\+enter: newline | esc/ctrl+c: cancel or exit";
-const INPUT_HINT_WITH_STEERING =
-  "enter on empty input: steer active turn with queued prompts | shift/meta+enter or \\+enter: newline | esc/ctrl+c: cancel or exit";
 
 const INIT_AGENTS_PROMPT = readBundledPrompt("static", "init.md");
 
@@ -294,6 +296,7 @@ function buildInitialTranscript(messages: Message[]): ChatLine[] {
           toolName: block.name,
           content: stringifyUnknown(block.input ?? {}),
           resultContent: result ? toToolResultText(result) : undefined,
+          failed: result?.status === "error",
           phase: result ? "done" : "running",
           done: Boolean(result),
         });
@@ -417,6 +420,12 @@ function listModelsText(config: Config): string {
 }
 
 const SLASH_COMMANDS = [
+  { name: "tools", description: "Inspect completed tool calls, newest first." },
+  {
+    name: "status",
+    description: "Show or hide token, cost, tool and MCP details.",
+  },
+  { name: "help", description: "Show keyboard shortcuts and chat commands." },
   { name: "voice", description: "Toggle mic · /voice on, off, or test" },
   {
     name: "compact",
@@ -502,6 +511,8 @@ export function ChatApp({
 }: ChatAppProps): React.JSX.Element {
   const { exit } = useApp();
   const windowSize = useWindowSize();
+  const [panel, setPanel] = useState<DetailPage[] | null>(null);
+  const [details, setDetails] = useState(false);
   const [input, setInput] = useState("");
   const [running, setRunning] = useState(false);
   const [lines, setLines] = useState<ChatLine[]>(() =>
@@ -1000,7 +1011,7 @@ export function ChatApp({
         const resolved = config.llm;
         const provider = await modelProviders[resolved.provider]!();
         agent.model = await provider.create(
-          resolved.providerOptions,
+          await resolveCredentials(resolved.providerOptions),
           await resolveEffectiveLlmOptions(resolved),
         );
         // Persist the default-model choice to the shared config so it survives
@@ -1052,7 +1063,7 @@ export function ChatApp({
         const resolved = config.llm;
         const provider = await modelProviders[resolved.provider]!();
         agent.model = await provider.create(
-          resolved.providerOptions,
+          await resolveCredentials(resolved.providerOptions),
           await resolveEffectiveLlmOptions(resolved),
         );
         // Persist the effort change to the shared config (recomputed against the
@@ -1474,6 +1485,7 @@ export function ChatApp({
                     title: "tool",
                     toolName: block.name ?? "unknown",
                     content: stringifyUnknown(block.input ?? {}),
+                    startedAt: Date.now(),
                     phase: "running",
                     done: false,
                   });
@@ -1521,6 +1533,8 @@ export function ChatApp({
                     // not JSON
                   }
                   updateLine(toolLineId, {
+                    failed: e.result.status === "error",
+                    finishedAt: Date.now(),
                     phase: "done",
                     done: true,
                     resultContent,
@@ -1536,6 +1550,8 @@ export function ChatApp({
                     content: "",
                     resultContent,
                     fileToolDisplay,
+                    failed: e.result.status === "error",
+                    finishedAt: Date.now(),
                     phase: "done",
                     done: true,
                   });
@@ -1810,6 +1826,58 @@ export function ChatApp({
       }
       const command = parseChatCommand(value.text);
       if (command && value.attachments.length === 0) {
+        if (["status", "help", "tools"].includes(command.name)) {
+          if (command.name === "status") setDetails((previous) => !previous);
+          else if (command.name === "tools") {
+            const pages = lines
+              .filter((line) => line.role === "tool" && line.done)
+              .reverse()
+              .map((line) => ({
+                title:
+                  (line.toolName ?? "Tool") + (line.failed ? " · Failed" : ""),
+                body:
+                  "Input\n" +
+                  displayToolValue(line.content) +
+                  "\n\nResult\n" +
+                  displayToolValue(
+                    line.resultContent ??
+                      line.liveOutput ??
+                      "No result reported",
+                  ),
+              }));
+            setPanel(
+              pages.length
+                ? pages
+                : [
+                    {
+                      title: "Tool activity",
+                      body: "No completed calls in this session.",
+                    },
+                  ],
+            );
+          } else
+            setPanel([
+              {
+                title: "Keyboard shortcuts",
+                body: [
+                  "Ctrl+O   Expand or collapse recent tool calls",
+                  "Shift+Tab   Cycle reasoning effort",
+                  "Shift+Enter or \\+Enter   New line",
+                  "Esc   Cancel turn or close picker",
+                  "Enter   Send or queue a message",
+                  "Empty Enter   Steer with queued messages",
+                  "/   Filter a long menu · Ctrl+U Clear",
+                  "",
+                  "Chat commands",
+                  ...SLASH_COMMANDS.map(
+                    (item) => "/" + item.name + "  " + item.description,
+                  ),
+                ].join("\n"),
+              },
+            ]);
+          setInput("");
+          return;
+        }
         if (command.name === "voice") {
           voiceCommand(command.args.toLowerCase());
           setInput("");
@@ -1880,6 +1948,7 @@ export function ChatApp({
     },
     [
       appendLine,
+      lines,
       voiceCommand,
       handleModelCommand,
       handleCompactCommand,
@@ -1952,7 +2021,7 @@ export function ChatApp({
     },
     // Keep active while a turn runs so Esc / Ctrl+C can call `agent.cancel()`.
     // When `running` was false here, keys never reached this handler during streaming.
-    { isActive: !pendingApproval && !pendingQuestion },
+    { isActive: !pendingApproval && !pendingQuestion && !panel },
   );
 
   const elapsedLabel = useMemo(() => {
@@ -1962,23 +2031,15 @@ export function ChatApp({
     return `${String(min).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
   }, [turnElapsedMs]);
 
-  const inputHint =
-    running && queuedPrompts.length > 0 ? INPUT_HINT_WITH_STEERING : INPUT_HINT;
+  const inputHint = running
+    ? queuedPrompts.length
+      ? "Enter on empty line steers · Esc Cancel"
+      : "Enter Queue · Esc Cancel"
+    : windowSize.columns < 62
+      ? "Shift+Enter Newline · /help"
+      : "Shift+Enter Newline · /help Shortcuts · /status Details";
 
-  // Split the transcript at the first not-yet-finalized entry. Everything before
-  // it is final and append-only, so it can be flushed to the terminal scrollback
-  // via <Static> (printed once, never re-rendered). Everything from there on is
-  // the live tail that Ink keeps re-rendering: streaming text, running tools,
-  // active reasoning. Using the done-prefix (rather than per-line `done`)
-  // guarantees Static only ever grows and stays in chronological order even when
-  // tools finish out of order.
-  const committedCount = useMemo(() => {
-    let end = 0;
-    while (end < lines.length && lines[end]?.done) {
-      end += 1;
-    }
-    return end;
-  }, [lines]);
+  const committedCount = useMemo(() => scrollbackCount(lines), [lines]);
   const committedLines = useMemo(
     () => lines.slice(0, committedCount),
     [lines, committedCount],
@@ -2016,10 +2077,23 @@ export function ChatApp({
       >
         {isEmpty ? (
           <Box flexDirection="column" flexGrow={1} justifyContent="center">
-            <EmptyChatBanner />
+            {!panel &&
+              !picker &&
+              !slashMenu &&
+              !pendingApproval &&
+              !pendingQuestion && (
+                <EmptyChatBanner model={currentModelLabel(config)} />
+              )}
           </Box>
         ) : null}
         <LiveTranscript
+          interactive={
+            !panel &&
+            !picker &&
+            !pendingApproval &&
+            !pendingQuestion &&
+            !slashMenu
+          }
           lines={liveLines}
           assistantName={config.name}
           reasoningDisplay={config.reasoning}
@@ -2033,120 +2107,128 @@ export function ChatApp({
             Voice · {caption}
           </Text>
         ) : null}
-        <BottomChrome
-          config={config}
-          running={running}
-          currentModel={currentModelLabel(config)}
-          reasoningEffort={currentReasoningEffort(config)}
-          yoloOn={isYoloEnabled(agent)}
-          sessionMode={getModeState(agent).mode}
-          elapsedLabel={elapsedLabel}
-          totalTools={totalTools}
-          skillsFound={skillsFound}
-          manager={manager}
-          mcpNeedsAttention={mcpNeedsAttention}
-          usage={usage}
-          contextUsage={
-            metadata?.context !== undefined &&
-            billingMeter.contextUsed !== undefined
-              ? { used: billingMeter.contextUsed, size: metadata.context }
-              : undefined
-          }
-          costUsd={
-            metadata?.costs !== undefined &&
-            !billingMeter.unpriced &&
-            billingMeter.contextUsed !== undefined
-              ? billingMeter.costUsd
-              : undefined
-          }
-          downloadProgress={downloadProgress}
-          todoState={todoState}
-          shellJobs={shellJobState.jobs}
-          pendingStopJob={pendingStopJob}
-          queuedPrompts={queuedPrompts}
-          pendingApproval={Boolean(pendingApproval)}
-          approvalRequest={pendingApproval}
-          pendingQuestion={pendingQuestion}
-          picker={picker}
-          sessionItems={sessionItems}
-          slashCommands={slashCommands}
-          slashHighlightIndex={slashHighlightIndex}
-          input={input}
-          inputHint={inputHint}
-          slashMenu={slashMenu}
-          onApprovalDecision={(decision, reason) =>
-            pendingApproval &&
-            approvals.decide(pendingApproval.id, decision, reason)
-          }
-          onQuestionAnswer={(answer) =>
-            pendingQuestion && questions.answer(pendingQuestion.id, answer)
-          }
-          onQuestionDismiss={() =>
-            pendingQuestion && questions.dismiss(pendingQuestion.id)
-          }
-          onModelSelect={(name) => {
-            setPicker(null);
-            void handleModelCommand(name);
-          }}
-          onEffortSelect={(value) => {
-            setPicker(null);
-            void handleEffortCommand(value);
-          }}
-          onYoloSelect={(value) => {
-            setPicker(null);
-            void handleYoloCommand(value);
-          }}
-          onModeSelect={(value) => {
-            setPicker(null);
-            void handleModeCommand(value);
-          }}
-          onSessionSelect={(value) => {
-            setPicker(null);
-            handleResumeSessionCommand(value);
-          }}
-          onTaskSelect={(jobId) => {
-            const job = shellJobState.jobs.find((entry) => entry.id === jobId);
-            if (!job) {
+        {panel && !pendingApproval && !pendingQuestion ? (
+          <DetailPanel pages={panel} onClose={() => setPanel(null)} />
+        ) : (
+          <BottomChrome
+            details={details}
+            voiceActive={voice.active}
+            config={config}
+            running={running}
+            currentModel={currentModelLabel(config)}
+            reasoningEffort={currentReasoningEffort(config)}
+            yoloOn={isYoloEnabled(agent)}
+            sessionMode={getModeState(agent).mode}
+            elapsedLabel={elapsedLabel}
+            totalTools={totalTools}
+            skillsFound={skillsFound}
+            manager={manager}
+            mcpNeedsAttention={mcpNeedsAttention}
+            usage={usage}
+            contextUsage={
+              metadata?.context !== undefined &&
+              billingMeter.contextUsed !== undefined
+                ? { used: billingMeter.contextUsed, size: metadata.context }
+                : undefined
+            }
+            costUsd={
+              metadata?.costs !== undefined &&
+              !billingMeter.unpriced &&
+              billingMeter.contextUsed !== undefined
+                ? billingMeter.costUsd
+                : undefined
+            }
+            downloadProgress={downloadProgress}
+            todoState={todoState}
+            shellJobs={shellJobState.jobs}
+            pendingStopJob={pendingStopJob}
+            queuedPrompts={queuedPrompts}
+            pendingApproval={Boolean(pendingApproval)}
+            approvalRequest={pendingApproval}
+            pendingQuestion={pendingQuestion}
+            picker={picker}
+            sessionItems={sessionItems}
+            slashCommands={slashCommands}
+            slashHighlightIndex={slashHighlightIndex}
+            input={input}
+            inputHint={inputHint}
+            slashMenu={slashMenu}
+            onApprovalDecision={(decision, reason) =>
+              pendingApproval &&
+              approvals.decide(pendingApproval.id, decision, reason)
+            }
+            onQuestionAnswer={(answer) =>
+              pendingQuestion && questions.answer(pendingQuestion.id, answer)
+            }
+            onQuestionDismiss={() =>
+              pendingQuestion && questions.dismiss(pendingQuestion.id)
+            }
+            onModelSelect={(name) => {
+              setPicker(null);
+              void handleModelCommand(name);
+            }}
+            onEffortSelect={(value) => {
+              setPicker(null);
+              void handleEffortCommand(value);
+            }}
+            onYoloSelect={(value) => {
+              setPicker(null);
+              void handleYoloCommand(value);
+            }}
+            onModeSelect={(value) => {
+              setPicker(null);
+              void handleModeCommand(value);
+            }}
+            onSessionSelect={(value) => {
+              setPicker(null);
+              handleResumeSessionCommand(value);
+            }}
+            onTaskSelect={(jobId) => {
+              const job = shellJobState.jobs.find(
+                (entry) => entry.id === jobId,
+              );
+              if (!job) {
+                setPicker(null);
+                setPendingStopJob(null);
+                return;
+              }
+              setPendingStopJob(job);
+              setPicker("stop-task");
+            }}
+            onStopTaskConfirm={(confirm) => {
+              const job = pendingStopJob;
               setPicker(null);
               setPendingStopJob(null);
-              return;
-            }
-            setPendingStopJob(job);
-            setPicker("stop-task");
-          }}
-          onStopTaskConfirm={(confirm) => {
-            const job = pendingStopJob;
-            setPicker(null);
-            setPendingStopJob(null);
-            if (!confirm || !job) {
-              return;
-            }
-            void (async () => {
-              try {
-                await getShellJobManager(agent).stop(job.id);
-                appendLine({
-                  id: nowId(),
-                  role: "system",
-                  title: "tasks",
-                  content: `Stopped ${job.id} (${job.description}).`,
-                  done: true,
-                });
-              } catch (error) {
-                appendLine({
-                  id: nowId(),
-                  role: "system",
-                  title: "tasks",
-                  content: `Failed to stop ${job.id}: ${
-                    error instanceof Error ? error.message : String(error)
-                  }`,
-                  done: true,
-                });
+              if (!confirm || !job) {
+                return;
               }
-            })();
-          }}
-          onInputChange={setInput}
-          onSubmit={onSubmit}
-        />
+              void (async () => {
+                try {
+                  await getShellJobManager(agent).stop(job.id);
+                  appendLine({
+                    id: nowId(),
+                    role: "system",
+                    title: "tasks",
+                    content: `Stopped ${job.id} (${job.description}).`,
+                    done: true,
+                  });
+                } catch (error) {
+                  appendLine({
+                    id: nowId(),
+                    role: "system",
+                    title: "tasks",
+                    content: `Failed to stop ${job.id}: ${
+                      error instanceof Error ? error.message : String(error)
+                    }`,
+                    done: true,
+                  });
+                }
+              })();
+            }}
+            onInputChange={setInput}
+            onSubmit={onSubmit}
+          />
+        )}
       </Box>
     </Box>
   );

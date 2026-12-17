@@ -26,7 +26,7 @@ export function Header({ snapshot }: { snapshot: DaemonDashboardSnapshot }) {
   const { aggregateUsage } = snapshot;
   return (
     <Box flexDirection="column" marginBottom={1}>
-      <Text>
+      <Text wrap="truncate-end">
         <Text bold color={theme.primary}>
           Hooman daemon
         </Text>
@@ -34,7 +34,7 @@ export function Header({ snapshot }: { snapshot: DaemonDashboardSnapshot }) {
           color={theme.muted}
         >{` ${snapshot.draining ? "draining" : "running"} \u00b7 uptime ${formatElapsed(snapshot.startedAt, snapshot.now)}`}</Text>
       </Text>
-      <Text color={theme.muted}>
+      <Text wrap="truncate-end" color={theme.muted}>
         {`channels ${snapshot.channels.length || 0}`}
         {" \u00b7 "}
         <Text color={childStateColor(snapshot.acpChildState)}>
@@ -45,7 +45,7 @@ export function Header({ snapshot }: { snapshot: DaemonDashboardSnapshot }) {
         {` \u00b7 queued ${snapshot.totalQueued}`}
         {` \u00b7 mcp ${snapshot.mcpServerCount}`}
       </Text>
-      <Text color={theme.muted}>
+      <Text wrap="truncate-end" color={theme.muted}>
         {`tokens ${formatTokenCount(aggregateUsage.inputTokens)} in / ${formatTokenCount(aggregateUsage.outputTokens)} out`}
         {` \u00b7 cost ${formatCostUsd(aggregateUsage.costUsd)}${aggregateUsage.costComplete ? "" : "+"}`}
       </Text>

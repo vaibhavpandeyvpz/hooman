@@ -9,9 +9,8 @@ export function Footer({
   return (
     <Box marginTop={1}>
       <Text color={theme.muted}>
-        {"\u2191\u2193 select  \u2190\u2192 lane  L "}
-        {showingDiagnostics ? "hide" : "show"}
-        {" diagnostics  Q / Ctrl+C stop daemon"}
+        ↑↓ Card ←→ Lane Enter View L {showingDiagnostics ? "Hide" : "Log"} Q
+        Stop
       </Text>
     </Box>
   );

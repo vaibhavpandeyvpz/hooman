@@ -1,0 +1,362 @@
+import { DetailPanel } from "../src/chat/components/DetailPanel.js";
+import {
+  LiveTranscript,
+  scrollbackCount,
+} from "../src/chat/components/Transcript.js";
+import type { ChatLine } from "../src/chat/types.js";
+import { SettingsPath } from "../src/configure/components/Chrome.js";
+import {
+  Confirmation,
+  MenuScreen,
+} from "../src/configure/components/MenuScreen.js";
+import { Box } from "ink";
+import { SlashCommands } from "../src/chat/components/SlashCommands.js";
+import { StatusBar } from "../src/chat/components/StatusBar.js";
+import { Composer } from "../src/chat/components/Composer.js";
+import type { Manager } from "../src/core/mcp/index.js";
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { PassThrough } from "node:stream";
+import { stripVTControlCharacters } from "node:util";
+import { setTimeout as wait } from "node:timers/promises";
+import { createElement as h, type ReactElement } from "react";
+import { render } from "ink";
+import { OnboardingApp } from "../src/onboarding/app.js";
+import { SelectPicker } from "../src/chat/components/SelectPicker.js";
+import { ApprovalPrompt } from "../src/chat/components/ApprovalPrompt.js";
+import {
+  approvalPreview,
+  approvalScope,
+} from "../src/core/approvals/presentation.js";
+import { DaemonDashboardApp } from "../src/daemon/ui/DaemonDashboardApp.js";
+import { DaemonDashboardStore } from "../src/daemon/dashboard/store.js";
+
+const noop = () => {};
+async function frame(
+  element: ReactElement,
+  columns: number,
+  rows: number,
+  keys: string[] = [],
+) {
+  const stdout = Object.assign(new PassThrough(), {
+    columns,
+    rows,
+    isTTY: true,
+  });
+  const stdin = Object.assign(new PassThrough(), {
+    isTTY: true,
+    setRawMode: noop,
+    ref: noop,
+    unref: noop,
+  });
+  let result = "";
+  stdout.on("data", (chunk) => {
+    const text = stripVTControlCharacters(chunk.toString());
+    if (text.trim()) result = text.trimEnd();
+  });
+  const app = render(element, {
+    stdout: stdout as unknown as NodeJS.WriteStream,
+    stdin: stdin as unknown as NodeJS.ReadStream,
+    debug: true,
+    interactive: true,
+    patchConsole: false,
+    exitOnCtrlC: false,
+  });
+  try {
+    await wait(80);
+    for (const key of keys) {
+      stdin.write(key);
+      await wait(50);
+    }
+    if (process.env.SHOW_FRAMES) process.stdout.write(result + "\n");
+    assert.ok(result && result.split("\n").length <= rows, result);
+    return result;
+  } finally {
+    app.unmount();
+    app.cleanup();
+    stdin.destroy();
+    stdout.destroy();
+  }
+}
+
+test("setup fits compact and full terminals", async () => {
+  for (const [columns, rows] of [
+    [48, 16],
+    [80, 24],
+    [120, 32],
+  ] as const) {
+    const screen = await frame(
+      h(OnboardingApp, { onComplete: noop, onCancel: noop }),
+      columns,
+      rows,
+    );
+    assert.match(screen, /Setup 1\/2/);
+    assert.match(screen, /Enter Select/);
+  }
+});
+
+test("filter and select a session beyond the first page", async () => {
+  let selection = "";
+  const items = Array.from({ length: 30 }, (_, n) => ({
+    label: "Session " + n,
+    value: String(n),
+  }));
+  const screen = await frame(
+    h(SelectPicker, {
+      title: "Sessions",
+      items,
+      onSelect: (value) => {
+        selection = value;
+      },
+    }),
+    48,
+    16,
+    ["/", "2", "7", "\r"],
+  );
+  assert.match(screen, /Session 27/);
+  assert.equal(selection, "27");
+});
+
+test("approval prompts describe the persisted scope and mask credentials", async () => {
+  const input = {
+    command: "git status && git log -1",
+    headers: { Authorization: "Bearer example" },
+    password: "private",
+  };
+  const preview = approvalPreview(input);
+  assert.doesNotMatch(preview, /example|private/);
+  assert.equal(approvalScope("demo", input), "all calls to demo");
+  const screen = await frame(
+    h(ApprovalPrompt, {
+      request: {
+        id: "test",
+        toolName: "shell",
+        input,
+        inputPreview: preview,
+        expiresAt: Date.now() + 30000,
+      },
+      onDecision: noop,
+    }),
+    48,
+    16,
+  );
+  assert.match(screen, /Allow once/);
+  assert.match(screen, /git status \*/);
+  assert.match(screen, /git log \*/);
+});
+
+test("dashboard selection scrolls and diagnostics have an empty state", async (t) => {
+  const store = new DaemonDashboardStore();
+  const snapshot = store.snapshot();
+  snapshot.inProgress = Array.from({ length: 10 }, (_, n) => ({
+    externalKey: String(n),
+    title: "Session " + n,
+    status: "in_progress",
+    origin: null,
+    createdAt: snapshot.now,
+    lastActiveAt: snapshot.now,
+    queueDepth: 0,
+    usage: { inputTokens: 0, outputTokens: 0 },
+  }));
+  t.mock.method(store, "snapshot", () => snapshot);
+  const screen = await frame(
+    h(DaemonDashboardApp, { store, onQuit: noop }),
+    48,
+    16,
+    ["\x1b[B", "\x1b[B", "\x1b[B", "L"],
+  );
+  assert.match(screen, /Session 3/);
+  assert.match(screen, /No diagnostics yet/);
+  const details = await frame(
+    h(DaemonDashboardApp, { store, onQuit: noop }),
+    48,
+    16,
+    ["\x1b[B", "\r"],
+  );
+  assert.match(details, /Session 1/);
+  assert.match(details, /Esc Close/);
+});
+
+test("chat keeps active warnings and highlighted commands visible at compact widths", async () => {
+  const manager = {
+    clients: new Map(),
+    discoveryStates: () => [],
+    onDiscoveryChange: () => noop,
+  } as unknown as Manager;
+  for (const [columns, rows] of [
+    [48, 16],
+    [80, 24],
+  ] as const) {
+    const screen = await frame(
+      h(
+        Box,
+        { flexDirection: "column" },
+        h(SlashCommands, {
+          items: Array.from({ length: 24 }, (_, n) => ({
+            name: "cmd" + n,
+            description: "Long description".repeat(6),
+          })),
+          highlightIndex: 23,
+        }),
+        h(Composer, {
+          input: "/",
+          running: true,
+          disabled: false,
+          hint: "Enter Queue · Esc Cancel",
+          onChange: noop,
+          onSubmit: noop,
+        }),
+        h(StatusBar, {
+          manager,
+          voiceActive: true,
+          details: false,
+          mcpNeedsAttention: true,
+          sessionMode: "agent",
+          yoloOn: true,
+          currentModel: "Very long model label".repeat(5),
+          running: true,
+          elapsedLabel: "03:26",
+          totalTools: 40,
+          skillsFound: 20,
+          usage: {
+            totalTokens: 500,
+            inputTokens: 300,
+            outputTokens: 200,
+            latencyMs: 100,
+          },
+          contextUsage: { used: 970, size: 1000 },
+          costUsd: 0.23,
+        }),
+      ),
+      columns,
+      rows,
+    );
+    assert.ok(screen.split("\n").length <= rows - 4, screen);
+    assert.match(screen, /cmd23/);
+    assert.match(screen, /YOLO.*Mic.*MCP!.*97%.*03:26/);
+  }
+});
+
+test("configuration toggles save the highlighted row with Space", async () => {
+  let saved = "";
+  const items = Array.from({ length: 10 }, (_, index) => ({
+    key: String(index),
+    checked: index % 2 === 0,
+    label: "Feature " + index,
+    value: () => {
+      saved = String(index);
+    },
+  }));
+  const screen = await frame(
+    h(MenuScreen, { title: "Tools", description: "Choose tools", items }),
+    48,
+    16,
+    ["j", " "],
+  );
+  assert.equal(saved, "1");
+  assert.match(screen, /❯ Feature 1 +○ Off/);
+  assert.match(screen, /Space Toggle/);
+});
+
+test("setup filters providers by name", async () => {
+  const screen = await frame(
+    h(OnboardingApp, { onComplete: noop, onCancel: noop }),
+    48,
+    16,
+    ["/", "o", "p", "e", "n", "a", "i"],
+  );
+  assert.match(screen, /Filter › openai/);
+  assert.match(screen, /OpenAI/);
+  assert.doesNotMatch(screen, /Anthropic/);
+});
+test("detail panel pages through long results and cycles calls", async () => {
+  const screen = await frame(
+    h(DetailPanel, {
+      pages: [
+        { title: "Recent", body: "first" },
+        { title: "Older", body: "line\n".repeat(10) + "end" },
+      ],
+      onClose: noop,
+    }),
+    48,
+    16,
+    ["\x1b[C", "\x1b[6~"],
+  );
+  assert.match(screen, /2\/2 · Older/);
+  assert.match(screen, /end/);
+});
+
+test("confirmations show their path and keep the safe choice first", async () => {
+  let action = "";
+  const dialog = h(
+    SettingsPath.Provider,
+    { value: "Settings › Models" },
+    h(Confirmation, {
+      title: "Delete LLM?",
+      description: "Remove the saved model?",
+      cancelLabel: "Keep LLM",
+      confirmLabel: "Remove LLM",
+      onCancel: () => {
+        action = "keep";
+      },
+      onConfirm: () => {
+        action = "remove";
+      },
+    }),
+  );
+  const screen = await frame(dialog, 48, 16, ["\r"]);
+  assert.match(screen, /Settings › Models › Delete LLM/);
+  assert.equal(action, "keep");
+  await frame(dialog, 48, 16, ["\x1b[B", "\r"]);
+  assert.equal(action, "remove");
+});
+test("Ctrl+O expands and collapses recent results inline without leaking credential fields", async () => {
+  const tool: ChatLine = {
+    id: "1",
+    role: "tool",
+    done: true,
+    phase: "done",
+    toolName: "lookup",
+    content: '{"token":"secret-value"}',
+    resultContent: "found a match",
+    startedAt: 10,
+    finishedAt: 1510,
+  };
+  const element = h(LiveTranscript, { lines: [tool] });
+  const open = await frame(element, 48, 16, ["\x0f"]);
+  assert.match(open, /found a match/);
+  assert.match(open, /REDACTED/);
+  assert.match(open, /1.5s/);
+  assert.doesNotMatch(open, /secret-value/);
+  assert.doesNotMatch(
+    await frame(element, 48, 16, ["\x0f", "\x0f"]),
+    /found a match/,
+  );
+  assert.equal(scrollbackCount([tool]), 0);
+  const user: ChatLine = { id: "u", role: "user", done: true, content: "next" };
+  assert.equal(scrollbackCount([tool, user]), 2);
+  assert.equal(scrollbackCount([{ ...tool, done: false }, tool]), 0);
+  assert.equal(scrollbackCount(Array(8).fill(tool)), 3);
+});
+
+test("clearing a skill description filter keeps the selected shortcut target", async () => {
+  let target = "";
+  const items = [
+    { label: "Search catalog", value: noop },
+    { label: "Review", detail: "Inspect patches", value: noop },
+  ];
+  await frame(
+    h(MenuScreen, {
+      title: "Skills",
+      filterable: true,
+      items,
+      onShortcut: (key, item) => {
+        target = key + " " + item?.label;
+      },
+    }),
+    48,
+    16,
+    ["/", "p", "a", "t", "c", "h", "\x15", "d"],
+  );
+  assert.equal(target, "d Review");
+});

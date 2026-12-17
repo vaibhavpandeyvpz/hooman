@@ -1,4 +1,4 @@
-import { Box, Text } from "ink";
+import { Box, Text, useWindowSize } from "ink";
 import { PromptInput } from "./PromptInput.js";
 import type {
   PromptSubmission,
@@ -25,6 +25,7 @@ export function Composer({
   onSubmit,
   slashMenu,
 }: ComposerProps) {
+  const { rows } = useWindowSize();
   return (
     <>
       <Box
@@ -43,17 +44,17 @@ export function Composer({
           onSubmit={onSubmit}
           slashMenu={slashMenu}
           placeholder={
-            running
-              ? "type a message\u2026 (queued after current turn)"
-              : "type a message\u2026"
+            running ? "Queue a message…" : "Message Hooman or / for commands"
           }
           focus={!disabled}
-          maxVisibleLines={4}
+          maxVisibleLines={rows < 20 ? 2 : 4}
         />
       </Box>
 
       <Box>
-        <Text color={theme.muted}>{hint}</Text>
+        <Text color={theme.muted} wrap="truncate-end">
+          {hint}
+        </Text>
       </Box>
     </>
   );

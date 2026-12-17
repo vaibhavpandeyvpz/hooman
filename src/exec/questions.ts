@@ -1,3 +1,4 @@
+import { ExecProgress } from "./progress.js";
 import { createInterface } from "node:readline/promises";
 import { stdin, stdout } from "node:process";
 import { Writable } from "node:stream";
@@ -13,7 +14,9 @@ export function canPromptForQuestion(): boolean {
 }
 
 /** Readline-based `ask_user` backend for one-shot `exec` runs. */
-export function createExecAskUserBackend(): AskUserBackend {
+export function createExecAskUserBackend(
+  progress = new ExecProgress(),
+): AskUserBackend {
   let pending = Promise.resolve();
   const ask: AskUserBackend["ask"] = async (request) => {
     if (request.signal?.aborted) return { kind: "dismissed" };
@@ -78,7 +81,7 @@ export function createExecAskUserBackend(): AskUserBackend {
   return {
     supportsSecret: true,
     ask(request) {
-      const result = pending.then(() => ask(request));
+      const result = pending.then(() => progress.prompt(() => ask(request)));
       pending = result.then(
         () => {},
         () => {},

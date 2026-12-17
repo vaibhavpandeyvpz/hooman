@@ -112,6 +112,7 @@ export function SummaryCard(props: {
   accent?: string;
   onEdit: () => void;
   onDelete?: () => void;
+  onTest?: () => void;
   extraAction?: { label: string; onClick: () => void; disabled?: boolean };
 }) {
   return (
@@ -129,6 +130,15 @@ export function SummaryCard(props: {
           </Show>
         </div>
         <div class="ml-auto flex flex-wrap items-center gap-1">
+          <Show when={props.onTest}>
+            <button
+              type="button"
+              class="btn btn-secondary"
+              onClick={() => props.onTest?.()}
+            >
+              Test connection
+            </button>
+          </Show>
           <Show when={props.extraAction}>
             {(action) => (
               <button

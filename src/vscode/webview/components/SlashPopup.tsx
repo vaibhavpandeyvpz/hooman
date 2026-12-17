@@ -15,7 +15,7 @@ export default function SlashPopup(props: {
 
   return (
     <Show when={props.commands.length > 0}>
-      <div class="absolute bottom-full left-2.5 right-2.5 z-10 mb-1 max-h-44 overflow-y-auto rounded-md border border-border bg-panel py-1 shadow-lg scroll-thin">
+      <div class="absolute bottom-full left-2.5 right-2.5 z-10 mb-1 max-h-[min(35vh,11rem)] overflow-y-auto rounded-md border border-border bg-panel py-1 shadow-lg scroll-thin">
         <For each={props.commands}>
           {(command, index) => (
             <div
@@ -30,7 +30,10 @@ export default function SlashPopup(props: {
                 props.onSelect(command);
               }}
             >
-              <span class="font-mono text-[12px] font-medium">
+              <span
+                class="max-w-[65%] truncate font-mono text-[12px] font-medium"
+                title={command.name}
+              >
                 /{command.name}
               </span>
               <Show when={command.description}>

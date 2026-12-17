@@ -14,6 +14,11 @@ export class VoiceInteraction {
   private readonly visual: boolean;
   private readonly images: boolean;
   private readback = false;
+  private playing = false;
+  private ready: Extract<VoiceEvent, { type: "status" }> = {
+    type: "status",
+    text: "Listening",
+  };
   private feedback = "";
   private capturing = false;
   constructor(
@@ -33,11 +38,24 @@ export class VoiceInteraction {
     this.visual = !!settings.screenshot && images;
   }
   private say(text: string) {
-    this.speech.speak(text, () =>
-      this.notify({
-        type: "status",
-        text: "Listening · speech output unavailable",
-      }),
+    this.speech.speak(
+      text,
+      () => {
+        this.playing = false;
+        this.event({
+          type: "status",
+          text: "Listening · speech output unavailable",
+        });
+      },
+      (active) => {
+        this.playing = active;
+        if (active)
+          this.event({
+            type: "status",
+            text: "Reading aloud · speak to interrupt",
+          });
+        else this.notify(this.ready);
+      },
     );
   }
 
@@ -65,6 +83,9 @@ export class VoiceInteraction {
       case "status":
         if (e.listening) return this.listening(e);
     }
+    if (e.type === "partial") e = { ...e, text: "Transcribing · " + e.text };
+    if (e.type === "status" && e.text === "Finishing…")
+      e = { ...e, text: "Transcribing…" };
     this.notify(
       this.visual && !this.vision.failed && e.type !== "error"
         ? { ...e, screen: true }
@@ -88,7 +109,8 @@ export class VoiceInteraction {
     ].filter(Boolean);
     if (flags.length) e = { ...e, text: e.text + " · " + flags.join(" · ") };
 
-    this.notify(e);
+    this.ready = e;
+    if (!this.playing) this.notify(e);
   }
 
   private localReply(text: string, spoken = text) {
@@ -185,12 +207,15 @@ export class VoiceInteraction {
   }
   interrupt() {
     this.speech.interrupt();
+    if (this.playing && !this.capturing) this.notify(this.ready);
+    this.playing = false;
     this.readback = false;
   }
   stop() {
     this.window.stop();
     this.vision.stop();
     this.speech.stop();
+    this.playing = false;
     this.pending = undefined;
     this.readback = false;
   }

@@ -153,6 +153,7 @@ export interface SessionRowInfo {
 
 /** One open chat tab in the webview. */
 export interface TabInfo {
+  cwd?: string;
   pending: boolean;
   sessionId: string;
   title: string;

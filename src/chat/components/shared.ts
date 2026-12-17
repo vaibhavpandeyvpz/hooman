@@ -1,3 +1,7 @@
+import {
+  approvalPreview,
+  redactText,
+} from "../../core/approvals/presentation.js";
 import type { ChatLine } from "../types.js";
 import { theme } from "../../core/theme.js";
 
@@ -36,12 +40,9 @@ export function formatToolArgs(raw: string): string[] {
   }
   try {
     const obj = JSON.parse(raw);
-    if (typeof obj !== "object" || obj === null) {
-      return [compactInline(String(obj), 120)];
-    }
-    return [compactInline(JSON.stringify(obj, null, 2), 120)];
+    return [compactInline(approvalPreview(obj), 120)];
   } catch {
-    return [compactInline(raw, 120)];
+    return [compactInline(redactText(raw), 120)];
   }
 }
 

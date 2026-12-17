@@ -117,7 +117,7 @@ function deriveResources(tool: string, input: unknown): Resources {
  * persist. Shell commands are broadened via {@link arityPrefix} (`git log *`);
  * path tools keep the exact resolved path; other tools become tool-wide.
  */
-function deriveProposals(tool: string, input: unknown): string[] {
+export function deriveProposals(tool: string, input: unknown): string[] {
   const { kind, values } = deriveResources(tool, input);
 
   if (kind === "command") {
