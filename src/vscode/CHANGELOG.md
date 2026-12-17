@@ -2,6 +2,12 @@
 
 All notable changes to the Hooman VS Code extension are documented in this file.
 
+## [1.69.0]
+
+- Add the `browser` tool for batched actions, Chrome profile selection and session reuse. Visible sessions show cursor and field highlights, plus a native Hooman tab group in extension-enabled Chromium.
+- Add the `computer` tool for batched desktop actions with a visible cursor on supported platforms. Sessions start with tracing off and work with `fill_credential`.
+- Reduce the Linux x64 extension size by excluding binaries for other platforms. Use precompiled Lucide icons to speed up webview builds.
+
 ## [1.68.1]
 
 - Add encrypted local password management with `hooman passwd`, plus credential search and fill tools for saved passwords and OS vault secrets.

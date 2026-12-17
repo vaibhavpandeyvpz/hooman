@@ -13,6 +13,12 @@ import tailwindcss from "@tailwindcss/vite";
 export default defineConfig({
   root: fileURLToPath(new URL(".", import.meta.url)),
   plugins: [solid(), tailwindcss()],
+  // Use Lucide's precompiled ESM entry instead of transforming every icon's JSX.
+  resolve: {
+    alias: {
+      "lucide-solid": fileURLToPath(import.meta.resolve("lucide-solid")),
+    },
+  },
   build: {
     outDir: "media",
     emptyOutDir: false,
