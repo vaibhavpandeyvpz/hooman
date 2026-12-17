@@ -11,7 +11,8 @@ export function SelectMenuItem(props: {
 }): React.JSX.Element {
   const { isSelected, label, boldSubstring, oauthStatus } = props;
   const color = isSelected ? theme.secondary : undefined;
-  const oauthMatch = label.match(/^(.*)( • oauth(?: needed)?)$/);
+  const oauthMatch =
+    oauthStatus && label.match(/^(.*)( • oauth(?: needed)?)( • .*)?$/);
   const oauthSegment = oauthMatch?.[2];
   const baseLabel = oauthMatch?.[1] ?? label;
 
@@ -36,32 +37,23 @@ export function SelectMenuItem(props: {
     );
   };
 
-  if (!boldSubstring) {
-    return (
-      <Text color={color}>
-        {baseLabel}
-        {oauthSegment ? (
-          <Text
-            color={
-              oauthStatus === "authenticated" ? theme.success : theme.error
-            }
-          >
-            {oauthSegment}
-          </Text>
-        ) : null}
-      </Text>
-    );
-  }
   return (
     <Text color={color}>
       {renderLabel(baseLabel)}
       {oauthSegment ? (
         <Text
-          color={oauthStatus === "authenticated" ? theme.success : theme.error}
+          color={
+            oauthStatus === "authenticated" ? theme.success : theme.warning
+          }
         >
-          {oauthSegment}
+          {oauthStatus === "authenticated"
+            ? " • OAuth connected"
+            : oauthStatus === "expired"
+              ? " • OAuth expired"
+              : " • OAuth needed"}
         </Text>
       ) : null}
+      {oauthMatch?.[3]}
     </Text>
   );
 }

@@ -19,3 +19,85 @@ test("VS Code distinguishes global settings from projects with similar paths", (
     "project",
   );
 });
+
+// Run with --conditions=browser to exercise Solid's reactive store proxies.
+test("webview messages support structured cloning", async (t) => {
+  const host = new EventTarget();
+  const sent: unknown[] = [];
+  Object.assign(globalThis, {
+    window: host,
+    document: { body: { dataset: { route: "/config/config.json" } } },
+    acquireVsCodeApi: () => ({
+      postMessage(message: unknown) {
+        sent.push(structuredClone(message));
+      },
+    }),
+  });
+  const { state, sendConfigEditorAction, openAttachment } =
+    await import("../src/vscode/webview/store.js");
+  await t.test(
+    "changing the default transcription preserves nested options",
+    () => {
+      const models = [
+        {
+          name: "Local",
+          provider: "local",
+          options: { threads: 2 },
+          default: true,
+        },
+        {
+          name: "Notes",
+          provider: "openai",
+          options: { secret: "openai:api-key" },
+          default: false,
+        },
+      ];
+      host.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            type: "configEditorState",
+            state: { transcriptions: models },
+          },
+        }),
+      );
+      const entries = state.configEditorView!.transcriptions;
+      sendConfigEditorAction({
+        type: "saveTranscriptions",
+        transcriptions: entries.map((entry) => ({
+          ...entry,
+          default: entry.name === "Notes",
+        })),
+      });
+      assert.deepEqual(sent.at(-1), {
+        type: "configEditorAction",
+        action: {
+          type: "saveTranscriptions",
+          transcriptions: [
+            { ...models[0], default: false },
+            { ...models[1], default: true },
+          ],
+        },
+      });
+      assert.equal(entries[0]?.default, true);
+    },
+  );
+  await t.test("opening a selected file range preserves line numbers", () => {
+    const attachment = {
+      id: "range",
+      name: "file.ts",
+      kind: "file",
+      range: { start: 2, end: 4 },
+    };
+    host.dispatchEvent(
+      new MessageEvent("message", {
+        data: {
+          type: "attachments",
+          sessionId: "chat",
+          attachments: [attachment],
+        },
+      }),
+    );
+    openAttachment(state.sessions.chat.attachments[0]);
+    assert.deepEqual(sent.at(-1), { type: "openAttachment", attachment });
+  });
+});

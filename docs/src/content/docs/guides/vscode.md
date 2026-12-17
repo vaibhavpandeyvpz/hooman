@@ -53,7 +53,7 @@ Install it from the **[VS Code Marketplace](https://marketplace.visualstudio.com
 
 In a local desktop window, enter `/voice test` to check the microphone. Click the mic between Attach and Send, wait for **Listening**, then speak a request. Speak again during a task to steer it. Switching chat tabs or hiding the panel stops listening.
 
-Open **Hooman: Open settings… → Open Hooman configuration → Voice & transcription** to change the provider, model or sharing options. If you opened a project config, choose **Open global configuration**. See [Voice chat](/hooman/guides/voice/) for downloads, privacy and shortcuts.
+Open **Hooman: Open settings… → Open Hooman configuration → Voice** to change the provider, model or sharing options. If you opened a project config, choose **Open global configuration**. See [Voice chat](/hooman/guides/voice/) for downloads, privacy and shortcuts.
 
 ## Work in the editor
 

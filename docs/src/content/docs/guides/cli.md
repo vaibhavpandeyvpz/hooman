@@ -148,7 +148,7 @@ In Agent mode, ask Hooman to operate a [website](/hooman/guides/browser/) or [de
 
 ## `hooman config`
 
-Choose **Transcription** to change the [speech provider and model](/hooman/guides/voice/#choose-a-transcription-model) or configure spoken replies and window sharing. Save and restart voice to apply changes.
+Choose **Voice** to change the [speech provider and model](/hooman/guides/voice/#choose-a-transcription-model) or configure spoken replies and window sharing. Save and restart voice to apply changes.
 
 Open the interactive configuration UI (same workflow as chat `/config`). Pass **`-d` / `--debug`** to dump the merged runtime `config.json` for the current working directory instead (credential-like values redacted).
 

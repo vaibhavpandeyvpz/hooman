@@ -51,7 +51,6 @@ export type TypedFieldKind =
   | "reasoningEffort"
   | "reasoningSummary"
   | "reasoningDisplay"
-  | "bedrockCredentials"
   | "promptCache";
 
 export interface TypedFieldDefinition {
@@ -413,9 +412,15 @@ export const PROVIDER_FIELD_DEFINITIONS: Record<
       placeholder: "default",
     },
     {
-      key: "credentials",
-      label: "Static credentials",
-      kind: "bedrockCredentials",
+      key: "accessKeyId",
+      label: "Access key ID",
+      kind: "string",
+    },
+    {
+      key: "secretAccessKey",
+      label: "Secret access key",
+      kind: "string",
+      sensitive: true,
     },
     {
       key: "sessionToken",

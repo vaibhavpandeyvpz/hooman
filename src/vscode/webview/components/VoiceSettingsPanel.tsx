@@ -1,3 +1,4 @@
+import { Mic, AudioLines } from "lucide-solid";
 import type { VoiceSettings } from "../../../core/voice/types";
 import {
   forProvider,
@@ -11,7 +12,6 @@ import {
 } from "../../../core/transcription/config";
 import {
   newTranscription,
-  modelLabel,
   selectOption,
   optionChoices,
   builtins,
@@ -27,8 +27,9 @@ import {
   Field,
   ToggleRow,
   inputClass,
-  primaryButtonClass,
-  ghostButtonClass,
+  SummaryCard,
+  Drawer,
+  DrawerActions,
 } from "./SettingsControls";
 
 export function VoiceSettingsPanel(props: {
@@ -36,10 +37,12 @@ export function VoiceSettingsPanel(props: {
   models: Transcription[];
   providers: ConfigProviderEntryState[];
 }) {
+  const [removing, setRemoving] = createSignal(false);
   const [draft, setDraft] = createSignal<ResolvedTranscription>();
   const [original, setOriginal] = createSignal<string>();
   const [error, setError] = createSignal("");
   function edit(p: ResolvedTranscription, original?: string) {
+    setRemoving(false);
     setOriginal(original);
     setDraft(p);
     setError("");
@@ -49,33 +52,20 @@ export function VoiceSettingsPanel(props: {
     setDraft(undefined);
     setError("");
   }
+
+  function close() {
+    setDraft(undefined);
+  }
   return (
-    <Section title="Voice & transcription">
-      <div class="flex flex-col gap-3">
-        <p class="text-xs text-muted">
-          Select a model to edit it or choose a provider to add one. Cloud
-          models send speech to the selected service. Save settings and restart
-          voice to switch.
-        </p>
-        <div class="flex flex-wrap gap-2">
-          <span class="w-full text-xs font-medium">
-            Transcription models · ✓ active
-          </span>
-          <For
-            each={props.models.map((m) =>
-              resolveTranscription(m, props.providers),
-            )}
-          >
-            {(p) => (
-              <button class={ghostButtonClass} onClick={() => edit(p, p.name)}>
-                {defaultTranscription(props.models).name === p.name ? "✓ " : ""}
-                {modelLabel(p)}
-              </button>
-            )}
-          </For>
-          <Field label="Transcription provider">
+    <>
+      <Section
+        title="Transcription models"
+        icon={<AudioLines size={15} class="text-accent" />}
+      >
+        <div class="grid gap-2">
+          <Field label="Add a model">
             <select
-              aria-label="Transcription provider"
+              aria-label="Add a model"
               class={inputClass}
               onChange={(e) => {
                 const el = e.currentTarget;
@@ -88,7 +78,7 @@ export function VoiceSettingsPanel(props: {
                 el.value = "";
               }}
             >
-              <option value="">Choose a provider to add a model…</option>
+              <option value="">Choose a transcription provider…</option>
               <For each={props.providers.filter(supportsTranscription)}>
                 {(p) => <option value={"saved:" + p.name}>{p.name}</option>}
               </For>
@@ -97,16 +87,122 @@ export function VoiceSettingsPanel(props: {
               </For>
             </select>
           </Field>
+
+          <p class="text-[11px] leading-4 text-muted">
+            Cloud providers receive your speech. Save the configuration and
+            restart voice to apply changes.
+          </p>
         </div>
-        <Show when={draft()}>
-          {(d) => (
-            <div class="grid gap-2">
-              <p class="text-xs text-muted">
-                Provider ·{" "}
-                {d().provider === d().kind
-                  ? presets[d().kind].label
-                  : d().provider}
-              </p>
+        <div class="mt-2">
+          <For
+            each={props.models.map((m) =>
+              resolveTranscription(m, props.providers),
+            )}
+          >
+            {(model) => {
+              const active = () =>
+                defaultTranscription(props.models).name === model.name;
+              return (
+                <SummaryCard
+                  title={model.name}
+                  subtitle={[
+                    model.provider === model.kind
+                      ? presets[model.kind].label
+                      : model.provider,
+                    model.kind === "local"
+                      ? optionChoices(model, "model").find(
+                          ([id]) => id === model.options.model,
+                        )?.[1]
+                      : model.options.model,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                  accent={active() ? "Default" : undefined}
+                  onEdit={() => edit(model, model.name)}
+                  extraAction={
+                    active()
+                      ? undefined
+                      : {
+                          label: "Set default",
+                          onClick: () =>
+                            save(
+                              props.models.map((entry) => ({
+                                ...entry,
+                                default: entry.name === model.name,
+                              })),
+                            ),
+                        }
+                  }
+                />
+              );
+            }}
+          </For>
+        </div>
+      </Section>
+      <Section title="Voice" icon={<Mic size={15} class="text-accent" />}>
+        <div class="divide-y divide-border">
+          <For
+            each={
+              [
+                {
+                  key: "readback",
+                  label: "Read replies aloud",
+                  description:
+                    "Play short replies through the system voice. Headphones help prevent echo.",
+                },
+                {
+                  key: "foreground",
+                  label: "Share foreground window details",
+                  description:
+                    "Send the active app and window title to the chat model. Titles can appear in chat history.",
+                },
+                {
+                  key: "screenshot",
+                  label: "Share screenshots",
+                  description:
+                    "Continuously sample the focused window while listening. Each spoken request can send one screenshot to an image-capable model and save it in chat history.",
+                },
+              ] as const
+            }
+          >
+            {({ key, label, description }) => (
+              <ToggleRow
+                label={label}
+                description={description}
+                checked={!!props.value[key]}
+                onChange={(value) =>
+                  sendConfigEditorAction({
+                    type: "saveVoice",
+                    voice: { ...props.value, [key]: value },
+                  })
+                }
+              />
+            )}
+          </For>
+        </div>
+        <Show when={props.value.foreground || props.value.screenshot}>
+          <p class="mt-2 rounded-md border border-warning/30 bg-warning-bg px-2 py-1.5 text-[11px] text-warning">
+            Stop voice before opening private content.
+          </p>
+        </Show>
+      </Section>
+      <Show when={draft()}>
+        {(d) => (
+          <Drawer
+            title={
+              original()
+                ? "Edit transcription model"
+                : "Add transcription model"
+            }
+            onClose={close}
+          >
+            <p class="mb-3 text-xs text-muted">
+              Provider ·{" "}
+              {d().provider === d().kind
+                ? presets[d().kind].label
+                : d().provider}
+            </p>
+            <div class="grid gap-3">
               <Field label="Transcription model name">
                 <input
                   class={inputClass}
@@ -165,88 +261,72 @@ export function VoiceSettingsPanel(props: {
                   </Field>
                 )}
               </For>
+
               <Show when={error()}>
-                <span role="alert">{error()}</span>
+                <span role="alert" class="text-xs text-error">
+                  {error()}
+                </span>
               </Show>
-              <div class="flex gap-2 flex-wrap">
-                <button
-                  class={primaryButtonClass}
-                  onClick={() => {
-                    try {
-                      save(
-                        saveTranscription(
-                          props.models,
-                          { ...d(), name: d().name.trim() },
-                          original(),
-                        ),
-                      );
-                    } catch (e) {
-                      setError((e as Error).message);
-                    }
-                  }}
+              <Show when={original()}>
+                <Show
+                  when={removing()}
+                  fallback={
+                    <button
+                      type="button"
+                      class="btn btn-ghost justify-self-start text-error"
+                      onClick={() => setRemoving(true)}
+                    >
+                      Remove model…
+                    </button>
+                  }
                 >
-                  Save and use
-                </button>
-                <button
-                  class={ghostButtonClass}
-                  onClick={() => setDraft(undefined)}
-                >
-                  Cancel
-                </button>
-                <Show when={original()}>
-                  <button
-                    class={ghostButtonClass}
-                    onClick={() =>
-                      save(removeTranscription(props.models, original()!))
-                    }
-                  >
-                    Remove
-                  </button>
+                  <div class="flex flex-wrap items-center gap-2 text-xs">
+                    <span class="w-full [overflow-wrap:anywhere]">
+                      Remove “{original()}”?{" "}
+                      {props.models.length === 1
+                        ? "The default local model will be restored."
+                        : ""}
+                    </span>
+                    <button
+                      type="button"
+                      class="btn btn-secondary"
+                      onClick={() => setRemoving(false)}
+                    >
+                      Keep model
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-ghost text-error"
+                      onClick={() =>
+                        save(removeTranscription(props.models, original()!))
+                      }
+                    >
+                      Remove
+                    </button>
+                  </div>
                 </Show>
-              </div>
+              </Show>
             </div>
-          )}
-        </Show>
-        <ToggleRow
-          label="Readback · Read short replies aloud (use headphones)"
-          checked={!!props.value.readback}
-          onChange={(readback) =>
-            sendConfigEditorAction({
-              type: "saveVoice",
-              voice: { ...props.value, readback },
-            })
-          }
-        />
-        <ToggleRow
-          label="Foreground · Share the active app and window title with the chat model"
-          checked={!!props.value.foreground}
-          onChange={(foreground) =>
-            sendConfigEditorAction({
-              type: "saveVoice",
-              voice: { ...props.value, foreground },
-            })
-          }
-        />
-        <p class="text-xs text-muted">
-          Window titles may contain private information. When enabled, they can
-          appear in chat history. No screenshots are captured by this setting.
-        </p>
-        <ToggleRow
-          label="Screenshot · Continuously sample the focused window during voice"
-          checked={!!props.value.screenshot}
-          onChange={(screenshot) =>
-            sendConfigEditorAction({
-              type: "saveVoice",
-              voice: { ...props.value, screenshot },
-            })
-          }
-        />
-        <p class="text-xs text-muted">
-          One recent screenshot per spoken request can go to your image-capable
-          chat model and enter chat history. Stop voice before opening private
-          content.
-        </p>
-      </div>
-    </Section>
+            <DrawerActions
+              onCancel={close}
+              saveLabel="Save and use"
+              onSave={() => {
+                try {
+                  save(
+                    saveTranscription(
+                      props.models,
+                      { ...d(), name: d().name.trim() },
+                      original(),
+                    ),
+                  );
+                } catch (e) {
+                  setError((e as Error).message);
+                }
+              }}
+            />
+          </Drawer>
+        )}
+      </Show>
+    </>
   );
 }

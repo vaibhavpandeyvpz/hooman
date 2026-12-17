@@ -111,7 +111,7 @@ Choose the provider by name in `llms` or `transcriptions`. For example, use `gem
 
 ## Voice chat
 
-Use **Transcription** in `hooman config` (or `/config` in chat) or the global VS Code settings editor. Save a named transcription model and restart voice to apply a change. Transcription is independent of the chat model. Only global settings can select the microphone destination.
+Use **Voice** in `hooman config` (or `/config` in chat) or the global VS Code settings editor. Save a named transcription model and restart voice to apply a change. Transcription is independent of the chat model. Only global settings can select the microphone destination.
 
 - `/voice test` transcribes one utterance without submitting it to the agent. The selected provider still receives the speech.
 - `/voice` toggles listening. `/voice on` and `/voice off` set it explicitly. In VS Code the microphone is between Attach and Send.
@@ -158,17 +158,17 @@ Spoken words have no built-in command meaning. To reserve exact phrases in your 
 
 For direct OpenAI and Deepgram, `options.secret` holds a qualified Hooman secret name. Save the key once using `hooman secret create deepgram:api-key` or `hooman secret create openai:api-key`. The audio worker reads the selected secret at startup. Keep key values out of model options.
 
-Under **Transcription**, choose a local model by name or language. The catalog includes English, compact English 20M and multilingual (Arabic, English, Indonesian, Japanese, Russian, Thai, Vietnamese and Chinese). Language selects a compatible model. The multilingual model detects speech without a forced language. Each model downloads once on first use. For your own model, choose **Custom folder** (`model: "custom"` and an absolute `modelDir`). Set `threads` to an integer from 1 to 64 for CPU work.
+Under **Voice**, choose a local model by name or language. The catalog includes English, compact English 20M and multilingual (Arabic, English, Indonesian, Japanese, Russian, Thai, Vietnamese and Chinese). Language selects a compatible model. The multilingual model detects speech without a forced language. Each model downloads once on first use. For your own model, choose **Custom folder** (`model: "custom"` and an absolute `modelDir`). Set `threads` to an integer from 1 to 64 for CPU work.
 
 **Local devices** — CPU is the default on macOS, Windows and Linux. On Windows or Linux x64 with a compatible NVIDIA driver, select `cuda` to download and verify the optional CUDA 12 and cuDNN 9 runtime on first use (about 2 GB, allow 6 GB of free space). Linux requires tar and bzip2 for models, plus unzip for CUDA. Hooman caches the libraries privately and leaves system paths unchanged. Choose `auto` to use an installed CUDA runtime when detected or CPU otherwise, without downloading GPU libraries. Restart voice and check the device beside **Listening**. CPU can be faster for short streaming chunks.
 
 Cloud models send speech to the configured service. Local recognition keeps microphone audio on the device. Submitted transcripts go into ordinary chat history and to the configured chat model. The default microphone must be available to the CLI process. Listening ends after five minutes of inactivity. A continuous utterance exceeding 30 seconds stops capture without submitting the fragment.
 
-Three options under **Transcription** are on by default while listening. To keep window titles and images out of chat, disable foreground and screenshot sharing before starting voice. Restart voice after changing settings.
+Three options under **Voice** are on by default while listening. To keep window titles and images out of chat, disable foreground and screenshot sharing before starting voice. Restart voice after changing settings.
 
-- **Read short replies aloud** (`voice.readback`) uses Windows SAPI, macOS `say` or Linux `/usr/bin/espeak`. Speak to interrupt playback. Use headphones to reduce echo. Other people nearby may hear the reply.
-- **Share foreground app and window title** (`voice.foreground`) supports an optional local `voice.shortcuts.window` phrase list. For other voice requests the app and title can go to your chat model and enter chat history. Hooman skips missing, stale or changing observations. This option alone captures no images.
-- **Continuously sample the focused window** (`voice.screenshot`) keeps a recent window image in memory while listening. Try “What does my note say?” or “Which choices are on this page?” Use a chat model with image input enabled. The CLI captures the focused window on its own machine. It skips stale frames and detected window changes, and never waits for a screenshot to submit speech. If capture is unavailable the request stays text-only.
+- **Read replies aloud** (`voice.readback`) uses Windows SAPI, macOS `say` or Linux `/usr/bin/espeak`. Speak to interrupt playback. Use headphones to reduce echo. Other people nearby may hear the reply.
+- **Share foreground window details** (`voice.foreground`) supports an optional local `voice.shortcuts.window` phrase list. For other voice requests the app and title can go to your chat model and enter chat history. Hooman skips missing, stale or changing observations. This option alone captures no images.
+- **Share screenshots** (`voice.screenshot`) continuously samples the focused window and keeps a recent image in memory while listening. Try “What does my note say?” or “Which choices are on this page?” Use a chat model with image input enabled. The CLI captures the focused window on its own machine. It skips stale frames and detected window changes, and never waits for a screenshot to submit speech. If capture is unavailable the request stays text-only.
 
 With screen context on, configure `voice.shortcuts.changes` with your own phrases to compare the focused window with the last full reference frame locally. A visible change alone cannot confirm an action succeeded. Hooman reuses a full frame in the model request when available and adds up to two cropped updates for small edits. It falls back to a full image for broader changes or a missing reference.
 

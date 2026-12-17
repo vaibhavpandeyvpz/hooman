@@ -1187,8 +1187,13 @@ export function ConfigureApp({
         return;
       }
       if (screen.kind === "config-voice") {
-        if (voiceDraft) setVoiceDraft(null);
-        else setScreen({ kind: "config" });
+        if (voiceDraft?.choosing || voiceDraft?.removing)
+          setVoiceDraft({
+            model: voiceDraft.model,
+            original: voiceDraft.original,
+          });
+        else if (voiceDraft) setVoiceDraft(null);
+        else setScreen({ kind: "home" });
         return;
       }
       if (screen.kind === "config-provider-create") {
@@ -1747,10 +1752,6 @@ export function ConfigureApp({
     const defaultLlm = config.llms.find((m) => m.default) ?? config.llms[0];
     const items: MenuItem[] = [
       {
-        label: "Transcription • " + config.defaultTranscription.name,
-        value: () => setScreen({ kind: "config-voice" }),
-      },
-      {
         label: "General",
         value: () => setScreen({ kind: "config-general" }),
       },
@@ -1778,6 +1779,10 @@ export function ConfigureApp({
         value: () => setScreen({ kind: "config" }),
       },
       {
+        label: "Voice • " + config.defaultTranscription.name,
+        value: () => setScreen({ kind: "config-voice" }),
+      },
+      {
         label: `MCP servers • ${mcpServers.length} configured`,
         value: () => setScreen({ kind: "mcp" }),
       },
@@ -1796,7 +1801,7 @@ export function ConfigureApp({
     return (
       <MenuScreen
         title={configData.name}
-        description={`models: ${llmSummary(
+        description={`Model • ${llmSummary(
           config.llms.find((m) => m.default) ?? config.llms[0]!,
         )}`}
         items={items}
@@ -2541,7 +2546,7 @@ export function ConfigureApp({
 
     return (
       <MenuScreen
-        title={`Edit Provider • ${entry.name}`}
+        title={`Edit provider • ${entry.name}`}
         description={
           usageCount > 0
             ? `Used by ${usageCount} model(s). Rename updates references automatically; delete is disabled while in use.`
@@ -2799,7 +2804,7 @@ export function ConfigureApp({
 
     return (
       <MenuScreen
-        title={`Prompt Cache • ${entry.name}`}
+        title={`Prompt cache • ${entry.name}`}
         description="Sizing for mlex's internal prompt-cache pool, applied once when the model loads. Setting any field below also enables caching if it was disabled."
         items={items}
       />
@@ -2848,7 +2853,7 @@ export function ConfigureApp({
 
     return (
       <MenuScreen
-        title={`Choose Provider Type • ${entry.name}`}
+        title={`Choose provider type • ${entry.name}`}
         description="Pick which runtime provider this shared config targets."
         items={items}
       />
@@ -2882,7 +2887,7 @@ export function ConfigureApp({
 
     return (
       <MenuScreen
-        title={`Choose Provider Type • ${name}`}
+        title={`Choose provider type • ${name}`}
         description="Pick the runtime provider before creating this shared config."
         items={items}
       />
@@ -3537,7 +3542,7 @@ export function ConfigureApp({
 
     return (
       <MenuScreen
-        title={`Choose Provider • ${entry.name}`}
+        title={`Choose provider • ${entry.name}`}
         description="Pick which shared provider config this LLM should use."
         items={items}
       />
@@ -3660,7 +3665,7 @@ export function ConfigureApp({
 
     return (
       <MenuScreen
-        title="Search Provider"
+        title="Search provider"
         description="Pick which web search provider to use."
         items={items}
       />
@@ -4006,8 +4011,8 @@ export function ConfigureApp({
 
     return (
       <MenuScreen
-        title="MCP Servers"
-        description="Add, edit, or remove named MCP transports from merged MCP config (global + project overlays)."
+        title="MCP servers"
+        description="Manage global and project servers. Select a server to edit its connection."
         items={items}
         footerHint={(item) =>
           formatMcpFooterHint(item, mcpServers, mcpAuthStatuses)
@@ -4323,7 +4328,7 @@ export function ConfigureApp({
             setPrompt={setPrompt}
             updateConfig={updateConfig}
             setError={setError}
-            onBack={() => setScreen({ kind: "config" })}
+            onBack={() => setScreen({ kind: "home" })}
           />
         );
       case "config-search":

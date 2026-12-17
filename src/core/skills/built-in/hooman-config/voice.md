@@ -1,6 +1,6 @@
 # Voice and transcription
 
-Edit the global `config.json` in `HOOMAN_HOME` (default `~/.hooman`). Project overlays reject both keys. In VS Code choose **Hooman: Open settings… → Open Hooman configuration → Voice & transcription**. Select a model to edit it, or choose a **Transcription provider** to add one. Choose **Save and use**, save the document and restart voice. In the CLI use `hooman config` → **Transcription**. Use `/voice test` for one utterance when the user wants to test the microphone.
+Edit the global `config.json` in `HOOMAN_HOME` (default `~/.hooman`). Project overlays reject both keys. In VS Code choose **Hooman: Open settings… → Open Hooman configuration → Voice**. Choose **Set default** to switch to a saved model. To change a model, choose **Edit** beside it. To add one, pick a provider under **Add a model**. After editing, choose **Save and use**, save the document and restart voice. In the CLI use `hooman config` → **Voice**. Use `/voice test` for one utterance when the user wants to test the microphone.
 
 ## Defaults
 

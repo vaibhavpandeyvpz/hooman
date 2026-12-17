@@ -1,3 +1,4 @@
+import { unwrap } from "solid-js/store";
 import type {
   InboundMessage,
   OutboundMessage,
@@ -36,7 +37,9 @@ export const initialRoute = readInitialRoute();
 
 /** Send a typed message to the extension host. */
 export function post(message: InboundMessage): void {
-  vscode.postMessage(message);
+  // A shallow spread can leave nested store proxies (model options,
+  // shortcut lists, attachment ranges) that structured clone rejects.
+  vscode.postMessage(unwrap(message));
 }
 
 /** Subscribe to typed messages from the extension host. Returns an unsubscribe function. */

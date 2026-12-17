@@ -29,8 +29,8 @@ Speech can delay the next tool call or browser or desktop action. An action alre
 
 ## Choose a transcription model
 
-- **CLI** — Run `hooman config` or enter `/config` in chat, then select **Transcription**.
-- **VS Code** — Run **Hooman: Open settings…** and select **Open Hooman configuration → Voice & transcription**. Click a model to edit it, or choose a **Transcription provider** to add one. Choose **Save and use** and save the document. From a project config, click **Open global configuration** first.
+- **CLI** — Run `hooman config` or enter `/config` in chat, then select **Voice**.
+- **VS Code** — Run **Hooman: Open settings…** and select **Open Hooman configuration → Voice**. Choose **Set default** to switch to a saved model. To change a model, choose **Edit** beside it. To add one, pick a provider under **Add a model**. After editing, choose **Save and use** and save the document. From a project config, click **Open global configuration** first.
 
 Stop and restart voice after changing settings. The chat model can stay the same.
 
@@ -104,9 +104,9 @@ No spoken phrases are reserved by default. Assign a list of phrases in your lang
 
 Local recognition keeps microphone audio on your device. Submitted transcripts enter chat history and go to the configured chat model, which may be remote. All three options below are enabled by default during voice chat. Set any option to `false` to disable it.
 
-- **Read short replies aloud** (`readback`) uses Windows SAPI, macOS `say` or Linux `/usr/bin/espeak`. Speak to interrupt playback. Use headphones to reduce echo.
-- **Share foreground app and window title** (`foreground`) lets the chat model receive app names and window titles. This option alone captures no images.
-- **Continuously sample the focused window** (`screenshot`) can send recent images of the focused window to an image-capable chat model. When a usable image is unavailable, the request continues as text.
+- **Read replies aloud** (`readback`) uses Windows SAPI, macOS `say` or Linux `/usr/bin/espeak`. Speak to interrupt playback. Use headphones to reduce echo.
+- **Share foreground window details** (`foreground`) lets the chat model receive app names and window titles. This option alone captures no images.
+- **Share screenshots** (`screenshot`) continuously samples the focused window and can send a recent image to an image-capable chat model. When a usable image is unavailable, the request continues as text.
 
 Window titles and images can enter chat history. Stop listening before opening sensitive content.
 

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Box, Text, useInput } from "ink";
+import { Box, Text, useInput, useStdout } from "ink";
 import SelectInput from "ink-select-input";
 import type { MenuAction, MenuActionErrorHandler, MenuItem } from "../types.js";
 import { SelectMenuItem } from "./SelectMenuItem.js";
@@ -27,6 +27,8 @@ export function MenuScreen({
   onShortcut,
   onActionError,
 }: MenuScreenProps): React.JSX.Element {
+  const { stdout } = useStdout();
+  const limit = Math.max(4, (stdout.rows || 24) - 10);
   const hasHeader = Boolean(title?.trim()) || Boolean(description?.trim());
   // `ink-select-input` resets its highlight to index 0 whenever the items' `value`
   // references change (it deep-compares them). Callers rebuild their item arrays
@@ -95,10 +97,16 @@ export function MenuScreen({
 
   return (
     <Box flexDirection="column" marginTop={1}>
-      {title?.trim() ? <Text bold>{title}</Text> : null}
+      {title?.trim() ? (
+        <Text bold color={theme.secondary}>
+          {title}
+        </Text>
+      ) : null}
       {description ? <Text color={theme.muted}>{description}</Text> : null}
       <Box marginTop={hasHeader ? 1 : 0}>
         <SelectInput<MenuAction>
+          limit={limit}
+          indicatorComponent={MenuIndicator}
           items={keyedItems}
           initialIndex={initialIndex}
           itemComponent={SelectMenuItem}
@@ -115,8 +123,17 @@ export function MenuScreen({
         />
       </Box>
       <Box marginTop={1}>
-        <Text color={theme.muted}>{resolvedFooterHint}</Text>
+        <Text color={theme.muted}>
+          {items.length > limit
+            ? `${keyedItems.indexOf(highlightedItem!) + 1}/${items.length} · `
+            : ""}
+          {resolvedFooterHint}
+        </Text>
       </Box>
     </Box>
   );
+}
+
+function MenuIndicator({ isSelected }: { isSelected?: boolean }) {
+  return <Text color={theme.primary}>{isSelected ? "❯ " : "  "}</Text>;
 }

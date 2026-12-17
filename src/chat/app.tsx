@@ -1,3 +1,4 @@
+import { theme } from "../core/theme.js";
 import React, {
   useCallback,
   useEffect,
@@ -2025,7 +2026,10 @@ export function ChatApp({
           agent={agent}
         />
         {caption ? (
-          <Text color={voice.active ? "cyan" : "yellow"} wrap="truncate-end">
+          <Text
+            color={voice.active ? theme.secondary : theme.warning}
+            wrap="truncate-end"
+          >
             Voice · {caption}
           </Text>
         ) : null}

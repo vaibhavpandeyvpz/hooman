@@ -35,6 +35,12 @@ import {
   setDefaultConfigLlm,
 } from "./settings-utils";
 
+function reportEditorError(error: unknown) {
+  void vscode.window.showErrorMessage(
+    `Hooman: ${error instanceof Error ? error.message : String(error)}`,
+  );
+}
+
 interface PanelState {
   ready: boolean;
   disposed: boolean;
@@ -78,18 +84,18 @@ export class HoomanConfigEditorProvider
       if (event.document.uri.toString() !== document.uri.toString()) {
         return;
       }
-      void this.#postState(panel, document);
+      void this.#postState(panel, document).catch(reportEditorError);
     });
 
     const changeViewState = panel.onDidChangeViewState(() => {
       if (panel.active) {
-        void this.#postState(panel, document);
+        void this.#postState(panel, document).catch(reportEditorError);
       }
     });
 
     const receiveMessage = panel.webview.onDidReceiveMessage(
       (message: ConfigInboundMessage) => {
-        void this.#onMessage(panel, document, message);
+        void this.#onMessage(panel, document, message).catch(reportEditorError);
       },
     );
 
@@ -389,18 +395,18 @@ export class HoomanMcpEditorProvider
       if (event.document.uri.toString() !== document.uri.toString()) {
         return;
       }
-      void this.#postState(panel, document);
+      void this.#postState(panel, document).catch(reportEditorError);
     });
 
     const changeViewState = panel.onDidChangeViewState(() => {
       if (panel.active) {
-        void this.#postState(panel, document);
+        void this.#postState(panel, document).catch(reportEditorError);
       }
     });
 
     const receiveMessage = panel.webview.onDidReceiveMessage(
       (message: ConfigInboundMessage) => {
-        void this.#onMessage(panel, document, message);
+        void this.#onMessage(panel, document, message).catch(reportEditorError);
       },
     );
 

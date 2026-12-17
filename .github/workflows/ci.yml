@@ -41,6 +41,9 @@ jobs:
         working-directory: src/vscode
         run: npm run typecheck
 
+      - name: Test VS Code settings with browser store proxies
+        run: node --conditions=browser --import tsx --test tests/vscode-settings.test.ts
+
       - name: ESLint
         run: npm run lint
 

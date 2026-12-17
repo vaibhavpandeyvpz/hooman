@@ -23,6 +23,8 @@ import { MenuScreen } from "./MenuScreen.js";
 export type VoiceDraft = {
   model: ResolvedTranscription;
   original?: string;
+  choosing?: string;
+  removing?: boolean;
 };
 type Props = {
   config: Config;
@@ -48,6 +50,58 @@ export function VoiceSettings({
   const items: MenuItem[] = [];
   if (voiceDraft) {
     const { model, original } = voiceDraft;
+
+    const returnToEditor = () => setVoiceDraft({ model, original });
+    if (voiceDraft.removing && original)
+      return (
+        <MenuScreen
+          title="Remove transcription model?"
+          description={
+            models.length === 1
+              ? "Removing this model restores the default local model."
+              : original
+          }
+          items={[
+            { label: "Keep model", value: returnToEditor },
+            {
+              label: "Remove " + original,
+              value: () => {
+                if (
+                  updateConfig(
+                    { transcriptions: removeTranscription(models, original) },
+                    "Transcription model removed.",
+                  )
+                )
+                  back();
+              },
+            },
+          ]}
+        />
+      );
+    if (voiceDraft.choosing) {
+      const key = voiceDraft.choosing;
+      const choices = optionChoices(model, key);
+      return (
+        <MenuScreen
+          key={key}
+          title={modelFields(model).find(([field]) => field === key)?.[1]}
+          description={model.name}
+          initialIndex={Math.max(
+            0,
+            choices.findIndex(([value]) => value === model.options[key]),
+          )}
+          items={choices.map(([value, title]) => ({
+            key: value,
+            label: title + (value === model.options[key] ? " • Current" : ""),
+            value: () =>
+              setVoiceDraft({
+                original,
+                model: selectOption(model, key, value),
+              }),
+          }))}
+        />
+      );
+    }
     const field = (key: string, label: string, value: string) =>
       items.push({
         label: label + " • " + (value || "(unset)"),
@@ -74,19 +128,15 @@ export function VoiceSettings({
       const choices = optionChoices(model, key);
       if (!choices.length) field(key, label, model.options[key] ?? "");
       else
-        for (const [value, title] of choices)
-          items.push({
-            label:
-              (model.options[key] === value ? "● " : "○ ") +
-              label +
-              " • " +
-              title,
-            value: () =>
-              setVoiceDraft({
-                original,
-                model: selectOption(model, key, value),
-              }),
-          });
+        items.push({
+          key,
+          label:
+            label +
+            " • " +
+            (choices.find(([value]) => value === model.options[key])?.[1] ??
+              "Choose…"),
+          value: () => setVoiceDraft({ ...voiceDraft, choosing: key }),
+        });
     }
     items.push({
       label: "Save and use",
@@ -107,34 +157,18 @@ export function VoiceSettings({
     if (original)
       items.push({
         label: "Remove transcription model",
-        value: () => {
-          if (
-            updateConfig(
-              { transcriptions: removeTranscription(models, original) },
-              "Transcription model removed.",
-            )
-          )
-            back();
-        },
+        value: () => setVoiceDraft({ ...voiceDraft, removing: true }),
       });
     items.push({ label: "Discard changes", value: back });
   } else {
     for (const [key, label] of [
-      [
-        "readback",
-        "Readback · Read short replies aloud (headphones recommended)",
-      ],
-      [
-        "foreground",
-        "Foreground · Share the active app and title with chat model",
-      ],
-      [
-        "screenshot",
-        "Screenshot · Continuously sample focused window • send screenshots to chat model and history",
-      ],
+      ["readback", "Read replies aloud"],
+      ["foreground", "Share foreground window details"],
+      ["screenshot", "Share screenshots"],
     ] as const) {
       items.push({
-        label: label + " • " + (settings[key] ? "Yes" : "No"),
+        key,
+        label: label + " • " + (settings[key] ? "On" : "Off"),
         value: () =>
           void updateConfig(
             { voice: { ...config.voice, [key]: !settings[key] } },
@@ -147,8 +181,8 @@ export function VoiceSettings({
     ))
       items.push({
         label:
-          (config.defaultTranscription.name === model.name ? "● " : "○ ") +
-          modelLabel(model),
+          modelLabel(model) +
+          (config.defaultTranscription.name === model.name ? " • Default" : ""),
         value: () => setVoiceDraft({ model, original: model.name }),
       });
     for (const saved of config.providers.filter(supportsTranscription)) {
@@ -159,15 +193,38 @@ export function VoiceSettings({
     }
     for (const k of builtins)
       items.push({
-        label: "Add " + presets[k].label,
+        label: "Add model • " + presets[k].label,
         value: () => setVoiceDraft({ model: newTranscription(k) }),
       });
     items.push({ label: "Back", value: onBack });
   }
   return (
     <MenuScreen
-      title="Transcription"
-      description="Select a model to edit or set as default. /voice starts listening in chat. Cloud models receive your speech."
+      key={voiceDraft ? "editor" : "voice"}
+      title={
+        voiceDraft
+          ? voiceDraft.original
+            ? "Edit transcription model"
+            : "Add transcription model"
+          : "Voice"
+      }
+      description={
+        voiceDraft
+          ? "Save and use sets this model as the default."
+          : "Cloud providers receive your speech. Restart voice to apply changes."
+      }
+      footerHint={(item) => {
+        switch (item?.key) {
+          case "readback":
+            return "Use headphones to reduce echo during readback.";
+          case "foreground":
+            return "The active app and window title can reach the model and chat history.";
+          case "screenshot":
+            return "Samples the focused window continuously. A screenshot can enter chat history per request.";
+          default:
+            return "enter: select | esc: back | ctrl+c: exit";
+        }
+      }}
       items={items}
     />
   );

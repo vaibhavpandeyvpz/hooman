@@ -1,4 +1,7 @@
-import { GoogleProviderOptionsSchema } from "../../core/models/types";
+import {
+  BedrockProviderOptionsSchema,
+  GoogleProviderOptionsSchema,
+} from "../../core/models/types";
 import {
   resolveVoiceSettings,
   type VoiceSettings,
@@ -18,6 +21,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import * as vscode from "vscode";
 import { hoomanHomePath, scopeForPath } from "./settings-paths";
+
 export { scopeForPath } from "./settings-paths";
 import { resolveHoomanLaunch } from "./cli-launch";
 import type {
@@ -504,16 +508,6 @@ function providerFieldMap(entry: NamedProviderEntry): Record<string, string> {
   const options = entry.options ?? {};
   const fields: Record<string, string> = { name: entry.name };
   for (const definition of PROVIDER_FIELD_DEFINITIONS[entry.provider] ?? []) {
-    if (definition.kind === "bedrockCredentials") {
-      fields.accessKeyId =
-        typeof options.accessKeyId === "string" ? options.accessKeyId : "";
-      fields.secretAccessKey =
-        typeof options.secretAccessKey === "string"
-          ? options.secretAccessKey
-          : "";
-      fields.credentials = fields.accessKeyId;
-      continue;
-    }
     if (definition.kind === "stringRecord") {
       fields[definition.key] =
         options[definition.key] && typeof options[definition.key] === "object"
@@ -1003,23 +997,6 @@ function applyProviderFields(
         options.reasoning = reasoning;
         break;
       }
-      case "bedrockCredentials": {
-        const accessKeyId = normalizeOptional(fields.accessKeyId);
-        const secretAccessKey = normalizeOptional(fields.secretAccessKey);
-        if ((accessKeyId === undefined) !== (secretAccessKey === undefined)) {
-          throw new Error(
-            "Access key ID and secret access key must be provided together.",
-          );
-        }
-        if (accessKeyId === undefined) {
-          delete options.accessKeyId;
-          delete options.secretAccessKey;
-        } else {
-          options.accessKeyId = accessKeyId;
-          options.secretAccessKey = secretAccessKey;
-        }
-        break;
-      }
       case "promptCache": {
         if (providerType === "mlx") {
           const enabled = parseOptionalBoolean(raw, definition.label);
@@ -1077,11 +1054,15 @@ function applyProviderFields(
     }
   }
   mergeReasoning(options);
-  if (providerType === "google") {
-    const result = GoogleProviderOptionsSchema.safeParse(options);
+  if (providerType === "google" || providerType === "bedrock") {
+    const schema =
+      providerType === "google"
+        ? GoogleProviderOptionsSchema
+        : BedrockProviderOptionsSchema;
+    const result = schema.safeParse(options);
     if (!result.success)
       throw Error(
-        result.error.issues[0]?.message ?? "Invalid Google configuration.",
+        result.error.issues[0]?.message ?? "Invalid provider configuration.",
       );
   }
   return options;
@@ -1117,7 +1098,7 @@ export function saveConfigProvider(
       provider: providerType,
       options: applyProviderFields(
         providerType,
-        existing?.options ?? {},
+        existing?.provider === providerType ? existing.options : {},
         fields,
       ),
     };

@@ -241,16 +241,25 @@ export default function Composer() {
   return (
     <div class="relative shrink-0 border-t border-border bg-background p-2.5 pt-2">
       <Show when={state.voice.text}>
-        <div class="mb-1 flex items-center gap-2 text-xs">
-          <span class="shrink-0 text-accent">
-            {state.voice.active ? "● Voice" : "Mic off"}
+        <div class="mb-2 flex min-h-7 items-center gap-2 rounded-md border border-border bg-panel/40 px-2 py-1 text-[11px]">
+          <span
+            class="flex shrink-0 items-center gap-1.5 font-medium"
+            classList={{
+              "text-secondary": state.voice.active,
+              "text-muted": !state.voice.active,
+            }}
+          >
+            <Show when={state.voice.active}>
+              <span class="h-1.5 w-1.5 rounded-full bg-success" />
+            </Show>
+            {state.voice.active ? "Voice" : "Mic off"}
           </span>
           <span class="min-w-0 flex-1 truncate" title={state.voice.text}>
             {state.voice.text}
           </span>
           <Show when={state.voice.active && sessionState().busy}>
             <button
-              class="btn"
+              class="btn btn-secondary shrink-0"
               onClick={() => {
                 toggleVoice(false);
                 cancelPrompt();
@@ -477,7 +486,9 @@ export default function Composer() {
           <button
             type="button"
             class="btn-icon h-7 w-7 shrink-0"
-            classList={{ "text-accent": state.voice.active }}
+            classList={{
+              "text-secondary bg-button-secondary": state.voice.active,
+            }}
             disabled={loading() && !state.voice.active}
             aria-pressed={state.voice.active}
             aria-label={state.voice.active ? "Stop listening" : "Start voice"}
