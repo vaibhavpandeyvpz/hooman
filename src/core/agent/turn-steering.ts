@@ -1,3 +1,4 @@
+import { bindSpeechGate } from "../voice/action-gate.js";
 import { InterventionActions, Message, TextBlock } from "@strands-agents/sdk";
 import type {
   AfterModelCallEvent,
@@ -41,6 +42,22 @@ const STEERING_PREFACE =
  * handler whenever a turn is already in flight.
  */
 export class ChatTurnSteeringController {
+  listening = false;
+  endVoice() {
+    this.listening = false;
+    this.releaseSpeech();
+  }
+  private speech?: ReturnType<typeof Promise.withResolvers<void>>;
+  holdSpeech() {
+    this.speech ??= Promise.withResolvers<void>();
+  }
+  releaseSpeech() {
+    this.speech?.resolve();
+    this.speech = undefined;
+  }
+  get hearing() {
+    return this.speech?.promise;
+  }
   private readonly queued: ContentBlock[][] = [];
 
   public queue(prompts: readonly QueuedSteeringPrompt[]): boolean {
@@ -106,7 +123,14 @@ export class ChatTurnSteeringIntervention extends SteeringHandler {
     _event: BeforeToolCallEvent,
   ):
     | ReturnType<typeof InterventionActions.proceed>
-    | ReturnType<typeof InterventionActions.guide> {
+    | ReturnType<typeof InterventionActions.guide>
+    | Promise<
+        | ReturnType<typeof InterventionActions.guide>
+        | ReturnType<typeof InterventionActions.proceed>
+      > {
+    if (_event.agent) bindSpeechGate(_event.agent, this.controller);
+    const hold = this.controller.hearing;
+    if (hold) return hold.then(() => this.beforeToolCall(_event));
     return this.controller.hasPending
       ? InterventionActions.guide(
           "The user sent follow-up guidance. Review it before calling tools again.",

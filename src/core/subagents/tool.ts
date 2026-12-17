@@ -28,7 +28,9 @@ type CreateSubagentToolsOptions = {
   /** Configured LLM names (`config.llms[].name`) offered as the optional `model` arg. */
   modelNames: readonly string[];
   /** Create a model; omit `name` to use the session's current model. */
-  createModel: (name?: string) => Model<BaseModelConfig>;
+  createModel: (
+    name?: string,
+  ) => Model<BaseModelConfig> | Promise<Model<BaseModelConfig>>;
   /** Resolve input modality for a named (or current) model. */
   resolveModality: (
     name?: string,
@@ -160,7 +162,7 @@ export function createSubagentTools(
           const child = new Agent({
             name: `${options.parent}-${kind.id}`,
             systemPrompt: kind.instructions,
-            model: options.createModel(modelName),
+            model: await options.createModel(modelName),
             appState: {
               ...(readAppStateString(context, "userId")
                 ? { userId: readAppStateString(context, "userId") }

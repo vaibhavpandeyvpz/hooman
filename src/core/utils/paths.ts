@@ -3,6 +3,9 @@ import { join } from "path";
 import { getCwd } from "./cwd-context.js";
 import { projectPath } from "./project-registry.js";
 
+export const windowsSystemPath = (...parts: string[]) =>
+  join(process.env.SystemRoot ?? "C:\\Windows", "System32", ...parts);
+
 export const APP_FOLDER = ".hooman";
 const HOOMAN_HOME_ENV = "HOOMAN_HOME";
 

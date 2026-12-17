@@ -1,0 +1,48 @@
+# Following a voice turn
+
+Hooman uses the same Strands agent for speech and typing. A transcription
+provider handles audio. The chat model handles reasoning and tools through
+the usual skills, approval, steering and session plugins.
+
+## Read in this order
+
+1. [VoiceController](controller.ts) owns the microphone for one chat or ACP
+   session. It reads the user config at startup so workspace settings cannot
+   redirect audio. A mic test stops after the first confirmed transcript and
+   skips the agent.
+2. [VoiceSession](session.ts) runs in the [audio worker](audio/worker.ts).
+   It feeds microphone frames to the [endpoint](audio/endpoint.ts).
+   Speech onset holds the next action during a running turn. Partial text
+   updates captions. Silence triggers one provider commit.
+3. [VoiceInteraction](interaction.ts) interrupts playback on speech and
+   handles local shortcuts. A normal final transcript carries optional window
+   context until the next matching prompt consumes it. [Prompt construction](prompt.ts)
+   checks frame freshness and adds the [voice instructions](../prompts/static/voice.md).
+4. [Ink](../../chat/voice.ts) and [ACP](../../acp/acp-agent.ts) submit a new
+   prompt or queue a correction through [turn steering](../agent/turn-steering.ts).
+   Queue the correction before releasing the speech hold. Only a completed
+   assistant turn is eligible for [readback](audio/output.ts).
+
+## Changing a provider
+
+- [Settings](../transcription/settings.ts) defines defaults, fields and choices
+  shared by both editors. [Config](../transcription/config.ts) resolves saved
+  provider names and validates persisted options. [Credentials](../transcription/credentials.ts)
+  adds runtime connection details.
+- Implement [TranscriptionProvider](../transcription/types.ts) and register its
+  lazy import in [the provider registry](../transcription/index.ts). Accept
+  16 kHz mono PCM16 in `send`, emit status or partial text, and return confirmed
+  text from `commit`. Implement `reset` only when a connection can safely be reused.
+
+## Focused tests
+
+Run from the repository root with Node 24.
+
+```sh
+node --import tsx --test tests/voice*.test.ts tests/transcription*.test.ts tests/observations.test.ts tests/google.test.ts
+```
+
+Start with [session and steering tests](../../../tests/voice.test.ts).
+[Context and playback](../../../tests/voice-context.test.ts),
+[model configuration](../../../tests/transcription-config.test.ts) and
+[provider protocols](../../../tests/transcription.test.ts) have separate suites.

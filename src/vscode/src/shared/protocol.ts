@@ -196,6 +196,7 @@ export interface ShellJobInfo {
 
 /** Messages sent from the webview to the extension host. */
 export type InboundMessage =
+  | { type: "voice"; sessionId: string; enabled: boolean; test?: boolean }
   | { type: "ready" }
   | {
       type: "prompt";
@@ -283,6 +284,7 @@ export type InboundMessage =
 
 /** Messages sent from the extension host to the webview. */
 export type OutboundMessage =
+  | { type: "voice"; active: boolean; text: string }
   | { type: "fileReferencesChecked"; requestId: number; hrefs: string[] }
   | {
       type: "state";

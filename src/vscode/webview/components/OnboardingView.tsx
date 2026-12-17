@@ -89,13 +89,19 @@ function providerFields(kind: ProviderKind): FieldDef[] {
       return [
         {
           key: "apiKey",
-          label: "API key",
-          placeholder: "...",
+          label: "Developer API key (leave blank for ADC)",
           sensitive: true,
-          required: true,
-          helpHref: "https://aistudio.google.com/api-keys",
-          helpLabel: "Get it here",
+          helpHref: "https://aistudio.google.com/apikey",
+          helpLabel: "Get an API key",
         },
+        {
+          key: "project",
+          label: "Vertex AI project ID (for ADC)",
+          helpHref:
+            "https://cloud.google.com/docs/authentication/set-up-adc-local-dev-environment",
+          helpLabel: "Set up ADC",
+        },
+        { key: "location", label: "Vertex AI location", placeholder: "global" },
       ];
     case "anthropic":
       return [
@@ -268,7 +274,10 @@ export default function OnboardingView() {
   const currentSearchFields = createMemo(() => searchFields(searchProvider()));
 
   const canContinueStep1 = createMemo(() =>
-    fieldsFilled(currentProviderFields(), providerValues()),
+    provider() === "google"
+      ? Boolean(providerValues().apiKey?.trim()) !==
+        Boolean(providerValues().project?.trim())
+      : fieldsFilled(currentProviderFields(), providerValues()),
   );
   const canFinish = createMemo(
     () =>

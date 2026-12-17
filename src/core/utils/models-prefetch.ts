@@ -43,6 +43,8 @@ export type PrefetchedModel = {
 export type PrefetchModelsOptions = {
   provider: PrefetchProviderId;
   apiKey?: string;
+  project?: string;
+  location?: string;
   baseURL?: string;
   region?: string;
   accessKeyId?: string;
@@ -121,8 +123,11 @@ export function hasPrefetchCredentials(
         options.baseURL?.trim() &&
         options.azureDeployment?.trim(),
       );
-    case "anthropic":
     case "google":
+      return (
+        Boolean(options.apiKey?.trim()) !== Boolean(options.project?.trim())
+      );
+    case "anthropic":
     case "groq":
     case "minimax":
     case "moonshot":
@@ -177,6 +182,12 @@ export async function resolvePrefetchModels(
       }
       return prefetchProviderModels(options);
     }
+    case "google":
+      if (Boolean(options.apiKey?.trim()) === Boolean(options.project?.trim()))
+        throw Error(
+          "Provide a Developer API key or a Vertex AI project ID for ADC.",
+        );
+      return prefetchProviderModels(options);
     default: {
       if (!options.apiKey?.trim()) {
         throw new Error("API key is required.");
@@ -286,7 +297,12 @@ export async function prefetchProviderModels(
     case "google":
       return finalizePrefetchModels(
         provider,
-        await listGoogleModels(options.apiKey?.trim() ?? "", options.signal),
+        options.project
+          ? await listVertexModels(options)
+          : await listGoogleModels(
+              options.apiKey?.trim() ?? "",
+              options.signal,
+            ),
         preferred,
         limit,
       );
@@ -562,6 +578,32 @@ async function listAnthropicModels(
       return { id, displayName };
     })
     .filter((row): row is PrefetchedModel => row !== null);
+}
+
+async function listVertexModels({
+  project,
+  location,
+  signal,
+}: PrefetchModelsOptions) {
+  const { googleClient } = await import("../models/google-client.js");
+  const client = googleClient({ auth: "adc", project, location });
+  const models = await client.models.list({
+    config: {
+      queryBase: true,
+      pageSize: 100,
+      abortSignal: signal,
+      httpOptions: { timeout: FETCH_TIMEOUT_MS },
+    },
+  });
+  const result: PrefetchedModel[] = [];
+  for await (const model of models) {
+    const id = model.name?.split("/").pop();
+    if (id?.startsWith("gemini-") && !looksLikeNonLlmId(id))
+      result.push({ id, displayName: model.displayName || id });
+  }
+  if (!result.length)
+    throw Error("No Gemini chat models were listed. Check Vertex AI access.");
+  return result;
 }
 
 async function listGoogleModels(

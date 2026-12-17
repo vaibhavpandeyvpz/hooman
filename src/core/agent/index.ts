@@ -1,3 +1,4 @@
+import { observationPlugin } from "./observations.js";
 import {
   Agent,
   BeforeInvocationEvent,
@@ -305,7 +306,7 @@ export async function create(
   }
 
   const systemPrompt = await buildBaseSystemPrompt();
-  const model = createLiveModel();
+  const model = await createLiveModel();
 
   const { tools, catalog } = createTools({
     config,
@@ -358,9 +359,10 @@ export async function create(
       skillsPlugin,
       sessionModePlugin,
       createToolHistoryRecoveryPlugin(),
-      promptCachePlugin,
       sessionTitlePlugin,
       createToolVisibilityPlugin(catalog),
+      observationPlugin,
+      promptCachePlugin,
       ...contextPlugins,
     ],
     // Interventions run in order and a deny short-circuits the rest, so the

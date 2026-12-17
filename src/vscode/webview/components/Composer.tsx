@@ -8,6 +8,8 @@ import {
   Image as ImageIcon,
   Loader2,
   Paperclip,
+  Mic,
+  MicOff,
   Square,
   ToggleLeft,
   ToggleRight,
@@ -28,6 +30,7 @@ import {
   setConfigOption,
   state,
   submitPrompt,
+  toggleVoice,
 } from "../store";
 import {
   CONFIG_ID_EFFORT,
@@ -89,9 +92,10 @@ export default function Composer() {
       return [];
     }
     const needle = value.slice(1).toLowerCase();
-    return sessionState().commands.filter((cmd) =>
-      cmd.name.toLowerCase().startsWith(needle),
-    );
+    return [
+      { name: "voice", description: "Toggle mic · /voice on, off, or test" },
+      ...sessionState().commands.filter((c) => c.name !== "voice"),
+    ].filter((cmd) => cmd.name.toLowerCase().startsWith(needle));
   });
 
   const selectOptions = createMemo(() =>
@@ -188,11 +192,22 @@ export default function Composer() {
     if (loading()) {
       return;
     }
+    if (name === "voice" && text().trim().toLowerCase() === "/voice") {
+      setComposerText("");
+      toggleVoice();
+      return;
+    }
     setComposerText(`/${name} `);
     textareaRef?.focus();
   }
 
   function onKeyDown(event: KeyboardEvent) {
+    if (event.key === "Escape" && state.voice.active) {
+      event.preventDefault();
+      toggleVoice(false);
+      if (sessionState().busy) cancelPrompt();
+      return;
+    }
     const matches = matchingCommands();
     if (matches.length > 0) {
       if (event.key === "ArrowDown") {
@@ -225,6 +240,27 @@ export default function Composer() {
 
   return (
     <div class="relative shrink-0 border-t border-border bg-background p-2.5 pt-2">
+      <Show when={state.voice.text}>
+        <div class="mb-1 flex items-center gap-2 text-xs">
+          <span class="shrink-0 text-accent">
+            {state.voice.active ? "● Voice" : "Mic off"}
+          </span>
+          <span class="min-w-0 flex-1 truncate" title={state.voice.text}>
+            {state.voice.text}
+          </span>
+          <Show when={state.voice.active && sessionState().busy}>
+            <button
+              class="btn"
+              onClick={() => {
+                toggleVoice(false);
+                cancelPrompt();
+              }}
+            >
+              Stop all
+            </button>
+          </Show>
+        </div>
+      </Show>
       <SlashPopup
         commands={matchingCommands()}
         activeIndex={Math.min(
@@ -437,6 +473,24 @@ export default function Composer() {
             onClick={() => pickFiles()}
           >
             <Paperclip size={14} />
+          </button>
+          <button
+            type="button"
+            class="btn-icon h-7 w-7 shrink-0"
+            classList={{ "text-accent": state.voice.active }}
+            disabled={loading() && !state.voice.active}
+            aria-pressed={state.voice.active}
+            aria-label={state.voice.active ? "Stop listening" : "Start voice"}
+            title={
+              state.voice.active
+                ? "Stop listening (/voice)"
+                : "Start voice (/voice)"
+            }
+            onClick={() => toggleVoice()}
+          >
+            <Show when={state.voice.active} fallback={<Mic size={15} />}>
+              <MicOff size={15} />
+            </Show>
           </button>
           <Show
             when={

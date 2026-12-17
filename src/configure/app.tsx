@@ -1,3 +1,6 @@
+import { googleFields } from "../core/models/google-fields.js";
+import { usesProvider } from "../core/transcription/config.js";
+import { VoiceSettings, type VoiceDraft } from "./components/VoiceSettings.js";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { z } from "zod";
@@ -430,6 +433,7 @@ const PROVIDER_FIELD_DEFINITIONS: Record<
     },
   ],
   [LlmProvider.Google]: [
+    ...googleFields,
     {
       key: "apiKey",
       label: "API key",
@@ -1135,12 +1139,15 @@ export function ConfigureApp({
     };
   }, [mcpManager, revision]);
 
+  const [voiceDraft, setVoiceDraft] = useState<VoiceDraft | null>(null);
   const configData = useMemo(
     () =>
       ({
         name: config.name,
         providers: config.providers,
         llms: config.llms,
+        voice: config.voice,
+        transcriptions: config.transcriptions,
         search: config.search,
         prompts: config.prompts,
         tools: config.tools,
@@ -1177,6 +1184,11 @@ export function ConfigureApp({
       ) {
         setMcpDraft(null);
         setScreen({ kind: "mcp" });
+        return;
+      }
+      if (screen.kind === "config-voice") {
+        if (voiceDraft) setVoiceDraft(null);
+        else setScreen({ kind: "config" });
         return;
       }
       if (screen.kind === "config-provider-create") {
@@ -1355,6 +1367,9 @@ export function ConfigureApp({
     (oldName: string, newName: string) => ({
       providers: config.providers.map((provider) =>
         provider.name === oldName ? { ...provider, name: newName } : provider,
+      ),
+      transcriptions: config.transcriptions?.map((m) =>
+        usesProvider(m, oldName) ? { ...m, provider: newName } : m,
       ),
       llms: config.llms.map((llm) =>
         llm.provider === oldName
@@ -1723,13 +1738,18 @@ export function ConfigureApp({
 
   const providerUsageCount = useCallback(
     (name: string): number =>
-      config.llms.filter((llm) => llm.provider === name).length,
+      config.llms.filter((llm) => llm.provider === name).length +
+      (config.transcriptions?.filter((m) => usesProvider(m, name)).length ?? 0),
     [config],
   );
 
   const renderHome = () => {
     const defaultLlm = config.llms.find((m) => m.default) ?? config.llms[0];
     const items: MenuItem[] = [
+      {
+        label: "Transcription • " + config.defaultTranscription.name,
+        value: () => setScreen({ kind: "config-voice" }),
+      },
       {
         label: "General",
         value: () => setScreen({ kind: "config-general" }),
@@ -4294,6 +4314,18 @@ export function ConfigureApp({
         return renderPromptsConfigMenu();
       case "config-tools":
         return renderToolsConfigMenu();
+      case "config-voice":
+        return (
+          <VoiceSettings
+            config={config}
+            voiceDraft={voiceDraft}
+            setVoiceDraft={setVoiceDraft}
+            setPrompt={setPrompt}
+            updateConfig={updateConfig}
+            setError={setError}
+            onBack={() => setScreen({ kind: "config" })}
+          />
+        );
       case "config-search":
         return renderSearchConfigMenu();
       case "config-search-provider":

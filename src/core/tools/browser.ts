@@ -1,3 +1,9 @@
+import { browserActivity } from "../agent/browser-shortcut.js";
+import {
+  actionGate,
+  canDispatch,
+  guardedBatches,
+} from "../voice/action-gate.js";
 import { execFile } from "node:child_process";
 import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -192,42 +198,76 @@ export function createBrowserTool() {
         "--bail",
         "--omit-command",
       ];
-      const rows = await new Promise<unknown>((resolve, reject) => {
-        const child = execFile(
-          binary,
-          args,
-          {
-            cwd: getCwd(),
-            signal,
-            windowsHide: true,
-            maxBuffer: 4 * 1024 * 1024,
-          },
-          (error, stdout, stderr) => {
-            if (signal.aborted) return reject(signal.reason);
-            // --bail may return a nonzero exit with partial successes. Preserve
-            // those so callers don't repeat actions that already happened.
-            try {
-              resolve(JSON.parse(stdout));
-            } catch {
-              reject(
-                new Error(
-                  stderr.trim().slice(0, 1000) ||
-                    error?.message ||
-                    "Invalid browser response",
-                ),
-              );
-            }
-          },
-        );
-        child.stdin?.on("error", () => {
-          /* execFile reports early exit */
+      const gate = actionGate(context?.agent);
+      const batches = gate
+        ? guardedBatches(commands, ([op]) => op === "snapshot")
+        : [commands];
+      const rows = [];
+      for (const batch of batches) {
+        if (gate && !(await canDispatch(gate, signal))) {
+          rows.push({
+            success: false,
+            index: rows.length,
+            error:
+              "Interrupted by user guidance. Inspect state before continuing.",
+          });
+          break;
+        }
+        const response = await new Promise<unknown>((resolve, reject) => {
+          const child = execFile(
+            binary,
+            rows.length
+              ? [
+                  "--session",
+                  session,
+                  "batch",
+                  "--json",
+                  "--bail",
+                  "--omit-command",
+                ]
+              : args,
+            {
+              cwd: getCwd(),
+              signal,
+              windowsHide: true,
+              maxBuffer: 4 * 1024 * 1024,
+            },
+            (error, stdout, stderr) => {
+              if (signal.aborted) return reject(signal.reason);
+              // --bail may return a nonzero exit with partial successes. Preserve
+              // those so callers don't repeat actions that already happened.
+              try {
+                resolve(JSON.parse(stdout));
+              } catch {
+                reject(
+                  new Error(
+                    stderr.trim().slice(0, 1000) ||
+                      error?.message ||
+                      "Invalid browser response",
+                  ),
+                );
+              }
+            },
+          );
+          child.stdin?.on("error", () => {
+            /* execFile reports early exit */
+          });
+          child.stdin?.end(JSON.stringify(batch));
         });
-        child.stdin?.end(JSON.stringify(commands));
-      });
-      if (!Array.isArray(rows) || !rows.length)
-        throw new Error("Empty browser response");
-      if (commands.some(([op]) => op === "close")) started.delete(session);
-      else if (launch && rows[0]?.success) started.add(session);
+        if (!Array.isArray(response) || !response.length)
+          throw new Error("Empty browser response");
+        if (batch.some(([op]) => op === "close")) started.delete(session);
+        else if (launch && response[0]?.success) started.add(session);
+        if (gate) response.forEach((row, i) => (row.index = rows.length + i));
+        rows.push(...response);
+        if (response.some((r) => !r.success)) break;
+      }
+      if (context?.agent)
+        browserActivity(
+          context.agent,
+          session,
+          started.has(session) && rows.every((row) => row.success),
+        );
       return rows.map(({ success, result, error, index }) => {
         if (!success) return { index, error };
         // Snapshot text already includes refs. Avoid sending duplicate trees

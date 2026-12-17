@@ -1,3 +1,4 @@
+import { parseVoiceCommand } from "../../core/voice/commands";
 import { createSignal } from "solid-js";
 import { createStore, produce, reconcile } from "solid-js/store";
 import type {
@@ -146,6 +147,7 @@ type SessionRuntime = {
 };
 
 interface State {
+  voice: { active: boolean; text: string };
   route: WebviewRoute;
   planView: PlanEditorStateInfo | null;
   configEditorView: ConfigEditorStateInfo | null;
@@ -199,6 +201,7 @@ function createRuntime(): SessionRuntime {
 }
 
 const [state, setState] = createStore<State>({
+  voice: { active: false, text: "" },
   route: initialRoute,
   planView: null,
   configEditorView: null,
@@ -918,6 +921,9 @@ onHostMessage((msg) => {
     case "update":
       handleSessionUpdate(msg.sessionId, msg.update);
       break;
+    case "voice":
+      setState("voice", { active: msg.active, text: msg.text });
+      break;
     case "promptStart":
       ensureSession(msg.sessionId);
       setState("sessions", msg.sessionId, {
@@ -1047,6 +1053,10 @@ onHostMessage((msg) => {
 
 post({ type: "ready" });
 
+export function toggleVoice(enabled = !state.voice.active, test = false) {
+  const sessionId = activeSessionId();
+  if (sessionId) post({ type: "voice", sessionId, enabled, test });
+}
 export function submitPrompt(): void {
   const sessionId = activeSessionId();
   if (!sessionId) {
@@ -1055,6 +1065,15 @@ export function submitPrompt(): void {
   ensureSession(sessionId);
   const session = activeSession();
   const trimmed = session.composerText.trim();
+  const voice = parseVoiceCommand(trimmed);
+  if (voice) {
+    setComposerText("");
+    toggleVoice(
+      voice === "toggle" ? undefined : voice !== "off",
+      voice === "test",
+    );
+    return;
+  }
   const attachments = session.attachments.map((attachment) => ({
     ...attachment,
   }));

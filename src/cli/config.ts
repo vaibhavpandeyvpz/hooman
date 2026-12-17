@@ -57,6 +57,8 @@ export function registerConfig(program: Command) {
           name: appConfig.name,
           providers: appConfig.providers,
           llms: appConfig.llms,
+          transcriptions: appConfig.transcriptions,
+          voice: appConfig.voice,
           search: appConfig.search,
           prompts: appConfig.prompts,
           tools: appConfig.tools,

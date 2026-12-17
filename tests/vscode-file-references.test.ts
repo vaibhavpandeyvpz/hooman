@@ -8,6 +8,7 @@ import {
   fileReferences,
   remarkFileReferences,
 } from "../src/vscode/webview/lib/file-references.js";
+
 test("does not link fractions, prose, domain paths, or partial filenames", () => {
   const text = "and/or yes/no 1/2 www.example.com/file.ts config.json.bak";
   assert.deepEqual(fileReferences(text), [{ value: text }]);

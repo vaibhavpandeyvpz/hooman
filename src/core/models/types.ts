@@ -152,6 +152,10 @@ export type BedrockProviderOptions = {
 };
 
 export type GoogleProviderOptions = {
+  auth?: "apiKey" | "adc";
+  secret?: string;
+  project?: string;
+  location?: string;
   apiKey?: string;
   /**
    * Reasoning controls. Setting `reasoning.effort` enables Gemini thinking
@@ -463,11 +467,34 @@ export const BedrockProviderOptionsSchema = z
   });
 
 export const GoogleProviderOptionsSchema = z
-  .object({
+  .strictObject({
+    auth: z.enum(["apiKey", "adc"]).optional(),
+    secret: z
+      .string()
+      .regex(
+        /^[^:*\p{Cc}]+:[^:*\p{Cc}]+$/u,
+        "Use a Hooman secret reference (service:name).",
+      )
+      .optional(),
+    project: z
+      .string()
+      .regex(/^[a-z0-9][a-z0-9-]*$/, "Use a Google Cloud project ID.")
+      .optional(),
+    location: z
+      .string()
+      .regex(/^[a-z0-9-]+$/, "Use global or a Google Cloud region.")
+      .optional(),
     apiKey: NonEmptyStringSchema.optional(),
     reasoning: ReasoningOptionsSchema.optional(),
   })
-  .strict();
+  .refine(
+    (o) => o.auth !== "adc" || (!!o.project && !o.apiKey && !o.secret),
+    "Google ADC needs a project ID and no API key or secret.",
+  )
+  .refine(
+    (o) => !(o.apiKey && o.secret),
+    "Use a Google API key or a secret reference, not both.",
+  );
 
 export const GroqProviderOptionsSchema = z
   .object({

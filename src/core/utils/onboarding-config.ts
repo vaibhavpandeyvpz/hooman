@@ -121,6 +121,16 @@ export function onboardingProviderFields(
           placeholder: "http://127.0.0.1:11434",
         },
       ];
+    case "google":
+      return [
+        {
+          key: "apiKey",
+          label: "Developer API key (leave blank for ADC)",
+          sensitive: true,
+        },
+        { key: "project", label: "Vertex AI project ID (for ADC)" },
+        { key: "location", label: "Vertex AI location", placeholder: "global" },
+      ];
     case "azure":
       return [
         {
@@ -227,6 +237,8 @@ export async function validateOnboardingProvider(
   await resolvePrefetchModels({
     provider: input.provider,
     apiKey: input.providerOptions.apiKey,
+    project: input.providerOptions.project?.trim(),
+    location: input.providerOptions.location?.trim() || undefined,
     baseURL: input.providerOptions.baseURL,
     region: input.providerOptions.region,
     accessKeyId: input.providerOptions.accessKeyId,
@@ -264,6 +276,8 @@ export async function completeOnboardingConfig(
     models = await resolvePrefetchModels({
       provider: input.provider,
       apiKey: input.providerOptions.apiKey,
+      project: input.providerOptions.project?.trim(),
+      location: input.providerOptions.location?.trim() || undefined,
       baseURL: input.providerOptions.baseURL,
       region: input.providerOptions.region,
       accessKeyId: input.providerOptions.accessKeyId,
@@ -391,6 +405,14 @@ function buildProviderOptions(input: OnboardingInput): Record<string, unknown> {
       if (baseURL) {
         opts.baseURL = baseURL;
       }
+      break;
+    }
+    case "google": {
+      if (raw.project?.trim()) {
+        opts.auth = "adc";
+        opts.project = raw.project.trim();
+        opts.location = raw.location?.trim() || "global";
+      } else opts.apiKey = raw.apiKey?.trim();
       break;
     }
     case "azure": {

@@ -1,3 +1,11 @@
+import { GoogleProviderOptionsSchema } from "../../core/models/types";
+import type { VoiceSettings } from "../../core/voice/types";
+import {
+  validateTranscriptions,
+  usesProvider,
+  defaultTranscriptions,
+  type Transcription,
+} from "../../core/transcription/config";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -78,6 +86,8 @@ type NamedLlmEntry = {
 };
 
 type ConfigJson = JsonObject & {
+  voice?: VoiceSettings;
+  transcriptions?: Transcription[];
   name?: string;
   providers?: NamedProviderEntry[];
   llms?: NamedLlmEntry[];
@@ -457,7 +467,11 @@ function configProviderUsageCount(
   doc: ConfigJson,
   providerName: string,
 ): number {
-  return configLlms(doc).filter((llm) => llm.provider === providerName).length;
+  return (
+    configLlms(doc).filter((llm) => llm.provider === providerName).length +
+    (doc.transcriptions?.filter((m) => usesProvider(m, providerName)).length ??
+      0)
+  );
 }
 
 function providerOptionValue(
@@ -748,6 +762,8 @@ function configStateFromDoc(
     },
     prompts,
     tools,
+    voice: doc.voice ?? {},
+    transcriptions: doc.transcriptions ?? defaultTranscriptions(),
     search,
     providers,
     llms,
@@ -825,6 +841,20 @@ export function saveConfigToolToggle(
   });
 }
 
+export function saveConfigTranscriptions(
+  text: string,
+  models: Transcription[],
+) {
+  return updateConfigText(text, (doc) => {
+    validateTranscriptions(models, configProviders(doc));
+    doc.transcriptions = models;
+  });
+}
+export function saveConfigVoice(text: string, voice: VoiceSettings) {
+  return updateConfigText(text, (doc) => {
+    doc.voice = voice;
+  });
+}
 export function saveConfigSearch(
   text: string,
   updates: {
@@ -1040,6 +1070,13 @@ function applyProviderFields(
     }
   }
   mergeReasoning(options);
+  if (providerType === "google") {
+    const result = GoogleProviderOptionsSchema.safeParse(options);
+    if (!result.success)
+      throw Error(
+        result.error.issues[0]?.message ?? "Invalid Google configuration.",
+      );
+  }
   return options;
 }
 
@@ -1083,17 +1120,24 @@ export function saveConfigProvider(
         )
       : [...providers, nextEntry];
     if (originalName && originalName !== name) {
+      if (doc.transcriptions)
+        doc.transcriptions = doc.transcriptions.map((m) =>
+          usesProvider(m, originalName) ? { ...m, provider: name } : m,
+        );
       doc.llms = configLlms(doc).map((llm) =>
         llm.provider === originalName ? { ...llm, provider: name } : llm,
       );
     }
+    validateTranscriptions(doc.transcriptions, configProviders(doc));
   });
 }
 
 export function deleteConfigProvider(text: string, name: string): string {
   return updateConfigText(text, (doc) => {
-    if (configLlms(doc).some((llm) => llm.provider === name)) {
-      throw new Error(`Provider "${name}" is still used by one or more LLMs.`);
+    if (configProviderUsageCount(doc, name)) {
+      throw new Error(
+        `Provider "${name}" is still used by one or more models.`,
+      );
     }
     doc.providers = configProviders(doc).filter((entry) => entry.name !== name);
   });

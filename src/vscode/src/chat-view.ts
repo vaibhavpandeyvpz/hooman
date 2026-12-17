@@ -92,6 +92,64 @@ export class HoomanChatViewProvider
   static readonly viewType = "hooman.chatView";
   static readonly maxOpenTabs = 8;
 
+  #voice?: { sessionId: string; generation: string; test: boolean };
+  #voiceStatus(text: string) {
+    this.#post({ type: "voice", active: !!this.#voice, text });
+  }
+  #stopVoice() {
+    const current = this.#voice;
+    this.#voice = undefined;
+    this.#voiceStatus("");
+    if (current)
+      void this.client
+        .ensureStarted()
+        .then((agent) =>
+          agent.request("_hoomanjs/voice", { ...current, action: "stop" }),
+        )
+        .catch(() => {
+          this.#voiceStatus(
+            "Could not confirm microphone shutdown. Restart Hooman.",
+          );
+        });
+  }
+  async #startVoice(id: string, test = false) {
+    if (test && (this.#voice || this.#sessions.get(id)?.busy)) {
+      this.#voiceStatus(
+        "Stop voice and finish the current turn before testing.",
+      );
+      return;
+    }
+    if (this.#voice || id !== this.#sessionId) return;
+    if (vscode.env.remoteName || vscode.env.uiKind !== vscode.UIKind.Desktop) {
+      this.#voiceStatus("Voice requires a local desktop ACP session.");
+      return;
+    }
+    const current = { sessionId: id, generation: randomUUID(), test };
+    this.#voice = current;
+    this.#voiceStatus("Starting voice…");
+    try {
+      const sessionId = await this.#ensureSession(id);
+      if (this.#voice !== current) return;
+      if (!sessionId || sessionId !== this.#sessionId)
+        throw Error("No active session.");
+      current.sessionId = sessionId;
+      const agent = await this.client.ensureStarted();
+      if (this.#voice !== current) return;
+      if (!this.client.agentCapabilities?._meta?.["hoomanjs/voice"])
+        throw Error("Update the Hooman ACP CLI to use voice.");
+      await agent.request("_hoomanjs/voice", {
+        sessionId,
+        generation: current.generation,
+        action: "start",
+        test,
+      });
+    } catch (e) {
+      if (this.#voice === current) {
+        this.#stopVoice();
+        this.#voiceStatus(describe(e));
+      }
+    }
+  }
   #view: vscode.WebviewView | undefined;
   #webviewReady = false;
   #sessionId: string | null = null;
@@ -184,6 +242,51 @@ export class HoomanChatViewProvider
       this.client.onSessionUpdate((notification) =>
         this.#onSessionUpdate(notification),
       ),
+      this.client.onVoice(
+        ({ sessionId, generation, type, text, screen, command }) => {
+          if (
+            this.#voice?.generation !== generation ||
+            sessionId !== this.#sessionId
+          )
+            return;
+          if (type === "error") {
+            this.#voice = undefined;
+            this.#voiceStatus(text);
+            return;
+          }
+          if (this.#voice.test) {
+            if (type === "final") {
+              this.#stopVoice();
+              this.#voiceStatus("Test · " + text);
+            } else this.#voiceStatus("Test · " + text);
+            return;
+          }
+          if (type !== "final") {
+            this.#voiceStatus(screen ? "Screen on · " + text : text);
+            return;
+          }
+          const s = this.#sessions.get(sessionId);
+          if (!s) return;
+          const action = command;
+          if (action === "off") {
+            this.#stopVoice();
+            return;
+          }
+          if (action === "cancel") {
+            if (s.busy) void this.#cancel(sessionId);
+            return;
+          }
+          if (s.pendingPermissionCount) {
+            this.#stopVoice();
+            this.#voiceStatus(
+              "Mic off for review. Use the approval controls, then restart voice.",
+            );
+            return;
+          }
+          if (s.busy) void this.#steer(sessionId, text);
+          else void this.#prompt(text, [], { echoLocally: true, sessionId });
+        },
+      ),
       this.client.onModelDownload((notification) => {
         const state = this.#sessions.get(notification.sessionId);
         if (state) {
@@ -210,6 +313,8 @@ export class HoomanChatViewProvider
         });
       }),
       this.client.onDidDisconnect((message) => {
+        this.#voice = undefined;
+        this.#voiceStatus("");
         this.#busy = false;
         this.#stopAllTerminalPolls();
         for (const state of this.#sessions.values()) {
@@ -494,6 +599,7 @@ export class HoomanChatViewProvider
   }
 
   #loadSessionState(sessionId: string): void {
+    if (this.#voice && this.#voice.sessionId !== sessionId) this.#stopVoice();
     const state = this.#sessions.get(sessionId) ?? this.#createSessionState();
     this.#sessionId = sessionId;
     this.#sessionTitle = state.title;
@@ -590,7 +696,11 @@ export class HoomanChatViewProvider
     webviewView.webview.onDidReceiveMessage((message: InboundMessage) => {
       void this.#onMessage(message);
     });
+    webviewView.onDidChangeVisibility(() => {
+      if (!webviewView.visible) this.#stopVoice();
+    });
     webviewView.onDidDispose(() => {
+      this.#stopVoice();
       this.#view = undefined;
       this.#webviewReady = false;
     });
@@ -612,6 +722,7 @@ export class HoomanChatViewProvider
       return;
     }
     this.#saveActiveSessionState();
+    this.#stopVoice();
     const sessionId = this.#createPendingSessionId();
     this.#sessionId = sessionId;
     this.#sessionTitle = "New chat";
@@ -843,6 +954,7 @@ export class HoomanChatViewProvider
   }
 
   dispose(): void {
+    if (this.#voice) this.#stopVoice();
     this.#stopAllTerminalPolls();
     if (this.#sessionsRefreshTimer) {
       clearTimeout(this.#sessionsRefreshTimer);
@@ -901,6 +1013,11 @@ export class HoomanChatViewProvider
           this.newChat();
         }
         this.#flushPendingComposerAttachments();
+        return;
+      case "voice":
+        if (message.enabled)
+          await this.#startVoice(message.sessionId, message.test);
+        else this.#stopVoice();
         return;
       case "prompt":
         this.#submitOrQueue(
@@ -1551,7 +1668,9 @@ export class HoomanChatViewProvider
         sessionId,
         stopReason: result.stopReason,
       });
-      succeeded = true;
+      succeeded =
+        result.stopReason !== "cancelled" &&
+        !this.#cancellingSessions.has(resolvedSessionId);
     } catch (error) {
       this.#post({
         type: "error",
@@ -1650,6 +1769,7 @@ export class HoomanChatViewProvider
         return;
       }
     }
+    if (this.#voice?.sessionId === sessionId) this.#stopVoice();
     this.#cancelPendingPermissionsForSession(sessionId);
     for (const timer of state.liveTerminals.values()) {
       clearInterval(timer);

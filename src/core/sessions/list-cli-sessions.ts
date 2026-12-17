@@ -59,11 +59,12 @@ export async function latestCliSession(): Promise<CliSessionSummary | null> {
 }
 
 export function compareSessionRecency(
-  a: CliSessionSummary,
-  b: CliSessionSummary,
+  left: CliSessionSummary,
+  right: CliSessionSummary,
 ): number {
   return (
-    b.updatedAtMs - a.updatedAtMs || a.sessionId.localeCompare(b.sessionId)
+    right.updatedAtMs - left.updatedAtMs ||
+    left.sessionId.localeCompare(right.sessionId)
   );
 }
 

@@ -1,3 +1,7 @@
+import { googleFields } from "../../../core/models/google-fields";
+import type { Transcription } from "../../../core/transcription/config";
+import type { VoiceSettings } from "../../../core/voice/types";
+
 export type ProviderKind =
   | "anthropic"
   | "azure"
@@ -108,6 +112,8 @@ export interface ConfigEditorStateInfo {
   compaction: { ratio: number; keep: number };
   prompts: Record<PromptToggleKey, boolean>;
   tools: Record<ToolToggleKey, boolean>;
+  voice: VoiceSettings;
+  transcriptions: Transcription[];
   search: {
     enabled: boolean;
     provider: SearchProvider;
@@ -179,6 +185,8 @@ export type ConfigEditorAction =
       compactionRatio: string;
       compactionKeep: string;
     }
+  | { type: "saveTranscriptions"; transcriptions: Transcription[] }
+  | { type: "saveVoice"; voice: VoiceSettings }
   | { type: "setPromptToggle"; key: PromptToggleKey; value: boolean }
   | { type: "setToolToggle"; key: ToolToggleKey; value: boolean }
   | {
@@ -437,6 +445,7 @@ export const PROVIDER_FIELD_DEFINITIONS: Record<
     },
   ],
   google: [
+    ...googleFields,
     {
       key: "apiKey",
       label: "API key",

@@ -65,9 +65,9 @@ export default function StatusStrip() {
   });
 
   onCleanup(() => {
-    clock && clearInterval(clock);
-    verbTimer && clearInterval(verbTimer);
-    shimmerTimer && clearInterval(shimmerTimer);
+    if (clock) clearInterval(clock);
+    if (verbTimer) clearInterval(verbTimer);
+    if (shimmerTimer) clearInterval(shimmerTimer);
   });
 
   const elapsed = createMemo(() => {

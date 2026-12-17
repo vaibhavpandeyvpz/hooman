@@ -79,6 +79,111 @@ docker run --rm -i -v hooman-data:/home/hooman/.hooman -v "$PWD:/workspace" ghcr
 
 Stable release tags publish `latest`, the full version and major/minor tags. Alpine is not used because Hooman's Playwright browser features require glibc and do not support Alpine's musl runtime.
 
+## Google authentication
+
+Google chat models and Gemini Live transcriptions can share a named Google provider. In **Providers**, choose one method.
+
+- For Vertex AI, run `gcloud auth application-default login` once for local development, enable the Vertex AI API, enter the project ID, and set `auth` to `adc`. Location defaults to `global`. Leave the key and secret fields blank.
+- For the Gemini Developer API, create a key in [AI Studio](https://aistudio.google.com/apikey), save it with `hooman secret create gemini:api-key`, and set `secret` to `gemini:api-key`. An inline `apiKey` is also supported. Billing and quotas are separate from Vertex AI.
+
+```json
+{
+  "providers": [
+    {
+      "name": "Vertex AI",
+      "provider": "google",
+      "options": {
+        "auth": "adc",
+        "project": "my-project",
+        "location": "global"
+      }
+    },
+    {
+      "name": "Gemini Developer API",
+      "provider": "google",
+      "options": { "auth": "apiKey", "secret": "gemini:api-key" }
+    }
+  ]
+}
+```
+
+Choose the provider by name in `llms` or `transcriptions`. For example, use `gemini-3.5-flash` for chat and `gemini-3.5-transcribe-live` for streaming audio. Cloud Speech-to-Text V2 is a separate service and requires the Cloud Speech API.
+
+## Voice chat
+
+Use **Transcription** in `hooman config` (or `/config` in chat) or the global VS Code settings editor. Save a named transcription model and restart voice to apply a change. Transcription is independent of the chat model. Only global settings can select the microphone destination.
+
+- `/voice test` transcribes one utterance without submitting it to the agent. The selected provider still receives the speech.
+- `/voice` toggles listening. `/voice on` and `/voice off` set it explicitly. In VS Code the microphone is between Attach and Send.
+- Wait for **Listening**. A completed utterance starts a turn or steers the running one. Partial captions do not submit text. Speech can delay the next tool or browser/desktop batch step. A command already sent to an app can still finish.
+- Escape in the focused composer stops voice and cancels the current turn. Use normal approval controls for permission requests.
+
+The global `transcriptions` array follows the `llms` convention. Use a display name, reference a saved provider by name, and keep the deployment alias under `options.model`. The first model is used when none is marked as default. The separate `voice` object holds playback and screen preferences.
+
+Spoken words have no built-in command meaning. To reserve exact phrases in your language, add e.g. `"voice": {"shortcuts": {"cancel": ["取消"], "off": ["停止收听"]}}` to the global config. Choose phrases your transcription model recognizes. Matching ignores case, repeated whitespace and trailing punctuation. `cancel` interrupts the task and keeps listening. `off` stops capture and leaves accepted work running.
+
+```json
+{
+  "transcriptions": [
+    {
+      "name": "Zipformer English",
+      "provider": "local",
+      "options": {
+        "model": "sherpa-onnx-streaming-zipformer-en-2023-06-26",
+        "language": "en",
+        "device": "cpu",
+        "threads": 2
+      },
+      "default": true
+    },
+    {
+      "name": "GPT Live Transcribe",
+      "provider": "LiteLLM OpenAI",
+      "options": { "model": "openai-gpt-live-transcribe", "transport": "live" },
+      "default": false
+    }
+  ]
+}
+```
+
+| Provider          | Setup                                                                                                                                                                                                                                                             |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Local (default)   | First use downloads a checksum-verified English Sherpa-ONNX Zipformer archive (~310 MB). Requires system tar with bzip2 support. For a compatible custom streaming transducer, set a folder containing encoder.onnx, decoder.onnx, joiner.onnx and tokens.txt.    |
+| Google Cloud      | Choose `google-cloud` for Speech-to-Text V2. Set project, location, model and language. Leave `credentialsFile` blank for ADC or supply the absolute path to a service account JSON file.                                                                         |
+| Gemini Live       | Select a saved Google provider using Vertex AI with ADC or the Gemini Developer API. Choose a live transcription model and optionally a language hint.                                                                                                            |
+| OpenAI            | Choose a saved direct provider or use `openai` with the Hooman secret reference `openai:api-key`. Defaults to `gpt-live-transcribe`.                                                                                                                              |
+| Deepgram          | Choose `deepgram` with the Hooman secret reference `deepgram:api-key`. The streaming default is `nova-3` with language `multi`.                                                                                                                                   |
+| Amazon Nova Sonic | Select a saved Bedrock provider with a region and an AWS profile or access key pair for signing streaming events. Defaults to `amazon.nova-2-5-sonic`. Hooman forwards only user transcripts to chat. Sonic can generate billable responses that Hooman discards. |
+| LiteLLM           | Select a saved OpenAI-compatible provider with a proxy URL. Set the deployment alias and choose `live` for realtime captions or `file` to upload a WAV after each utterance.                                                                                      |
+
+For direct OpenAI and Deepgram, `options.secret` holds a qualified Hooman secret name. Save the key once using `hooman secret create deepgram:api-key` or `hooman secret create openai:api-key`. The audio worker reads the selected secret at startup. Keep key values out of model options.
+
+Under **Transcription**, choose a local model by name or language. The catalog includes English, compact English 20M and multilingual (Arabic, English, Indonesian, Japanese, Russian, Thai, Vietnamese and Chinese). Language selects a compatible model. The multilingual model detects speech without a forced language. Each model downloads once on first use. For your own model, choose **Custom folder** (`model: "custom"` and an absolute `modelDir`). Set `threads` to an integer from 1 to 64 for CPU work.
+
+**Local devices** — CPU is the default on macOS, Windows and Linux. On Windows or Linux x64 with a compatible NVIDIA driver, select `cuda` to download and verify the optional CUDA 12 and cuDNN 9 runtime on first use (about 2 GB, allow 6 GB of free space). Linux requires tar and bzip2 for models, plus unzip for CUDA. Hooman caches the libraries privately and leaves system paths unchanged. Choose `auto` to use an installed CUDA runtime when detected or CPU otherwise, without downloading GPU libraries. Restart voice and check the device beside **Listening**. CPU can be faster for short streaming chunks.
+
+Cloud models send speech to the configured service. Local recognition keeps microphone audio on the device. Submitted transcripts go into ordinary chat history and to the configured chat model. Screen sharing is off by default. The default microphone must be available to the CLI process. Listening ends after five minutes of inactivity. A continuous utterance exceeding 30 seconds stops capture without submitting the fragment.
+
+Three options under **Transcription** are off by default. Restart voice after changing them.
+
+- **Read short replies aloud** uses Windows SAPI, macOS `say` or Linux `/usr/bin/espeak`. Speak to interrupt playback. Use headphones to reduce echo. Other people nearby may hear the reply.
+- **Share foreground app and window title** supports an optional local `voice.shortcuts.window` phrase list. For other voice requests the app and title can go to your chat model and enter chat history. Hooman skips missing, stale or changing observations. This option alone captures no images.
+- **Continuously sample the focused window** (`voice.screenContext`) keeps a recent window image in memory while listening. Try “What does my note say?” or “Which choices are on this page?” Use a chat model with image input enabled. The CLI captures the focused window on its own machine. It skips stale frames and detected window changes, and never waits for a screenshot to submit speech. If capture is unavailable the request stays text-only.
+
+With screen context on, configure `voice.shortcuts.changes` with your own phrases to compare the focused window with the last full reference frame locally. A visible change alone cannot confirm an action succeeded. Hooman reuses a full frame in the model request when available and adds up to two cropped updates for small edits. It falls back to a full image for broader changes or a missing reference.
+
+Phrases configured in `voice.shortcuts.scrollDown` and `voice.shortcuts.scrollUp` can skip chat inference when Hooman has one recent managed browser session and the browser tool is available. The shortcut uses normal tool approvals and targets that session, which can differ from the window in front. Other requests follow the usual chat path.
+
+**Privacy** — With screen context on, each spoken request or correction can add a full JPEG to saved chat history. Earlier images may travel with later chat history. The transcription service receives no images. Window titles and images may expose private information even with title filtering. Stop voice before switching to sensitive material. Typed messages, voice controls and `/voice test` do not attach a fresh screenshot.
+
+Stopping voice closes the microphone. Hooman can keep the local recognizer loaded for up to 90 seconds for faster restarts.
+
+### Voice over ACP stdio
+
+Check `agentCapabilities._meta["hoomanjs/voice"]` before activation. After a user gesture, request `_hoomanjs/voice` with `{sessionId, action: "start", generation}`. Choose a fresh unique generation string each time. Optional `test: true` stops after one transcript. The microphone belongs to the machine running ACP. No audio crosses stdio.
+
+Subscribe to notifications on the same method. Match sessionId and generation. Display status, speech and partial events transiently. Ignore empty events and reset on error. For a normal final, route text exactly once through session/prompt, using `_meta["hoomanjs/steer"]` during an active turn. If a final contains `command` set to `cancel` or `off`, the server has handled a configured shortcut. Exclude that final from prompts. Never submit a test final. Send action `stop` with the same identifiers on deactivation. Close the connection on client exit.
+
 ## Passwords and secrets in VS Code
 
 Run **Hooman: Manage passwords and secrets** from the Command Palette or the Hooman settings menu. Search the same entries used by the CLI, edit metadata, replace values in a masked prompt or delete with confirmation. Copy places the value on the system clipboard. For agent-assisted entry, see [Passwords and secrets](https://vaibhavpandey.com/hooman/guides/credentials/), [Browser use](https://vaibhavpandey.com/hooman/guides/browser/) and [Computer use](https://vaibhavpandey.com/hooman/guides/computer/).
@@ -155,6 +260,7 @@ See the [full documentation](https://vaibhavpandey.com/hooman/) for CLI commands
 ```bash
 npm install
 npm run dev -- --help    # run the CLI with tsx
+npm run lint             # ESLint for TypeScript, including the VS Code extension
 npm run typecheck        # tsc --noEmit
 npm run build            # tsc + copy bundled assets to dist/
 ```

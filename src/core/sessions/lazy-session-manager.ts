@@ -13,6 +13,7 @@ import {
   type SystemPromptData,
 } from "@strands-agents/sdk";
 import type { JSONValue } from "@strands-agents/sdk";
+
 const DEFAULT_SESSION_ID = "default-session";
 const DEFAULT_APP_STATE_KEY = "sessionId";
 const DEFAULT_SCOPE_ID = "agent";

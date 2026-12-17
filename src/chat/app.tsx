@@ -6,7 +6,8 @@ import React, {
   useState,
 } from "react";
 import fastq from "fastq";
-import { Box, Static, useApp, useInput, useWindowSize } from "ink";
+import { VoiceController } from "../core/voice/controller.js";
+import { Box, Text, Static, useApp, useInput, useWindowSize } from "ink";
 import {
   Message,
   TextBlock,
@@ -76,6 +77,7 @@ import {
 import { isYoloEnabled, setYoloEnabled } from "../core/state/yolo.js";
 import { getAgentSessionManager } from "../core/agent/index.js";
 import { compactConversation } from "../core/agent/context-strategies.js";
+import { chatVoiceContent, useChatVoice } from "./voice.js";
 import { attachmentPathsToPromptBlocks } from "../core/utils/attachments.js";
 import { isMouseInput } from "./mouse.js";
 import type { PromptSubmission } from "./components/prompt-input/hooks/usePromptInputController.js";
@@ -414,6 +416,7 @@ function listModelsText(config: Config): string {
 }
 
 const SLASH_COMMANDS = [
+  { name: "voice", description: "Toggle mic · /voice on, off, or test" },
   {
     name: "compact",
     description: "Compact conversation history now.",
@@ -995,7 +998,7 @@ export function ChatApp({
       try {
         const resolved = config.llm;
         const provider = await modelProviders[resolved.provider]!();
-        agent.model = provider.create(
+        agent.model = await provider.create(
           resolved.providerOptions,
           await resolveEffectiveLlmOptions(resolved),
         );
@@ -1047,7 +1050,7 @@ export function ChatApp({
       try {
         const resolved = config.llm;
         const provider = await modelProviders[resolved.provider]!();
-        agent.model = provider.create(
+        agent.model = await provider.create(
           resolved.providerOptions,
           await resolveEffectiveLlmOptions(resolved),
         );
@@ -1383,6 +1386,17 @@ export function ChatApp({
     [appendLine, exit, onResumeSession],
   );
 
+  const [voice] = useState(() => new VoiceController());
+  const voiceContent = useCallback(
+    (text: string) =>
+      chatVoiceContent(
+        voice,
+        agent,
+        text,
+        !!metadataRef.current?.modality?.image,
+      ),
+    [voice, agent],
+  );
   const runTurn = useCallback(
     async (prompt: PromptSubmission) => {
       const trimmed = prompt.text.trim();
@@ -1422,11 +1436,16 @@ export function ChatApp({
                   ] as ContentBlock[],
                 }),
               ]
-            : trimmed;
+            : voice.session("chat")
+              ? [new Message({ role: "user", content: voiceContent(trimmed) })]
+              : trimmed;
         await runWithAgentMemoryScope(agent, async () => {
           for await (const event of agent.stream(streamInput)) {
             const e = event as AgentStreamEvent;
             switch (e.type) {
+              case "agentResultEvent":
+                voice.session("chat")?.output(e);
+                break;
               case "contentBlockEvent": {
                 const block = e.contentBlock as {
                   type?: string;
@@ -1662,6 +1681,8 @@ export function ChatApp({
       }
     },
     [
+      voice,
+      voiceContent,
       appendAssistantText,
       appendThoughtText,
       appendLine,
@@ -1714,6 +1735,7 @@ export function ChatApp({
         prompt: { ...normalized, text: trimmed },
       };
       setQueuedPrompts((prev) => [...prev, item]);
+      queueRef.current?.resume();
       void queueRef.current?.push(item).catch((error) => {
         if (!mountedRef.current) {
           return;
@@ -1741,6 +1763,18 @@ export function ChatApp({
     }
   }, [prompt, pushPrompt]);
 
+  const { caption, stopVoice, voiceCommand } = useChatVoice({
+    voice,
+    agent,
+    steering,
+    runningRef,
+    queueRef,
+    review: Boolean(pendingApproval || pendingQuestion || picker),
+    images: !!metadata?.modality?.image,
+    voiceContent,
+    appendLine,
+    pushPrompt,
+  });
   const onSubmit = useCallback(
     (value: PromptSubmission) => {
       if (pendingApproval || pendingQuestion) {
@@ -1775,6 +1809,11 @@ export function ChatApp({
       }
       const command = parseChatCommand(value.text);
       if (command && value.attachments.length === 0) {
+        if (command.name === "voice") {
+          voiceCommand(command.args.toLowerCase());
+          setInput("");
+          return;
+        }
         if (command.name === "init") {
           if (pushPrompt(INIT_AGENTS_PROMPT)) {
             setInput("");
@@ -1840,6 +1879,7 @@ export function ChatApp({
     },
     [
       appendLine,
+      voiceCommand,
       handleModelCommand,
       handleCompactCommand,
       handleConfigCommand,
@@ -1858,6 +1898,15 @@ export function ChatApp({
 
   useInput(
     (inputKey, key) => {
+      if (
+        voice.active &&
+        (key.escape || (key.ctrl && inputKey.toLowerCase() === "c"))
+      ) {
+        queueRef.current?.pause();
+        if (runningRef.current) agent.cancel();
+        stopVoice();
+        return;
+      }
       if (isMouseInput(inputKey)) {
         return;
       }
@@ -1975,6 +2024,11 @@ export function ChatApp({
           reasoningDisplay={config.reasoning}
           agent={agent}
         />
+        {caption ? (
+          <Text color={voice.active ? "cyan" : "yellow"} wrap="truncate-end">
+            Voice · {caption}
+          </Text>
+        ) : null}
         <BottomChrome
           config={config}
           running={running}

@@ -37,6 +37,7 @@ export type Screen =
   | { kind: "config-llm-provider"; name: string }
   | { kind: "config-llm-delete-confirm"; name: string }
   | { kind: "config-prompts" }
+  | { kind: "config-voice" }
   | { kind: "config-search" }
   | { kind: "config-search-provider" }
   | { kind: "mcp" }

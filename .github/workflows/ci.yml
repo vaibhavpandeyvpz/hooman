@@ -41,6 +41,9 @@ jobs:
         working-directory: src/vscode
         run: npm run typecheck
 
+      - name: ESLint
+        run: npm run lint
+
       - name: Prettier check
         run: npx prettier . --check
 
@@ -50,6 +53,22 @@ jobs:
       - name: Compile VS Code extension
         working-directory: src/vscode
         run: npm run compile
+
+  voice:
+    name: Voice (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-26, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: npm ci --allow-remote=all
+      - run: npm run generate
+      - run: node --import tsx --test tests/voice.test.ts tests/voice-context.test.ts tests/transcription.test.ts tests/transcription-config.test.ts tests/observations.test.ts
 
   install-unix:
     name: Install script (${{ matrix.os }})

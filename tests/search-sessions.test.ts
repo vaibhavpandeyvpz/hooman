@@ -73,14 +73,29 @@ test("searches saved titles and paired messages without reading the active sessi
   await symlink(
     join(tmp, "outside", "other-project"),
     join(root, "linked-dir"),
-    "dir",
+    process.platform === "win32" ? "junction" : "dir",
   );
   await mkdir(join(root, "linked-file"));
-  await symlink(
-    outside,
-    join(root, "linked-file", "snapshot_latest.json"),
-    "file",
-  );
+  const linkedSnapshot = join(root, "linked-file", "snapshot_latest.json");
+  try {
+    await symlink(outside, linkedSnapshot, "file");
+  } catch (error) {
+    if (
+      process.platform !== "win32" ||
+      (error as NodeJS.ErrnoException).code !== "EPERM"
+    )
+      throw error;
+    // Windows without Developer Mode allows junctions but not file symlinks.
+    // Exercise the same lstat rejection of a linked snapshot path.
+    t.diagnostic(
+      "Using a junction at the snapshot path because Windows denied file symlink creation.",
+    );
+    await symlink(
+      join(tmp, "outside", "other-project"),
+      linkedSnapshot,
+      "junction",
+    );
+  }
   await mkdir(join(root, "corrupt"));
   await writeFile(join(root, "corrupt", "snapshot_latest.json"), "{");
 

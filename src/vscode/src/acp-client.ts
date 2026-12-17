@@ -21,9 +21,7 @@ import type {
   ModelRetryNotification,
 } from "./shared/protocol";
 
-/** `../package.json` relative to the compiled `out/acp-client.js`, i.e. this sub-package's manifest. */
-const EXTENSION_VERSION = (require("../package.json") as { version: string })
-  .version;
+import { version as EXTENSION_VERSION } from "../package.json";
 
 /** Prefer Simple Browser; fall back to the system browser. Live reload is SSE. */
 async function openDesignPreview(
@@ -67,6 +65,13 @@ export class HoomanAcpClient implements vscode.Disposable {
   readonly onSessionUpdate = this.#onSessionUpdate.event;
 
   /** Custom `_hoomanjs/model_download` notifications (model weights download progress). */
+  readonly #onVoice = new vscode.EventEmitter<
+    import("../../core/voice/types").VoiceEvent & {
+      sessionId: string;
+      generation: string;
+    }
+  >();
+  readonly onVoice = this.#onVoice.event;
   readonly #onModelDownload =
     new vscode.EventEmitter<ModelDownloadNotification>();
   readonly onModelDownload = this.#onModelDownload.event;
@@ -216,6 +221,15 @@ export class HoomanAcpClient implements vscode.Disposable {
         this.#onSessionUpdate.fire(ctx.params);
       })
       .onNotification(
+        "_hoomanjs/voice",
+        (p) =>
+          p as import("../../core/voice/types").VoiceEvent & {
+            sessionId: string;
+            generation: string;
+          },
+        (ctx) => this.#onVoice.fire(ctx.params),
+      )
+      .onNotification(
         "_hoomanjs/model_download",
         (params) => params as ModelDownloadNotification,
         (ctx) => {
@@ -297,6 +311,7 @@ export class HoomanAcpClient implements vscode.Disposable {
   dispose(): void {
     this.terminal.dispose();
     this.#onSessionUpdate.dispose();
+    this.#onVoice.dispose();
     this.#onModelDownload.dispose();
     this.#onModelRetry.dispose();
     this.#onDidDisconnect.dispose();

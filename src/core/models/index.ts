@@ -5,7 +5,7 @@ export type ModelProvider = {
   create(
     providerOptions: ProviderOptions,
     llmOptions: LlmOptions,
-  ): Model<BaseModelConfig>;
+  ): Model<BaseModelConfig> | Promise<Model<BaseModelConfig>>;
 };
 
 export const modelProviders: Record<string, () => Promise<ModelProvider>> = {

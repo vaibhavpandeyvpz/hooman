@@ -46,6 +46,32 @@ Hooman adds a native chat panel to your activity bar, powered by the [Hooman CLI
 
    See the [Hooman configuration docs](https://vaibhavpandey.com/hooman/guides/configuration/) for the full schema, supported providers, and MCP server setup.
 
+## Voice
+
+In Hooman’s global settings, use **Transcription** to select Local, Google Cloud Speech, Gemini Live, OpenAI, Deepgram, Amazon Nova Sonic via Bedrock or LiteLLM. Save the configuration and run `/voice test` to check one utterance without starting a task. The default local English model downloads about 310 MB on first use. Cloud models send speech to their configured service. For a saved LiteLLM provider, select its name under **Add transcription model**, enter the deployment alias and transport, and choose **Save and use**. Hooman stores the model in `transcriptions` alongside `llms` and reuses the provider’s URL and key.
+
+For Gemini chat and Live transcription, add a Google provider with a Vertex AI project ID and `adc` authentication after running `gcloud auth application-default login`. For the Gemini Developer API, use the Google API key secret field with a name such as `gemini:api-key`.
+
+For Deepgram or direct OpenAI, use a saved Hooman secret name such as `deepgram:api-key` or `openai:api-key`. For Nova 2.5 Sonic, select a saved Bedrock provider. Only the user transcript goes into the current chat.
+
+For Local, choose a model or custom folder, language, device and CPU thread count. The display name follows the selected model until you give it a custom name. CPU works on macOS, Windows and Linux. On Windows or Linux x64 with an NVIDIA driver, **NVIDIA CUDA** downloads the verified runtime on first use (about 2 GB). Linux needs tar and bzip2 for models and unzip for CUDA. **Auto** uses an installed GPU runtime or CPU. The CLI reports the device beside **Listening**.
+
+Click the mic between Attach and Send or enter `/voice`. Wait for **Listening**. Speak to start a task or correct an active turn. Click the mic again to stop listening. Spoken shortcuts are opt-in. In the global config, set `voice.shortcuts.cancel` and `voice.shortcuts.off` to arrays of phrases in your language to cancel a task or stop listening. Switching chat tabs or hiding the view also stops listening. The local ACP CLI owns capture. Remote windows and older CLIs without voice support cannot activate it.
+
+Three options under **Transcription** are off by default. Restart voice after changing them.
+
+- **Read short replies aloud** uses Windows SAPI, macOS `say` or Linux `/usr/bin/espeak`. Speak to interrupt playback. Use headphones to reduce echo. Other people nearby may hear the reply.
+- **Share foreground app and window title** supports an optional local `voice.shortcuts.window` phrase list. For other voice requests the app and title can go to your chat model and enter chat history. Hooman skips missing, stale or changing observations. This option alone captures no images.
+- **Continuously sample the focused window** (`voice.screenContext`) keeps a recent window image in memory while listening. Try “What does my note say?” or “Which choices are on this page?” Use a chat model with image input enabled. The CLI captures the focused window on its own machine. It skips stale frames and detected window changes, and never waits for a screenshot to submit speech. If capture is unavailable the request stays text-only.
+
+With screen context on, configure `voice.shortcuts.changes` with your own phrases to compare the focused window with the last full reference frame locally. A visible change alone cannot confirm an action succeeded. Hooman reuses a full frame in the model request when available and adds up to two cropped updates for small edits. It falls back to a full image for broader changes or a missing reference.
+
+Phrases configured in `voice.shortcuts.scrollDown` and `voice.shortcuts.scrollUp` can skip chat inference when Hooman has one recent managed browser session and the browser tool is available. The shortcut uses normal tool approvals and targets that session, which can differ from the window in front. Other requests follow the usual chat path.
+
+**Privacy** — With screen context on, each spoken request or correction can add a full JPEG to saved chat history. Earlier images may travel with later chat history. The transcription service receives no images. Window titles and images may expose private information even with title filtering. Stop voice before switching to sensitive material. Typed messages, voice controls and `/voice test` do not attach a fresh screenshot.
+
+Stopping voice closes the microphone. Hooman can keep the local recognizer loaded for up to 90 seconds for faster restarts.
+
 ## Commands
 
 - **Hooman: New Chat** — start a fresh session (new tab) in the chat panel.

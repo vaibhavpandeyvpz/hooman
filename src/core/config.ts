@@ -1,3 +1,10 @@
+import { VoiceOptionsSchema } from "./voice/types.js";
+import { TranscriptionSchema } from "./transcription/types.js";
+import {
+  defaultTranscription,
+  defaultTranscriptions,
+  validateTranscriptions,
+} from "./transcription/config.js";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { z } from "zod";
@@ -102,6 +109,8 @@ const ConfigSchema = z
     name: z.string().min(1),
     providers: z.array(NamedProviderConfigSchema),
     llms: z.array(NamedLlmConfigSchema).min(1),
+    voice: VoiceOptionsSchema.optional(),
+    transcriptions: z.array(TranscriptionSchema).optional(),
     search: SearchPartialSchema.nullish(),
     prompts: PromptsPartialSchema.nullish(),
     tools: ToolsPartialSchema.nullish(),
@@ -132,11 +141,22 @@ const ConfigSchema = z
         });
       }
     }
+    try {
+      validateTranscriptions(input.transcriptions, input.providers);
+    } catch (e) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["transcriptions"],
+        message: (e as Error).message,
+      });
+    }
   })
   .transform((input) => ({
     name: input.name,
     providers: input.providers,
     llms: input.llms,
+    transcriptions: input.transcriptions,
+    voice: input.voice,
     search: {
       enabled: input.search?.enabled ?? true,
       provider: input.search?.provider ?? "duckduckgo",
@@ -229,6 +249,8 @@ export type ConfigOptions = {
 };
 
 const defaultConfigData = (): ConfigData => ({
+  voice: undefined,
+  transcriptions: undefined,
   name: "Hooman",
   providers: [
     {
@@ -458,6 +480,15 @@ export class Config {
     return found ? this.resolveNamedLlm(found) : undefined;
   }
 
+  get voice() {
+    return clone(this.data.voice);
+  }
+  get transcriptions() {
+    return clone(this.data.transcriptions ?? defaultTranscriptions());
+  }
+  get defaultTranscription() {
+    return defaultTranscription(this.transcriptions);
+  }
   get search(): SearchConfig {
     return clone(this.data.search);
   }

@@ -1,3 +1,5 @@
+import { VoiceController } from "../core/voice/controller.js";
+import type { VoiceEvent } from "../core/voice/types.js";
 import { setSessionTitle } from "../core/state/session-title.js";
 import path from "node:path";
 import { readFile } from "node:fs/promises";
@@ -477,7 +479,61 @@ function buildSessionModeState(currentModeId: SessionMode): SessionModeState {
  * session discovery (`session/list`, `session/delete`), and the full prompt
  * turn (`session/prompt` streaming + `session/cancel`).
  */
+type VoiceRequest = {
+  sessionId: string;
+  action: "start" | "stop";
+  generation: string;
+  test?: boolean;
+};
 export class HoomanAcpAgent {
+  readonly #voice = new VoiceController();
+  #voiceToken = "";
+  #stopVoice(sessionId: string) {
+    if (!this.#voice.owns(sessionId)) return;
+    this.#voice.stop();
+  }
+  voice({ sessionId, action, generation, test }: VoiceRequest) {
+    const rec = this.#sessions.get(sessionId);
+    if (
+      !rec ||
+      !generation ||
+      typeof generation !== "string" ||
+      !["start", "stop"].includes(action)
+    )
+      throw RequestError.invalidParams({
+        message: "Invalid microphone request.",
+      });
+    if (action === "stop") {
+      if (this.#voiceToken === generation) this.#stopVoice(sessionId);
+      return {};
+    }
+    if (this.#voice.active)
+      throw RequestError.invalidParams({
+        message: "Another session owns the microphone.",
+      });
+    this.#voiceToken = generation;
+    this.#voice.start({
+      owner: sessionId,
+      test,
+      images: !!rec.metadata?.modality?.image,
+      steering: rec.steering,
+      running: () => this.#isTurnActive(rec),
+      cancel: () => void this.cancel({ sessionId }),
+      notify: (e) => {
+        void this.#client
+          ?.notify<VoiceEvent & VoiceRequest>("_hoomanjs/voice", {
+            sessionId,
+            generation,
+            action,
+            ...e,
+          })
+          .catch(() => {
+            if (this.#voiceToken === generation) this.#stopVoice(sessionId);
+          });
+      },
+    });
+    return {};
+  }
   readonly #identity: AgentIdentity;
   readonly #acpRoot = acpSessionsRootPath();
   /** Strands snapshot storage root (`<project>/sessions`); message source of truth. */
@@ -593,6 +649,7 @@ export class HoomanAcpAgent {
       },
       authMethods: [],
       agentCapabilities: {
+        _meta: { "hoomanjs/voice": true },
         loadSession: true,
         promptCapabilities: {
           image: true,
@@ -673,6 +730,7 @@ export class HoomanAcpAgent {
     await this.#storeReady;
     const record = this.#sessions.get(params.sessionId);
     if (record) {
+      this.#stopVoice(params.sessionId);
       this.#sessions.delete(params.sessionId);
       record.turnAbort?.abort();
       record.subagentUsageUnsub?.();
@@ -951,6 +1009,7 @@ export class HoomanAcpAgent {
   ): Promise<CloseSessionResponse> {
     const record = this.#sessions.get(params.sessionId);
     if (record) {
+      this.#stopVoice(params.sessionId);
       this.#sessions.delete(params.sessionId);
       record.turnAbort?.abort();
       record.subagentUsageUnsub?.();
@@ -1372,7 +1431,7 @@ export class HoomanAcpAgent {
     try {
       const resolved = rec.config.llm;
       const provider = await modelProviders[resolved.provider]!();
-      rec.agent.model = provider.create(
+      rec.agent.model = await provider.create(
         resolved.providerOptions,
         await resolveEffectiveLlmOptions(resolved),
       );
@@ -1491,7 +1550,9 @@ export class HoomanAcpAgent {
     if (!rec) {
       return;
     }
+    this.#voice.session(params.sessionId)?.interrupt();
     rec.turnAbort?.abort();
+    rec.steering.releaseSpeech();
     try {
       rec.agent.cancel();
     } catch {
@@ -1516,8 +1577,11 @@ export class HoomanAcpAgent {
       });
     }
     rec.steering.queueContent(
-      acpPromptToContentBlocks(params.prompt, rec.metadata),
+      acpPromptToContentBlocks(this.#voicePrompt(params), rec.metadata),
     );
+    if (this.#voice.owns(params.sessionId)) {
+      rec.steering.releaseSpeech();
+    }
     const messageId = crypto.randomUUID();
     for (const content of params.prompt) {
       await this.#sendUpdate(client, params.sessionId, {
@@ -1531,6 +1595,31 @@ export class HoomanAcpAgent {
   }
 
   /** Run one prompt turn: stream model output, tool calls, and a stop reason. */
+  #voicePrompt(params: PromptRequest) {
+    const [first] = params.prompt;
+    const voice = this.#voice.session(params.sessionId);
+    if (!voice || params.prompt.length !== 1 || first?.type !== "text")
+      return params.prompt;
+    const rec = this.#sessions.get(params.sessionId);
+    const { text, image } = voice.prompt(
+      first.text,
+      rec?.agent,
+      !!rec?.metadata?.modality?.image,
+    );
+    return [
+      { ...first, text },
+      ...(image
+        ? [
+            {
+              type: "image" as const,
+              mimeType: "image/jpeg",
+              data: image.toString("base64"),
+            },
+          ]
+        : []),
+    ];
+  }
+
   async prompt(params: PromptRequest): Promise<PromptResponse> {
     const rec = this.#sessions.get(params.sessionId);
     if (!rec) {
@@ -1554,6 +1643,7 @@ export class HoomanAcpAgent {
     rec.promptExclusive = prevExclusive.then(() => exclusiveGate);
     await prevExclusive;
 
+    if (this.#voice.owns(params.sessionId)) rec.steering.releaseSpeech();
     const turnAbort = new AbortController();
     rec.turnAbort = turnAbort;
     rec.streamedToolCallIds.clear();
@@ -1638,7 +1728,7 @@ export class HoomanAcpAgent {
                 ],
                 rec.metadata,
               )
-            : acpPromptToInvokeArgs(params.prompt, rec.metadata);
+            : acpPromptToInvokeArgs(this.#voicePrompt(params), rec.metadata);
 
       // The `messageId` we just generated for this turn's user_message_chunk
       // echo (see the ACP MessageId RFD) doubles as a durable handle for
@@ -1752,6 +1842,8 @@ export class HoomanAcpAgent {
                 }
               } else if (ev.type === "agentResultEvent") {
                 stopReason = toAcpStopReason(ev.result.stopReason);
+                if (!turnAbort.signal.aborted && stopReason === "end_turn")
+                  this.#voice.session(params.sessionId)?.output(ev);
                 await this.#sendUsageUpdate(
                   client,
                   params.sessionId,
@@ -2618,6 +2710,8 @@ export class HoomanAcpAgent {
 
   async #disposeAll(): Promise<void> {
     const entries = [...this.#sessions.entries()];
+    this.#voice.dispose();
+    for (const r of this.#sessions.values()) r.steering.releaseSpeech();
     this.#sessions.clear();
     for (const [sessionId, record] of entries) {
       record.turnAbort?.abort();
@@ -2638,6 +2732,11 @@ export function createAcpApp(agent: HoomanAcpAgent): AgentApp {
       (ctx) => {
         agent.windowFocused = ctx.params.focused !== false;
       },
+    )
+    .onRequest(
+      "_hoomanjs/voice",
+      (p) => p as VoiceRequest,
+      (ctx) => agent.voice(ctx.params),
     )
     .onRequest(methods.agent.initialize, (ctx) => agent.initialize(ctx.params))
     .onRequest(methods.agent.session.new, (ctx) => agent.newSession(ctx.params))

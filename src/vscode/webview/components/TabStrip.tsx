@@ -11,7 +11,7 @@ export default function TabStrip() {
 
   createEffect(() => {
     const activeSessionId = state.activeSessionId;
-    state.tabs.length;
+    void state.tabs.length; // Track tab count changes in this effect.
     queueMicrotask(() => {
       if (!activeSessionId) return;
       const tab = tabRefs.get(activeSessionId);
