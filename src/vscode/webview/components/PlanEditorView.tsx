@@ -21,7 +21,6 @@ import {
   Loader2,
   Play,
   RefreshCw,
-  Sparkles,
 } from "lucide-solid";
 import { state } from "../store";
 import { Markdown } from "../lib/markdown";
@@ -34,7 +33,20 @@ export default function PlanEditorView() {
   const parsed = createMemo(() =>
     parsePlanText(state.planView?.text ?? "", state.planView?.name ?? "Plan"),
   );
+  const body = createMemo(() => {
+    const { rawRemainder, title } = parsed();
+    const heading = /^#[ \t]+([^\r\n]+)(?:\r?\n|$)/.exec(rawRemainder);
+    return heading?.[1].trim() === title
+      ? rawRemainder.slice(heading[0].length).trim()
+      : rawRemainder;
+  });
+  const count = (status: ReturnType<typeof normalizeStatus>) =>
+    parsed().tasks.filter((task) => normalizeStatus(task.status) === status)
+      .length;
+  const completed = createMemo(() => count("completed"));
+  const inProgress = createMemo(() => count("in_progress"));
   const [buildOpen, setBuildOpen] = createSignal(false);
+  let menuButton: HTMLButtonElement | undefined;
   let menuRef: HTMLDivElement | undefined;
 
   // Close the build menu when clicking outside of it. A transparent full-screen
@@ -48,11 +60,21 @@ export default function PlanEditorView() {
         setBuildOpen(false);
       }
     };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setBuildOpen(false);
+        menuButton?.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    onCleanup(() => document.removeEventListener("keydown", onKey));
     document.addEventListener("mousedown", onPointerDown);
     onCleanup(() => document.removeEventListener("mousedown", onPointerDown));
   });
 
-  const buildDisabled = createMemo(() => state.planView?.busy ?? false);
+  const buildDisabled = createMemo(
+    () => state.planView?.busy || !state.planView?.text.trim(),
+  );
 
   function triggerBuild() {
     if (buildDisabled()) return;
@@ -73,21 +95,28 @@ export default function PlanEditorView() {
   return (
     <div class="flex h-full min-h-0 flex-col bg-[var(--vscode-editor-background)] text-foreground">
       {/* Header */}
-      <header class="shrink-0 border-b border-border bg-[var(--vscode-sideBar-background)] px-5 py-3">
+      <header class="shrink-0 border-b border-border bg-[var(--vscode-sideBar-background)] px-3 py-3 sm:px-5">
         {/* Title + actions */}
-        <div class="flex items-center justify-between gap-5">
-          <div class="min-w-0 flex-1">
-            <h1 class="truncate text-xl font-semibold leading-tight tracking-tight text-foreground">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="min-w-0 flex-1 basis-72">
+            <h1
+              title={parsed().title}
+              class="line-clamp-2 wrap-anywhere text-lg font-semibold leading-tight tracking-tight text-foreground"
+            >
               {parsed().title}
             </h1>
-            <Show when={parsed().overview}>
-              <p class="mt-0.5 max-w-3xl text-xs leading-5 text-muted">
-                {parsed().overview}
-              </p>
+            <Show when={state.planView?.dirty}>
+              <div class="mt-1">
+                <StatusPill
+                  icon={Circle}
+                  label="Unsaved changes"
+                  variant="warning"
+                />
+              </div>
             </Show>
           </div>
 
-          <div class="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+          <div class="flex max-w-full flex-wrap items-center gap-1.5 ml-auto">
             {/* Model picker */}
             <Show
               when={
@@ -97,12 +126,12 @@ export default function PlanEditorView() {
             >
               <button
                 type="button"
-                class="group flex h-7 items-center gap-1 rounded-md border border-border px-2.5 text-[11.5px] text-muted transition hover:bg-panel"
+                class="btn btn-ghost btn-control border border-border"
                 onClick={() => post({ type: "pickModel" })}
                 title="Choose model"
               >
                 <Cpu size={12} class="text-accent" />
-                <span class="max-w-[9em] truncate">
+                <span class="max-w-[min(11em,30vw)] truncate">
                   {state.planView?.modelLabel}
                 </span>
                 <ChevronDown size={11} class="opacity-60" />
@@ -110,11 +139,11 @@ export default function PlanEditorView() {
             </Show>
 
             {/* Build + menu */}
-            <div ref={menuRef} class="relative flex items-center">
+            <div ref={menuRef} class="relative ml-auto flex items-center">
               <button
                 type="button"
                 disabled={buildDisabled()}
-                class="btn btn-primary h-7 !rounded-r-none gap-1.5 px-2.5 text-[11.5px]"
+                class="btn btn-primary btn-control rounded-r-none"
                 onClick={triggerBuild}
                 title="Build this plan now"
               >
@@ -128,11 +157,11 @@ export default function PlanEditorView() {
               </button>
               <button
                 type="button"
-                disabled={buildDisabled()}
-                class="btn btn-primary h-7 !rounded-l-none border-l border-button-foreground/15 !px-1.5"
+                ref={menuButton}
+                class="btn btn-primary btn-control rounded-l-none border-l border-button-foreground/30 px-2"
                 onClick={() => setBuildOpen((v) => !v)}
                 title="More build actions"
-                aria-haspopup="true"
+                aria-label="More build actions"
                 aria-expanded={buildOpen()}
               >
                 <ChevronDown
@@ -142,10 +171,11 @@ export default function PlanEditorView() {
               </button>
 
               <Show when={buildOpen()}>
-                <div class="absolute right-0 top-full z-50 mt-1.5 max-h-56 min-w-[11em] overflow-y-auto rounded-md border border-border bg-panel py-1 shadow-lg scroll-thin">
+                <div class="absolute right-0 top-full z-50 mt-1.5 max-h-[min(14rem,45vh)] min-w-[11em] overflow-y-auto rounded-md border border-border bg-panel py-1 shadow-lg scroll-thin">
                   <DropdownItem
                     icon={Play}
                     label="Build now"
+                    disabled={buildDisabled()}
                     onClick={triggerBuild}
                   />
                   <DropdownItem
@@ -163,28 +193,17 @@ export default function PlanEditorView() {
             </div>
           </div>
         </div>
-
-        {/* Status pills */}
-        <div class="mt-2 flex flex-wrap items-center gap-1.5">
-          <Show when={state.planView?.dirty}>
-            <StatusPill
-              icon={Circle}
-              label="Unsaved changes"
-              variant="warning"
-            />
-          </Show>
-        </div>
       </header>
 
       {/* Content */}
-      <div class="scroll-thin min-h-0 flex-1 overflow-y-auto px-6 py-6">
-        <div class="mx-auto flex max-w-6xl flex-col gap-6 lg:flex-row">
-          <main class="min-w-0 flex-1">
+      <div class="scroll-thin min-h-0 flex-1 overflow-y-auto p-3 sm:p-5">
+        <div class="mx-auto flex max-w-6xl flex-col gap-4 lg:flex-row">
+          <main class="mx-auto w-full min-w-0 max-w-3xl space-y-4 lg:flex-1 empty:hidden">
             {/* Empty plan */}
             <Show
               when={state.planView?.text.trim()}
               fallback={
-                <div class="flex flex-col items-center justify-center rounded-lg border border-dashed border-border bg-panel/30 py-20 text-center">
+                <div class="flex flex-col items-center justify-center rounded-lg border border-dashed border-border bg-panel/30 px-4 py-8 sm:py-14 text-center">
                   <div class="mb-4 flex h-12 w-12 items-center justify-center rounded-md bg-panel">
                     <FileText size={22} class="text-muted" />
                   </div>
@@ -197,7 +216,7 @@ export default function PlanEditorView() {
                   </p>
                   <button
                     type="button"
-                    class="btn btn-primary mt-5 gap-2 px-3 py-1.5 text-sm"
+                    class="btn btn-primary btn-control mt-4"
                     onClick={() => post({ type: "editMarkdown" })}
                   >
                     <Edit3 size={14} />
@@ -206,49 +225,18 @@ export default function PlanEditorView() {
                 </div>
               }
             >
-              {/* Structured plan overview */}
-              <Show when={parsed().structured}>
-                <section class="mb-6 hidden rounded-lg border border-border/80 bg-panel/40 p-5 lg:block">
-                  <div class="mb-4 flex items-center gap-2 text-sm font-medium text-foreground">
-                    <Sparkles size={15} class="text-accent" />
-                    Plan overview
-                  </div>
+              <Show when={parsed().overview || body()}>
+                <article class="space-y-4 rounded-lg border border-border bg-panel/30 p-4 wrap-anywhere sm:p-6">
                   <Show when={parsed().overview}>
-                    <p class="mb-4 text-sm leading-6 text-muted">
+                    <p class="border-l-2 border-primary pl-3 text-sm leading-6">
                       {parsed().overview}
                     </p>
                   </Show>
-                  <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                    <StatBox
-                      label="Tasks"
-                      value={String(parsed().tasks.length)}
-                    />
-                    <StatBox
-                      label="Done"
-                      value={String(
-                        parsed().tasks.filter((t) =>
-                          isStatus(t.status, "completed"),
-                        ).length,
-                      )}
-                    />
-                    <StatBox
-                      label="In progress"
-                      value={String(
-                        parsed().tasks.filter((t) =>
-                          isStatus(t.status, "in_progress"),
-                        ).length,
-                      )}
-                    />
-                  </div>
-                </section>
-              </Show>
-
-              {/* Raw markdown remainder */}
-              <Show when={parsed().rawRemainder || !parsed().structured}>
-                <article class="rounded-lg border border-border/80 bg-panel/35 p-6">
-                  <Markdown class="text-[14px] leading-7 text-[var(--vscode-editor-foreground)]">
-                    {parsed().rawRemainder || state.planView?.text || ""}
-                  </Markdown>
+                  <Show when={body()}>
+                    <Markdown class="text-sm leading-6 text-[var(--vscode-editor-foreground)]">
+                      {body()}
+                    </Markdown>
+                  </Show>
                 </article>
               </Show>
             </Show>
@@ -256,41 +244,36 @@ export default function PlanEditorView() {
 
           {/* Task checklist sidebar */}
           <Show when={parsed().tasks.length > 0}>
-            <aside class="w-full shrink-0 lg:w-[22rem]">
-              <div class="sticky top-0 rounded-lg border border-border/80 bg-panel/50 p-5 shadow-sm">
-                <div class="mb-4 flex items-center justify-between">
+            <aside
+              class={
+                "mx-auto w-full max-w-3xl shrink-0 " +
+                (body() || parsed().overview ? "lg:w-80" : "")
+              }
+            >
+              <div class="lg:sticky lg:top-0 rounded-lg border border-border bg-panel/35 p-4">
+                <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div class="flex items-center gap-2 text-sm font-semibold text-foreground">
                     <CheckCircle2 size={15} class="text-accent" />
                     Plan checklist
                   </div>
-                  <span class="text-xs text-muted">
-                    {
-                      parsed().tasks.filter((t) =>
-                        isStatus(t.status, "completed"),
-                      ).length
-                    }
-                    {" / "}
-                    {parsed().tasks.length}
+                  <span class="text-xs text-muted tabular-nums">
+                    {completed()} / {parsed().tasks.length} done
                   </span>
                 </div>
 
                 {/* Progress bar */}
-                <div class="mb-5 h-1.5 w-full overflow-hidden rounded-full bg-border/60">
-                  <div
-                    class="h-full rounded-full bg-accent transition-all"
-                    style={{
-                      width: `${Math.round(
-                        (parsed().tasks.filter((t) =>
-                          isStatus(t.status, "completed"),
-                        ).length /
-                          parsed().tasks.length) *
-                          100,
-                      )}%`,
-                    }}
-                  />
-                </div>
-
-                <div class="space-y-2">
+                <progress
+                  class="plan-progress mb-3 block h-1.5 w-full overflow-hidden rounded-full"
+                  aria-label="Tasks completed"
+                  max={parsed().tasks.length}
+                  value={completed()}
+                />
+                <Show when={inProgress()}>
+                  <p class="mb-2 text-xs text-secondary">
+                    {inProgress()} in progress
+                  </p>
+                </Show>
+                <div class="divide-y divide-border">
                   <For each={parsed().tasks}>
                     {(task) => <TaskRow task={task} />}
                   </For>
@@ -307,13 +290,15 @@ export default function PlanEditorView() {
 function DropdownItem(props: {
   icon: IconComponent;
   label: string;
+  disabled?: boolean;
   onClick: () => void;
 }) {
   const Icon = props.icon;
   return (
     <button
       type="button"
-      class="flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-[13px] text-foreground hover:bg-list-hover-bg hover:text-list-hover-fg"
+      class="flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-[13px] text-foreground disabled:opacity-50 enabled:hover:bg-list-hover-bg enabled:hover:text-list-hover-fg"
+      disabled={props.disabled}
       onClick={props.onClick}
     >
       <Icon size={13} class="text-muted" />
@@ -347,35 +332,22 @@ function StatusPill(props: {
   );
 }
 
-function StatBox(props: { label: string; value: string }) {
-  return (
-    <div class="rounded-md border border-border/60 bg-[var(--vscode-editor-background)] px-3 py-2.5 text-center">
-      <div class="text-lg font-semibold leading-none text-foreground">
-        {props.value}
-      </div>
-      <div class="mt-1 text-[11px] uppercase tracking-wide text-muted">
-        {props.label}
-      </div>
-    </div>
-  );
-}
-
 function TaskRow(props: { task: PlanTaskItem }) {
-  const status = normalizeStatus(props.task.status);
+  const status = () => normalizeStatus(props.task.status);
   return (
-    <div class="group flex items-start gap-3 rounded-md border border-border/60 bg-[var(--vscode-editor-background)] px-3 py-3 transition hover:border-border">
+    <div class="flex items-start gap-2.5 py-2.5 last:pb-0 wrap-anywhere">
       <div class="mt-0.5 shrink-0">
         <Switch>
-          <Match when={status === "completed"}>
+          <Match when={status() === "completed"}>
             <CheckCircle2 size={16} class="text-success" />
           </Match>
-          <Match when={status === "in_progress"}>
+          <Match when={status() === "in_progress"}>
             <CircleDot size={16} class="text-accent" />
           </Match>
-          <Match when={status === "blocked" || status === "error"}>
+          <Match when={status() === "blocked" || status() === "error"}>
             <AlertCircle size={16} class="text-warning" />
           </Match>
-          <Match when={status === "pending"}>
+          <Match when={status() === "pending"}>
             <Circle size={16} class="text-muted" />
           </Match>
         </Switch>
@@ -383,7 +355,7 @@ function TaskRow(props: { task: PlanTaskItem }) {
       <div class="min-w-0 flex-1">
         <div
           class={`text-sm leading-5 ${
-            status === "completed"
+            status() === "completed"
               ? "text-muted line-through"
               : "text-foreground"
           }`}
@@ -391,8 +363,8 @@ function TaskRow(props: { task: PlanTaskItem }) {
           {props.task.description}
         </div>
         <Show when={props.task.status}>
-          <div class="mt-1 text-[11px] capitalize text-muted">
-            {formatStatusLabel(props.task.status!)}
+          <div class="mt-0.5 text-[11px] text-muted first-letter:uppercase">
+            {props.task.status!.replace(/[-_]/g, " ")}
           </div>
         </Show>
       </div>
@@ -426,15 +398,4 @@ function normalizeStatus(
     return s === "failed" || s === "error" ? "error" : "blocked";
   }
   return "pending";
-}
-
-function isStatus(
-  status: string | undefined,
-  target: "pending" | "in_progress" | "completed" | "blocked" | "error",
-): boolean {
-  return normalizeStatus(status) === target;
-}
-
-function formatStatusLabel(status: string): string {
-  return status.replace(/[-_]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }

@@ -49,7 +49,7 @@ const STARTERS: Starter[] = [
 
 export default function EmptyState() {
   return (
-    <div class="m-auto flex w-full max-w-[26rem] flex-col items-center gap-5 px-6 py-8">
+    <div class="m-auto flex w-full max-w-[26rem] flex-col items-center gap-4 px-3 py-4">
       <div class="relative flex flex-col items-center gap-2.5">
         <div class="absolute -top-4 h-24 w-24 rounded-full bg-accent opacity-[0.07] blur-2xl" />
         <HoomanLogo class="h-12 w-12 text-accent" />
@@ -78,7 +78,7 @@ export default function EmptyState() {
                 <span class="block truncate text-[12.5px] font-medium text-foreground">
                   {starter.label}
                 </span>
-                <span class="block truncate text-[11.5px] text-muted">
+                <span class="block text-[11.5px] text-muted">
                   {starter.description}
                 </span>
               </span>

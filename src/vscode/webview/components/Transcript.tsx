@@ -36,6 +36,10 @@ export default function Transcript() {
     if (!containerRef) {
       return;
     }
+    if (!sessionState().items.length) {
+      containerRef.scrollTop = 0;
+      return;
+    }
     containerRef.scrollTo({ top: containerRef.scrollHeight, behavior });
   };
 

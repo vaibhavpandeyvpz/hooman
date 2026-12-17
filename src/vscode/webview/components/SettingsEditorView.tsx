@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { onMount, createMemo, createSignal, For, Show } from "solid-js";
 import {
   ArrowUpRight,
   Check,
@@ -47,11 +47,11 @@ export default function SettingsEditorView(props: { mode: Mode }) {
 
   return (
     <div class="flex h-full min-h-0 flex-col bg-[var(--vscode-editor-background)] text-foreground">
-      <header class="shrink-0 border-b border-border bg-[var(--vscode-sideBar-background)] px-5 py-3">
+      <header class="shrink-0 border-b border-border bg-[var(--vscode-sideBar-background)] px-3 py-3 sm:px-5">
         <Header mode={props.mode} />
       </header>
 
-      <div class="scroll-thin min-h-0 flex-1 overflow-y-auto px-5 py-5">
+      <div class="scroll-thin min-h-0 flex-1 overflow-y-auto p-3 sm:p-5">
         <Show when={props.mode === "config" && configState()}>
           {(cfg) => <ConfigModeView state={cfg()} />}
         </Show>
@@ -94,12 +94,12 @@ function Header(props: { mode: Mode }) {
   });
 
   return (
-    <div class="flex items-center justify-between gap-4">
-      <div class="min-w-0 flex-1">
-        <div class="truncate text-lg font-semibold">{title()}</div>
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="min-w-0 flex-1 basis-48">
+        <div class="text-lg font-semibold leading-tight">{title()}</div>
         <div class="truncate text-xs text-muted">{subtitle()}</div>
       </div>
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
         <button
           type="button"
           class={ghostButtonClass}
@@ -398,15 +398,17 @@ function ConfigModeView(props: {
       </Section>
 
       <Section title="Providers" icon={<Plug size={15} class="text-accent" />}>
-        <div class="mb-3 flex items-stretch gap-2">
+        <div class="mb-3 flex flex-wrap items-stretch gap-2">
           <input
-            class={`${inputClass} max-w-56`}
+            class={`${inputClass} flex-1 basis-40`}
+            aria-label="New provider name"
             placeholder="New provider name"
             value={providerDraftName()}
             onInput={(event) => setProviderDraftName(event.currentTarget.value)}
           />
           <select
-            class={`${inputClass} max-w-44`}
+            class={`${inputClass} flex-1 basis-36`}
+            aria-label="Provider type"
             value={providerType()}
             onChange={(event) =>
               setProviderType(event.currentTarget.value as ProviderKind)
@@ -455,9 +457,10 @@ function ConfigModeView(props: {
       </Section>
 
       <Section title="LLMs" icon={<Cpu size={15} class="text-accent" />}>
-        <div class="mb-3 flex items-stretch gap-2">
+        <div class="mb-3 flex flex-wrap items-stretch gap-2">
           <input
-            class={`${inputClass} min-w-0 max-w-56 flex-1`}
+            class={`${inputClass} min-w-0 max-w-56 flex-1 basis-36`}
+            aria-label="New LLM name"
             placeholder="New LLM name"
             value={llmDraftName()}
             onInput={(event) => setLlmDraftName(event.currentTarget.value)}
@@ -600,9 +603,10 @@ function McpModeView(props: {
         title="MCP servers"
         icon={<Shield size={15} class="text-accent" />}
       >
-        <div class="mb-3 flex items-stretch gap-2">
+        <div class="mb-3 flex flex-wrap items-stretch gap-2">
           <input
-            class={`${inputClass} min-w-0 max-w-56 flex-1`}
+            class={`${inputClass} min-w-0 max-w-56 flex-1 basis-36`}
+            aria-label="New server name"
             placeholder="New server name"
             value={serverDraftName()}
             onInput={(event) => setServerDraftName(event.currentTarget.value)}
@@ -718,26 +722,28 @@ function SkillsModeView(props: {
         title="Search and install"
         icon={<Search size={15} class="text-accent" />}
       >
-        <div class="flex items-stretch gap-2">
+        <form
+          class="flex flex-wrap items-stretch gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            sendSkillsViewAction({ type: "search", query: query() });
+          }}
+        >
           <input
-            class={`${inputClass} min-w-0 flex-1`}
+            class={`${inputClass} min-w-0 flex-1 basis-44`}
+            aria-label="Search skills catalog"
             placeholder="Search skills catalog"
             value={query()}
             onInput={(event) => setQuery(event.currentTarget.value)}
           />
-          <button
-            type="button"
-            class={`${primaryButtonClass} shrink-0`}
-            onClick={() =>
-              sendSkillsViewAction({ type: "search", query: query() })
-            }
-          >
+          <button type="submit" class={primaryButtonClass}>
             <Search size={14} /> Search
           </button>
-        </div>
-        <div class="mt-3 flex items-stretch gap-2">
+        </form>
+        <div class="mt-3 flex flex-wrap items-stretch gap-2">
           <input
-            class={`${inputClass} min-w-0 flex-1`}
+            class={`${inputClass} min-w-0 flex-1 basis-44`}
+            aria-label="Skill source"
             placeholder="owner/repo, GitHub URL, or local path"
             value={source()}
             onInput={(event) => setSource(event.currentTarget.value)}
@@ -818,9 +824,9 @@ function SummaryCard(props: {
   extraAction?: { label: string; onClick: () => void; disabled?: boolean };
 }) {
   return (
-    <div class="rounded-lg border border-border bg-panel/40 p-4">
-      <div class="flex items-start justify-between gap-3">
-        <div class="min-w-0 flex-1">
+    <div class="rounded-md border border-border bg-panel/40 p-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="min-w-0 flex-1 basis-40">
           <div class="truncate text-sm font-medium">{props.title}</div>
           <div class="truncate text-xs text-muted">{props.subtitle}</div>
           <Show when={props.accent}>
@@ -829,7 +835,7 @@ function SummaryCard(props: {
             </div>
           </Show>
         </div>
-        <div class="flex shrink-0 items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <Show when={props.extraAction}>
             {(action) => (
               <button
@@ -1491,24 +1497,34 @@ function Drawer(props: {
   children: import("solid-js").JSX.Element;
   onClose: () => void;
 }) {
+  let dialog!: HTMLDialogElement;
+  onMount(() => dialog.showModal());
   return (
-    <div class="fixed inset-0 z-50 flex justify-end bg-black/40">
+    <dialog
+      ref={dialog}
+      aria-label={props.title}
+      onCancel={props.onClose}
+      class="m-0 ml-auto h-full max-h-full w-full max-w-2xl bg-transparent text-foreground backdrop:bg-black/40"
+    >
       <div class="flex h-full w-full max-w-2xl flex-col border-l border-border bg-[var(--vscode-editor-background)] shadow-2xl">
-        <div class="flex items-center justify-between border-b border-border px-5 py-4">
-          <div class="text-sm font-semibold">{props.title}</div>
+        <div class="flex items-center justify-between gap-2 border-b border-border bg-background px-3 py-3 sm:px-5">
+          <div class="min-w-0 break-words text-sm font-semibold">
+            {props.title}
+          </div>
           <button
             type="button"
-            class="rounded-md border border-border p-1.5 hover:bg-panel"
+            class="btn-icon border border-border"
+            aria-label="Close editor"
             onClick={props.onClose}
           >
             <X size={14} />
           </button>
         </div>
-        <div class="scroll-thin flex-1 overflow-y-auto px-5 py-5">
+        <div class="scroll-thin flex-1 overflow-y-auto p-3 sm:p-5">
           {props.children}
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }
 
@@ -1527,9 +1543,9 @@ function DrawerActions(props: { onCancel: () => void; onSave: () => void }) {
 
 function SkillSearchCard(props: { result: SkillSearchResultInfo }) {
   return (
-    <div class="rounded-lg border border-border bg-panel/40 p-4">
-      <div class="flex items-start justify-between gap-3">
-        <div class="min-w-0 flex-1">
+    <div class="rounded-md border border-border bg-panel/40 p-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="min-w-0 flex-1 basis-40">
           <div class="truncate text-sm font-medium">{props.result.name}</div>
           <div class="truncate text-xs text-muted">
             {props.result.source || props.result.slug}
@@ -1561,9 +1577,9 @@ function InstalledSkillCard(props: {
   onRemove: () => void;
 }) {
   return (
-    <div class="rounded-lg border border-border bg-panel/40 p-4">
-      <div class="flex items-start justify-between gap-3">
-        <div class="min-w-0 flex-1">
+    <div class="rounded-md border border-border bg-panel/40 p-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="min-w-0 flex-1 basis-40">
           <div class="truncate text-sm font-medium">{props.skill.name}</div>
           <div class="truncate text-xs text-muted">{props.skill.path}</div>
           <Show when={props.skill.description}>
@@ -1572,7 +1588,7 @@ function InstalledSkillCard(props: {
             </div>
           </Show>
         </div>
-        <div class="flex shrink-0 items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <button
             type="button"
             class={ghostButtonClass}
@@ -1604,7 +1620,7 @@ function RelatedFileCard(props: {
   onOpen: () => void;
 }) {
   return (
-    <div class="rounded-lg border border-border bg-panel/40 p-4">
+    <div class="rounded-md border border-border bg-panel/40 p-3">
       <div class="mb-1 text-sm font-medium">{props.label}</div>
       <div class="min-h-[2.5rem] truncate text-xs leading-5 text-muted">
         {props.path ?? "Not available"}
@@ -1627,7 +1643,7 @@ function Section(props: {
   children: import("solid-js").JSX.Element;
 }) {
   return (
-    <section class="rounded-lg border border-border/80 bg-panel/35 p-5">
+    <section class="rounded-lg border border-border/80 bg-panel/35 p-3 sm:p-5">
       <div class="mb-4 flex items-center gap-2 text-sm font-medium text-foreground">
         {props.icon}
         <span>{props.title}</span>
@@ -1699,12 +1715,9 @@ function ToggleRow(props: {
 }
 
 /** Shared compact control height for settings toolbar rows (input + adjacent button). */
-const inputClass =
-  "box-border h-8 w-full rounded-md border border-input-border bg-input px-2.5 text-xs leading-none text-input-foreground outline-none focus:border-focus";
-const primaryButtonClass =
-  "btn btn-primary box-border h-8 shrink-0 gap-1.5 px-2.5 text-xs";
-const ghostButtonClass =
-  "btn btn-ghost box-border h-8 shrink-0 gap-1.5 border border-border px-2.5 text-xs hover:bg-panel";
+const inputClass = "field-control";
+const primaryButtonClass = "btn btn-primary btn-control";
+const ghostButtonClass = "btn btn-ghost btn-control border border-border";
 
 function inputClassFor(error?: string): string {
   return error ? `${inputClass} border-error focus:border-error` : inputClass;

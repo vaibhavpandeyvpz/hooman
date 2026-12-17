@@ -285,7 +285,37 @@ export default function OnboardingView() {
     }
   });
 
+  function navigateProviders(
+    event: KeyboardEvent & { currentTarget: HTMLDivElement },
+  ) {
+    if (
+      !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)
+    )
+      return;
+    const radios = Array.from(event.currentTarget.querySelectorAll("button"));
+    const index = radios.indexOf(event.target as HTMLButtonElement);
+    if (index < 0) return;
+    event.preventDefault();
+    const columns = radios.filter(
+      (tile) => tile.offsetTop === radios[0].offsetTop,
+    ).length;
+    const offset =
+      event.key === "ArrowRight"
+        ? 1
+        : event.key === "ArrowLeft"
+          ? -1
+          : event.key === "ArrowDown"
+            ? columns
+            : -columns;
+    const next = radios[(index + offset + radios.length) % radios.length];
+    if (next !== radios[index]) {
+      next.focus();
+      next.click();
+    }
+  }
+
   function selectProvider(kind: ProviderKind): void {
+    if (kind === provider()) return;
     setProvider(kind);
     setProviderValues(initialProviderValues(kind));
     if (state.onboardingPhase === "error") {
@@ -295,6 +325,7 @@ export default function OnboardingView() {
   }
 
   function selectSearch(kind: SearchProvider): void {
+    if (kind === searchProvider()) return;
     setSearchProvider(kind);
     setSearchValues({});
     if (state.onboardingPhase === "error") {
@@ -377,9 +408,12 @@ export default function OnboardingView() {
         <Show when={step() === 1}>
           <div
             class="mx-auto grid justify-center gap-2"
+            role="radiogroup"
+            aria-label={step() === 1 ? "Inference provider" : "Search provider"}
+            onKeyDown={navigateProviders}
             style={{
-              "grid-template-columns": "repeat(auto-fill, 72px)",
-              "max-width": "100%",
+              "grid-template-columns": "repeat(auto-fit, minmax(72px, 1fr))",
+              "max-width": "32rem",
             }}
           >
             <For each={SUPPORTED_PROVIDER_TYPES}>
@@ -393,7 +427,7 @@ export default function OnboardingView() {
             </For>
           </div>
           <Show when={currentProviderFields().length > 0}>
-            <div class="mt-4 flex flex-col gap-2.5">
+            <div class="mx-auto mt-4 flex max-w-md flex-col gap-2.5">
               <For each={currentProviderFields()}>
                 {(field) => (
                   <div class="flex flex-col gap-1">
@@ -405,7 +439,7 @@ export default function OnboardingView() {
                         </Show>
                       </span>
                       <input
-                        class="box-border h-8 w-full rounded-md border border-input-border bg-input px-2.5 text-xs text-input-foreground outline-none focus:border-focus"
+                        class="field-control"
                         type={field.sensitive ? "password" : "text"}
                         placeholder={field.placeholder}
                         value={providerValues()[field.key] ?? ""}
@@ -440,9 +474,12 @@ export default function OnboardingView() {
         <Show when={step() === 2}>
           <div
             class="mx-auto grid justify-center gap-2"
+            role="radiogroup"
+            aria-label={step() === 1 ? "Inference provider" : "Search provider"}
+            onKeyDown={navigateProviders}
             style={{
-              "grid-template-columns": "repeat(auto-fill, 72px)",
-              "max-width": "100%",
+              "grid-template-columns": "repeat(auto-fit, minmax(72px, 1fr))",
+              "max-width": "32rem",
             }}
           >
             <For each={SEARCH_PROVIDERS}>
@@ -456,7 +493,7 @@ export default function OnboardingView() {
             </For>
           </div>
           <Show when={currentSearchFields().length > 0}>
-            <div class="mt-4 flex flex-col gap-2.5">
+            <div class="mx-auto mt-4 flex max-w-md flex-col gap-2.5">
               <For each={currentSearchFields()}>
                 {(field) => (
                   <label class="flex flex-col gap-1">
@@ -467,7 +504,7 @@ export default function OnboardingView() {
                       </Show>
                     </span>
                     <input
-                      class="box-border h-8 w-full rounded-md border border-input-border bg-input px-2.5 text-xs text-input-foreground outline-none focus:border-focus"
+                      class="field-control"
                       type={field.sensitive ? "password" : "text"}
                       placeholder={field.placeholder}
                       value={searchValues()[field.key] ?? ""}
@@ -509,7 +546,7 @@ export default function OnboardingView() {
           <Show when={step() === 2}>
             <button
               type="button"
-              class="btn btn-secondary h-8 px-3 text-xs"
+              class="btn btn-secondary btn-control"
               disabled={onboardingBusy()}
               onClick={() => setStep(1)}
             >
@@ -518,7 +555,7 @@ export default function OnboardingView() {
           </Show>
           <button
             type="button"
-            class="btn btn-primary h-8 px-3 text-xs"
+            class="btn btn-primary btn-control"
             disabled={
               step() === 1
                 ? !canContinueStep1() || onboardingBusy()
@@ -548,7 +585,8 @@ function ProviderTile(props: {
       type="button"
       role="radio"
       aria-checked={props.selected}
-      class={`box-border flex h-[72px] w-[72px] flex-col items-center justify-center gap-1 rounded-md border px-1 text-center transition-colors ${
+      tabIndex={props.selected ? 0 : -1}
+      class={`box-border flex h-[72px] w-full flex-col items-center justify-center gap-1 rounded-md border px-1 text-center transition-colors ${
         props.selected
           ? "border-focus bg-accent/10 text-foreground"
           : "border-border bg-panel/40 text-muted hover:border-focus/60 hover:text-foreground"
@@ -556,10 +594,11 @@ function ProviderTile(props: {
       onClick={props.onSelect}
     >
       <span
+        aria-hidden="true"
         class="brand-logo flex h-6 w-6 shrink-0 items-center justify-center text-current"
         innerHTML={providerLogoSvg(props.kind)}
       />
-      <span class="max-w-full truncate px-0.5 text-[9px] font-medium leading-tight">
+      <span class="max-w-full text-balance text-[10px] font-medium leading-tight">
         {PROVIDER_DISPLAY_NAMES[props.kind]}
       </span>
     </button>
@@ -576,7 +615,8 @@ function SearchTile(props: {
       type="button"
       role="radio"
       aria-checked={props.selected}
-      class={`box-border flex h-[72px] w-[72px] flex-col items-center justify-center gap-1 rounded-md border px-1 text-center transition-colors ${
+      tabIndex={props.selected ? 0 : -1}
+      class={`box-border flex h-[72px] w-full flex-col items-center justify-center gap-1 rounded-md border px-1 text-center transition-colors ${
         props.selected
           ? "border-focus bg-accent/10 text-foreground"
           : "border-border bg-panel/40 text-muted hover:border-focus/60 hover:text-foreground"
@@ -584,10 +624,11 @@ function SearchTile(props: {
       onClick={props.onSelect}
     >
       <span
+        aria-hidden="true"
         class="brand-logo flex h-6 w-6 shrink-0 items-center justify-center text-current"
         innerHTML={searchLogoSvg(props.kind)}
       />
-      <span class="max-w-full truncate px-0.5 text-[9px] font-medium leading-tight">
+      <span class="max-w-full text-balance text-[10px] font-medium leading-tight">
         {SEARCH_PROVIDER_LABELS[props.kind]}
       </span>
     </button>

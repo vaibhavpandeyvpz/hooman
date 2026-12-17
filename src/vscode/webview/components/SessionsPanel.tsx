@@ -112,11 +112,12 @@ export default function SessionsPanel() {
           </button>
         </div>
         <div class="px-3 pt-2">
-          <div class="flex items-center gap-1.5 rounded-md border border-input-border bg-input px-2 py-1">
+          <div class="field-control flex items-center gap-1.5 focus-within:border-focus">
             <Search size={12} class="shrink-0 text-muted" />
             <input
               ref={searchRef}
               type="text"
+              aria-label="Search sessions"
               class="min-w-0 flex-1 border-none bg-transparent text-[12.5px] text-input-foreground outline-none placeholder:text-muted"
               placeholder="Search sessions…"
               value={query()}

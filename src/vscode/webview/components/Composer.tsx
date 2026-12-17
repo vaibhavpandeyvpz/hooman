@@ -304,8 +304,8 @@ export default function Composer() {
           onKeyDown={onKeyDown}
           onPaste={onPaste}
         />
-        <div class="flex items-center gap-1.5">
-          <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+        <div class="flex items-end gap-1">
+          <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1">
             <Show
               when={!loading()}
               fallback={
@@ -407,7 +407,8 @@ export default function Composer() {
                 {(option) => (
                   <button
                     type="button"
-                    class="flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-[11.5px] text-muted hover:bg-panel"
+                    class="flex min-h-6 items-center gap-1 rounded-md border border-border px-1.5 py-0.5 text-[11.5px] text-muted hover:bg-panel"
+                    aria-pressed={option.currentValue}
                     title={option.description ?? option.name}
                     onClick={() => {
                       if (loading()) {

@@ -19,8 +19,7 @@ import {
 import type { Entry, Store, VaultAction } from "../../src/shared/vault";
 import { onHostMessage, post } from "../lib/vscode-api";
 
-const inputClass =
-  "w-full min-w-0 rounded-md border border-input-border bg-input px-2.5 py-1.5 text-xs text-input-foreground focus:outline-1 focus:outline-focus";
+const inputClass = "field-control";
 
 export default function VaultView() {
   const [store, setStore] = createSignal<Store>("passwd");
@@ -79,16 +78,17 @@ export default function VaultView() {
   }
   return (
     <div class="flex h-full min-h-0 flex-col bg-[var(--vscode-editor-background)] text-foreground">
-      <header class="flex items-center justify-between gap-3 border-b border-border bg-background px-5 py-3">
+      <header class="flex items-center justify-between gap-3 border-b border-border bg-background px-3 py-3 sm:px-5">
         <div>
-          <h1 class="text-lg font-semibold">Hooman passwords and secrets</h1>
+          <h1 class="text-lg font-semibold leading-tight">
+            Hooman passwords and secrets
+          </h1>
           <p class="text-xs text-muted">
-            Manage credentials available to Hooman. Values stay hidden until
-            copied.
+            Values stay hidden. Copy sends them to the clipboard.
           </p>
         </div>
         <button
-          class="btn btn-ghost py-1"
+          class="btn btn-ghost btn-control border border-border"
           disabled={busy() || !!draft()}
           onClick={() => load()}
         >
@@ -96,7 +96,7 @@ export default function VaultView() {
           Refresh
         </button>
       </header>
-      <main class="scroll-thin min-h-0 flex-1 overflow-y-auto p-5">
+      <main class="scroll-thin min-h-0 flex-1 overflow-y-auto p-3 sm:p-5">
         <div class="mx-auto max-w-3xl space-y-4">
           <div class="flex gap-5 border-b border-border">
             <For each={["passwd", "secret"] as const}>
@@ -136,7 +136,7 @@ export default function VaultView() {
                   <label class="relative min-w-36 flex-1">
                     <Search
                       size={14}
-                      class="absolute left-2 top-2 text-muted"
+                      class="absolute left-2 top-1/2 -translate-y-1/2 text-muted"
                     />
                     <input
                       type="search"
@@ -152,7 +152,7 @@ export default function VaultView() {
                     />
                   </label>
                   <button
-                    class="btn btn-primary min-h-[30px] self-stretch"
+                    class="btn btn-primary btn-control"
                     disabled={busy()}
                     onClick={() => edit()}
                   >
@@ -328,14 +328,14 @@ export default function VaultView() {
                   <div class="flex gap-2">
                     <button
                       type="submit"
-                      class="btn btn-primary py-1.5"
+                      class="btn btn-primary btn-control"
                       disabled={busy()}
                     >
                       {replace() ? "Enter " + noun() + "…" : "Save changes"}
                     </button>
                     <button
                       type="button"
-                      class="btn btn-ghost"
+                      class="btn btn-ghost btn-control"
                       disabled={busy()}
                       onClick={() => {
                         setDraft(undefined);

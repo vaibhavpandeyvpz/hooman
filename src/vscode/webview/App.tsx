@@ -28,13 +28,15 @@ export default function App() {
         <div class="relative flex h-full min-h-0 flex-col">
           <TabStrip />
           <Transcript />
-          <PlanPanel />
-          <EditsPanel />
-          <QueuePanel />
-          <DownloadStrip />
-          <StatusStrip />
-          <UsageFooter />
-          <BackgroundJobsBar />
+          <div class="scroll-thin max-h-[38vh] shrink-0 overflow-y-auto">
+            <PlanPanel />
+            <EditsPanel />
+            <QueuePanel />
+            <DownloadStrip />
+            <StatusStrip />
+            <UsageFooter />
+            <BackgroundJobsBar />
+          </div>
           <Composer />
           <SessionsPanel />
           <LoadingOverlay />
