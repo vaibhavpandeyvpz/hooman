@@ -2,6 +2,12 @@
 
 All notable changes to the Hooman VS Code extension are documented in this file.
 
+## [1.68.1]
+
+- Add encrypted local password management with `hooman passwd`, plus credential search and fill tools for saved passwords and OS vault secrets.
+- Save masked `ask_user` answers directly to the OS credential vault using `secret_name`; the tool now returns a qualified secret reference instead of a temporary file path.
+- Change qualified secret references from `service--name` to `service:name`; update existing references and `ask_user` integrations accordingly.
+
 ## [1.68.0]
 
 - Replace built-in browser and desktop MCP integrations with Agent Browser and Agent Desktop CLI workflows, and remove their former configuration settings. Existing MCP-based browser and desktop workflows must migrate.
