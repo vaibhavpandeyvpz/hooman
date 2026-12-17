@@ -120,9 +120,11 @@ Use **Voice** in `hooman config` (or `/config` in chat) or the global VS Code se
 - Wait for **Listening**. A completed utterance starts a turn or steers the running one. Partial captions do not submit text. Speech can delay the next tool or browser/desktop batch step. A command already sent to an app can still finish.
 - Escape in the focused composer stops voice and cancels the current turn. Use normal approval controls for permission requests.
 
-The global `transcriptions` array follows the `llms` convention. Use a display name, reference a saved provider by name, and keep the deployment alias under `options.model`. The first model is used when none is marked as default. The separate `voice` object holds playback and screen preferences.
+The global `transcriptions` array follows the `llms` convention. Use a display name, reference a saved provider by name, and keep the deployment alias under `options.model`. The first model is used when none is marked as default. `voice.decision.provider` selects a saved provider for routing. `voice.tts.provider` selects a speech engine, and `voice.tts.connection` names its saved provider when needed. See the [voice guide](docs/src/content/docs/guides/voice.md) for tested configuration examples.
 
-Enable **Voice decisions** in global voice settings to classify confirmed transcripts in any language. Select a saved Google or OpenAI provider and its decision model. LiteLLM uses the OpenAI connection and your deployment alias. Restart voice after saving. Without a decision provider, spoken requests go to chat.
+The default is local recognition and native playback of short final replies. `voice.tts.streaming` defaults to `true` for cloud audio. For ElevenLabs, store a key with `hooman secret create elevenlabs:api-key` and set `voice.tts.provider` to `elevenlabs` without a connection. `/voice test` checks transcription alone.
+
+Enable **Voice decisions** in global voice settings to classify confirmed transcripts in any language. Select a saved Google or OpenAI provider and its decision model. LiteLLM uses the OpenAI connection and your deployment alias. Restart voice after saving. Without a decision provider, spoken requests go to chat. The following transcription example assumes a saved provider named `LiteLLM OpenAI` with the indicated deployment. Omit the second entry for local recognition alone.
 
 ```json
 {

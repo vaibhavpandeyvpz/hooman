@@ -62,7 +62,7 @@ A minimal valid `config.json` needs `name`, `providers`, and a non-empty `llms` 
 
 | Section                                                  | Covers                                                                                                                                                                                               |
 | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Voice chat](/hooman/guides/voice/#global-configuration) | `transcriptions` selects the speech model. `voice` controls spoken replies, decision routing and context sharing. Both are global only.                                                              |
+| [Voice chat](/hooman/guides/voice/#global-configuration) | `transcriptions` selects recognition. `voice.decision` enables routing. `voice.tts` selects synthesis. All are global only.                                                                          |
 | [Models](/hooman/guides/configuration/models/)           | `providers` / `llms` — credentials, model options, reasoning, and metadata overrides for cost/context tracking.                                                                                      |
 | [Search](/hooman/guides/configuration/search/)           | `search` — enabling `web_search` and picking/configuring a provider.                                                                                                                                 |
 | [Prompts](/hooman/guides/configuration/prompts/)         | `prompts` — toggling bundled harness prompt sections.                                                                                                                                                |
@@ -165,7 +165,7 @@ For app config (`config.json`):
 - plain objects are deep-merged
 - scalar values are overridden by the nearest file
 - `providers` and `llms` are merged by `name` (nearest entry with the same name replaces inherited entries)
-- Keep `voice` and `transcriptions` out of project files. Only the global config can select where microphone audio goes.
+- Keep `voice` and `transcriptions` out of project files. Choose [transcription](/hooman/guides/voice/#choose-a-transcription-model), [decisions](/hooman/guides/voice/#voice-decisions) and [spoken replies](/hooman/guides/voice/#text-to-speech) independently in global settings.
 
 For MCP config (`mcp.json`):
 

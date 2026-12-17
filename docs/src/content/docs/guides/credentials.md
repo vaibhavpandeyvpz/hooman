@@ -73,13 +73,13 @@ Run `hooman secret create openai:api-key` and enter the key at the hidden prompt
 
 In `config.json`, put the reference directly in the credential field. For example, an OpenAI provider can use `"options": {"apiKey": "${secret:openai:api-key}"}`.
 
-| Location               | Supported fields                                                                                                   |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| Model provider options | `apiKey`, `headers` values, `hfToken`, Bedrock `accessKeyId`, `secretAccessKey` and `sessionToken` where supported |
-| Web search             | Each keyed provider's `apiKey`, including LiteLLM virtual keys                                                     |
-| Voice                  | Reuses the selected provider's credentials. Direct transcription models use `apiKey` too.                          |
-| MCP stdio              | Each `env` value, for example `"TOKEN": "${secret:demo:token}"`                                                    |
-| MCP HTTP and SSE       | Each `headers` value, plus `oauth.clientId` and `oauth.clientSecret`                                               |
+| Location               | Supported fields                                                                                                                                                                                                                            |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Model provider options | `apiKey`, `headers` values, `hfToken`, Bedrock `accessKeyId`, `secretAccessKey` and `sessionToken` where supported                                                                                                                          |
+| Web search             | Each keyed provider's `apiKey`, including LiteLLM virtual keys                                                                                                                                                                              |
+| Voice                  | Saved providers supply transcription, decisions and TTS credentials. Direct OpenAI and Deepgram transcription use `options.apiKey`. ElevenLabs reads `voice.tts.secret` as a plain `service:name` reference (default `elevenlabs:api-key`). |
+| MCP stdio              | Each `env` value, for example `"TOKEN": "${secret:demo:token}"`                                                                                                                                                                             |
+| MCP HTTP and SSE       | Each `headers` value, plus `oauth.clientId` and `oauth.clientSecret`                                                                                                                                                                        |
 
 For example, after creating `demo:token`, a remote entry in `mcp.json` can combine a literal prefix with the reference.
 

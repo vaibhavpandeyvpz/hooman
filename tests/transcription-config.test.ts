@@ -1,3 +1,9 @@
+import { playbackMode } from "../src/core/voice/types.js";
+import {
+  resolveTts,
+  defaults as ttsDefaults,
+} from "../src/core/tts/settings.js";
+import { decisionModel } from "../src/core/decisions/settings.js";
 import { LlmProvider } from "../src/core/models/types.js";
 import {
   catalog,
@@ -284,30 +290,49 @@ test("voice configuration examples match the defaults and parse in global config
   const dir = await mkdtemp(join(tmpdir(), "hooman-voice-docs-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const config = new Config(join(dir, "config.json"));
-  const guide = await readFile(
-    new URL(
-      "../src/core/skills/built-in/hooman-config/voice.md",
-      import.meta.url,
-    ),
-    "utf8",
+  async function snippets(path: string, section?: string) {
+    const markdown = await readFile(new URL(path, import.meta.url), "utf8");
+    const content = section
+      ? markdown.split(section)[1]?.split("\n## ")[0]
+      : markdown;
+    assert.ok(content, path);
+    return Array.from(
+      content.matchAll(/\x60{3}json\s+([\s\S]+?)\x60{3}/g),
+      (m) => JSON.parse(m[1]!),
+    );
+  }
+  const skill = await snippets(
+    "../src/core/skills/built-in/hooman-config/voice.md",
   );
-  const examples = Array.from(guide.matchAll(/```json\s+([\s\S]+?)```/g), (m) =>
-    JSON.parse(m[1]!),
-  );
-  assert.equal(examples.length, 4);
-  assert.deepEqual(examples[0].transcriptions, config.transcriptions);
-  assert.deepEqual(config.voice, {
-    readback: true,
-    foreground: true,
-    screenshot: true,
+  const guide = await snippets("../docs/src/content/docs/guides/voice.md");
+  // The skill and public guide group settings in different orders.
+  assert.equal(guide.length, skill.length);
+  assert.deepEqual(new Set(guide), new Set(skill));
+  const voice = config.voice;
+  const native = resolveTts(voice.tts);
+  assert.deepEqual(skill[0].transcriptions, config.transcriptions);
+  assert.deepEqual(skill[0].voice, {
+    ...voice,
+    controls: voice.controls ?? false,
+    speechMode: playbackMode(voice),
+    tts: {
+      provider: native.provider,
+      model: native.model,
+      streaming: native.streaming,
+    },
   });
-  assert.deepEqual(examples[0].voice, config.voice);
+  assert.equal(voice.decision, undefined);
   const disabled = { readback: false, foreground: false, screenshot: false };
   config.update({ voice: disabled });
   assert.deepEqual(config.voice, disabled);
   config.update({
     providers: [
       ...config.providers,
+      {
+        name: "Google Cloud",
+        provider: LlmProvider.Google,
+        options: { auth: "adc", project: "fixture", location: "global" },
+      },
       {
         name: "OpenAI",
         provider: LlmProvider.OpenAI,
@@ -324,9 +349,43 @@ test("voice configuration examples match the defaults and parse in global config
       },
     ],
   });
-  for (const example of examples) {
+  const seen = new Set<string>();
+  const readme = await snippets("../README.md", "## Voice chat");
+  assert.ok(readme.length);
+  for (const example of [...skill, ...readme]) {
     config.update(example);
-    if (example.voice?.tts)
-      assert.deepEqual(config.voice.tts, example.voice.tts);
+    const saved = new Config(join(dir, "config.json"));
+    if (example.transcriptions)
+      assert.deepEqual(saved.transcriptions, example.transcriptions);
+    if (example.voice?.decision)
+      assert.deepEqual(saved.voice.decision, example.voice.decision);
+    if (example.voice?.tts) {
+      assert.deepEqual(saved.voice.tts, example.voice.tts);
+      const tts = saved.voice.tts!;
+      seen.add(tts.provider);
+      const preset = ttsDefaults[tts.provider];
+      if (tts.provider !== "litellm") assert.equal(tts.model, preset.model);
+      if (tts.provider === "elevenlabs")
+        assert.equal(tts.secret, ttsDefaults.elevenlabs.secret);
+    }
+  }
+  assert.deepEqual(seen, new Set(Object.keys(ttsDefaults)));
+  for (const path of [
+    "../src/core/skills/built-in/hooman-config/voice.md",
+    "../docs/src/content/docs/guides/voice.md",
+  ]) {
+    const text = await readFile(new URL(path, import.meta.url), "utf8");
+    for (const provider of config.providers.filter(
+      (p) => p.provider === "openai" || p.provider === "google",
+    ))
+      assert.ok(text.includes(decisionModel(provider)));
+    for (const kind of [
+      "google-cloud",
+      "gemini",
+      "bedrock",
+      "deepgram",
+      "openai",
+    ] as const)
+      assert.ok(text.includes(newTranscription(kind).options.model!), kind);
   }
 });

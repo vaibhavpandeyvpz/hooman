@@ -52,6 +52,8 @@ Use [credential references](https://vaibhavpandey.com/hooman/guides/credentials/
 
 Run **Hooman: Open settings…** and choose **Open Hooman configuration**. Under **Voice**, use **Add a model** to select Local, Google Cloud Speech, Gemini Live, OpenAI, Deepgram, Amazon Nova Sonic via Bedrock or LiteLLM. Save the configuration and run `/voice test` to check one utterance without starting a task. The default local Sherpa-ONNX Zipformer Multilingual model downloads about 259 MB on first use. Cloud models send speech to their configured service. For a saved LiteLLM provider, select its name under **Add a model**, enter the deployment alias and transport, and choose **Save and use**. Hooman stores the model in `transcriptions` alongside `llms` and reuses the provider’s URL and key.
 
+Under **Voice decisions**, select a saved provider and model to enable routing. Under **Text to speech**, choose an engine and edit the model, voice, speed or other supported options. `voice.tts.streaming` defaults to `true` and controls when cloud audio starts playing. Native speech uses the system voice by default. ElevenLabs reads the `elevenlabs:api-key` Hooman secret. Save the document and restart voice. Use `/voice on` and ask for a short reply to check playback.
+
 For Gemini chat and Live transcription, add a Google provider with a Vertex AI project ID and `adc` authentication after running `gcloud auth application-default login`. For the Gemini Developer API, enter `${secret:gemini:api-key}` in **API key**.
 
 For Deepgram or direct OpenAI, enter `${secret:deepgram:api-key}` or `${secret:openai:api-key}` in **API key**. For Nova 2.5 Sonic, select a saved Bedrock provider. Only the user transcript goes into the current chat.

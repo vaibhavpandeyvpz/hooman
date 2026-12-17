@@ -42,7 +42,7 @@ The agent SDK requires OpenAI 6 and Google Gen AI 2. The npm aliases `openai-voi
 Run from the repository root with Node 24.
 
 ```sh
-node --import tsx --test tests/decisions.test.ts tests/voice*.test.ts tests/transcription*.test.ts tests/observations.test.ts tests/google.test.ts
+node --import tsx --test tests/tts.test.ts tests/decisions.test.ts tests/voice*.test.ts tests/transcription*.test.ts tests/observations.test.ts tests/google.test.ts
 ```
 
 Start with [session and steering tests](../../../tests/voice.test.ts).
@@ -50,4 +50,6 @@ Start with [session and steering tests](../../../tests/voice.test.ts).
 [model configuration](../../../tests/transcription-config.test.ts) and
 [provider protocols](../../../tests/transcription.test.ts) have separate suites.
 
-To run the opt-in live test, set `HOOMAN_DECISION_TEST_PROVIDER` to a saved global provider name and optionally `HOOMAN_DECISION_TEST_MODEL` to its deployment alias. Run `node --import tsx --test tests/decisions.test.ts`. This sends synthetic transcripts to that provider and exercises no desktop tools.
+To run the opt-in live decision test, set `HOOMAN_DECISION_TEST_PROVIDER` to a saved global provider name and optionally `HOOMAN_DECISION_TEST_MODEL` to its deployment alias. Run `node --import tsx --test tests/decisions.test.ts`. This sends synthetic transcripts to that provider and exercises no desktop tools.
+
+For a live speech check, set `HOOMAN_TTS_TEST_PROVIDER` to a cloud engine ID and `HOOMAN_TTS_TEST_CONNECTION` to its saved provider name. Omit the connection for ElevenLabs. Optionally set `HOOMAN_TTS_TEST_MODEL` or set `HOOMAN_TTS_TEST_STREAMING=false` to check buffering. Run `node --import tsx --test tests/tts.test.ts`. This sends “Hello.” to the provider, checks the returned audio without playing it and can incur a charge. See the [voice guide](../../../docs/src/content/docs/guides/voice.md) for examples.

@@ -7,6 +7,8 @@ Examples use [OS secret references](/hooman/guides/credentials/#use-secrets-in-c
 
 Runtime provider id: `openai`. Defaults to the OpenAI Responses API.
 
+The same saved provider can serve [transcription, decisions and text to speech](/hooman/guides/voice/#how-provider-names-work). Use `openai` for direct TTS and `litellm` for a gateway with a custom `baseURL`. Select each deployment separately.
+
 ## Provider options
 
 | Field       | Type                     | Notes                                                                                                                  |

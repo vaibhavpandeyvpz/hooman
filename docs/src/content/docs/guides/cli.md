@@ -155,7 +155,7 @@ In Agent mode, ask Hooman to operate a [website](/hooman/guides/browser/) or [de
 
 In long setup and settings menus press `/` to filter and `Ctrl+U` to clear. Skill search includes descriptions. On an MCP server, press `T` outside filter mode to connect and count available tools. Testing a local server can launch its configured command. The same check is available with `hooman mcp status --test <server>`. Add `--file <path>` to select a single MCP file.
 
-Choose **Voice** to change the [speech provider and model](/hooman/guides/voice/#choose-a-transcription-model) or configure spoken replies and window sharing. Save and restart voice to apply changes.
+Choose **Voice** to choose a [transcription model](/hooman/guides/voice/#choose-a-transcription-model), optional [voice decisions](/hooman/guides/voice/#voice-decisions), [text to speech](/hooman/guides/voice/#text-to-speech) and window sharing. Save and restart voice to apply changes.
 
 Open the interactive configuration UI (same workflow as chat `/config`). Pass **`-d` / `--debug`** to dump the merged runtime `config.json` for the current working directory instead (credential-like values redacted).
 

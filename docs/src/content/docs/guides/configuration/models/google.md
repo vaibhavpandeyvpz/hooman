@@ -21,7 +21,7 @@ Normalized `maxTokens` on the LLM entry is mapped internally to the SDK's `maxOu
 
 ## Gemini Live transcription
 
-Select a saved Google provider by name in [voice settings](/hooman/guides/voice/#choose-a-transcription-model). For Vertex AI, configure Application Default Credentials and set `auth` to `adc` with a project ID. Omit `apiKey` for ADC. For the Gemini Developer API, save a key with `hooman secret create gemini:api-key` and use the provider entry below. Google Cloud Speech-to-Text V2 is a separate transcription option.
+Select a saved Google provider by name in [voice settings](/hooman/guides/voice/#choose-a-transcription-model). For Vertex AI, configure Application Default Credentials and set `auth` to `adc` with a project ID. Omit `apiKey` for ADC. For the Gemini Developer API, save a key with `hooman secret create gemini:api-key` and use the provider entry below. Google Cloud Speech-to-Text V2 is a separate transcription option. Both saved Google authentication methods support [voice decisions](/hooman/guides/voice/#voice-decisions) and [Gemini TTS](/hooman/guides/voice/#google-cloud-and-gemini). Google Cloud TTS requires a saved ADC provider.
 
 ```json
 {

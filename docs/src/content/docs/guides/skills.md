@@ -43,7 +43,7 @@ Finds earlier conversations in the current project. It compares excerpts, checks
 
 Guides changes to [Hooman configuration](/hooman/guides/configuration/) and `instructions.md`, including providers, models, reasoning, search, compaction and tool settings. Specify whether a change should apply globally or only in the current project.
 
-For [voice chat](/hooman/guides/voice/), the skill can help select a transcription provider or model, set voice decisions and explain which settings share context. Voice settings are global.
+For [voice chat](/hooman/guides/voice/), the skill can help select a transcription provider or model, configure voice decisions, set up text to speech and explain which settings share context. Voice settings are global.
 
 > Show which search provider this project uses and where that setting comes from. Leave the files unchanged.
 
