@@ -20,9 +20,13 @@ the usual skills, approval, steering and session plugins.
    checks frame freshness and adds the [voice instructions](../prompts/static/voice.md).
 4. [Ink](../../chat/voice.ts) and [ACP](../../acp/acp-agent.ts) submit a new
    prompt or queue a correction through [turn steering](../agent/turn-steering.ts).
-   Queue the correction before releasing the speech hold. The [speech coordinator](speech/coordinator.ts) accepts completed assistant text from `beforeToolsEvent` in progress mode and final replies from `agentResultEvent`. It skips deltas, reasoning, tool arguments and tool results. Progress uses a seven-second interval and at most one waiting update. Final replies replace waiting updates. Interruption invalidates callbacks and stops the [system player](audio/output.ts). Windows reuses one SAPI process until interrupted or stopped.
+   Queue the correction before releasing the speech hold. The [speech coordinator](speech/coordinator.ts) accepts completed assistant text from `beforeToolsEvent` in progress mode and final replies from `agentResultEvent`. It skips deltas, reasoning, tool arguments and tool results. Progress uses a seven-second interval and at most one waiting update. Final replies replace waiting updates. Interruption invalidates callbacks and stops the [selected player](../tts/index.ts). Windows reuses one SAPI process until interrupted or stopped.
+
+5. [TTS settings](../tts/settings.ts) supply the schema and fields for both editors. [Native playback](../tts/native.ts) selects SAPI, say or eSpeak. Cloud adapters yield mono 24 kHz PCM16. [Cloud playback](../tts/cloud.ts) applies buffering and cancellation before a separate Picovoice speaker process drains the device.
 
 ## Changing a provider
+
+The agent SDK requires OpenAI 6 and Google Gen AI 2. The npm aliases `openai-voice` and `google-genai-voice` install the official newer SDKs for Decisions and transcription intent without replacing those peer dependencies. LiteLLM live transcription uses `ws` because the gateway needs both model and intent. Revisit the aliases when Strands supports both SDK versions.
 
 - [Settings](../transcription/settings.ts) defines defaults, fields and choices
   shared by both editors. [Config](../transcription/config.ts) resolves saved

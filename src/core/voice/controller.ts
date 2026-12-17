@@ -1,3 +1,5 @@
+import { createPlayer } from "../tts/index.js";
+import { SpeechOutput } from "./audio/output.js";
 import { readControls } from "../vision/controls.js";
 import { createDecider } from "../decisions/index.js";
 import type { ChatTurnSteeringController } from "../agent/turn-steering.js";
@@ -94,6 +96,9 @@ export class VoiceController {
       ? undefined
       : new VoiceInteraction(config.voice, dispatch, {
           images,
+          speech: new SpeechOutput(
+            createPlayer(config.voice.tts, config.providers),
+          ),
           scan: async (w, signal) => {
             if (options.running() || !options.canObserveControls?.()) return [];
             return readControls(w, signal);

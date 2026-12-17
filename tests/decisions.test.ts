@@ -81,15 +81,16 @@ test("OpenAI, LiteLLM and Gemini use their own typed choice requests and only th
     const mock = t.mock.method(
       globalThis,
       "fetch",
-      async (input: string, init: RequestInit) => {
-        assert.equal(input, url);
-        assert.equal(init.redirect, "error");
-        const headers = new Headers(init.headers);
+      async (input: string | Request, init?: RequestInit) => {
+        const request = new Request(input, init);
+        assert.equal(request.url, url);
+        assert.equal(request.redirect, "error");
+        const headers = request.headers;
         assert.equal(
           headers.get(google ? "x-goog-api-key" : "Authorization"),
           google ? "fixture" : "Bearer fixture",
         );
-        const body = JSON.parse(String(init.body));
+        const body = await request.json();
         assert.equal(body.model, "deployment");
         assert.deepEqual(
           body.input,

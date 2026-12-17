@@ -1,4 +1,12 @@
 import {
+  ttsChoices,
+  ttsFields,
+  matchesTts,
+  editTts,
+  TtsSchema,
+  type Tts,
+} from "../../core/tts/settings.js";
+import {
   playbackModes,
   playbackMode,
   setPlaybackMode,
@@ -183,6 +191,64 @@ export function VoiceSettings({
             "Saved. Restart voice to apply.",
           ),
       });
+
+    const tts = settings.tts ?? TtsSchema.parse({});
+    const saveTts = (next: Tts) =>
+      updateConfig(
+        { voice: { ...settings, tts: next } },
+        "Speech saved. Restart voice to apply.",
+      );
+    const speechSection = "Text to speech";
+    for (const { label, provider, connection } of ttsChoices(
+      config.providers,
+    )) {
+      const current = matchesTts(tts, { provider, connection });
+      items.push({
+        key: "tts:" + provider + ":" + connection,
+        label,
+        section: speechSection,
+        checked: current,
+        summary:
+          provider === "native"
+            ? "Local playback"
+            : "Sends spoken text to this provider",
+        value: () => {
+          if (!current)
+            saveTts({ provider, connection, streaming: tts.streaming });
+        },
+      });
+    }
+    items.push({
+      key: "streaming",
+      section: speechSection,
+      label: "Stream speech audio",
+      checked: tts.streaming,
+      value: () => {
+        saveTts({ ...tts, streaming: !tts.streaming });
+      },
+    });
+    for (const field of ttsFields(tts)) {
+      items.push({
+        key: "tts-field:" + field.key,
+        section: speechSection,
+        label: field.label + " · " + (field.value || "Default"),
+        value: () =>
+          setPrompt({
+            title: "Text to speech · " + tts.provider,
+            label: field.label,
+            initialValue: field.value,
+            onSubmit: async (raw) => {
+              try {
+                if (saveTts(editTts(tts, field, raw))) setPrompt(null);
+              } catch {
+                setError(
+                  "Check " + field.label + ". Clear to restore the default.",
+                );
+              }
+            },
+          }),
+      });
+    }
     for (const [key, label] of [
       ["foreground", "Share foreground window details"],
       ["controls", "Share control labels for named clicks"],
@@ -290,8 +356,10 @@ export function VoiceSettings({
         if (item?.key?.startsWith("decision:"))
           return "Sends confirmed transcripts to this provider. Enter to choose the decision model.";
         if (item?.key?.startsWith("speech:"))
-          return "Use your system voice. Speak to interrupt. Headphones help reduce echo.";
+          return "Use the selected speech provider. Speak to interrupt. Headphones help reduce echo.";
         switch (item?.key) {
+          case "streaming":
+            return "Play cloud audio as it arrives when supported. Native speech plays directly.";
           case "foreground":
             return "The active app and window title can reach the model and chat history.";
           case "controls":

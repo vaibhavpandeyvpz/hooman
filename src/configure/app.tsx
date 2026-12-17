@@ -1381,14 +1381,17 @@ export function ConfigureApp({
       providers: config.providers.map((provider) =>
         provider.name === oldName ? { ...provider, name: newName } : provider,
       ),
-      ...(config.voice.decision?.provider === oldName
-        ? {
-            voice: {
-              ...config.voice,
-              decision: { ...config.voice.decision, provider: newName },
-            },
-          }
-        : {}),
+      voice: {
+        ...config.voice,
+        decision:
+          config.voice.decision?.provider === oldName
+            ? { ...config.voice.decision, provider: newName }
+            : config.voice.decision,
+        tts:
+          config.voice.tts?.connection === oldName
+            ? { ...config.voice.tts, connection: newName }
+            : config.voice.tts,
+      },
       transcriptions: config.transcriptions?.map((m) =>
         usesProvider(m, oldName) ? { ...m, provider: newName } : m,
       ),
@@ -1764,6 +1767,7 @@ export function ConfigureApp({
   const providerUsageCount = useCallback(
     (name: string): number =>
       config.llms.filter((llm) => llm.provider === name).length +
+      Number(config.voice.tts?.connection === name) +
       Number(config.voice.decision?.provider === name) +
       (config.transcriptions?.filter((m) => usesProvider(m, name)).length ?? 0),
     [config],

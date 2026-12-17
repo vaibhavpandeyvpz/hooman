@@ -1,3 +1,4 @@
+import { LlmProvider } from "../src/core/models/types.js";
 import {
   catalog,
   selectLocal,
@@ -293,7 +294,7 @@ test("voice configuration examples match the defaults and parse in global config
   const examples = Array.from(guide.matchAll(/```json\s+([\s\S]+?)```/g), (m) =>
     JSON.parse(m[1]!),
   );
-  assert.equal(examples.length, 3);
+  assert.equal(examples.length, 4);
   assert.deepEqual(examples[0].transcriptions, config.transcriptions);
   assert.deepEqual(config.voice, {
     readback: true,
@@ -308,8 +309,13 @@ test("voice configuration examples match the defaults and parse in global config
     providers: [
       ...config.providers,
       {
+        name: "OpenAI",
+        provider: LlmProvider.OpenAI,
+        options: { apiKey: "fixture" },
+      },
+      {
         name: "LiteLLM OpenAI",
-        provider: "openai",
+        provider: LlmProvider.OpenAI,
         options: {
           baseURL: "https://example.org/v1",
           apiKey: "fixture",
@@ -318,5 +324,9 @@ test("voice configuration examples match the defaults and parse in global config
       },
     ],
   });
-  for (const example of examples) config.update(example);
+  for (const example of examples) {
+    config.update(example);
+    if (example.voice?.tts)
+      assert.deepEqual(config.voice.tts, example.voice.tts);
+  }
 });

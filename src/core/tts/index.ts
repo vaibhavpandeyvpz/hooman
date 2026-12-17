@@ -1,0 +1,49 @@
+import type { Config } from "../config.js";
+import { resolveTts, validateTts, type Tts } from "./settings.js";
+import { NativePlayer } from "./native.js";
+import { CloudPlayer } from "./cloud.js";
+import type { Player, Synthesize } from "./types.js";
+
+export function synthesizer(
+  settings: Tts,
+  providers: Config["providers"],
+): Synthesize {
+  validateTts(settings, providers);
+  const t = resolveTts(settings);
+  if (t.provider === "native") throw Error("Native speech plays directly");
+  const saved = providers.find((p) => p.name === t.connection);
+  async function connect(): Promise<Synthesize> {
+    if (t.provider === "elevenlabs")
+      return (await import("./elevenlabs.js")).elevenlabs(t);
+    if (saved?.provider === "openai")
+      return (await import("./openai.js")).openai(t, saved.options);
+    if (saved?.provider === "google") {
+      const create =
+        t.provider === "google"
+          ? (await import("./google.js")).google
+          : (await import("./gemini.js")).gemini;
+      return create(t, saved.options);
+    }
+    throw Error("Missing speech provider");
+  }
+  // Keep credentials and SDK clients scoped to one listening session.
+  let ready: Promise<Synthesize> | undefined;
+  return async function* (text, signal) {
+    ready ??= connect().catch((e) => {
+      ready = undefined;
+      throw e;
+    });
+    const run = await ready;
+    signal.throwIfAborted();
+    yield* run(text, signal);
+  };
+}
+
+export function createPlayer(
+  settings: Tts | undefined,
+  providers: Config["providers"],
+): Player {
+  if (!settings || settings.provider === "native")
+    return new NativePlayer(settings);
+  return new CloudPlayer(synthesizer(settings, providers), settings.streaming);
+}

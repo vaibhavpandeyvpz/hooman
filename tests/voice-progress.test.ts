@@ -1,3 +1,4 @@
+import { NativePlayer } from "../src/core/tts/native.js";
 import {
   Agent,
   Model,
@@ -258,28 +259,31 @@ test("platform players use stdin, keep Windows warm and discard callbacks from i
         killed: boolean;
       }> = [];
       const speaker = new SpeechOutput(
-        platform,
-        (cmd, args, persistent) => {
-          const worker = {
-            cmd,
-            args,
-            events: new EventEmitter(),
-            stdin: new PassThrough(),
-            stdout: new PassThrough(),
-            killed: false,
-          };
-          workers.push(worker);
-          assert.equal(persistent, platform === "win32");
-          return Object.assign(worker.events, {
-            stdin: worker.stdin,
-            stdout: worker.stdout,
-            kill() {
-              worker.killed = true;
-              return true;
-            },
-          }) as unknown as ChildProcess;
-        },
-        () => installed,
+        new NativePlayer(
+          {},
+          platform,
+          (cmd, args, persistent) => {
+            const worker = {
+              cmd,
+              args,
+              events: new EventEmitter(),
+              stdin: new PassThrough(),
+              stdout: new PassThrough(),
+              killed: false,
+            };
+            workers.push(worker);
+            assert.equal(persistent, platform === "win32");
+            return Object.assign(worker.events, {
+              stdin: worker.stdin,
+              stdout: worker.stdout,
+              kill() {
+                worker.killed = true;
+                return true;
+              },
+            }) as unknown as ChildProcess;
+          },
+          () => installed,
+        ),
       );
       const states: boolean[] = [];
       const say = () =>

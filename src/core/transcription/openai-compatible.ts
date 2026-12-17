@@ -1,7 +1,7 @@
 import type {
   RealtimeClientEvent,
   RealtimeServerEvent,
-} from "openai/resources/realtime/realtime";
+} from "openai-voice/resources/realtime/realtime";
 import type { TranscriptionContext, TranscriptionSession } from "./types.js";
 
 function pcm24(frame: Int16Array) {
@@ -30,17 +30,26 @@ export async function realtime(
   const headers: Record<string, string> = key
     ? { Authorization: "Bearer " + key }
     : {};
-  // The SDK realtime connector requires model or callID and forces wss.
-  // Transcription needs intent=transcription and supports loopback ws proxies.
-  const { WebSocket } = await import("ws");
-  signal.throwIfAborted();
+  // LiteLLM needs both model and intent, which the SDK treats as mutually exclusive.
+  const live = proxy
+    ? undefined
+    : new (await import("openai-voice/realtime/ws")).OpenAIRealtimeWS(
+        { intent: "transcription", options: { handshakeTimeout: 10000 } },
+        { apiKey: key!, baseURL: base + "/v1" },
+      );
   const url = new URL(
     base.replace(/^http/, "ws") + "/v1/realtime?intent=transcription",
   );
-  if (proxy) url.searchParams.set("model", model);
-  const socket = new WebSocket(url, { headers, handshakeTimeout: 10000 });
+  url.searchParams.set("model", model);
+  const socket =
+    live?.socket ??
+    new (await import("ws")).WebSocket(url, {
+      headers,
+      handshakeTimeout: 10000,
+    });
   const ready = Promise.withResolvers<void>();
-  const send = (data: RealtimeClientEvent) => socket.send(JSON.stringify(data));
+  const send = (data: RealtimeClientEvent) =>
+    live ? live.send(data) : socket.send(JSON.stringify(data));
   let pending: ReturnType<typeof Promise.withResolvers<string>> | undefined,
     committed: string | undefined;
   // Gatekeeper's Gemini Live adapter returns a completion directly after
@@ -61,6 +70,7 @@ export async function realtime(
     socket.terminate();
     fail(e);
   };
+  live?.on("error", error);
   socket.on("error", error).on("close", error);
   signal.addEventListener(
     "abort",
@@ -90,10 +100,10 @@ export async function realtime(
       },
     }),
   );
-  socket.on("message", (raw) => {
+  const receive = (
+    e: RealtimeServerEvent | { type: "transcription_session.updated" },
+  ) => {
     try {
-      const e: RealtimeServerEvent | { type: "transcription_session.updated" } =
-        JSON.parse(raw.toString());
       switch (e.type) {
         case "error":
           return error();
@@ -129,7 +139,21 @@ export async function realtime(
     } catch {
       error();
     }
-  });
+  };
+  if (live) live.on("event", receive);
+  else
+    socket.on("message", (raw) => {
+      try {
+        receive(JSON.parse(raw.toString()));
+      } catch {
+        error();
+      }
+    });
+  if (signal.aborted) {
+    closed = true;
+    socket.terminate();
+    signal.throwIfAborted();
+  }
   const handshake = setTimeout(error, 15000);
   try {
     await ready.promise;

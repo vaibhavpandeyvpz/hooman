@@ -1,3 +1,4 @@
+import { validateTts } from "../../core/tts/settings";
 import { decisionProvider } from "../../core/decisions/settings";
 import {
   BedrockProviderOptionsSchema,
@@ -482,6 +483,7 @@ function configProviderUsageCount(
 ): number {
   return (
     configLlms(doc).filter((llm) => llm.provider === providerName).length +
+    Number(doc.voice?.tts?.connection === providerName) +
     Number(doc.voice?.decision?.provider === providerName) +
     (doc.transcriptions?.filter((m) => usesProvider(m, providerName)).length ??
       0)
@@ -857,6 +859,7 @@ export function saveConfigTranscriptions(
 export function saveConfigVoice(text: string, voice: VoiceSettings) {
   return updateConfigText(text, (doc) => {
     doc.voice = VoiceOptionsSchema.parse(voice);
+    validateTts(doc.voice?.tts, configProviders(doc));
     if (doc.voice.decision)
       decisionProvider(doc.voice.decision, configProviders(doc));
   });
@@ -1113,6 +1116,8 @@ export function saveConfigProvider(
         )
       : [...providers, nextEntry];
     if (originalName && originalName !== name) {
+      if (doc.voice?.tts?.connection === originalName)
+        doc.voice.tts.connection = name;
       if (doc.voice?.decision?.provider === originalName)
         doc.voice.decision.provider = name;
       if (doc.transcriptions)
@@ -1123,6 +1128,7 @@ export function saveConfigProvider(
         llm.provider === originalName ? { ...llm, provider: name } : llm,
       );
     }
+    validateTts(doc.voice?.tts, configProviders(doc));
     if (doc.voice?.decision)
       decisionProvider(doc.voice.decision, configProviders(doc));
     validateTranscriptions(doc.transcriptions, configProviders(doc));

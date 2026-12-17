@@ -1,27 +1,16 @@
-import { question } from "./routes.js";
-import { resolveCredentials } from "../secrets/config.js";
+import type { question } from "./routes.js";
+import { voiceClient } from "../voice/openai.js";
 import type { OpenAIProviderOptions } from "../models/types.js";
 
-// LiteLLM exposes the OpenAI Decisions wire format under the gateway's deployment alias.
 export async function openai(options: OpenAIProviderOptions) {
-  const { apiKey, headers, baseURL } = await resolveCredentials(options);
-  const base = (baseURL || "https://api.openai.com").replace(/\/(v1\/?)?$/, "");
-  if (!apiKey && !baseURL) throw Error("Missing OpenAI key");
+  const client = await voiceClient(options);
   return async (
     model: string,
-    { text, choices, instructions }: ReturnType<typeof question>,
+    { text, instructions, choices }: ReturnType<typeof question>,
     signal: AbortSignal,
   ) => {
-    const res = await fetch(base + "/v1/decisions", {
-      method: "POST",
-      redirect: "error",
-      signal,
-      headers: {
-        ...headers,
-        "Content-Type": "application/json",
-        ...(apiKey ? { Authorization: "Bearer " + apiKey } : {}),
-      },
-      body: JSON.stringify({
+    const data = await client.decisions.create(
+      {
         model,
         input: [{ role: "user", content: [{ type: "input_text", text }] }],
         questions: [
@@ -37,10 +26,9 @@ export async function openai(options: OpenAIProviderOptions) {
             choices: Object.keys(choices).map((value) => ({ value })),
           },
         ],
-      }),
-    });
-    if (!res.ok) throw Error("Decisions HTTP " + res.status);
-    const data = await res.json();
+      },
+      { signal },
+    );
     const answer = data.answers?.[0];
     if (
       data.answers?.length === 1 &&

@@ -72,9 +72,41 @@ Example entries for direct OpenAI and a saved proxy named `LiteLLM OpenAI`. Incl
 }
 ```
 
+## Text to speech
+
+Choose **Voice → Text to speech** in the terminal or VS Code. Restart voice after saving. The global `voice.tts` setting is independent of transcription, decisions and the chat model. Omit it to use the system voice. Cloud synthesis sends the text read aloud, including progress updates and local spoken answers, to the selected provider. Each line can incur a charge. A failure leaves the reply on screen and never sends it to another provider.
+
+Set `streaming` to `true` (default) to play cloud audio as it arrives. Set it to `false` to wait for the complete audio for each line. Both modes speak completed assistant text. Native engines play directly. Speaking interrupts playback in either mode.
+
+| `provider`   | `connection`                     | Default model and voice                                                     | Other options                                                                                                                                   |
+| ------------ | -------------------------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `native`     | Omit                             | `system` and OS default                                                     | Optional installed SAPI description, macOS voice name or eSpeak voice code. Approximate speed 0.5–2.                                            |
+| `openai`     | Saved OpenAI name                | `gpt-4o-mini-tts`, `alloy`                                                  | Speed 0.25–4. Use `instructions` on models that support them.                                                                                   |
+| `litellm`    | Saved OpenAI gateway name        | Set `model` to the speech deployment alias and `voice` to a supported voice | Requires OpenAI-compatible PCM output. Speed and instructions depend on the deployment.                                                         |
+| `google`     | Saved Google ADC name            | `Chirp3-HD`, `Kore`                                                         | Set `language` (default `en-US`) and speed 0.5–2. For `en-US-Neural2-F`, use model `Neural2` and voice `F`. Only Chirp3-HD streams here.        |
+| `gemini`     | Saved Google API key or ADC name | `gemini-3.8-flash-tts`, `Kore`                                              | Describe pacing or tone in `instructions`.                                                                                                      |
+| `elevenlabs` | Omit                             | `eleven_flash_v2_5`, voice ID `JBFqnCBsd6RMkjVDRZzb`                        | Speed 0.7–1.2. Optional `stability`, `similarityBoost` and `style` from 0 to 1. `secret` defaults to the Hooman reference `elevenlabs:api-key`. |
+
+For example, merge this setting into the existing global voice configuration, replacing the connection name with your saved provider's name.
+
+```json
+{
+  "voice": {
+    "tts": {
+      "provider": "openai",
+      "connection": "OpenAI",
+      "model": "gpt-4o-mini-tts",
+      "voice": "coral",
+      "speed": 1.1,
+      "streaming": true
+    }
+  }
+}
+```
+
 ## Voice behavior
 
-`readback` enables system speech. `speechMode` defaults to `"final"` for short final replies. Choose `"progress"` for occasional spoken updates and final replies during voice tasks. With `readback: false`, both modes stay silent. `foreground` shares the foreground app and window title. `screenshot` samples the focused window during voice and can send a screenshot with a request to a vision-capable model. Titles and images may enter chat history. All three default to `true` during voice chat. Preserve explicit `false` values unless the user requests a change.
+`readback` enables spoken replies. `speechMode` defaults to `"final"` for short final replies. Choose `"progress"` for occasional spoken updates and final replies during voice tasks. With `readback: false`, both modes stay silent. `foreground` shares the foreground app and window title. `screenshot` samples the focused window during voice and can send a screenshot with a request to a vision-capable model. Titles and images may enter chat history. All three default to `true` during voice chat. Preserve explicit `false` values unless the user requests a change.
 
 ## Voice decisions
 

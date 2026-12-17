@@ -59,7 +59,18 @@ export function createDecider(
     const run = await ready;
     signal.throwIfAborted();
     return parseAnswer(
-      await run(settings.model, question(text, controls), signal),
+      await run(settings.model, question(text, controls), signal).catch(
+        (e: unknown) => {
+          signal.throwIfAborted();
+          const status =
+            e instanceof Error && "status" in e ? e.status : undefined;
+          throw Error(
+            typeof status === "number"
+              ? "Decisions HTTP " + status
+              : "Decision request failed",
+          );
+        },
+      ),
       minimum,
       controls,
     );

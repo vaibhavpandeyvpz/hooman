@@ -1,3 +1,4 @@
+import { validateTts } from "./tts/settings.js";
 import { decisionProvider } from "./decisions/settings.js";
 import { resolveVoiceSettings, VoiceOptionsSchema } from "./voice/types.js";
 import { TranscriptionSchema } from "./transcription/types.js";
@@ -141,6 +142,15 @@ const ConfigSchema = z
           path: ["llms"],
         });
       }
+    }
+    try {
+      validateTts(input.voice?.tts, input.providers);
+    } catch (e) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["voice", "tts"],
+        message: (e as Error).message,
+      });
     }
     if (input.voice?.decision)
       try {

@@ -1,4 +1,12 @@
 import {
+  ttsChoices,
+  ttsFields,
+  matchesTts,
+  editTts,
+  TtsSchema,
+  type Tts,
+} from "../../../core/tts/settings";
+import {
   supportsDecisions,
   decisionModel,
 } from "../../../core/decisions/settings";
@@ -46,6 +54,16 @@ export function VoiceSettingsPanel(props: {
   models: Transcription[];
   providers: ConfigProviderEntryState[];
 }) {
+  const tts = () => props.value.tts ?? TtsSchema.parse({});
+  const choices = () => ttsChoices(props.providers);
+  const [ttsError, setTtsError] = createSignal("");
+  function saveTts(next: Tts) {
+    setTtsError("");
+    sendConfigEditorAction({
+      type: "saveVoice",
+      voice: { ...props.value, tts: next },
+    });
+  }
   const [removing, setRemoving] = createSignal(false);
   const [draft, setDraft] = createSignal<ResolvedTranscription>();
   const [original, setOriginal] = createSignal<string>();
@@ -214,6 +232,73 @@ export function VoiceSettingsPanel(props: {
           </p>
         </div>
       </Section>
+
+      <Section
+        title="Text to speech"
+        icon={<AudioLines size={15} class="text-accent" />}
+      >
+        <div class="grid gap-2">
+          <Field label="Speech provider">
+            <select
+              class={inputClass}
+              aria-label="Speech provider"
+              value={String(choices().findIndex((c) => matchesTts(tts(), c)))}
+              onChange={(e) => {
+                const choice = choices()[Number(e.currentTarget.value)];
+                if (choice)
+                  saveTts({
+                    provider: choice.provider,
+                    connection: choice.connection,
+                    streaming: tts().streaming,
+                  });
+              }}
+            >
+              <For each={choices()}>
+                {(choice, i) => <option value={i()}>{choice.label}</option>}
+              </For>
+            </select>
+          </Field>
+          <p class="text-[11px] leading-4 text-muted">
+            Cloud providers receive the text read aloud. Changing provider
+            resets model and voice options. Restart voice to apply.
+          </p>
+          <ToggleRow
+            label="Stream speech audio"
+            checked={tts().streaming}
+            description="Play cloud audio as it arrives when supported. Native speech plays directly."
+            onChange={(streaming) => saveTts({ ...tts(), streaming })}
+          />
+          <For each={ttsFields(tts())}>
+            {(field) => (
+              <Field label={field.label}>
+                <input
+                  aria-label={field.label}
+                  class={inputClass}
+                  value={field.value}
+                  placeholder="Default"
+                  type={field.numeric ? "number" : "text"}
+                  step={field.numeric ? "any" : undefined}
+                  onChange={(e) => {
+                    try {
+                      saveTts(editTts(tts(), field, e.currentTarget.value));
+                    } catch {
+                      setTtsError(
+                        "Check " +
+                          field.label +
+                          ". Clear to restore the default.",
+                      );
+                      e.currentTarget.value = field.value;
+                    }
+                  }}
+                />
+              </Field>
+            )}
+          </For>
+          <Show when={ttsError()}>
+            <p class="text-warning">{ttsError()}</p>
+          </Show>
+        </div>
+      </Section>
       <Section title="Voice" icon={<Mic size={15} class="text-accent" />}>
         <Field label="Spoken replies">
           <select
@@ -237,8 +322,8 @@ export function VoiceSettingsPanel(props: {
           </select>
         </Field>
         <p class="mt-1 text-[11px] leading-4 text-muted">
-          Use the system voice for short replies and optional updates during
-          tasks. Speak to interrupt. Restart voice after saving.
+          Use the selected speech provider for short replies and optional
+          updates during tasks. Speak to interrupt. Restart voice after saving.
         </p>
         <div class="divide-y divide-border">
           <For

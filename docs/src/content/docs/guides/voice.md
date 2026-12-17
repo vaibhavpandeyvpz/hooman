@@ -114,15 +114,47 @@ Enable **Share control labels for named clicks** (`voice.controls`, off by defau
 
 Use the mic button or `/voice off` to stop listening independently of the model.
 
+## Text to speech
+
+Choose **Voice → Text to speech** in the terminal or VS Code. Restart voice after saving. The global `voice.tts` setting is independent of transcription, decisions and the chat model. Omit it to use the system voice. Cloud synthesis sends the text read aloud, including progress updates and local spoken answers, to the selected provider. Each line can incur a charge. A failure leaves the reply on screen and never sends it to another provider.
+
+Set `streaming` to `true` (default) to play cloud audio as it arrives. Set it to `false` to wait for the complete audio for each line. Both modes speak completed assistant text. Native engines play directly. Speaking interrupts playback in either mode.
+
+| `provider`   | `connection`                     | Default model and voice                                                     | Other options                                                                                                                                   |
+| ------------ | -------------------------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `native`     | Omit                             | `system` and OS default                                                     | Optional installed SAPI description, macOS voice name or eSpeak voice code. Approximate speed 0.5–2.                                            |
+| `openai`     | Saved OpenAI name                | `gpt-4o-mini-tts`, `alloy`                                                  | Speed 0.25–4. Use `instructions` on models that support them.                                                                                   |
+| `litellm`    | Saved OpenAI gateway name        | Set `model` to the speech deployment alias and `voice` to a supported voice | Requires OpenAI-compatible PCM output. Speed and instructions depend on the deployment.                                                         |
+| `google`     | Saved Google ADC name            | `Chirp3-HD`, `Kore`                                                         | Set `language` (default `en-US`) and speed 0.5–2. For `en-US-Neural2-F`, use model `Neural2` and voice `F`. Only Chirp3-HD streams here.        |
+| `gemini`     | Saved Google API key or ADC name | `gemini-3.8-flash-tts`, `Kore`                                              | Describe pacing or tone in `instructions`.                                                                                                      |
+| `elevenlabs` | Omit                             | `eleven_flash_v2_5`, voice ID `JBFqnCBsd6RMkjVDRZzb`                        | Speed 0.7–1.2. Optional `stability`, `similarityBoost` and `style` from 0 to 1. `secret` defaults to the Hooman reference `elevenlabs:api-key`. |
+
+For example, merge this setting into the existing global voice configuration, replacing the connection name with your saved provider's name.
+
+```json
+{
+  "voice": {
+    "tts": {
+      "provider": "openai",
+      "connection": "OpenAI",
+      "model": "gpt-4o-mini-tts",
+      "voice": "coral",
+      "speed": 1.1,
+      "streaming": true
+    }
+  }
+}
+```
+
 ## Privacy and playback
 
 Local recognition keeps microphone audio on your device. Submitted transcripts enter chat history and go to the configured chat model, which may be remote. All three options below are enabled by default during voice chat. Set any option to `false` to disable it.
 
-- **Spoken replies** uses Windows SAPI, macOS `say`, or Linux `espeak-ng` or `espeak`. Choose **Off**, **Final replies only** (default), or **Progress and final replies**. Set `voice.readback` to `false` for silence. With readback on, set `voice.speechMode` to `"progress"` for brief updates during voice tasks or `"final"` for final replies only. Restart voice after saving. Speak to interrupt playback. Headphones help reduce echo and keep replies private.
+- **Spoken replies** defaults to native playback through Windows SAPI, macOS `say`, or Linux `espeak-ng` or `espeak`. Select **Text to speech** to configure voice, speed and streaming (on by default) or choose OpenAI, LiteLLM, Google Cloud, Gemini or ElevenLabs. Cloud providers receive the spoken text. Choose **Off**, **Final replies only** (default), or **Progress and final replies**. Set `voice.readback` to `false` for silence. With readback on, set `voice.speechMode` to `"progress"` for brief updates during voice tasks or `"final"` for final replies only. Restart voice after saving. Speak to interrupt playback. Headphones help reduce echo and keep replies private.
 - **Share foreground window details** (`foreground`) lets the chat model receive app names and window titles. This option alone captures no images.
 - **Share screenshots** (`screenshot`) continuously samples the focused window and can send a recent image to an image-capable chat model. When a usable image is unavailable, the request continues as text.
 
-In progress mode, Hooman speaks short assistant updates when the model provides them before tool calls, at most once every seven seconds. A final reply replaces any waiting update. Quick desktop actions stay quiet. No extra inference or speech API is required. Typed requests stay silent.
+In progress mode, Hooman speaks short assistant updates when the model provides them before tool calls, at most once every seven seconds. A final reply replaces any waiting update. Quick desktop actions stay quiet. Native playback requires no extra API calls. Typed requests stay silent.
 
 Window titles and images can enter chat history. Stop listening before opening sensitive content.
 

@@ -1,3 +1,4 @@
+import { supportsOpenAiVoice } from "../voice/provider.js";
 import { z } from "zod";
 
 export const DecisionSchema = z.strictObject({
@@ -16,19 +17,7 @@ export function supportsDecisions(p: Provider) {
       );
     return true;
   }
-  if (p.provider !== "openai") return false;
-  if (!("baseURL" in p.options) || !p.options.baseURL) return true;
-  const u = URL.parse(String(p.options.baseURL));
-  return (
-    !!u &&
-    !u.username &&
-    !u.password &&
-    !u.search &&
-    !u.hash &&
-    (u.protocol === "https:" ||
-      (u.protocol === "http:" &&
-        ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname)))
-  );
+  return supportsOpenAiVoice(p);
 }
 export function decisionModel(p: Provider) {
   return p.provider === "google" ? "gemini-decision-2" : "gpt-6-luna";

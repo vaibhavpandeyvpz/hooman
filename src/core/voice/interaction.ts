@@ -140,6 +140,10 @@ export class VoiceInteraction {
           ? "progress speech on"
           : "readback on"
         : "",
+      this.settings.readback &&
+        this.settings.tts &&
+        this.settings.tts.provider !== "native" &&
+        "speech · " + this.settings.tts.provider,
       this.settings.foreground ? "foreground on" : "",
       this.scan && "controls on",
       this.settings.decision &&

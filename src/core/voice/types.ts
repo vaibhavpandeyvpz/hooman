@@ -1,7 +1,9 @@
+import { TtsSchema } from "../tts/settings.js";
 import { DecisionSchema } from "../decisions/settings.js";
 import { z } from "zod";
 
 const VoiceSchema = z.strictObject({
+  tts: TtsSchema.optional(),
   decision: DecisionSchema.optional(),
   controls: z.boolean().optional(),
   readback: z.boolean().optional(),

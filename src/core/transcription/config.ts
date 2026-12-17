@@ -1,3 +1,4 @@
+import { supportsOpenAiVoice } from "../voice/provider.js";
 import { localModel } from "./local/catalog.js";
 import {
   builtins,
@@ -26,20 +27,7 @@ export function supportsTranscription(provider: Provider) {
   if (builtins.some((k) => k !== "openai" && k === provider.name)) return false;
   if (provider.provider === "bedrock" || provider.provider === "google")
     return true;
-  if (provider.provider !== "openai") return false;
-  if (!("baseURL" in provider.options) || !provider.options.baseURL)
-    return true;
-  const url =
-    typeof provider.options.baseURL === "string"
-      ? URL.parse(provider.options.baseURL)
-      : null;
-  if (!url || url.username || url.password || url.search || url.hash)
-    return false;
-  return (
-    url.protocol === "https:" ||
-    (url.protocol === "http:" &&
-      ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname))
-  );
+  return supportsOpenAiVoice(provider);
 }
 export function forProvider(provider: Provider): ResolvedTranscription {
   if (!supportsTranscription(provider))
