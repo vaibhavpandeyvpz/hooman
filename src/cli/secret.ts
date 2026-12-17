@@ -4,12 +4,12 @@ import { secretParts, secretReferences } from "../core/secrets/reference.js";
 import { readSecretInput } from "../core/utils/secret-input.js";
 
 function parseReference(reference: string) {
-  const parts = reference.includes("--")
-    ? reference.split("--")
+  const parts = reference.includes(":")
+    ? reference.split(":")
     : ["secret", reference];
   const parsed = secretParts.safeParse(parts);
   if (!parsed.success)
-    throw new SecretError("Use a non-reserved name or service--name.");
+    throw new SecretError("Use a non-reserved name or service:name.");
   return parsed.data;
 }
 
@@ -19,7 +19,7 @@ export function registerSecrets(program: Command, service = secrets) {
     .description("Manage secrets in the OS credential store")
     .addHelpText(
       "after",
-      "\nUse service--name or a bare name for the default secret service.",
+      "\nUse service:name or a bare name for the default secret service.",
     );
 
   async function run(action: () => Promise<void>) {

@@ -55,15 +55,15 @@ test("masked answers are reusable native credentials", async (t) => {
     );
   for (const invalid of [
     "",
-    "--work",
-    "github--",
-    "github--work",
-    "github-work--extra",
+    ":work",
+    "github:",
+    "github:work",
+    "github-work:extra",
   ]) {
     await assert.rejects(ask(invalid));
   }
   const name = "github-work";
-  const qualified = "ask_user--github-work";
+  const qualified = "ask_user:github-work";
   assert.deepEqual(await ask(name), {
     status: "answered",
     secret_name: qualified,
@@ -71,7 +71,7 @@ test("masked answers are reusable native credentials", async (t) => {
   assert.equal(saved.get(name), sample);
   assert.deepEqual(await ask("github_token"), {
     status: "answered",
-    secret_name: "ask_user--github_token",
+    secret_name: "ask_user:github_token",
   });
   assert.equal(saved.get("github_token"), sample);
   assert.equal((await secrets.get("ask_user", name))?.toString(), sample);
@@ -93,10 +93,11 @@ test("masked answers are reusable native credentials", async (t) => {
   };
   for (const invalid of [
     name,
-    "--name",
-    "service--",
-    "service--name--extra",
-    "crypt--encryption_key",
+    ":name",
+    "service:",
+    "service:name:extra",
+    "ask_user--work",
+    "crypt:encryption_key",
   ]) {
     await assert.rejects(
       createFillCredentialTool().invoke(
@@ -147,7 +148,7 @@ test("the secret service and fill tools accept other services", async (t) => {
   ]);
   await createFillCredentialTool().invoke({
     source_type: "secret",
-    source: "another_service--work",
+    source: "another_service:work",
     target_type: "desktop_app",
     target: "@s123:e1",
   });
@@ -182,14 +183,14 @@ test("injected secret backends validate names, respect cancellation, and return 
   const saved = new Map<string, string>();
   const service = new SecretService({
     async get(namespace, name) {
-      return saved.get(namespace + "--" + name) ?? null;
+      return saved.get(namespace + ":" + name) ?? null;
     },
     async set(namespace, name, value) {
-      saved.set(namespace + "--" + name, value);
+      saved.set(namespace + ":" + name, value);
     },
   });
-  await assert.rejects(service.set("bad--name", "work", sample));
-  await assert.rejects(service.get("example", "bad--name"));
+  await assert.rejects(service.set("bad:name", "work", sample));
+  await assert.rejects(service.get("example", "bad:name"));
   await assert.rejects(
     service.set("example", "work", sample, AbortSignal.abort()),
     { name: "AbortError" },

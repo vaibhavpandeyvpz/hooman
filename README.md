@@ -81,13 +81,13 @@ Release tags publish `latest`, the full version, and major/minor tags; the curre
 
 ## OS secrets
 
-Use `hooman secret` to manage values in Hooman’s OS credential store. A bare name such as `github_token` means `secret--github_token`. Use a qualified `service--name` to access another service’s entries, including those saved through masked prompts.
+Use `hooman secret` to manage values in Hooman’s OS credential store. A bare name such as `github_token` means `secret:github_token`. Use a qualified `service:name` to access another service’s entries, including those saved through masked prompts.
 
 ```bash
 hooman secret create github_token
 hooman secret list
 hooman secret search github
-hooman secret get secret--github_token
+hooman secret get secret:github_token
 hooman secret update github_token
 hooman secret delete github_token
 ```
@@ -134,7 +134,7 @@ Library users can call `await PasswordService.open()` for Prisma with SQLite or 
 - **MCP:** `stdio`, `streamable-http`, `sse` with OAuth (DCR + CIMD), lazy tool discovery, and `hooman daemon` channels — see [MCP](https://vaibhavpandey.com/hooman/guides/mcp/)
 - **Skills:** bundled built-ins (including `hooman-design`), `~/.hooman/skills`, and project-local `.hooman/skills` — see [Skills](https://vaibhavpandey.com/hooman/guides/skills/)
 - **Tools:** filesystem (respects `.gitignore`), ripgrep `grep`, background shell (`run_in_background` / `shell_output` / `shell_stop`), `ask_user`, and read-only `launch_subagent` kinds — see [Tools](https://vaibhavpandey.com/hooman/guides/tools/)
-- **Masked credentials:** Hooman uses [creditcrypt](https://github.com/vaibhavpandeyvpz/credicrypt) to store masked answers in Windows Credential Manager, macOS Keychain, or Linux Secret Service (requires a D-Bus session and an unlocked provider). Pass `secret_name` to `ask_user` to save or replace a credential. For example, `github_token` is saved under service `ask_user` and returned as `ask_user--github_token`. Pass that full name as `source` to `fill_credential` with `source_type` set to `secret` across sessions. Names are visible in tool history. Delete the entry under `creditcrypt--hooman` in your system credential manager to revoke it. If the vault is unavailable, masked input fails without writing a file.
+- **Masked credentials:** Hooman uses [creditcrypt](https://github.com/vaibhavpandeyvpz/credicrypt) to store masked answers in Windows Credential Manager, macOS Keychain, or Linux Secret Service (requires a D-Bus session and an unlocked provider). Pass `secret_name` to `ask_user` to save or replace a credential. For example, `github_token` is saved under service `ask_user` and returned as `ask_user:github_token`. Pass that full name as `source` to `fill_credential` with `source_type` set to `secret` across sessions. Names are visible in tool history. Run `hooman secret delete ask_user:github_token` to revoke it. The corresponding native vault key is `hooman:ask_user:github_token`. Colons are reserved in service and secret names. If the vault is unavailable, masked input fails without writing a file.
 - **Desktop notifications:** Local interactive `hooman chat` and `hooman exec` runs send branded alerts for questions, approvals, and completed turns. Use `hooman chat --quiet` or `hooman exec --quiet "prompt"` to disable only the alerts. Redirected, CI, and SSH runs stay quiet. VS Code uses the same core sender, only when its window is unfocused. On macOS 13+, Hooman downloads and caches a pinned, verified copy of Alerter in the background on the first alert eligible for **Show**. Alerter uses the Hooman icon and offers **Show**, **Review approval**, or **Answer in Hooman**. These actions bring VS Code or a recognized terminal app to the front; replies and approvals stay in Hooman. If Alerter is unavailable, Hooman falls back to an informational alert. Windows and Linux use `node-notifier` when available, with native fallbacks.
 - **VS Code:** native chat panel with Mermaid, plan checklists, Changes keep/undo, fork/copy, turn revert, and background-terminals strip — see [VS Code](https://vaibhavpandey.com/hooman/guides/vscode/)
 

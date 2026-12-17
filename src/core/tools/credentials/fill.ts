@@ -26,7 +26,7 @@ const inputSchema = z
       .string()
       .min(1)
       .describe(
-        "Exact source returned by search_credentials or qualified service--name from the OS vault. Never pass a literal credential.",
+        "Exact source returned by search_credentials or qualified service:name from the OS vault. Never pass a literal credential.",
       ),
     field: z
       .enum(["username", "password"])
@@ -53,12 +53,12 @@ const inputSchema = z
   .refine(
     (input) =>
       input.source_type === "secret"
-        ? secretParts.safeParse(input.source.split("--")).success
+        ? secretParts.safeParse(input.source.split(":")).success
         : !!input.source.trim() && !/[\p{Cc}]/u.test(input.source),
     {
       path: ["source"],
       message:
-        "Expected a saved password name or a qualified service--name for secrets.",
+        "Expected a saved password name or a qualified service:name for secrets.",
     },
   )
   .refine(
@@ -85,7 +85,7 @@ async function readCredential({
   field,
 }: z.infer<typeof inputSchema>) {
   if (source_type === "secret")
-    return secrets.get(...secretParts.parse(source.split("--")));
+    return secrets.get(...secretParts.parse(source.split(":")));
   if (!field) return undefined;
   const service = await PasswordService.open();
   try {

@@ -6,8 +6,8 @@ export const secretNameSchema = z
   .trim()
   .min(1)
   .refine(
-    (name) => !/^-|-$|--|[*\p{Cc}]/u.test(name),
-    "Use a plain name without double hyphens, leading or trailing hyphens, asterisks or control characters.",
+    (name) => !/[:*\p{Cc}]/u.test(name),
+    "Use a plain name without colons, asterisks or control characters.",
   )
   .describe(
     "Non-sensitive vault name, e.g. github_token. Never include the value.",
@@ -45,7 +45,7 @@ export class SecretService {
   async search(query: string) {
     const needle = query.toLowerCase();
     return (await this.list()).filter(({ service, name }) =>
-      (service + "--" + name).toLowerCase().includes(needle),
+      (service + ":" + name).toLowerCase().includes(needle),
     );
   }
 

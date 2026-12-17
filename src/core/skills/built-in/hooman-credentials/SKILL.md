@@ -23,7 +23,7 @@ Use `fill_credential` with `source_type` set to `password` and the exact matchin
 ## When you must ask for a secret
 
 - Confirm there is a safe transfer path before requesting the value. Call `ask_user` with a non-sensitive `secret_name` such as `github_token` and omit `options`. Ask for one value at a time and identify the account or setting and the intended destination. Never ask for the value in chat or an ordinary question.
-- Pass the full returned `secret_name` (for example, `ask_user--github_token`) unchanged as `source` to `fill_credential` with `source_type` set to `secret`. Omit `field`. Hooman stores the answer in the OS credential vault. Reuse the same name across sessions for the verified account and destination. Never guess names or overwrite a saved credential without authorization.
+- Pass the full returned `secret_name` (for example, `ask_user:github_token`) unchanged as `source` to `fill_credential` with `source_type` set to `secret`. Omit `field`. Hooman stores the answer in the OS credential vault. Reuse the same name across sessions for the verified account and destination. Never guess names or overwrite a saved credential without authorization.
 - Never pass the name to a shell, file tool, or external service. If masked input or the vault is unavailable, the named entry is missing, or the destination lacks a safe fill tool, offer direct entry. Continue only with independent work until the credential-dependent step is unblocked.
 
 ## Sign in with Agent Browser's Auth Vault

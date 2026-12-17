@@ -24,12 +24,12 @@ function run(args: string[], expected = "", failure?: RegExp) {
 
 test("secret commands use qualified names and reveal values only on get", () => {
   run(["create", "new"]);
-  run(["list"], "ask_user--work\nsecret--token\n");
-  run(["search", "USER--WO"], "ask_user--work\n");
+  run(["list"], "ask_user:work\nsecret:token\n");
+  run(["search", "USER:WO"], "ask_user:work\n");
   run(["search", "masked"]);
   run(["get", "token"], "initial value");
-  run(["update", "ask_user--work"]);
-  run(["delete", "secret--token"]);
+  run(["update", "ask_user:work"]);
+  run(["delete", "secret:token"]);
   run(["create", "token"], "", /already exists/);
   for (const command of ["update", "get", "delete"])
     run([command, "missing"], "", /not found/);
@@ -39,5 +39,5 @@ test("secret commands use qualified names and reveal values only on get", () => 
 test("secret commands exclude the encryption key", () => {
   run(["search", "crypt"]);
   for (const command of ["create", "get", "update", "delete"])
-    run([command, "crypt--encryption_key"], "", /non-reserved/);
+    run([command, "crypt:encryption_key"], "", /non-reserved/);
 });

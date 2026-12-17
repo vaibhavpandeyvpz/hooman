@@ -82,7 +82,7 @@ export function createAskUserTools() {
     tool({
       name: ASK_USER_TOOL_NAME,
       description:
-        "Ask one question and wait for the user's answer. Use 2–6 choices for ordinary questions. For credentials, supply secret_name and omit options. Masked input saves or replaces the named vault entry and returns secret_name as ask_user--<name> along with the status.",
+        "Ask one question and wait for the user's answer. Use 2–6 choices for ordinary questions. For credentials, supply secret_name and omit options. Masked input saves or replaces the named vault entry and returns secret_name as ask_user:<name> along with the status.",
       inputSchema: z.strictObject({
         question: z
           .string()
@@ -153,7 +153,7 @@ export function createAskUserTools() {
             );
             return toJsonValue({
               status: "answered",
-              secret_name: `${ASK_USER_TOOL_NAME}--${input.secret_name}`,
+              secret_name: `${ASK_USER_TOOL_NAME}:${input.secret_name}`,
             });
           } catch {
             return toJsonValue({

@@ -10,6 +10,6 @@ export const secretParts = z
 export function secretReferences(entries: { service: string; name: string }[]) {
   return entries.flatMap(({ service, name }) => {
     const parts = secretParts.safeParse([service, name]);
-    return parts.success ? [parts.data.join("--")] : [];
+    return parts.success ? [parts.data.join(":")] : [];
   });
 }

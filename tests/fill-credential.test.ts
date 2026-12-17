@@ -100,7 +100,7 @@ if (args.join(' ') === 'session list') {
     const tool = createFillCredentialTool({ desktop: fillDesktopCredential });
     const args = {
       source_type: "secret",
-      source: "test--fixture",
+      source: "test:fixture",
       target_type: "desktop_app",
       target: "@s123:e1",
     };
@@ -166,7 +166,7 @@ test("the desktop credential tool follows standard YOLO approval behavior", asyn
       toolUseId: "fill_credential",
       input: {
         source_type: "secret",
-        source: "test--fixture",
+        source: "test:fixture",
         target_type: "desktop_app",
         target: "@s123:e1",
       },
@@ -190,7 +190,7 @@ test("fill_credential validates target and secret arguments before reading and r
   const tool = createFillCredentialTool({ browser: fill, desktop: fill });
   const input = {
     source_type: "secret",
-    source: "ask_user--work",
+    source: "ask_user:work",
     target_type: "browser",
     target: "#token",
   };
@@ -198,7 +198,7 @@ test("fill_credential validates target and secret arguments before reading and r
     { field: "username" },
     { field: "password" },
     { action: "type" },
-    { source: "crypt--encryption_key" },
+    { source: "crypt:encryption_key" },
     { source_type: "command" },
     { target_type: "desktop_app" },
     { target_type: "desktop" },

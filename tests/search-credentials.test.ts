@@ -35,7 +35,7 @@ test("credential search returns fill references and applies one limit across sto
     await assert.rejects(tool.invoke(input));
   assert.equal(open.mock.callCount(), 0);
   assert.equal(list.mock.callCount(), 0);
-  const secret = { source_type: "secret", source: "ask_user--Work-token" };
+  const secret = { source_type: "secret", source: "ask_user:Work-token" };
   const password = { source_type: "password", source: "Work" };
   assert.deepEqual(
     await tool.invoke({ query: " WORK ", source_type: "secret" }),
@@ -72,7 +72,7 @@ test("credential search preserves partial results and hides storage failures", a
   ]);
   const tool = createCredentialSearchTool();
   assert.deepEqual(await tool.invoke({ query: "token" }), {
-    matches: [{ source_type: "secret", source: "secret--token" }],
+    matches: [{ source_type: "secret", source: "secret:token" }],
     totalMatches: 1,
     unavailable: ["password"],
   });
