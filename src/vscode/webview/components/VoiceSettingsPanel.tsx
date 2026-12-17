@@ -208,22 +208,22 @@ export function VoiceSettingsPanel(props: {
           )}
         </Show>
         <ToggleRow
-          label="Read short replies aloud (use headphones)"
-          checked={!!props.value.spokenReplies}
-          onChange={(spokenReplies) =>
+          label="Readback · Read short replies aloud (use headphones)"
+          checked={!!props.value.readback}
+          onChange={(readback) =>
             sendConfigEditorAction({
               type: "saveVoice",
-              voice: { ...props.value, spokenReplies },
+              voice: { ...props.value, readback },
             })
           }
         />
         <ToggleRow
-          label="Share foreground app and window title with the chat model"
-          checked={!!props.value.windowContext}
-          onChange={(windowContext) =>
+          label="Foreground · Share the active app and window title with the chat model"
+          checked={!!props.value.foreground}
+          onChange={(foreground) =>
             sendConfigEditorAction({
               type: "saveVoice",
-              voice: { ...props.value, windowContext },
+              voice: { ...props.value, foreground },
             })
           }
         />
@@ -232,12 +232,12 @@ export function VoiceSettingsPanel(props: {
           appear in chat history. No screenshots are captured by this setting.
         </p>
         <ToggleRow
-          label="Continuously sample the focused window during voice"
-          checked={!!props.value.screenContext}
-          onChange={(screenContext) =>
+          label="Screenshot · Continuously sample the focused window during voice"
+          checked={!!props.value.screenshot}
+          onChange={(screenshot) =>
             sendConfigEditorAction({
               type: "saveVoice",
-              voice: { ...props.value, screenContext },
+              voice: { ...props.value, screenshot },
             })
           }
         />

@@ -120,11 +120,17 @@ export function VoiceSettings({
     items.push({ label: "Discard changes", value: back });
   } else {
     for (const [key, label] of [
-      ["spokenReplies", "Read short replies aloud (headphones recommended)"],
-      ["windowContext", "Share foreground app and title with chat model"],
       [
-        "screenContext",
-        "Continuously sample focused window • send screenshots to chat model and history",
+        "readback",
+        "Readback · Read short replies aloud (headphones recommended)",
+      ],
+      [
+        "foreground",
+        "Foreground · Share the active app and title with chat model",
+      ],
+      [
+        "screenshot",
+        "Screenshot · Continuously sample focused window • send screenshots to chat model and history",
       ],
     ] as const) {
       items.push({

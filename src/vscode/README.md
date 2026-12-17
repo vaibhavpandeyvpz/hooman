@@ -60,9 +60,9 @@ Click the mic between Attach and Send or enter `/voice`. Wait for **Listening**.
 
 Three options under **Voice & transcription** are off by default. Restart voice after changing them.
 
-- **Read short replies aloud** uses Windows SAPI, macOS `say` or Linux `/usr/bin/espeak`. Speak to interrupt playback. Use headphones to reduce echo. Other people nearby may hear the reply.
-- **Share foreground app and window title** supports an optional local `voice.shortcuts.window` phrase list. For other voice requests the app and title can go to your chat model and enter chat history. Hooman skips missing, stale or changing observations. This option alone captures no images.
-- **Continuously sample the focused window** (`voice.screenContext`) keeps a recent window image in memory while listening. Try “What does my note say?” or “Which choices are on this page?” Use a chat model with image input enabled. The CLI captures the focused window on its own machine. It skips stale frames and detected window changes, and never waits for a screenshot to submit speech. If capture is unavailable the request stays text-only.
+- **Read short replies aloud** (`voice.readback`) uses Windows SAPI, macOS `say` or Linux `/usr/bin/espeak`. Speak to interrupt playback. Use headphones to reduce echo. Other people nearby may hear the reply.
+- **Share foreground app and window title** (`voice.foreground`) supports an optional local `voice.shortcuts.window` phrase list. For other voice requests the app and title can go to your chat model and enter chat history. Hooman skips missing, stale or changing observations. This option alone captures no images.
+- **Continuously sample the focused window** (`voice.screenshot`) keeps a recent window image in memory while listening. Try “What does my note say?” or “Which choices are on this page?” Use a chat model with image input enabled. The CLI captures the focused window on its own machine. It skips stale frames and detected window changes, and never waits for a screenshot to submit speech. If capture is unavailable the request stays text-only.
 
 With screen context on, configure `voice.shortcuts.changes` with your own phrases to compare the focused window with the last full reference frame locally. A visible change alone cannot confirm an action succeeded. Hooman reuses a full frame in the model request when available and adds up to two cropped updates for small edits. It falls back to a full image for broader changes or a missing reference.
 

@@ -7,9 +7,9 @@ export const VoiceOptionsSchema = z.strictObject({
       z.array(z.string().trim().min(1)),
     )
     .optional(),
-  spokenReplies: z.boolean().optional(),
-  windowContext: z.boolean().optional(),
-  screenContext: z.boolean().optional(),
+  readback: z.boolean().optional(),
+  foreground: z.boolean().optional(),
+  screenshot: z.boolean().optional(),
 });
 
 export type VoiceSettings = z.infer<typeof VoiceOptionsSchema>;

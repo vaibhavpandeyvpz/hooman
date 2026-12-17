@@ -157,7 +157,7 @@ test("saved transcription models resolve to named provider references without co
   const p = forProvider(saved);
   p.name = "GPT Live Transcribe";
   p.options.model = "openai-gpt-live-transcribe";
-  const voice = { screenContext: true };
+  const voice = { screenshot: true };
   const models = saveTranscription(defaultTranscriptions(), p);
   const base = JSON.parse(await readFile(path, "utf8"));
   const providers = [...init.providers, saved];
@@ -167,10 +167,10 @@ test("saved transcription models resolve to named provider references without co
   );
   const config = new Config(path);
   assert.equal(config.defaultTranscription.name, p.name);
-  assert.deepEqual(config.voice, { screenContext: true });
+  assert.deepEqual(config.voice, { screenshot: true });
   config.persist();
   const disk = JSON.parse(await readFile(path, "utf8"));
-  assert.deepEqual(disk.voice, { screenContext: true });
+  assert.deepEqual(disk.voice, { screenshot: true });
   assert.deepEqual(disk.transcriptions, [
     {
       name: "Zipformer Multilingual",

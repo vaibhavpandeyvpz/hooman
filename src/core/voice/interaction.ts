@@ -30,7 +30,7 @@ export class VoiceInteraction {
     this.window = window;
     this.vision = vision;
     this.images = images;
-    this.visual = !!settings.screenContext && images;
+    this.visual = !!settings.screenshot && images;
   }
   private say(text: string) {
     this.speech.speak(text, () =>
@@ -49,10 +49,10 @@ export class VoiceInteraction {
         this.pending = undefined;
         this.feedback = "";
         if (this.visual) this.vision.begin();
-        if (this.settings.windowContext) this.window.start();
+        if (this.settings.foreground) this.window.start();
         break;
       case "quiet":
-        if (this.settings.windowContext) this.window.refresh();
+        if (this.settings.foreground) this.window.refresh();
         if (this.visual) this.vision.refresh();
         return;
       case "empty":
@@ -75,15 +75,15 @@ export class VoiceInteraction {
   private listening(e: Extract<VoiceEvent, { type: "status" }>) {
     if (this.visual) this.vision.start();
     const flags = [
-      this.settings.screenContext
+      this.settings.screenshot
         ? !this.images
           ? "needs image model"
           : this.vision.failed
             ? "capture unavailable"
-            : "screen on"
+            : "screenshot on"
         : "",
-      this.settings.spokenReplies ? "audio replies" : "",
-      this.settings.windowContext ? "window context" : "",
+      this.settings.readback ? "readback on" : "",
+      this.settings.foreground ? "foreground on" : "",
       this.feedback,
     ].filter(Boolean);
     if (flags.length) e = { ...e, text: e.text + " · " + flags.join(" · ") };
@@ -94,7 +94,7 @@ export class VoiceInteraction {
   private localReply(text: string, spoken = text) {
     this.feedback = text;
     this.notify({ type: "empty", text });
-    if (this.settings.spokenReplies && spoken) this.say(spoken);
+    if (this.settings.readback && spoken) this.say(spoken);
   }
 
   private confirm(text: string) {
@@ -106,7 +106,7 @@ export class VoiceInteraction {
     if (action === "cancel" || action === "off")
       return this.notify({ type: "final", text, command: action });
     if (this.speech.echo(text)) return this.localReply("");
-    if (this.settings.windowContext && action === "window") {
+    if (this.settings.foreground && action === "window") {
       if (!window) return this.localReply("No stable foreground window");
       return this.localReply(
         [window.app, window.title].filter(Boolean).join(" · "),
@@ -137,7 +137,7 @@ export class VoiceInteraction {
           ? "region update"
           : "unchanged";
     }
-    if (this.settings.spokenReplies) this.speech.warm();
+    if (this.settings.readback) this.speech.warm();
     this.notify({ type: "final", text });
   }
   // Only the next matching prompt can consume this transcript and its context.
@@ -155,12 +155,12 @@ export class VoiceInteraction {
       Date.now() - utterance.at > 5000
     )
       return { text };
-    this.readback = !!this.settings.spokenReplies;
+    this.readback = !!this.settings.readback;
     return voicePrompt(
       utterance,
       agent,
       this.vision,
-      !!this.settings.screenContext,
+      !!this.settings.screenshot,
       this.visual && images,
     );
   }

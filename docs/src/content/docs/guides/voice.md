@@ -75,9 +75,9 @@ Merge the following fields into your [global config](/hooman/guides/configuratio
     }
   ],
   "voice": {
-    "spokenReplies": false,
-    "windowContext": false,
-    "screenContext": false,
+    "readback": false,
+    "foreground": false,
+    "screenshot": false,
     "shortcuts": {
       "cancel": ["cancel task"],
       "off": ["stop listening"]
@@ -100,9 +100,9 @@ No spoken phrases are reserved by default. Assign a list of phrases in your lang
 
 Local recognition keeps microphone audio on your device. Submitted transcripts enter chat history and go to the configured chat model, which may be remote. All three options below start off.
 
-- **Read short replies aloud** (`spokenReplies`) uses Windows SAPI, macOS `say` or Linux `/usr/bin/espeak`. Speak to interrupt playback. Use headphones to reduce echo.
-- **Share foreground app and window title** (`windowContext`) lets the chat model receive app names and window titles. This option alone captures no images.
-- **Continuously sample the focused window** (`screenContext`) can send recent images of the focused window to an image-capable chat model. When a usable image is unavailable, the request continues as text.
+- **Read short replies aloud** (`readback`) uses Windows SAPI, macOS `say` or Linux `/usr/bin/espeak`. Speak to interrupt playback. Use headphones to reduce echo.
+- **Share foreground app and window title** (`foreground`) lets the chat model receive app names and window titles. This option alone captures no images.
+- **Continuously sample the focused window** (`screenshot`) can send recent images of the focused window to an image-capable chat model. When a usable image is unavailable, the request continues as text.
 
 Window titles and images can enter chat history. Stop listening before opening sensitive content.
 

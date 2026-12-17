@@ -9,9 +9,9 @@ This fragment shows the effective defaults. Merge only the requested fields into
 ```json
 {
   "voice": {
-    "spokenReplies": false,
-    "windowContext": false,
-    "screenContext": false
+    "readback": false,
+    "foreground": false,
+    "screenshot": false
   },
   "transcriptions": [
     {
@@ -69,7 +69,7 @@ Example entries for direct OpenAI and a saved proxy named `LiteLLM OpenAI`. Incl
 
 ## Voice behavior
 
-`spokenReplies` reads short replies aloud. `windowContext` shares the foreground app and window title. `screenContext` samples the focused window during voice and can send a screenshot with a request to a vision-capable model. Titles and images may enter chat history. Enable only the settings requested.
+`readback` reads short replies aloud. `foreground` shares the foreground app and window title. `screenshot` samples the focused window during voice and can send a screenshot with a request to a vision-capable model. Titles and images may enter chat history. Enable only the settings requested.
 
 There are no default spoken commands. In the global JSON, assign arrays of phrases to `cancel`, `off`, `scrollUp`, `scrollDown`, `window` or `changes`. Cancel interrupts the task and keeps listening. Off stops listening and leaves accepted work running.
 

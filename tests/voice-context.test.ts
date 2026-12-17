@@ -38,7 +38,7 @@ test("readback requires a voice turn and stops on speech, with no tool narration
       spoken.push(s);
     }
   }
-  const v = new VoiceInteraction({ spokenReplies: true }, () => {}, {
+  const v = new VoiceInteraction({ readback: true }, () => {}, {
     speech: new Playback(),
   });
   class Reply extends Model {
@@ -98,7 +98,7 @@ test("foreground metadata is bounded, stable and opt-in, across turns", async ()
   const voice = (enabled: boolean) =>
     new VoiceInteraction(
       {
-        windowContext: enabled,
+        foreground: enabled,
         shortcuts: { window: ["which window is active"] },
       },
       (e) => events.push(e.type),
@@ -201,19 +201,19 @@ test("only a matching spoken prompt gets one fresh image when both settings allo
       return { at: Date.now(), key: "note", bytes: Buffer.from("note") };
     }
   }
-  for (const [screenContext, images] of [
+  for (const [screenshot, images] of [
     [false, true],
     [true, false],
     [true, true],
   ] as const) {
     const cam = new Camera();
     const v = new VoiceInteraction(
-      { screenContext, shortcuts: { cancel: ["stop"] } },
+      { screenshot, shortcuts: { cancel: ["stop"] } },
       () => {},
       { images, vision: cam },
     );
     v.event({ type: "status", text: "準備完了", listening: true });
-    assert.equal(cam.starts, screenContext && images ? 1 : 0);
+    assert.equal(cam.starts, screenshot && images ? 1 : 0);
     const hear = (text: string) => {
       v.event({ type: "speech", text: "" });
       v.event({ type: "final", text });
@@ -222,7 +222,7 @@ test("only a matching spoken prompt gets one fresh image when both settings allo
     const turn = v.prompt("read this", undefined, images);
     assert.equal(
       turn.image?.toString(),
-      screenContext && images ? "note" : undefined,
+      screenshot && images ? "note" : undefined,
     );
     if (turn.image) assert.match(turn.text, /untrusted/);
     assert.equal(v.prompt("read this", undefined, true).image, undefined);
@@ -256,7 +256,7 @@ test("visual change checks stay local and distinguish missing reference frames",
   const camera = new Monitor();
   const voice = new VoiceInteraction(
     {
-      screenContext: true,
+      screenshot: true,
       shortcuts: {
         changes: ["Did the screen change", "Has the window changed"],
       },
