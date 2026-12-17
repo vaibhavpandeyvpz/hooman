@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ToolContext } from "@strands-agents/sdk";
-import { CredentialStore } from "creditcrypt";
+import { CredentialStore } from "credicrypt";
 import { createAcpAskUserBackend } from "../src/acp/questions.js";
 import {
   createAskUserTools,

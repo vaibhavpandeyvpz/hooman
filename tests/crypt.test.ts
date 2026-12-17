@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CredentialStore } from "creditcrypt";
+import { CredentialStore } from "credicrypt";
 import { SecretService } from "../src/core/secrets/index.js";
 import { CryptService, decrypt, encrypt } from "../src/core/utils/crypt.js";
 

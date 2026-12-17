@@ -1,5 +1,5 @@
-import { CredentialStore } from "creditcrypt";
-import { nativeBackend } from "creditcrypt/native";
+import { CredentialStore } from "credicrypt";
+import { nativeBackend } from "credicrypt/native";
 import type { SecretBackend } from "./types.js";
 
 export class NativeSecretBackend

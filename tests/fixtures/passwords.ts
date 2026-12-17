@@ -1,5 +1,5 @@
 import { mock } from "node:test";
-import { CredentialStore } from "creditcrypt";
+import { CredentialStore } from "credicrypt";
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
