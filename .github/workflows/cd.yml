@@ -5,25 +5,14 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
-    inputs:
-      repair_marketplace:
-        description: Publish only Linux x64 and Windows VS Code packages for an existing release
-        type: boolean
-        default: false
-      reuse_bundles_from_run:
-        description: Download platform VSIX artifacts from a completed workflow run
-        type: string
-        default: ""
 
 permissions:
-  actions: read
   id-token: write
   contents: write
 
 jobs:
   npm:
     name: Publish npm
-    if: ${{ !inputs.repair_marketplace }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -58,7 +47,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.repair_marketplace && inputs.reuse_bundles_from_run != '' && '[]' || inputs.repair_marketplace && '[{"target":"linux-x64","runner":"ubuntu-latest"},{"target":"win32-x64","runner":"windows-latest"}]' || '[{"target":"darwin-arm64","runner":"macos-26"},{"target":"darwin-x64","runner":"macos-26-intel"},{"target":"linux-x64","runner":"ubuntu-latest"},{"target":"linux-arm64","runner":"ubuntu-24.04-arm"},{"target":"win32-x64","runner":"windows-latest"}]') }}
+        include:
+          - target: darwin-arm64
+            runner: macos-26
+          - target: darwin-x64
+            runner: macos-26-intel
+          - target: linux-x64
+            runner: ubuntu-latest
+          - target: linux-arm64
+            runner: ubuntu-24.04-arm
+          - target: win32-x64
+            runner: windows-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -100,13 +99,12 @@ jobs:
           test -f runtime/dist/cli.js
           test -f runtime/package.json
 
-      - name: Trim Linux x64 VSIX for Marketplace limit
+      - name: Exclude foreign binaries from the Linux x64 extension
         if: matrix.target == 'linux-x64'
-        working-directory: src/vscode
+        working-directory: src/vscode/runtime/node_modules
         run: |
-          rm -rf runtime/node_modules/@node-llama-cpp/linux-x64-vulkan \
-            runtime/node_modules/@node-llama-cpp/linux-arm64 \
-            runtime/node_modules/@node-llama-cpp/linux-armv7l
+          rm -rf @node-llama-cpp/linux-{arm64,armv7l,riscv64}
+          rm -f agent-desktop/bin/*-{darwin-*,win32-*,linux-arm64*}
 
       - name: Package CLI tarball
         run: |
@@ -126,8 +124,10 @@ jobs:
             --no-dependencies \
             --out "$VSIX"
           test -f "$VSIX"
-          SIZE="$(wc -c < "$VSIX")"
-          test "$SIZE" -lt 629145600
+          if (( $(wc -c < "$VSIX") > 629145600 )); then
+            echo "::error::$VSIX exceeds the Marketplace limit of 600 MiB"
+            exit 1
+          fi
           node scripts/list-vsix.mjs "$VSIX" > dist-vsix/contents.txt
           grep -q 'extension/runtime/dist/cli.js' dist-vsix/contents.txt
           grep -q 'extension/runtime/package.json' dist-vsix/contents.txt
@@ -151,7 +151,6 @@ jobs:
   vscode:
     name: Publish VS Code extensions
     needs: platform-bundles
-    if: ${{ always() && (needs.platform-bundles.result == 'success' || inputs.reuse_bundles_from_run != '') }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -168,18 +167,11 @@ jobs:
           path: dist-vsix
           pattern: vscode-*
           merge-multiple: true
-          run-id: ${{ inputs.reuse_bundles_from_run || github.run_id }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Verify platform package set
         run: |
           VERSION="$(node -p "require('./src/vscode/package.json').version")"
-          if [[ "${{ inputs.repair_marketplace }}" == "true" ]]; then
-            targets="linux-x64 win32-x64"
-          else
-            targets="darwin-arm64 darwin-x64 linux-x64 linux-arm64 win32-x64"
-          fi
-          for target in $targets; do
+          for target in darwin-arm64 darwin-x64 linux-x64 linux-arm64 win32-x64; do
             test -f "dist-vsix/hoomanjs-vscode-${VERSION}-${target}.vsix"
           done
 
@@ -187,20 +179,12 @@ jobs:
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
         run: |
-          if [[ "${{ inputs.repair_marketplace }}" == "true" ]]; then
-            for target in linux-x64 win32-x64; do
-              vsix="dist-vsix/hoomanjs-vscode-$(node -p "require('./src/vscode/package.json').version")-${target}.vsix"
-              npx --yes @vscode/vsce publish --packagePath "$vsix" --pat "$VSCE_PAT"
-            done
-          else
-            for vsix in dist-vsix/*.vsix; do
-              npx --yes @vscode/vsce publish --packagePath "$vsix" --pat "$VSCE_PAT"
-            done
-          fi
+          for vsix in dist-vsix/*.vsix; do
+            npx --yes @vscode/vsce publish --packagePath "$vsix" --pat "$VSCE_PAT"
+          done
 
   github-release:
     name: Create GitHub release
-    if: ${{ !inputs.repair_marketplace }}
     needs: platform-bundles
     runs-on: ubuntu-latest
     steps:
