@@ -1,4 +1,9 @@
 import {
+  playbackModes,
+  playbackMode,
+  setPlaybackMode,
+} from "../../core/voice/types.js";
+import {
   supportsDecisions,
   decisionModel,
 } from "../../core/decisions/settings.js";
@@ -166,8 +171,19 @@ export function VoiceSettings({
       });
     items.push({ label: "Discard changes", value: back });
   } else {
+    for (const [mode, label] of playbackModes)
+      items.push({
+        key: "speech:" + mode,
+        section: "Spoken replies",
+        label,
+        checked: playbackMode(settings) === mode,
+        value: () =>
+          void updateConfig(
+            { voice: setPlaybackMode(settings, mode) },
+            "Saved. Restart voice to apply.",
+          ),
+      });
     for (const [key, label] of [
-      ["readback", "Read replies aloud"],
       ["foreground", "Share foreground window details"],
       ["controls", "Share control labels for named clicks"],
       ["screenshot", "Share screenshots"],
@@ -273,9 +289,9 @@ export function VoiceSettings({
       footerHint={(item) => {
         if (item?.key?.startsWith("decision:"))
           return "Sends confirmed transcripts to this provider. Enter to choose the decision model.";
+        if (item?.key?.startsWith("speech:"))
+          return "Use your system voice. Speak to interrupt. Headphones help reduce echo.";
         switch (item?.key) {
-          case "readback":
-            return "Use headphones to reduce echo during readback.";
           case "foreground":
             return "The active app and window title can reach the model and chat history.";
           case "controls":

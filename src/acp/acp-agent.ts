@@ -1602,8 +1602,11 @@ export class HoomanAcpAgent {
   #voicePrompt(params: PromptRequest) {
     const [first] = params.prompt;
     const voice = this.#voice.session(params.sessionId);
-    if (!voice || params.prompt.length !== 1 || first?.type !== "text")
+    if (!voice) return params.prompt;
+    if (params.prompt.length !== 1 || first?.type !== "text") {
+      voice.interrupt();
       return params.prompt;
+    }
     const rec = this.#sessions.get(params.sessionId);
     const { text, image } = voice.prompt(
       first.text,
@@ -1844,9 +1847,12 @@ export class HoomanAcpAgent {
                 ) {
                   await this.#syncCurrentMode(client, params.sessionId, rec);
                 }
+              } else if (ev.type === "beforeToolsEvent") {
+                if (!turnAbort.signal.aborted)
+                  this.#voice.session(params.sessionId)?.output(ev);
               } else if (ev.type === "agentResultEvent") {
                 stopReason = toAcpStopReason(ev.result.stopReason);
-                if (!turnAbort.signal.aborted && stopReason === "end_turn")
+                if (!turnAbort.signal.aborted)
                   this.#voice.session(params.sessionId)?.output(ev);
                 await this.#sendUsageUpdate(
                   client,
@@ -1860,6 +1866,7 @@ export class HoomanAcpAgent {
           });
         });
       } catch (err) {
+        this.#voice.session(params.sessionId)?.interrupt();
         const cancelSignals = [cancelSignal, turnAbort.signal] as const;
         if (isCancellationError(err, cancelSignals)) {
           stopReason = "cancelled";
@@ -1878,6 +1885,7 @@ export class HoomanAcpAgent {
       // happened to finish cleanly right as the signal fired (spec requires the
       // prompt to resolve with the cancelled stop reason, not `end_turn`).
       if (turnAbort.signal.aborted) {
+        this.#voice.session(params.sessionId)?.interrupt();
         stopReason = "cancelled";
       }
     } finally {

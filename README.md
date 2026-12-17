@@ -168,7 +168,7 @@ Cloud models send speech to the configured service. Local recognition keeps micr
 
 Three options under **Voice** are on by default while listening. To keep window titles and images out of chat, disable foreground and screenshot sharing before starting voice. Restart voice after changing settings.
 
-- **Read replies aloud** (`voice.readback`) uses Windows SAPI, macOS `say` or Linux `/usr/bin/espeak`. Speak to interrupt playback. Use headphones to reduce echo. Other people nearby may hear the reply.
+- **Spoken replies** uses Windows SAPI, macOS `say`, or Linux `espeak-ng` or `espeak`. Choose **Off**, **Final replies only** (default), or **Progress and final replies**. Set `voice.readback` to `false` for silence. With readback on, set `voice.speechMode` to `"progress"` for brief updates during voice tasks or `"final"` for final replies only. Restart voice after saving. Speak to interrupt playback. Headphones help reduce echo and keep replies private.
 - **Share foreground window details** (`voice.foreground`) lets a voice decision identify the active window. For other voice requests the app and title can go to your chat model and enter chat history. Hooman skips missing, stale or changing observations. This option alone captures no images.
 - **Share screenshots** (`voice.screenshot`) continuously samples the focused window and keeps a recent image in memory while listening. Try “What does my note say?” or “Which choices are on this page?” Use a chat model with image input enabled. The CLI captures the focused window on its own machine. It skips stale frames and detected window changes, and never waits for a screenshot to submit speech. If capture is unavailable the request stays text-only.
 

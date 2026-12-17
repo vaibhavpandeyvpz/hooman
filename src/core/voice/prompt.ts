@@ -8,6 +8,7 @@ import { readBundledPrompt } from "../prompts/bundled.js";
 
 const instructions = readBundledPrompt("static", "voice.md");
 
+const progressInstructions = readBundledPrompt("static", "voice-progress.md");
 export interface Utterance {
   text: string;
   at: number;
@@ -22,6 +23,7 @@ export function voicePrompt(
   vision: Vision,
   screenRequested: boolean,
   images: boolean,
+  progress = false,
 ): { text: string; image?: Buffer } {
   // Keep private context out of the title and avoid a concurrent model call.
   if (agent) {
@@ -63,6 +65,7 @@ export function voicePrompt(
     );
   } else if (screenRequested) lines.push("[No current screenshot available.]");
   lines.push(instructions);
+  if (progress) lines.push(progressInstructions);
   const prompt = lines.join("\n");
   if (agent) queueVoiceAction(agent, prompt, action, window);
   return { text: prompt, image };

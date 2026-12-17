@@ -1,4 +1,6 @@
 import { windowsSystemPath } from "../../utils/paths.js";
+import { existsSync } from "node:fs";
+import { createInterface } from "node:readline";
 import { spawn, type ChildProcess } from "node:child_process";
 
 // Never pipe model output into a shell, SAPI markup, or command arguments.
@@ -6,7 +8,7 @@ export function spokenSummary(text: string) {
   const plain = text.trim();
   if (
     !plain ||
-    /\x60\x60\x60|https?:|www\.|\b(?:password|passcode|token|api[ _-]?key|secret|otp)\b|[A-Za-z0-9_-]{28}|\d{5}|[<>@]/i.test(
+    /\x60\x60\x60|https?:|www\.|\b(?:password|passcode|token|api[ _-]?key|secret|otp)\b|[A-Za-z0-9_-]{28}|\p{Nd}{5}|[<>@]|\[\[|[\p{Bidi_Control}]/iu.test(
       plain,
     )
   )
@@ -26,58 +28,108 @@ export function spokenSummary(text: string) {
 
 export function resemblesPlayback(heard: string, spoken: string) {
   const words = (s: string): string[] =>
-    s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+    s
+      .normalize("NFC")
+      .toLowerCase()
+      .match(/[\p{L}\p{N}\p{M}]+/gu) ?? [];
   const input = words(heard),
     output = words(spoken);
   if (!input.length || !output.length) return false;
   return input.filter((w) => output.includes(w)).length / input.length >= 0.8;
 }
 
+// One SAPI instance for a listening session. The parent sends one line at a
+// time and waits for acknowledgement before sending the next. 16 = plain text.
+const sapi = `
+$ErrorActionPreference = 'Stop'
+$voice = New-Object -ComObject SAPI.SpVoice
+while ($null -ne ($line = [Console]::ReadLine())) {
+  $text = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line))
+  [void]$voice.Speak($text, 16)
+  [Console]::WriteLine('done')
+}
+`;
+
+type Launch = (
+  command: string,
+  args: string[],
+  persistent: boolean,
+) => ChildProcess;
+const launch: Launch = (command, args, persistent) =>
+  spawn(command, args, {
+    stdio: ["pipe", persistent ? "pipe" : "ignore", "ignore"],
+    windowsHide: true,
+  });
+
 export class SpeechOutput {
   private child?: ChildProcess;
+  private done?: (ok: boolean) => void;
   private recent = "";
   private until = 0;
-  private startup?: ChildProcess;
-  private windowsVoice() {
-    const command = windowsSystemPath(
-      "WindowsPowerShell",
-      "v1.0",
-      "powershell.exe",
-    );
-    const script =
-      "$ErrorActionPreference='Stop'; $v=New-Object -ComObject SAPI.SpVoice; $line=[Console]::ReadLine(); if($line){$s=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line)); [void]$v.Speak($s,16)}";
-    const child = spawn(
-      command,
-      ["-NoProfile", "-NonInteractive", "-Command", script],
-      { stdio: ["pipe", "ignore", "ignore"], windowsHide: true },
-    );
-    child.stdin.on("error", () => {});
-    child.on("error", () => {
-      if (this.startup === child) this.startup = undefined;
+
+  constructor(
+    private platform: NodeJS.Platform = process.platform,
+    private start: Launch = launch,
+    private installed: (path: string) => boolean = existsSync,
+  ) {}
+
+  private open() {
+    const windows = this.platform === "win32",
+      mac = this.platform === "darwin";
+    const command = windows
+      ? windowsSystemPath("WindowsPowerShell", "v1.0", "powershell.exe")
+      : mac
+        ? "/usr/bin/say"
+        : this.installed("/usr/bin/espeak-ng")
+          ? "/usr/bin/espeak-ng"
+          : "/usr/bin/espeak";
+    const args = windows
+      ? ["-NoProfile", "-NonInteractive", "-Command", sapi]
+      : mac
+        ? ["-f", "-"]
+        : ["--stdin"];
+    const child = (this.child = this.start(command, args, windows));
+    const closed = (ok: boolean) => {
+      if (this.child !== child) return;
+      this.child = undefined;
+      this.done?.(ok);
+    };
+    child.once("error", () => closed(false));
+    child.once("exit", (code) => closed(!windows && code === 0));
+    child.stdin?.on("error", () => {
+      closed(false);
+      child.kill();
     });
+    if (windows && child.stdout) {
+      createInterface({ input: child.stdout }).on("line", (line) => {
+        if (this.child === child && line === "done") this.done?.(true);
+      });
+    }
     return child;
   }
+
   warm() {
-    if (!this.startup && process.platform === "win32")
-      this.startup = this.windowsVoice();
+    if (!this.child && this.platform === "win32") this.open();
   }
+
   interrupt() {
-    if (this.child) {
-      this.child.kill();
-      this.child = undefined;
-      this.until = Date.now() + 1800;
-    }
+    if (!this.done) return;
+    this.done = undefined;
+    this.until = Date.now() + 1800;
+    // Killing an active synthesizer flushes its native audio buffer immediately.
+    this.child?.kill();
+    this.child = undefined;
   }
   stop() {
     this.interrupt();
-    this.startup?.kill();
-    this.startup = undefined;
+    this.child?.kill();
+    this.child = undefined;
     this.recent = "";
     this.until = 0;
   }
   echo(text: string) {
     return (
-      (this.child || Date.now() < this.until) &&
+      (!!this.done || Date.now() < this.until) &&
       resemblesPlayback(text, this.recent)
     );
   }
@@ -89,31 +141,17 @@ export class SpeechOutput {
     const line = spokenSummary(text);
     if (!line) return;
     this.interrupt();
-    const win = process.platform === "win32",
-      mac = process.platform === "darwin";
-    const child = win
-      ? (this.startup ?? this.windowsVoice())
-      : spawn(
-          mac ? "/usr/bin/say" : "/usr/bin/espeak",
-          mac ? ["-f", "-"] : ["--stdin"],
-          { stdio: ["pipe", "ignore", "ignore"] },
-        );
-    this.startup = undefined;
-    this.child = child;
+    const child = this.child ?? this.open();
     this.recent = line;
-    onPlayback?.(true);
-    const done = (ok: boolean) => {
-      if (this.child !== child) return;
-      this.child = undefined;
+    this.done = (ok) => {
+      this.done = undefined;
       this.until = Date.now() + 800;
-      if (!ok) onFailure();
-      else onPlayback?.(false);
+      if (ok) onPlayback?.(false);
+      else onFailure();
     };
-    child.once("error", () => done(false));
-    child.once("exit", (code) => done(code === 0));
-    child.stdin?.on("error", () => done(false));
-    child.stdin?.end(
-      (win ? Buffer.from(line).toString("base64") : line) + "\n",
-    );
+    onPlayback?.(true);
+    if (this.platform === "win32")
+      child.stdin?.write(Buffer.from(line).toString("base64") + "\n");
+    else child.stdin?.end(line + "\n");
   }
 }

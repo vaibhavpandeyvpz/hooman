@@ -3,7 +3,12 @@ import {
   decisionModel,
 } from "../../../core/decisions/settings";
 import { Mic, AudioLines } from "lucide-solid";
-import type { VoiceSettings } from "../../../core/voice/types";
+import {
+  playbackModes,
+  playbackMode,
+  setPlaybackMode,
+  type VoiceSettings,
+} from "../../../core/voice/types";
 import {
   forProvider,
   modelFields,
@@ -210,16 +215,35 @@ export function VoiceSettingsPanel(props: {
         </div>
       </Section>
       <Section title="Voice" icon={<Mic size={15} class="text-accent" />}>
+        <Field label="Spoken replies">
+          <select
+            class={inputClass}
+            aria-label="Spoken replies"
+            value={playbackMode(props.value)}
+            onChange={(e) => {
+              const mode = playbackModes.find(
+                ([id]) => id === e.currentTarget.value,
+              );
+              if (mode)
+                sendConfigEditorAction({
+                  type: "saveVoice",
+                  voice: setPlaybackMode(props.value, mode[0]),
+                });
+            }}
+          >
+            <For each={playbackModes}>
+              {([id, label]) => <option value={id}>{label}</option>}
+            </For>
+          </select>
+        </Field>
+        <p class="mt-1 text-[11px] leading-4 text-muted">
+          Use the system voice for short replies and optional updates during
+          tasks. Speak to interrupt. Restart voice after saving.
+        </p>
         <div class="divide-y divide-border">
           <For
             each={
               [
-                {
-                  key: "readback",
-                  label: "Read replies aloud",
-                  description:
-                    "Play short replies through the system voice. Headphones help prevent echo.",
-                },
                 {
                   key: "foreground",
                   label: "Share foreground window details",

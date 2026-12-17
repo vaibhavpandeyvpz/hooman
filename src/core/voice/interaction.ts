@@ -1,6 +1,8 @@
+import { isVoiceAcknowledgement } from "../agent/voice-action.js";
+import { SpeechCoordinator } from "./speech/coordinator.js";
 import { readControls, type Control } from "../vision/controls.js";
 import type { WindowInfo } from "../vision/window.js";
-import type { AgentResultEvent } from "@strands-agents/sdk";
+import type { AgentResultEvent, BeforeToolsEvent } from "@strands-agents/sdk";
 import { Vision } from "../vision/index.js";
 import { voicePrompt, type Utterance } from "./prompt.js";
 import { SpeechOutput } from "./audio/output.js";
@@ -24,6 +26,7 @@ export class VoiceInteraction {
   private deciding?: AbortController;
   private readonly decide?: Decide;
   private pending?: Utterance;
+  private readonly coordinator: SpeechCoordinator;
   private readonly speech: SpeechOutput;
   private readonly window: WindowObservation;
   private readonly vision: Vision;
@@ -63,17 +66,8 @@ export class VoiceInteraction {
     this.vision = vision;
     this.images = images;
     this.visual = !!settings.screenshot && images;
-  }
-  private say(text: string) {
-    this.speech.speak(
-      text,
-      () => {
-        this.playing = false;
-        this.event({
-          type: "status",
-          text: "Listening · speech output unavailable",
-        });
-      },
+    this.coordinator = new SpeechCoordinator(
+      speech,
       (active) => {
         this.playing = active;
         if (active)
@@ -81,7 +75,14 @@ export class VoiceInteraction {
             type: "status",
             text: "Reading aloud · speak to interrupt",
           });
-        else this.notify(this.ready);
+        else if (!this.capturing) this.notify(this.ready);
+      },
+      () => {
+        this.playing = false;
+        this.event({
+          type: "status",
+          text: "Listening · speech output unavailable",
+        });
       },
     );
   }
@@ -134,7 +135,11 @@ export class VoiceInteraction {
             ? "capture unavailable"
             : "screenshot on"
         : "",
-      this.settings.readback ? "readback on" : "",
+      this.settings.readback
+        ? this.settings.speechMode === "progress"
+          ? "progress speech on"
+          : "readback on"
+        : "",
       this.settings.foreground ? "foreground on" : "",
       this.scan && "controls on",
       this.settings.decision &&
@@ -150,7 +155,7 @@ export class VoiceInteraction {
   private localReply(text: string, spoken = text) {
     this.feedback = text;
     this.notify({ type: "empty", text });
-    if (this.settings.readback && spoken) this.say(spoken);
+    if (this.settings.readback && spoken) this.coordinator.final(spoken);
   }
 
   private async confirm(text: string) {
@@ -248,32 +253,27 @@ export class VoiceInteraction {
       this.vision,
       !!this.settings.screenshot,
       this.visual && images,
+      this.readback && this.settings.speechMode === "progress",
     );
   }
-  // Read only the final assistant text. Tool input, reasoning and partial
-  // responses never reach the speech synthesizer.
-  output({ result, agent }: AgentResultEvent) {
-    const enabled = this.readback;
+  output(event: BeforeToolsEvent | AgentResultEvent) {
+    if (!this.readback || this.capturing) return;
+    if (event.type === "beforeToolsEvent") {
+      if (this.settings.speechMode === "progress")
+        this.coordinator.progress(event);
+      return;
+    }
     this.readback = false;
     if (
-      !enabled ||
-      this.capturing ||
-      agent.cancelSignal.aborted ||
-      result.stopReason !== "endTurn" ||
-      result.lastMessage.role !== "assistant"
+      this.settings.speechMode === "progress" &&
+      isVoiceAcknowledgement(event.agent)
     )
       return;
-    const text = result.lastMessage.content
-      .filter((b) => b.type === "textBlock")
-      .map((b) => b.text)
-      .join(" ");
-    if (text) this.say(text);
+    this.coordinator.finish(event);
   }
   interrupt() {
-    this.speech.interrupt();
-    if (this.playing && !this.capturing) this.notify(this.ready);
-    this.playing = false;
     this.readback = false;
+    this.coordinator.interrupt();
   }
   stop() {
     this.deciding?.abort();
@@ -281,7 +281,7 @@ export class VoiceInteraction {
     this.observed = undefined;
     this.window.stop();
     this.vision.stop();
-    this.speech.stop();
+    this.coordinator.stop();
     this.playing = false;
     this.pending = undefined;
     this.readback = false;

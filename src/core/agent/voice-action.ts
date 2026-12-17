@@ -144,11 +144,18 @@ class VoiceModel extends Model {
     });
   }
 }
+// Distinguish a successful synthetic acknowledgement from genuine assistant
+// text without matching words or exposing a marker in the conversation.
+const acknowledgements = new WeakSet<object>();
+export function isVoiceAcknowledgement(agent: object) {
+  return acknowledgements.has(agent);
+}
 export function voiceActionModel(
   agent: object,
   messages: readonly Message[],
   tools: readonly string[],
 ) {
+  acknowledgements.delete(agent);
   const request = pending.get(agent),
     previous = results.get(agent);
   pending.delete(agent);
@@ -181,8 +188,10 @@ export function voiceActionModel(
         typeof value.results[0] === "object" &&
         "ok" in value.results[0] &&
         value.results[0].ok === true
-      )
+      ) {
+        acknowledgements.add(agent);
         return new VoiceModel();
+      }
     }
   }
   if (

@@ -118,9 +118,11 @@ Use the mic button or `/voice off` to stop listening independently of the model.
 
 Local recognition keeps microphone audio on your device. Submitted transcripts enter chat history and go to the configured chat model, which may be remote. All three options below are enabled by default during voice chat. Set any option to `false` to disable it.
 
-- **Read replies aloud** (`readback`) uses Windows SAPI, macOS `say` or Linux `/usr/bin/espeak`. Speak to interrupt playback. Use headphones to reduce echo.
+- **Spoken replies** uses Windows SAPI, macOS `say`, or Linux `espeak-ng` or `espeak`. Choose **Off**, **Final replies only** (default), or **Progress and final replies**. Set `voice.readback` to `false` for silence. With readback on, set `voice.speechMode` to `"progress"` for brief updates during voice tasks or `"final"` for final replies only. Restart voice after saving. Speak to interrupt playback. Headphones help reduce echo and keep replies private.
 - **Share foreground window details** (`foreground`) lets the chat model receive app names and window titles. This option alone captures no images.
 - **Share screenshots** (`screenshot`) continuously samples the focused window and can send a recent image to an image-capable chat model. When a usable image is unavailable, the request continues as text.
+
+In progress mode, Hooman speaks short assistant updates when the model provides them before tool calls, at most once every seven seconds. A final reply replaces any waiting update. Quick desktop actions stay quiet. No extra inference or speech API is required. Typed requests stay silent.
 
 Window titles and images can enter chat history. Stop listening before opening sensitive content.
 

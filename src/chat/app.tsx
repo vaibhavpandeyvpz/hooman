@@ -1437,6 +1437,7 @@ export function ChatApp({
       });
       try {
         clearRetryLine();
+        if (attachmentBlocks.length) voice.session("chat")?.interrupt();
         const streamInput =
           attachmentBlocks.length > 0
             ? [
@@ -1455,6 +1456,7 @@ export function ChatApp({
           for await (const event of agent.stream(streamInput)) {
             const e = event as AgentStreamEvent;
             switch (e.type) {
+              case "beforeToolsEvent":
               case "agentResultEvent":
                 voice.session("chat")?.output(e);
                 break;
@@ -1664,6 +1666,7 @@ export function ChatApp({
           }
         });
       } catch (error) {
+        voice.session("chat")?.interrupt();
         clearRetryLine();
         // Cancel during model-retry backoff throws AbortError; don't surface it
         // as a turn failure.
@@ -1811,6 +1814,7 @@ export function ChatApp({
         }
         setQueuedPrompts([]);
         if (steering.queue(queued.map((item) => item.prompt))) {
+          voice.session("chat")?.interrupt();
           appendLine({
             id: nowId(),
             role: "system",
@@ -1949,6 +1953,7 @@ export function ChatApp({
     [
       appendLine,
       lines,
+      voice,
       voiceCommand,
       handleModelCommand,
       handleCompactCommand,

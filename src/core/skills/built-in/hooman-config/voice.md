@@ -74,7 +74,7 @@ Example entries for direct OpenAI and a saved proxy named `LiteLLM OpenAI`. Incl
 
 ## Voice behavior
 
-`readback` reads short replies aloud. `foreground` shares the foreground app and window title. `screenshot` samples the focused window during voice and can send a screenshot with a request to a vision-capable model. Titles and images may enter chat history. All three default to `true` during voice chat. Preserve explicit `false` values unless the user requests a change.
+`readback` enables system speech. `speechMode` defaults to `"final"` for short final replies. Choose `"progress"` for occasional spoken updates and final replies during voice tasks. With `readback: false`, both modes stay silent. `foreground` shares the foreground app and window title. `screenshot` samples the focused window during voice and can send a screenshot with a request to a vision-capable model. Titles and images may enter chat history. All three default to `true` during voice chat. Preserve explicit `false` values unless the user requests a change.
 
 ## Voice decisions
 

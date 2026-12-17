@@ -20,8 +20,7 @@ the usual skills, approval, steering and session plugins.
    checks frame freshness and adds the [voice instructions](../prompts/static/voice.md).
 4. [Ink](../../chat/voice.ts) and [ACP](../../acp/acp-agent.ts) submit a new
    prompt or queue a correction through [turn steering](../agent/turn-steering.ts).
-   Queue the correction before releasing the speech hold. Only a completed
-   assistant turn is eligible for [readback](audio/output.ts).
+   Queue the correction before releasing the speech hold. The [speech coordinator](speech/coordinator.ts) accepts completed assistant text from `beforeToolsEvent` in progress mode and final replies from `agentResultEvent`. It skips deltas, reasoning, tool arguments and tool results. Progress uses a seven-second interval and at most one waiting update. Final replies replace waiting updates. Interruption invalidates callbacks and stops the [system player](audio/output.ts). Windows reuses one SAPI process until interrupted or stopped.
 
 ## Changing a provider
 

@@ -1,3 +1,4 @@
+import { SpeechOutput } from "../src/core/voice/audio/output.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Agent, Model, tool, type ModelStreamEvent } from "@strands-agents/sdk";
@@ -124,6 +125,13 @@ test("one decision emits a scoped computer click only with consent and a stable 
     ],
     printer: false,
   });
+  const spoken: string[] = [];
+  class Speaker extends SpeechOutput {
+    override warm() {}
+    override speak(text: string) {
+      spoken.push(text);
+    }
+  }
   const text = "खोजें पर क्लिक करो";
   for (const mode of ["off", "no foreground", "switched", "enabled"]) {
     let scans = 0,
@@ -132,9 +140,15 @@ test("one decision emits a scoped computer click only with consent and a stable 
     const items = candidates(snapshot(button("खोजें")), w);
     let sent: readonly Control[] = [];
     const voice = new VoiceInteraction(
-      { controls: mode !== "off", foreground: mode !== "no foreground" },
+      {
+        speechMode: "progress",
+        readback: true,
+        controls: mode !== "off",
+        foreground: mode !== "no foreground",
+      },
       () => {},
       {
+        speech: new Speaker(),
         window: new WindowObservation(async () =>
           ++reads === 2 && mode === "switched" ? { ...w, id: "w2" } : w,
         ),
@@ -157,11 +171,18 @@ test("one decision emits a scoped computer click only with consent and a stable 
     assert.equal(decisions, 1);
     assert.equal(scans, mode === "off" || mode === "no foreground" ? 0 : 1);
     assert.equal(sent.length, mode === "enabled" ? 1 : 0);
-    if (mode === "enabled")
-      assert.match(
-        (await agent.invoke(voice.prompt(text, agent).text)).toString(),
-        /Command sent/,
-      );
+    if (mode === "enabled") {
+      for await (const event of agent.stream(voice.prompt(text, agent).text)) {
+        if (
+          event.type === "beforeToolsEvent" ||
+          event.type === "agentResultEvent"
+        )
+          voice.output(event);
+        if (event.type === "agentResultEvent")
+          assert.match(event.result.toString(), /Command sent/);
+      }
+      assert.deepEqual(spoken, []);
+    }
     voice.stop();
   }
   assert.deepEqual(calls, [
