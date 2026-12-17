@@ -11,8 +11,7 @@ export async function resolveCredential(value: string): Promise<string> {
     const end = part.indexOf("}");
     if (end < 0 || part.slice(0, end).includes("{"))
       throw Error("Expected ${secret:service:name} in credential.");
-    result +=
-      (await readApiKey(part.slice(0, end))) + part.slice(end + 1);
+    result += (await readApiKey(part.slice(0, end))) + part.slice(end + 1);
   }
   return result;
 }

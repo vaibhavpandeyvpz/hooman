@@ -12,7 +12,7 @@ Runtime provider id: `google`. Talks to the Gemini API.
 | Field       | Type   | Notes                                                                              |
 | ----------- | ------ | ---------------------------------------------------------------------------------- |
 | `auth`      | string | Use `apiKey` for the Gemini Developer API or `adc` for Vertex AI.                  |
-| `apiKey`    | string | A key or a reference such as `${secret:gemini:api-key}`.                                        |
+| `apiKey`    | string | A key or a reference such as `${secret:gemini:api-key}`.                           |
 | `project`   | string | Google Cloud project ID. Required for ADC.                                         |
 | `location`  | string | Optional Vertex AI location.                                                       |
 | `reasoning` | object | Optional. See [Reasoning](/hooman/guides/configuration/models/#reasoning-options). |

@@ -42,8 +42,8 @@ Cloud transcription sends speech to the selected service. Use a saved provider n
 | Provider               | Options and defaults                                                                                                                                                                                           |
 | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `google-cloud`         | Supply `project`. Defaults are `location: "global"`, `model: "long"`, `language: "en-US"`. Leave `credentialsFile` blank for ADC.                                                                              |
-| `deepgram`             | `model: "nova-3"`, `language: "multi"`, `apiKey: "${secret:deepgram:api-key}"`                                                                                                                                           |
-| `openai`               | For direct access include `apiKey: "${secret:openai:api-key}"`. Default model is `gpt-live-transcribe`. Without `apiKey`, this name refers to a saved provider.                                                          |
+| `deepgram`             | `model: "nova-3"`, `language: "multi"`, `apiKey: "${secret:deepgram:api-key}"`                                                                                                                                 |
+| `openai`               | For direct access include `apiKey: "${secret:openai:api-key}"`. Default model is `gpt-live-transcribe`. Without `apiKey`, this name refers to a saved provider.                                                |
 | Saved Google provider  | Gemini Live defaults to `gemini-3.5-transcribe-live` with optional `language`.                                                                                                                                 |
 | Saved Bedrock provider | Nova Sonic defaults to `amazon.nova-2-5-sonic`.                                                                                                                                                                |
 | Saved OpenAI provider  | Without a custom URL, use `gpt-live-transcribe` and optional `language`. With a custom URL, specify the LiteLLM deployment alias and `transport` (`live` or `file`). Use a file-capable deployment for `file`. |
@@ -56,7 +56,10 @@ Example entries for direct OpenAI and a saved proxy named `LiteLLM OpenAI`. Incl
     {
       "name": "Live captions",
       "provider": "openai",
-      "options": { "model": "gpt-live-transcribe", "apiKey": "${secret:openai:api-key}" },
+      "options": {
+        "model": "gpt-live-transcribe",
+        "apiKey": "${secret:openai:api-key}"
+      },
       "default": true
     },
     {

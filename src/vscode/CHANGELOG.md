@@ -2,6 +2,15 @@
 
 All notable changes to the Hooman VS Code extension are documented in this file.
 
+## [1.71.0]
+
+- Start voice chat with the microphone or `/voice`, test transcription with `/voice test`, and steer a running turn. Multilingual Zipformer runs locally by default.
+- The microphone stays off until you start it. Voice mode defaults to reading short replies aloud and sharing foreground window context and screenshots with compatible models. Adjust `readback`, `foreground` and `screenshot` in Voice settings.
+- Use `${secret:service:name}` vault references in credential fields across Hooman and MCP settings. Test MCP connections separately from OAuth sign-in.
+- Filter models, providers, servers and skills. Browse installed skills offline and load catalog descriptions on demand.
+- Open `/help` for keyboard shortcuts, expand completed tool calls, and review the scope of persistent approvals. Retry failed session startup directly from chat.
+- Improve terminal navigation, progress for long-running commands and daemon session details.
+
 ## [1.70.0]
 
 - Open **Hooman: Manage passwords and secrets** to search, add, update, copy and delete entries shared with the CLI. Values stay out of the webview, and new values use a masked VS Code prompt.

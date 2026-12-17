@@ -54,23 +54,23 @@ Approval prompts explain what **Always allow** saves. Check the tool name and sc
 
 Type `/` inside a chat session to discover slash commands:
 
-| Command       | Purpose                                                                                           |
-| ------------- | ------------------------------------------------------------------------------------------------- |
-| `/help` | Show keyboard shortcuts and available commands. |
-| `/tools` | Press Ctrl+O in chat to expand or collapse recent tool previews inline. Use `/tools` to browse completed calls with ← and →. Scroll input and results with ↑, ↓ or Page Up/Down. Esc closes the panel. |
-| `/status` | Toggle detailed session statistics. |
-| `/model`      | Pick or set the chat model for this session.                                                      |
-| `/effort`     | Pick or set reasoning effort (`off`, `minimal`, `low`, `medium`, `high`); Shift+Tab cycles it.    |
-| `/mode`       | Switch session mode (`agent`, `ask`, `plan`, `design`); see [Modes](/hooman/guides/modes/).       |
-| `/yolo`       | Toggle auto-approve of tool calls (`on` / `off`).                                                 |
-| `/init`       | Generate or refresh `AGENTS.md` for the current project.                                          |
-| `/compact`    | Compact the conversation history now and persist the result.                                      |
-| `/new`        | Start a fresh chat session.                                                                       |
-| `/sessions`   | Browse and resume saved sessions.                                                                 |
-| `/tasks`      | List active [background shell jobs](/hooman/guides/tools/#shell) and stop one.                    |
-| `/voice`      | Toggle [voice chat](/hooman/guides/voice/). Use `/voice on` or `/voice off` to set it explicitly. |
-| `/voice test` | Transcribe one utterance without sending it to the chat agent.                                    |
-| `/config`     | Launch the [configuration workflow](#hooman-config).                                              |
+| Command       | Purpose                                                                                                                                                                                                |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `/help`       | Show keyboard shortcuts and available commands.                                                                                                                                                        |
+| `/tools`      | Press Ctrl+O in chat to expand or collapse recent tool previews inline. Use `/tools` to browse completed calls with ← and →. Scroll input and results with ↑, ↓ or Page Up/Down. Esc closes the panel. |
+| `/status`     | Toggle detailed session statistics.                                                                                                                                                                    |
+| `/model`      | Pick or set the chat model for this session.                                                                                                                                                           |
+| `/effort`     | Pick or set reasoning effort (`off`, `minimal`, `low`, `medium`, `high`); Shift+Tab cycles it.                                                                                                         |
+| `/mode`       | Switch session mode (`agent`, `ask`, `plan`, `design`); see [Modes](/hooman/guides/modes/).                                                                                                            |
+| `/yolo`       | Toggle auto-approve of tool calls (`on` / `off`).                                                                                                                                                      |
+| `/init`       | Generate or refresh `AGENTS.md` for the current project.                                                                                                                                               |
+| `/compact`    | Compact the conversation history now and persist the result.                                                                                                                                           |
+| `/new`        | Start a fresh chat session.                                                                                                                                                                            |
+| `/sessions`   | Browse and resume saved sessions.                                                                                                                                                                      |
+| `/tasks`      | List active [background shell jobs](/hooman/guides/tools/#shell) and stop one.                                                                                                                         |
+| `/voice`      | Toggle [voice chat](/hooman/guides/voice/). Use `/voice on` or `/voice off` to set it explicitly.                                                                                                      |
+| `/voice test` | Transcribe one utterance without sending it to the chat agent.                                                                                                                                         |
+| `/config`     | Launch the [configuration workflow](#hooman-config).                                                                                                                                                   |
 
 User-installed and project [skills](/hooman/guides/skills/#install-and-run-a-skill) can also appear as `/name` commands. Ask for bundled skills in natural language.
 
