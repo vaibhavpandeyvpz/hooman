@@ -115,6 +115,27 @@ jobs:
           test -f runtime/dist/cli.js
           test -f runtime/package.json
 
+      - name: Trim build sources and duplicate binaries from x64 extensions
+        if: matrix.target == 'linux-x64' || matrix.target == 'win32-x64'
+        working-directory: src/vscode/runtime/node_modules
+        run: |
+          # Keep prebuilt llama.cpp backends, omit the offline source build archive.
+          rm -f node-llama-cpp/llama/gitRelease.bundle
+          # The browser installer copies the platform executable into agent-browser/bin.
+          for binary in @agent-browser/cli-*/bin/agent-browser{,.exe}; do
+            [[ -f "$binary" ]] || continue
+            for installed in agent-browser/bin/agent-browser-*; do
+              if cmp -s "$binary" "$installed"; then
+                rm -f "$binary"
+                break
+              fi
+            done
+          done
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            rm -rf @node-llama-cpp/win-arm64
+            rm -f agent-desktop/bin/*-{darwin-*,linux-*,win32-arm64*}
+          fi
+
       - name: Exclude foreign binaries from the Linux x64 extension
         if: matrix.target == 'linux-x64'
         working-directory: src/vscode/runtime/node_modules
@@ -145,6 +166,7 @@ jobs:
             --no-dependencies \
             --out "$VSIX"
           test -f "$VSIX"
+          wc -c "$VSIX"
           if (( $(wc -c < "$VSIX") > 629145600 )); then
             echo "::error::$VSIX exceeds the Marketplace limit of 600 MiB"
             exit 1
