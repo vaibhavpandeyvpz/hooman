@@ -17,6 +17,8 @@ Hooman adds a native chat panel to your activity bar, powered by the [Hooman CLI
 
 ## Features
 
+- **Passwords and secrets** — Open **Hooman: Manage passwords and secrets** from the Command Palette or the Hooman settings menu. Search, add, edit, copy and delete entries from the same stores as `hooman passwd` and `hooman secret`. Values go through a masked VS Code prompt. Copy places the value on your system clipboard. The manager uses the bundled CLI unless you override `hooman.acp.command` and its arguments in user settings. Workspace overrides are ignored for credentials.
+
 - **Streaming chat** with full markdown rendering (including tables and live Mermaid diagrams) and collapsible thinking (with a "thought for Xs · ~N tokens" summary).
 - **Multi-tab sessions**: work several chats side by side via a tab strip — open, switch, reorder, and close without losing an in-flight turn.
 - **Tool-call cards** with live status — shell commands stream their output into the card as they run. Long-running commands can detach as **background terminals**; a strip above the composer lists them with status and a **Stop** control. Stopping a turn cancels pending permission prompts and marks unfinished tools as cancelled.

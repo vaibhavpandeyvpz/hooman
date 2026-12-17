@@ -18,6 +18,12 @@ export class PasswordService {
     return new PasswordService(backend);
   }
 
+  async listMetadata() {
+    return (await this.backend.list())
+      .map(({ name, username, app }) => ({ name, username, app }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
   async list() {
     return (await this.backend.list()).map((row) => row.name).sort();
   }

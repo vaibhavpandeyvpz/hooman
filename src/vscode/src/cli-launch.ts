@@ -38,11 +38,17 @@ function bundledCliPath(): string {
  */
 export async function resolveHoomanLaunch(
   trailingArgs: string[],
+  options: { userSettingsOnly?: boolean } = {},
 ): Promise<HoomanLaunch> {
   const config = vscode.workspace.getConfiguration("hooman");
-  const override = (config.get<string>("acp.command") ?? "").trim();
+  // A workspace must never choose the process that receives vault input.
+  const read = <T>(key: string) =>
+    options.userSettingsOnly
+      ? config.inspect<T>(key)?.globalValue
+      : config.get<T>(key);
+  const override = (read<string>("acp.command") ?? "").trim();
   if (override) {
-    const baseArgs = config.get<string[]>("acp.args") ?? ["hoomanjs", "acp"];
+    const baseArgs = read<string[]>("acp.args") ?? ["hoomanjs", "acp"];
     const stripped =
       baseArgs.length > 0 && baseArgs[baseArgs.length - 1] === "acp"
         ? baseArgs.slice(0, -1)

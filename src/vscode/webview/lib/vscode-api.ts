@@ -18,6 +18,7 @@ function isWebviewRoute(value: string | undefined): value is WebviewRoute {
   return (
     value === "/" ||
     value === "/chat" ||
+    value === "/vault" ||
     value === "/skills" ||
     !!value?.startsWith("/plans/") ||
     !!value?.startsWith("/config/") ||

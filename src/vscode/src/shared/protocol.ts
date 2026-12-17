@@ -169,6 +169,7 @@ export type WebviewRoute =
   | `/plans/${string}`
   | `/config/${string}`
   | `/mcp/${string}`
+  | "/vault"
   | "/skills";
 
 /** State for the custom `.plan.md` surface rendered by the shared webview app. */
@@ -263,6 +264,7 @@ export type InboundMessage =
   | { type: "refresh" }
   | { type: "configEditorAction"; action: ConfigEditorAction }
   | { type: "mcpEditorAction"; action: McpEditorAction }
+  | { type: "vaultAction"; action: import("./vault").VaultAction }
   | { type: "skillsViewAction"; action: SkillsViewAction }
   | {
       type: "validateOnboardingProvider";
@@ -295,6 +297,7 @@ export type OutboundMessage =
   | { type: "planState"; state: PlanEditorStateInfo }
   | { type: "configEditorState"; state: ConfigEditorStateInfo }
   | { type: "mcpEditorState"; state: McpEditorStateInfo }
+  | { type: "vaultResult"; result: import("./vault").VaultResult }
   | { type: "skillsViewState"; state: SkillsViewStateInfo }
   | {
       type: "tabs";

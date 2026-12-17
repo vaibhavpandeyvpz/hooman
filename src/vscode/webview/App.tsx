@@ -1,3 +1,4 @@
+import VaultView from "./components/VaultView";
 import { Match, Switch } from "solid-js";
 import { Sparkles } from "lucide-solid";
 import TabStrip from "./components/TabStrip";
@@ -47,6 +48,9 @@ export default function App() {
       </Match>
       <Match when={state.route.startsWith("/mcp/")}>
         <SettingsEditorView mode="mcp" />
+      </Match>
+      <Match when={state.route === "/vault"}>
+        <VaultView />
       </Match>
       <Match when={state.route === "/skills"}>
         <SettingsEditorView mode="skills" />

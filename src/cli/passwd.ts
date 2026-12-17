@@ -39,8 +39,15 @@ export function registerPasswords(
   passwd
     .command("list")
     .description("List entry names")
-    .action(() =>
+    .option("--json", "Include names, usernames and apps as JSON")
+    .action(({ json }: { json?: boolean }) =>
       run(async (service) => {
+        if (json) {
+          process.stdout.write(
+            JSON.stringify(await service.listMetadata()) + "\n",
+          );
+          return;
+        }
         for (const name of await service.list())
           process.stdout.write(name + "\n");
       }),

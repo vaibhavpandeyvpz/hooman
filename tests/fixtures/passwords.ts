@@ -36,6 +36,10 @@ try {
     username: "private-user",
   });
   assert.deepEqual(await service.list(), ["Preexisting"]);
+  assert.deepEqual(await service.listMetadata(), [
+    { name: "Preexisting", username: "private-user", app: "Notes" },
+  ]);
+  assert.equal(reads, 0);
   assert.deepEqual(await service.search("notes"), ["Preexisting"]);
   assert.equal(await service.get("Preexisting", "app"), "Notes");
   const search = createCredentialSearchTool();

@@ -153,6 +153,11 @@
         "icon": "$(history)"
       },
       {
+        "command": "hooman.openVault",
+        "title": "Hooman: Manage passwords and secrets",
+        "icon": "$(key)"
+      },
+      {
         "command": "hooman.openConfig",
         "title": "Hooman: Open settings…",
         "icon": "$(gear)"

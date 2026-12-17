@@ -25,6 +25,7 @@ import {
   isHoomanMcpPath,
   openTextFile,
 } from "./settings-utils";
+import { VaultPanel } from "./vault-panel";
 import { HoomanSkillsPanel } from "./skills-panel";
 import { HoomanStatusBar } from "./status-bar";
 
@@ -32,6 +33,7 @@ type LauncherAction =
   | "open-config"
   | "open-mcp"
   | "open-instructions"
+  | "open-vault"
   | "open-skills"
   | "open-raw-config"
   | "open-raw-mcp";
@@ -61,6 +63,11 @@ async function pickLauncherAction(): Promise<LauncherAction | undefined> {
       label: "$(book) Open instructions",
       description: "Edit ~/.hooman/instructions.md in the default editor",
       value: "open-instructions",
+    },
+    {
+      label: "$(key) Manage passwords and secrets",
+      description: "Encrypted logins and OS credentials",
+      value: "open-vault",
     },
     {
       label: "$(extensions) Open skills manager",
@@ -155,11 +162,14 @@ export function activate(context: vscode.ExtensionContext): void {
   const planEditor = new PlanEditorProvider(context, chatView);
   const configEditor = new HoomanConfigEditorProvider(context);
   const mcpEditor = new HoomanMcpEditorProvider(context);
+  const vault = new VaultPanel(context);
   const skillsPanel = new HoomanSkillsPanel(context);
   context.subscriptions.push(
     planEditor,
     configEditor,
     mcpEditor,
+    vault,
+    vscode.commands.registerCommand("hooman.openVault", () => vault.show()),
     skillsPanel,
     vscode.window.registerCustomEditorProvider(
       PlanEditorProvider.viewType,
@@ -204,6 +214,8 @@ export function activate(context: vscode.ExtensionContext): void {
         case "open-instructions":
           await openInstructions();
           return;
+        case "open-vault":
+          return vault.show();
         case "open-skills":
           await skillsPanel.show();
           return;
