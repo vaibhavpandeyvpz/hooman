@@ -5,6 +5,15 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to build and publish (e.g. v1.71.0)
+        required: true
+        type: string
+
+env:
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+  RELEASE_REF: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.sha }}
 
 permissions:
   id-token: write
@@ -18,6 +27,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_REF }}
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -62,6 +73,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_REF }}
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -73,6 +86,7 @@ jobs:
 
       - name: Build CLI
         run: |
+          test "$RELEASE_TAG" = "v$(node -p "require('./package.json').version")"
           npm ci --allow-remote=all
           npm run typecheck
           npm run build
@@ -86,7 +100,8 @@ jobs:
 
       - name: Install production CLI dependencies
         run: |
-          rm -rf node_modules
+          # VSCE runs the TypeScript build again in vscode:prepublish.
+          mv node_modules .git/build-node-modules
           npm ci --omit=dev --no-audit --no-fund --allow-remote=all
 
       - name: Prune MLX outside Apple Silicon
@@ -113,6 +128,11 @@ jobs:
           mkdir -p dist-bundles
           tar -czf "dist-bundles/hoomanjs-cli-${VERSION}-${{ matrix.target }}.tar.gz" \
             dist node_modules package.json
+
+      - name: Restore build dependencies for VSCE
+        run: |
+          rm -rf node_modules
+          mv .git/build-node-modules node_modules
 
       - name: Package platform-specific VSIX
         working-directory: src/vscode
@@ -156,6 +176,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_REF }}
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -192,6 +214,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
+          ref: ${{ env.RELEASE_REF }}
           fetch-depth: 0
 
       - name: Download all CLI bundles
@@ -210,7 +233,7 @@ jobs:
 
       - name: Generate changelog since last tag
         run: |
-          CURRENT="${GITHUB_REF_NAME}"
+          CURRENT="${RELEASE_TAG}"
           PREVIOUS="$(git describe --tags --abbrev=0 "${CURRENT}^" 2>/dev/null || true)"
           {
             echo "## Changes"
@@ -232,8 +255,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" \
+          gh release create "${RELEASE_TAG}" \
             dist-bundles/*.tar.gz \
             dist-bundles/*.sha256 \
-            --title "${GITHUB_REF_NAME}" \
+            --title "${RELEASE_TAG}" \
             --notes-file RELEASE_NOTES.md
