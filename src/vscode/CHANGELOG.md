@@ -2,6 +2,13 @@
 
 All notable changes to the Hooman VS Code extension are documented in this file.
 
+## [1.70.0]
+
+- Open **Hooman: Manage passwords and secrets** to search, add, update, copy and delete entries shared with the CLI. Values stay out of the webview, and new values use a masked VS Code prompt.
+- Navigate chat tabs, provider choices and model pickers with the keyboard. Settings and chat controls now fit narrower sidebars.
+- Review plans with a single overview and a responsive checklist that moves below the document in split editors.
+- Add `hooman passwd list --json` for login metadata and switch the bundled CLI to the renamed `credicrypt` dependency.
+
 ## [1.69.0]
 
 - Add the `browser` tool for batched actions, Chrome profile selection and session reuse. Visible sessions show cursor and field highlights, plus a native Hooman tab group in extension-enabled Chromium.
