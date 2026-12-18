@@ -2,6 +2,13 @@
 
 All notable changes to the Hooman VS Code extension are documented in this file.
 
+## [1.71.1]
+
+- Choose local or hosted transcription, optional voice decisions and speech output independently. Start with just a language model and use local transcription and system speech by default.
+- Route multilingual voice commands through an optional decision model. Enable named controls to click a unique button, link or tab in the foreground app. Legacy shortcut phrases no longer trigger actions.
+- Hear final replies or progress updates and final replies. Speak to interrupt playback. Choose a system voice, OpenAI, Google Cloud, Gemini, LiteLLM or ElevenLabs, with streaming enabled by default where supported.
+- Improve startup for cold speech decoders and reduce the size of x64 extension packages.
+
 ## [1.71.0]
 
 - Start voice chat with the microphone or `/voice`, test transcription with `/voice test`, and steer a running turn. Multilingual Zipformer runs locally by default.
