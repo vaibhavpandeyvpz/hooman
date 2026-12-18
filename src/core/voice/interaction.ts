@@ -161,6 +161,7 @@ export class VoiceInteraction {
     // Snapshot each utterance before the next onset resets the observations.
     // Decisions may overlap, but deliver their results in microphone order.
     const echo = this.speech.echo(text);
+    const overlap = this.readback;
     if (!echo) {
       this.readback = false;
       this.deferred = undefined;
@@ -221,7 +222,14 @@ export class VoiceInteraction {
         );
       }
       this.pending = this.pending.filter((u) => Date.now() - u.at <= 5000);
-      this.pending.push({ text, window, frame, action, at: Date.now() });
+      this.pending.push({
+        text,
+        window,
+        frame,
+        action,
+        overlap,
+        at: Date.now(),
+      });
       if (this.settings.readback) this.speech.warm();
       this.notify({ type: "final", text });
     } finally {

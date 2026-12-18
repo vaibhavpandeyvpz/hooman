@@ -1571,6 +1571,11 @@ export function ChatApp({
                     };
                   }
                 ).event;
+                // A steered retry can start a new reply without a tool boundary.
+                if (modelEvent?.type === "modelMessageStartEvent") {
+                  finalizeThoughtLine();
+                  finalizeAssistantLine();
+                }
                 if (modelEvent?.type === "modelContentBlockDeltaEvent") {
                   const delta = (
                     modelEvent as {

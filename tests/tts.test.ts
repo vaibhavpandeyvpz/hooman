@@ -412,6 +412,7 @@ test("realtime speech streams isolated lines and closes on interruption or failu
       if (event.type === "session.update") {
         assert.equal(event.session.audio.output.voice, "Kore");
         assert.match(event.session.instructions, /Softly/);
+        assert.match(event.session.instructions, /exactly once/);
       }
       if (event.type === "conversation.item.create")
         assert.ok(event.item.content[0].text.endsWith("Hello " + line));

@@ -1,3 +1,4 @@
+import { setImmediate as yieldToIO } from "node:timers/promises";
 import { MicProcessor } from "./processing.js";
 import buildVad, { VADMode, VADEvent } from "@ozymandiasthegreat/vad";
 
@@ -39,6 +40,21 @@ export class SpeechDetector {
   }
 }
 
+// Check the original signal too. A denoiser can turn broadband clicks and
+// hum into a tone that fools VAD. Speech usually has several adjacent
+// samples moving together, even if some consonants do not.
+export function coherentFrame(raw: Int16Array) {
+  let energy = 0,
+    adjacent = 0;
+  for (let i = 1; i < raw.length; i++) {
+    const a = raw[i - 1]!,
+      b = raw[i]!;
+    adjacent += a * b;
+    energy += a * a + b * b;
+  }
+  return 2 * adjacent > 0.55 * energy;
+}
+
 // Native capture buffers 20 ms mono frames while the recognizer commits a turn.
 export async function* microphone(
   signal: AbortSignal,
@@ -62,13 +78,18 @@ export async function* microphone(
         mic.start();
         ready();
         while (!signal.aborted) {
-          const samples = processor.process(await mic.read());
+          const raw = await mic.read();
+          // Buffered reads may resolve synchronously after an STT commit.
+          // Let speaker IPC and cancellation through before processing them.
+          await yieldToIO();
+          const samples = processor.process(raw);
           if (!signal.aborted)
             yield {
               samples,
               speech: detector.frame(
                 samples,
-                vad.processFrame(samples) === VADEvent.VOICE,
+                vad.processFrame(samples) === VADEvent.VOICE &&
+                  coherentFrame(raw),
               ),
             };
         }

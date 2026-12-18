@@ -40,7 +40,7 @@ test("endpoint keeps pre-roll, discards brief noise and commits once after acous
   await run(3, 1);
   assert.equal(frames, 12);
   ep.partial = "Open Chrome and";
-  await run(21, 0);
+  await run(32, 0);
   assert.equal(events.length, 2);
   await run(10, 1);
   ep.partial = "open chrome and find";
@@ -131,7 +131,7 @@ test("a parked session resets once per capture and only publishes distinct parti
   for (let i = 0; i < 2; i++)
     await session.run(async function* (_, ready) {
       ready();
-      for (let j = 0; j < 26; j++)
+      for (let j = 0; j < 38; j++)
         yield { samples: new Int16Array(320), speech: j < 4 };
     });
   session.stop();
@@ -163,7 +163,7 @@ test("cancellation during commit drops late final text and releases input", asyn
   );
   const run = session.run(async function* () {
     try {
-      for (let i = 0; i < 26; i++)
+      for (let i = 0; i < 38; i++)
         yield { samples: new Int16Array(320), speech: i < 4 };
     } finally {
       released = true;
@@ -308,7 +308,7 @@ test("only cold decoder commits get extra startup time", async (t) => {
     );
     const run = session.run(async function* (_, ready) {
       ready();
-      for (let i = 0; i < 26; i++)
+      for (let i = 0; i < 38; i++)
         yield { samples: new Int16Array(320), speech: i < 4 };
     });
     await started.promise;
@@ -390,6 +390,6 @@ test("ambient sound and brief VAD spikes never open the endpoint or interrupt pl
   await feed(8, 650, true);
   assert.deepEqual(events, ["speech"]);
   assert.equal(sent.filter((f) => f[1] === 650).length, 8);
-  await feed(25, 100, false);
+  await feed(35, 100, false);
   assert.equal(events.at(-1), "final");
 });

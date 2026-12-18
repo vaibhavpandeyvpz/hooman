@@ -36,7 +36,8 @@ export class Endpoint {
       throw Error(
         "Voice paused after 30 seconds of continuous sound. Repeat a shorter request.",
       );
-    if (this.quiet < 22) return;
+    // Allow list items and short hesitations to stay in one utterance.
+    if (this.quiet < 34) return;
     this.emit("status", "Finishing…");
     return this.engine.commit().then((text) => {
       const final = text.trim();

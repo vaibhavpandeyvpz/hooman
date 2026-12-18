@@ -5,7 +5,10 @@ import {
   PlaybackReference,
 } from "../src/core/voice/audio/processing.js";
 import { NativePlayer, waveToPcm } from "../src/core/tts/playback/native.js";
-import { SpeechDetector } from "../src/core/voice/audio/input.js";
+import {
+  SpeechDetector,
+  coherentFrame,
+} from "../src/core/voice/audio/input.js";
 import buildVad, { VADMode, VADEvent } from "@ozymandiasthegreat/vad";
 
 test("speaker reference handles fragmented writes, underruns and interruption", () => {
@@ -19,6 +22,54 @@ test("speaker reference handles fragmented writes, underruns and interruption", 
   fifo.push(null);
   fifo.read(frame);
   assert.ok(frame.every((x) => x === 0));
+});
+
+test("speaker history survives a buffered burst and lets independent speech through", () => {
+  const playback = new PlaybackReference();
+  let seed = 11;
+  const pcm = Buffer.alloc(960 * 24);
+  for (let i = 0; i < pcm.length; i += 2)
+    pcm.writeInt16LE(
+      Math.round(
+        ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) * 12000,
+      ),
+      i,
+    );
+  playback.push(pcm.subarray(0, 107));
+  playback.push(pcm.subarray(107));
+  const echo = Int16Array.from(
+    { length: 320 },
+    (_, i) => pcm.readInt16LE(2 * Math.floor(i * 1.5)) * 0.37,
+  );
+  const mixed = echo.map((sample, i) => sample + 4000 * Math.sin(i * 0.12));
+  assert.equal(playback.guard.matches(echo), true);
+  assert.equal(playback.guard.matches(mixed), false);
+  playback.push(Buffer.alloc(960 * 55));
+  assert.equal(playback.guard.matches(echo), true);
+  for (let i = 0; i < 101; i++) playback.guard.matches(new Int16Array(320));
+  assert.equal(playback.guard.matches(echo), false);
+});
+
+test("broadband clicks and hum cannot qualify as sustained voiced audio", () => {
+  let seed = 17;
+  const frames = Array.from({ length: 200 }, (_, k) =>
+    Int16Array.from({ length: 320 }, (_, j) => {
+      const i = 320 * k + j;
+      return (
+        ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) *
+          (i % 6000 < 180 ? 8500 : 900) +
+        315 * Math.sin((i * 2 * Math.PI * 90) / 16000)
+      );
+    }),
+  );
+  let consecutive = 0;
+  for (const frame of frames) {
+    consecutive = coherentFrame(frame) ? consecutive + 1 : 0;
+    assert.ok(consecutive < 5);
+    assert.ok(
+      coherentFrame(frame.map((x, i) => x + 5000 * Math.sin(i * 0.16))),
+    );
+  }
 });
 
 test("RNNoise attenuates sustained noise without changing the 16 kHz frame size", async () => {

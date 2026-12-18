@@ -139,6 +139,7 @@ type SessionUiState = {
 type SessionRuntime = {
   hiddenToolCalls: Set<string>;
   openStreamId: string | null;
+  assistantMessageId?: string;
   openStreamKind: "assistant" | "thought" | null;
   openUserMessageId: string | null;
   openUserItemId: string | null;
@@ -313,6 +314,7 @@ function breakStream(sessionId: string): void {
     finalizeThought(sessionId, runtime.openStreamId);
   }
   runtime.openStreamId = null;
+  runtime.assistantMessageId = undefined;
   runtime.openStreamKind = null;
   runtime.openUserMessageId = null;
   runtime.openUserItemId = null;
@@ -473,10 +475,20 @@ function userChunkToPart(
   }
 }
 
-function appendAssistantText(sessionId: string, text: string): void {
+function appendAssistantText(
+  sessionId: string,
+  text: string,
+  messageId?: string,
+): void {
   ensureSession(sessionId);
   const runtime = getRuntime(sessionId);
-  if (runtime.openStreamKind === "thought") {
+  // Steering can start another assistant message without an intervening tool.
+  if (
+    runtime.openStreamKind === "thought" ||
+    (messageId &&
+      runtime.assistantMessageId &&
+      messageId !== runtime.assistantMessageId)
+  ) {
     breakStream(sessionId);
   }
   if (runtime.openStreamKind !== "assistant") {
@@ -485,6 +497,7 @@ function appendAssistantText(sessionId: string, text: string): void {
     runtime.openStreamId = id;
     runtime.openStreamKind = "assistant";
   }
+  if (messageId) runtime.assistantMessageId = messageId;
   const id = runtime.openStreamId!;
   setState(
     "sessions",
@@ -685,7 +698,11 @@ function handleSessionUpdate(
         break;
       }
       if (update.content?.type === "text") {
-        appendAssistantText(sessionId, update.content.text);
+        appendAssistantText(
+          sessionId,
+          update.content.text,
+          update.messageId ?? undefined,
+        );
       }
       break;
     case "agent_thought_chunk":
@@ -785,6 +802,7 @@ function clearChat(sessionId: string): void {
   const runtime = getRuntime(sessionId);
   runtime.hiddenToolCalls.clear();
   runtime.openStreamId = null;
+  runtime.assistantMessageId = undefined;
   runtime.openStreamKind = null;
   runtime.openUserMessageId = null;
   runtime.openUserItemId = null;

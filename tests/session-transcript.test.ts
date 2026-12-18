@@ -20,8 +20,17 @@ import {
   STEERING_PREFACE,
 } from "../src/core/agent/turn-steering.js";
 import { transcriptMessages } from "../src/core/sessions/transcript.js";
-import { voicePrompt } from "../src/core/voice/prompt.js";
+import { voicePrompt, voiceTranscript } from "../src/core/voice/prompt.js";
 import { Vision } from "../src/core/vision/index.js";
+
+test("voice history still strips instructions from earlier sessions", () => {
+  assert.deepEqual(
+    voiceTranscript(
+      "Please repeat.\n[No current screenshot available.]\n[Voice input. Reply concisely in the user’s language. Report results after verifying them.]",
+    ),
+    { text: "Please repeat.", screenshot: false },
+  );
+});
 
 function saved(message: Message) {
   return Message.fromJSON(JSON.parse(JSON.stringify(message)));

@@ -42,7 +42,9 @@ class Lowpass {
 // AEC3 estimates the remaining output-device and acoustic delay.
 export class PlaybackReference {
   private data = Buffer.alloc(0);
+  readonly guard = new EchoGuard();
   push(chunk: Uint8Array | null) {
+    this.guard.push(chunk);
     this.data = chunk
       ? Buffer.concat([this.data, chunk]).subarray(-14400)
       : Buffer.alloc(0);
@@ -53,6 +55,95 @@ export class PlaybackReference {
     for (let i = 0; i < bytes; i += 2)
       target[i] = (this.data.readInt16LE(i) * 2) / 32768;
     this.data = this.data.subarray(bytes);
+  }
+}
+
+// AEC needs time to converge after silence and changes in output delay.
+// Compare the raw microphone against recent 24 kHz playback before residual
+// speech can open a turn. Independent speech lowers normalized correlation.
+class EchoGuard {
+  // The recorder can be draining buffered input while playback advances.
+  // Retain two seconds of speaker audio, never microphone history.
+  private history = new Int16Array(480 * 100);
+  private remaining = 0;
+
+  private carry?: number;
+  push(chunk: Uint8Array | null) {
+    if (!chunk) {
+      // Drop incomplete samples but keep the acoustic tail on interruption.
+      this.carry = undefined;
+      return;
+    }
+    // Keep a separate history before the AEC FIFO truncates bursts. Audio
+    // arriving in one pipe read can span multiple recorder frames.
+    let data = Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+    if (this.carry !== undefined)
+      data = Buffer.concat([Buffer.from([this.carry]), data]);
+    this.carry = data.length % 2 ? data.at(-1) : undefined;
+    const n = Math.min(this.history.length, data.length >> 1);
+    this.history.copyWithin(0, n);
+    const offset = (data.length & ~1) - 2 * n;
+    for (let i = 0; i < n; i++)
+      this.history[this.history.length - n + i] = data.readInt16LE(
+        offset + 2 * i,
+      );
+    this.remaining = this.history.length / 480;
+  }
+  matches(mic: Int16Array) {
+    const history = this.history;
+    if (!this.remaining) return false;
+    if (--this.remaining === 0) {
+      history.fill(0);
+      return false;
+    }
+    let power = 0;
+    for (const sample of mic) power += sample * sample;
+    if (power < 320 * 40 * 40) return false;
+    // Screen lags cheaply, then verify against all 320 samples. Check both
+    // resampling phases and either speaker polarity.
+
+    // Search the typical delay first. Only scan older playback when
+    // buffered capture has fallen behind.
+    const recent = history.length - 480 * 32;
+    return (
+      this.search(mic, power, history.length - 480, recent) ||
+      this.search(mic, power, recent - 2, 0)
+    );
+  }
+
+  private search(mic: Int16Array, power: number, from: number, to: number) {
+    const history = this.history;
+    let best = 0,
+      lag = 0;
+    for (let start = from; start >= to; start -= 2) {
+      let dot = 0,
+        energy = 0;
+      for (let j = 0; j < 320; j += 8) {
+        const r = history[start + j * 1.5]!;
+        dot += mic[j]! * r;
+        energy += r * r;
+      }
+      if (energy && dot * dot > best * energy) {
+        best = (dot * dot) / energy;
+        lag = start;
+      }
+    }
+    for (
+      let start = Math.max(0, lag - 1);
+      start <= Math.min(history.length - 480, lag + 1);
+      start++
+    )
+      for (const phase of [0, 1]) {
+        let dot = 0,
+          energy = 0;
+        for (let j = 0; j < 320; j++) {
+          const r = history[start + ((3 * j + phase) >> 1)]!;
+          dot += mic[j]! * r;
+          energy += r * r;
+        }
+        if (dot * dot > 0.6 * power * energy) return true;
+      }
+    return false;
   }
 }
 
@@ -84,6 +175,7 @@ export class MicProcessor {
     for (let i = 0; i < 320; i++) this.work[3 * i] = (samples[i]! * 3) / 32768;
     this.capture.filter(this.work, 1, this.mic);
     this.playback.read(this.work);
+    const echo = this.playback.guard.matches(samples);
     this.render.filter(this.work, 1, this.ref);
     this.aec.cancel(this.mic, this.ref, this.mic);
     // AEC uses normalized floats. RNNoise expects signed 16-bit PCM levels.
@@ -95,6 +187,7 @@ export class MicProcessor {
       this.mic.set(this.noise.HEAPF32.subarray(start, start + 480), offset);
     }
     this.output.filter(this.mic, 3, this.filtered);
+    if (echo) return new Int16Array(320);
     return Int16Array.from(this.filtered, (x) =>
       Math.max(-32768, Math.min(32767, Math.round(x))),
     );

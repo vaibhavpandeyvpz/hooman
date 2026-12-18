@@ -328,6 +328,25 @@ test("platform players use stdin, keep Windows warm and discard callbacks from i
   }
 });
 
+test("unspoken answers carry over only to the next overlapping voice prompt", async () => {
+  const v = new VoiceInteraction({ readback: true }, () => {}, {
+    speech: new FakeSpeech(),
+  });
+  const ask = async (text: string) => {
+    v.event({ type: "speech", text: "" });
+    await v.event({ type: "final", text });
+    return v.prompt(text).text;
+  };
+  assert.doesNotMatch(await ask("First?"), /answer both questions/);
+  const second = await ask("Second?");
+  assert.match(second, /answer both questions/);
+  const { voiceTranscript } = await import("../src/core/voice/prompt.js");
+  assert.equal(voiceTranscript(second)?.text, "Second?");
+  v.interrupt();
+  assert.doesNotMatch(await ask("Third?"), /answer both questions/);
+  v.stop();
+});
+
 test("empty mic activity preserves voice progress and final readback", async () => {
   const speech = new FakeSpeech();
   const v = new VoiceInteraction(
