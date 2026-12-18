@@ -272,6 +272,8 @@ To use Gemini instead, replace the entire `tts` object. Either a saved Google AD
 
 ### Speech transport
 
+![Spoken replies in the VS Code settings editor with LiteLLM, Auto transport and streaming enabled](/hooman/screenshots/voice-settings.png)
+
 In **Voice → Spoken replies**, choose OpenAI, LiteLLM or Gemini. These engines default to `auto` when `transport` is omitted. Omit `transport` for native, ElevenLabs and Google Cloud Text-to-Speech. Both the CLI and VS Code offer **Speech transport**. Enter the exact model or deployment alias. Names do not determine which API handles the request.
 
 | Selection      | `voice.tts.transport` | Behavior                                                                                                                                                             |

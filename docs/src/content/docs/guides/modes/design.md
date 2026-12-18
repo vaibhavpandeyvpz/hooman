@@ -3,7 +3,7 @@ title: Design
 description: Design mode — HTML artifacts, DESIGN.md, and export to PDF, PowerPoint-ready .pptx, Figma-ready .fig / .deck, or Sketch-ready .sketch.
 ---
 
-![Hooman Design mode with live preview](/hooman/screenshots/design-mode.png)
+![Hooman Design mode with a live preview of a summer reading slide beside the chat and checklist](/hooman/screenshots/design-mode.png)
 
 Design mode turns Hooman into a local design studio with a **strict phased workflow**: intake (brand / fresh / reference) → clarify → pick a shell (5 best-fit + other) → pick a theme (or honor `DESIGN.md`) → build → preview + visual QA → **your** review → choose export format → export → then stop preview. Craft + brand rules and delivery export (PDF, PowerPoint-ready `.pptx`, Figma-ready `.fig` / `.deck`, Sketch-ready `.sketch`) are all part of that loop — a first-class surface of the same full-stack agent, not a bolt-on.
 

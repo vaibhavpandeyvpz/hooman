@@ -16,9 +16,9 @@
     <a href="https://github.com/vaibhavpandeyvpz/hooman/commits/main"><img src="https://img.shields.io/github/last-commit/vaibhavpandeyvpz/hooman" alt="GitHub last commit" /></a>
   </p>
   <p>
-    <img src="docs/public/screenshots/ask-mode.png" alt="Hooman CLI" width="480" />
-    <img src="docs/public/screenshots/agent-mode.png" alt="Hooman in VS Code" width="640" />
-    <img src="docs/public/screenshots/daemon-command.png" alt="Hooman daemon dashboard" width="640" />
+    <img src="docs/public/screenshots/ask-mode.png" alt="Hooman Ask mode explaining how to count unread books in JavaScript" width="640" />
+    <img src="docs/public/screenshots/agent-mode.png" alt="Hooman Agent mode reviewing a reading progress function in VS Code" width="800" />
+    <img src="docs/public/screenshots/daemon-command.png" alt="Hooman daemon showing idle, running and disposed book club sessions" width="800" />
   </p>
   <p>
     <strong><a href="https://vaibhavpandey.com/hooman/">Website</a></strong> ·
