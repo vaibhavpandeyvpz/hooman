@@ -94,8 +94,8 @@ export class HoomanChatViewProvider
   static readonly maxOpenTabs = 8;
 
   #voice?: { sessionId: string; generation: string; test: boolean };
-  #voiceStatus(text: string) {
-    this.#post({ type: "voice", active: !!this.#voice, text });
+  #voiceStatus(text: string, screen = false, live = false) {
+    this.#post({ type: "voice", active: !!this.#voice, text, screen, live });
   }
   #stopVoice() {
     const current = this.#voice;
@@ -261,7 +261,7 @@ export class HoomanChatViewProvider
             return;
           }
           if (type !== "final") {
-            this.#voiceStatus(screen ? "Screen on · " + text : text);
+            this.#voiceStatus(text, screen, type === "partial");
             return;
           }
           const s = this.#sessions.get(sessionId);
@@ -1619,7 +1619,10 @@ export class HoomanChatViewProvider
     let resolvedSessionId = promptSessionId;
     let succeeded = false;
     try {
-      const sessionId = await this.#ensureSession(promptSessionId);
+      // Keep a following voice correction from overtaking the first request.
+      const sessionId = this.#isPendingSessionId(promptSessionId)
+        ? await this.#ensureSession(promptSessionId)
+        : promptSessionId;
       if (!sessionId || this.#isPendingSessionId(sessionId)) {
         throw new Error("Session creation failed.");
       }

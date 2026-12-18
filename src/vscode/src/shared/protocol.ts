@@ -287,7 +287,13 @@ export type InboundMessage =
 
 /** Messages sent from the extension host to the webview. */
 export type OutboundMessage =
-  | { type: "voice"; active: boolean; text: string }
+  | {
+      type: "voice";
+      active: boolean;
+      text: string;
+      screen?: boolean;
+      live?: boolean;
+    }
   | { type: "fileReferencesChecked"; requestId: number; hrefs: string[] }
   | {
       type: "state";

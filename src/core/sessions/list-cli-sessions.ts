@@ -1,3 +1,4 @@
+import { snapshotTranscript } from "./transcript.js";
 import { lstat, readdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { TITLE_STATE_KEY } from "../state/session-title.js";
@@ -139,12 +140,9 @@ function asMessages(value: unknown): IndexedMessage[] {
   );
 }
 
-function deriveSessionTitle(messages: SnapshotMessage[]): string | null {
-  for (const message of messages) {
-    if (message.role !== "user") {
-      continue;
-    }
-    const text = extractMessageText(message.content).trim();
+function deriveSessionTitle(messages: IndexedMessage[]): string | null {
+  for (const { role, text } of snapshotTranscript(messages)) {
+    if (role !== "user") continue;
     if (!text) {
       continue;
     }
@@ -155,30 +153,6 @@ function deriveSessionTitle(messages: SnapshotMessage[]): string | null {
     return firstLine.length > 80 ? `${firstLine.slice(0, 77)}...` : firstLine;
   }
   return null;
-}
-
-export function extractMessageText(content: unknown): string {
-  if (typeof content === "string") {
-    return content;
-  }
-  if (!Array.isArray(content)) {
-    return "";
-  }
-  const parts: string[] = [];
-  for (const block of content) {
-    if (typeof block === "string") {
-      parts.push(block);
-      continue;
-    }
-    if (!block || typeof block !== "object") {
-      continue;
-    }
-    const textValue = (block as { text?: unknown }).text;
-    if (typeof textValue === "string") {
-      parts.push(textValue);
-    }
-  }
-  return parts.join("\n");
 }
 
 function deriveUpdatedAt(fileMtime: Date, snapshotCreatedAt: unknown): Date {

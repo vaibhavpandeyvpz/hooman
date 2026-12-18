@@ -12,11 +12,12 @@ async function replay(t: TestContext, events: object[]) {
       new Response(sse, { headers: { "content-type": "text/event-stream" } }),
   );
   const model = create({ apiKey: "fixture" }, { model: "fixture" });
-  return Array.fromAsync(
-    model.stream([
-      new Message({ role: "user", content: [new TextBlock("Hi")] }),
-    ]),
-  );
+  const eventsOut = [];
+  for await (const event of model.stream([
+    new Message({ role: "user", content: [new TextBlock("Hi")] }),
+  ]))
+    eventsOut.push(event);
+  return eventsOut;
 }
 const complete = (output: object[]) => ({
   type: "response.completed",

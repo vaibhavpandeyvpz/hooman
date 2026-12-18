@@ -1,3 +1,9 @@
+import { commandText, initPrompt } from "../core/prompts/commands.js";
+import {
+  attachmentLabel,
+  mediaName,
+  transcriptMessages,
+} from "../core/sessions/transcript.js";
 import { DetailPanel, type DetailPage } from "./components/DetailPanel.js";
 import { displayToolValue } from "./components/ToolEvent.js";
 import { resolveCredentials } from "../core/secrets/config.js";
@@ -11,7 +17,6 @@ import React, {
 } from "react";
 import fastq from "fastq";
 import { VoiceController } from "../core/voice/controller.js";
-import wrapAnsi from "wrap-ansi";
 import { Box, Text, Static, useApp, useInput, useWindowSize } from "ink";
 import {
   Message,
@@ -90,7 +95,6 @@ import { chatVoiceContent, useChatVoice } from "./voice.js";
 import { attachmentPathsToPromptBlocks } from "../core/utils/attachments.js";
 import { isMouseInput } from "./mouse.js";
 import type { PromptSubmission } from "./components/prompt-input/hooks/usePromptInputController.js";
-import { readBundledPrompt } from "../core/prompts/bundled.js";
 import { runWithAgentMemoryScope } from "../core/memory/index.js";
 import {
   listSkillCommands,
@@ -157,8 +161,6 @@ function normalizePromptSubmission(
   };
 }
 
-const INIT_AGENTS_PROMPT = readBundledPrompt("static", "init.md");
-
 function nowId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
@@ -201,14 +203,9 @@ function stringifyUnknown(value: unknown): string {
 }
 
 function blockToFallbackText(block: ContentBlock): string | null {
-  if (block.type === "textBlock") {
-    return block.text;
-  }
-  try {
-    return JSON.stringify(block.toJSON?.() ?? block, null, 2);
-  } catch {
-    return String(block);
-  }
+  if (block.type === "textBlock" || block.type === "reasoningBlock")
+    return block.text ?? null;
+  return null;
 }
 
 function toToolResultText(result: unknown): string {
@@ -223,7 +220,8 @@ function toToolResultText(result: unknown): string {
     if (item.type === "jsonBlock") {
       return stringifyUnknown(item.json);
     }
-    return stringifyUnknown(item);
+    const media = item.type && mediaName({ ...item, type: item.type });
+    return media ? attachmentLabel(media) : stringifyUnknown(item);
   });
   const body = pieces.filter(Boolean).join("\n");
   return body || `Tool finished with status: ${data.status ?? "unknown"}`;
@@ -266,7 +264,7 @@ function buildInitialTranscript(messages: Message[]): ChatLine[] {
     }
   }
 
-  for (const message of messages) {
+  for (const message of transcriptMessages(messages, "labels")) {
     if (message.role === "user") {
       const parts = message.content
         .filter((block) => !(block instanceof ToolResultBlock))
@@ -1428,12 +1426,12 @@ export function ChatApp({
       appendLine({
         id: nowId(),
         role: "user",
-        content:
-          prompt.attachments.length > 0
-            ? `${trimmed || "[attachments]"}\n\n${prompt.attachments
-                .map((attachmentPath) => `[attachment] ${attachmentPath}`)
-                .join("\n")}`
-            : trimmed,
+        content: [
+          commandText(trimmed),
+          ...prompt.attachments.map(attachmentLabel),
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
         done: true,
       });
       try {
@@ -1784,7 +1782,7 @@ export function ChatApp({
     }
   }, [prompt, pushPrompt]);
 
-  const { caption, stopVoice, voiceCommand } = useChatVoice({
+  const { sharing, caption, stopVoice, voiceCommand } = useChatVoice({
     voice,
     agent,
     steering,
@@ -1889,7 +1887,7 @@ export function ChatApp({
           return;
         }
         if (command.name === "init") {
-          if (pushPrompt(INIT_AGENTS_PROMPT)) {
+          if (pushPrompt(initPrompt(command.args))) {
             setInput("");
           }
           return;
@@ -2094,17 +2092,25 @@ export function ChatApp({
           agent={agent}
         />
         {caption ? (
-          <Text
-            color={voice.active ? theme.secondary : theme.warning}
-            wrap="truncate-end"
-          >
-            {wrapAnsi("Voice · " + caption, Math.max(1, windowSize.columns), {
-              hard: true,
-            })
-              .split("\n")
-              .slice(0, windowSize.rows >= 20 ? 2 : 1)
-              .join("\n")}
-          </Text>
+          <Box height={1}>
+            <Box flexShrink={0}>
+              <Text color={voice.active ? theme.success : theme.warning}>
+                {voice.active ? "● " : ""}
+              </Text>
+              <Text color={voice.active ? theme.secondary : theme.warning}>
+                {voice.active ? "Voice" : "Mic off"}
+                {voice.active && sharing ? " · Screen on" : ""} ·{" "}
+              </Text>
+            </Box>
+            <Box flexShrink={1}>
+              <Text
+                color={voice.active ? theme.secondary : theme.warning}
+                wrap="truncate-start"
+              >
+                {caption.replace(/\s+/g, " ")}
+              </Text>
+            </Box>
+          </Box>
         ) : null}
         {panel && !pendingApproval && !pendingQuestion ? (
           <DetailPanel pages={panel} onClose={() => setPanel(null)} />

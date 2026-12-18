@@ -46,7 +46,10 @@ test("Vertex chat and live transcription use the configured ADC project and loca
   });
   const client = googleClient(adc);
   assert.equal(client.vertexai, true);
-  assert.equal(client.apiKey, undefined);
+  assert.throws(
+    () => googleClient({ ...adc, apiKey: "fixture" }),
+    /no API key/,
+  );
   assert.ok(await createModel(adc, { model: "gemini-3.5-flash" }));
   for (const option of [
     { auth: "adc" },

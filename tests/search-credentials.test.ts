@@ -1,3 +1,4 @@
+import { assertInvalidInput } from "./fixtures/invalid-input.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { inferToolKind } from "../src/acp/utils/tool-kind.js";
@@ -22,7 +23,7 @@ test("credential search returns fill references and applies one limit across sto
   });
   const tool = createCredentialSearchTool();
   assert.equal(tool.name, "search_credentials");
-  assert.deepEqual(tool.toolSpec.inputSchema.required, ["query"]);
+  assert.deepEqual(tool.toolSpec.inputSchema?.required, ["query"]);
   assert.equal(inferToolKind(tool.name), "search");
   assert.ok(getModeTools("agent")?.includes(tool.name));
   for (const input of [
@@ -32,7 +33,7 @@ test("credential search returns fill references and applies one limit across sto
     { query: "work", source_type: "other" },
     { query: "work", password: "forbidden" },
   ])
-    await assert.rejects(tool.invoke(input));
+    await assertInvalidInput(tool, input);
   assert.equal(open.mock.callCount(), 0);
   assert.equal(list.mock.callCount(), 0);
   const secret = { source_type: "secret", source: "ask_user:Work-token" };

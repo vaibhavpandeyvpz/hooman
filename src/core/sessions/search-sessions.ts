@@ -1,6 +1,6 @@
+import { snapshotTranscript } from "./transcript.js";
 import {
   compareSessionRecency,
-  extractMessageText,
   listSessionDirectoryNames,
   readSessionSnapshot,
 } from "./list-cli-sessions.js";
@@ -80,10 +80,8 @@ function matchTurns(
     prompt = response = null;
   }
 
-  for (const { role, content, index } of messages) {
+  for (const { role, text, index } of snapshotTranscript(messages)) {
     if (role !== "user" && role !== "assistant") continue;
-    const text = extractMessageText(content).trim();
-    if (!text) continue;
     const match = excerptIfMatched(text, pattern);
     const entry = {
       messageIndex: index,

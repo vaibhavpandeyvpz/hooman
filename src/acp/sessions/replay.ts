@@ -1,3 +1,4 @@
+import { transcriptMessages } from "../../core/sessions/transcript.js";
 import {
   type AgentContext,
   type ContentBlock as AcpContentBlock,
@@ -111,21 +112,6 @@ function mediaBlockToAcpContent(block: ContentBlock): AcpContentBlock | null {
   return null;
 }
 
-function blockToFallbackText(block: ContentBlock): string | null {
-  if (block.type === "textBlock") {
-    return block.text;
-  }
-  // Internal prompt context and cache markers are not transcript content.
-  if (block.type === "injectedBlock" || block.type === "cachePointBlock") {
-    return null;
-  }
-  try {
-    return JSON.stringify(block.toJSON?.() ?? block, null, 2);
-  } catch {
-    return String(block);
-  }
-}
-
 function collectToolResults(messages: Message[]): Map<string, ToolResultBlock> {
   const byId = new Map<string, ToolResultBlock>();
   for (const message of messages) {
@@ -152,9 +138,9 @@ export async function replayConversationHistory(
 
   const resultsByToolUseId = collectToolResults(messages);
 
-  for (const message of messages) {
+  for (const message of transcriptMessages(messages)) {
     const role = message.role;
-    // One `messageId` per persisted message, shared by all chunks derived
+    // One `messageId` per visible message, shared by all chunks derived
     // from it (see the `MessageId` RFD: a change in `messageId` indicates a
     // new message has started).
     const messageId = crypto.randomUUID();
@@ -180,7 +166,7 @@ export async function replayConversationHistory(
           });
           continue;
         }
-        const text = blockToFallbackText(block);
+        const text = block.type === "textBlock" ? block.text : null;
         if (text?.trim()) {
           await send({
             sessionUpdate: "user_message_chunk",
@@ -227,14 +213,6 @@ export async function replayConversationHistory(
             });
           }
           continue;
-        }
-        const fallback = blockToFallbackText(block);
-        if (fallback?.trim()) {
-          await send({
-            sessionUpdate: "agent_message_chunk",
-            content: { type: "text", text: fallback },
-            messageId,
-          });
         }
       }
     }

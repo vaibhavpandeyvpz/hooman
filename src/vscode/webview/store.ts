@@ -147,7 +147,7 @@ type SessionRuntime = {
 };
 
 interface State {
-  voice: { active: boolean; text: string };
+  voice: { active: boolean; text: string; screen?: boolean; live?: boolean };
   route: WebviewRoute;
   planView: PlanEditorStateInfo | null;
   configEditorView: ConfigEditorStateInfo | null;
@@ -922,7 +922,12 @@ onHostMessage((msg) => {
       handleSessionUpdate(msg.sessionId, msg.update);
       break;
     case "voice":
-      setState("voice", { active: msg.active, text: msg.text });
+      setState("voice", {
+        active: msg.active,
+        text: msg.text,
+        screen: msg.screen,
+        live: msg.live,
+      });
       break;
     case "promptStart":
       ensureSession(msg.sessionId);

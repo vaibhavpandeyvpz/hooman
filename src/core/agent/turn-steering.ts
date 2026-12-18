@@ -30,7 +30,7 @@ function formatSteeringPrompt(prompt: QueuedSteeringPrompt): string {
   return [text || "[attachments only]", ...attachmentLines].join("\n");
 }
 
-const STEERING_PREFACE =
+export const STEERING_PREFACE =
   "The user sent follow-up guidance while this turn was still running.\n\n" +
   "Update your plan before continuing. Treat the following as current user steering:";
 
@@ -48,10 +48,30 @@ export class ChatTurnSteeringController {
     this.releaseSpeech();
   }
   private speech?: ReturnType<typeof Promise.withResolvers<void>>;
+  private utterances = 0;
+  private deliveries = 0;
+  beginSpeech(running: boolean) {
+    // A second onset may precede the first prompt's ACP round trip.
+    this.utterances++;
+    if (running || this.utterances > 1) this.holdSpeech();
+  }
+  expectSpeechDelivery() {
+    this.deliveries++;
+  }
+  get awaitingSpeechDelivery() {
+    return this.deliveries > 0;
+  }
+  finishSpeech(delivered = true) {
+    if (delivered && this.deliveries) this.deliveries--;
+    if (this.utterances > 1) this.utterances--;
+    else this.releaseSpeech();
+  }
   holdSpeech() {
     this.speech ??= Promise.withResolvers<void>();
   }
   releaseSpeech() {
+    this.utterances = 0;
+    this.deliveries = 0;
     this.speech?.resolve();
     this.speech = undefined;
   }

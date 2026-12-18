@@ -21,6 +21,7 @@ function spawnAudio(model: ResolvedTranscription) {
       env,
       stdio: ["ignore", "ignore", "ignore", "ipc"],
       execArgv: dev ? ["--import", import.meta.resolve("tsx")] : [],
+      serialization: "advanced",
       cwd: process.env.SystemRoot || "/",
     },
   );
@@ -96,6 +97,9 @@ export class AudioWorker {
     this.child.ref();
     this.child.channel?.ref();
     this.child.send(model);
+  }
+  reference(reference: Uint8Array | null) {
+    if (this.listener && this.child?.connected) this.child.send({ reference });
   }
   pause() {
     this.restart = undefined;

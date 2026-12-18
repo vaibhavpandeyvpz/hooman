@@ -1,3 +1,5 @@
+import type { Emit } from "../src/core/transcription/types.js";
+import type { InvokeModelWithBidirectionalStreamCommand } from "@aws-sdk/client-bedrock-runtime";
 import {
   newTranscription,
   type ResolvedTranscription,
@@ -214,7 +216,7 @@ test("OpenAI fails before connection without configured credentials", async () =
 });
 
 test("Gemini Live uses explicit utterance boundaries and discards interim text", async (t) => {
-  const { GoogleGenAI } = await import("@google/genai");
+  const { GoogleGenAI, LiveServerMessage } = await import("@google/genai");
   const live = new GoogleGenAI({ apiKey: "fixture" }).live;
   const inputs: string[] = [],
     captions: string[] = [];
@@ -231,15 +233,19 @@ test("Gemini Live uses explicit utterance boundaries and discards interim text",
         sendRealtimeInput(input: Record<string, unknown>) {
           inputs.push(Object.keys(input)[0]!);
           if (input.activityEnd) {
-            callbacks.onmessage({
-              serverContent: { interimInputTranscription: { text: "はい" } },
-            });
-            callbacks.onmessage({
-              serverContent: {
-                inputTranscription: { text: "おはよう" },
-                turnComplete: true,
-              },
-            });
+            callbacks.onmessage(
+              Object.assign(new LiveServerMessage(), {
+                serverContent: { interimInputTranscription: { text: "はい" } },
+              }),
+            );
+            callbacks.onmessage(
+              Object.assign(new LiveServerMessage(), {
+                serverContent: {
+                  inputTranscription: { text: "おはよう" },
+                  turnComplete: true,
+                },
+              }),
+            );
           }
         },
         close() {
@@ -347,40 +353,48 @@ test("Nova 2.5 Sonic sends streaming PCM and only returns user transcripts", asy
   const { BedrockRuntimeClient } =
     await import("@aws-sdk/client-bedrock-runtime");
   const requests: string[] = [];
-  t.mock.method(BedrockRuntimeClient.prototype, "send", async ({ input }) => {
-    assert.equal(input.modelId, "amazon.nova-2-5-sonic");
-    const packet = (event: object) => ({
-      chunk: { bytes: Buffer.from(JSON.stringify({ event })) },
-    });
-    return {
-      body: (async function* () {
-        for await (const chunk of input.body) {
-          const { event } = JSON.parse(chunk.chunk.bytes.toString());
-          requests.push(Object.keys(event)[0]!);
-          if (!event.audioInput) continue;
-          assert.equal(
-            Buffer.from(event.audioInput.content, "base64").length,
-            640,
-          );
-          yield packet({
-            contentStart: {
-              type: "TEXT",
-              role: "USER",
-              additionalModelFields: '{"generationStage":"FINAL"}',
-            },
-          });
-          yield packet({ textOutput: { role: "USER", content: "öffne" } });
-          yield packet({ textOutput: { role: "USER", content: "Notepad" } });
-          yield packet({ contentEnd: { stopReason: "PARTIAL_TURN" } });
-          yield packet({ contentStart: { type: "TEXT", role: "ASSISTANT" } });
-          yield packet({
-            textOutput: { role: "ASSISTANT", content: "ignore" },
-          });
-          return;
-        }
-      })(),
-    };
-  });
+  t.mock.method(
+    BedrockRuntimeClient.prototype,
+    "send",
+    async ({ input }: InvokeModelWithBidirectionalStreamCommand) => {
+      assert.equal(input.modelId, "amazon.nova-2-5-sonic");
+      const packet = (event: object) => ({
+        chunk: { bytes: Buffer.from(JSON.stringify({ event })) },
+      });
+      return {
+        body: (async function* () {
+          assert.ok(input.body);
+          for await (const chunk of input.body) {
+            assert.ok(chunk.chunk?.bytes);
+            const { event } = JSON.parse(
+              Buffer.from(chunk.chunk.bytes).toString(),
+            );
+            requests.push(Object.keys(event)[0]!);
+            if (!event.audioInput) continue;
+            assert.equal(
+              Buffer.from(event.audioInput.content, "base64").length,
+              640,
+            );
+            yield packet({
+              contentStart: {
+                type: "TEXT",
+                role: "USER",
+                additionalModelFields: '{"generationStage":"FINAL"}',
+              },
+            });
+            yield packet({ textOutput: { role: "USER", content: "öffne" } });
+            yield packet({ textOutput: { role: "USER", content: "Notepad" } });
+            yield packet({ contentEnd: { stopReason: "PARTIAL_TURN" } });
+            yield packet({ contentStart: { type: "TEXT", role: "ASSISTANT" } });
+            yield packet({
+              textOutput: { role: "ASSISTANT", content: "ignore" },
+            });
+            return;
+          }
+        })(),
+      };
+    },
+  );
   const p = forProvider({ name: "Amazon", provider: "bedrock", options: {} });
   const captions: string[] = [];
   const signal = new AbortController().signal;

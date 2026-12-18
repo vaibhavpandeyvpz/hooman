@@ -9,7 +9,6 @@ import { runtimeModel } from "../transcription/credentials.js";
 import { AudioWorker } from "./audio/client.js";
 import { VoiceInteraction } from "./interaction.js";
 import type { VoiceEvent } from "./types.js";
-import { modelLabel } from "../transcription/settings.js";
 
 interface VoiceStart {
   owner: string;
@@ -28,12 +27,11 @@ export class VoiceController {
     interaction?: VoiceInteraction;
     steering: ChatTurnSteeringController;
   };
+  private idle?: NodeJS.Timeout;
   private deadline?: NodeJS.Timeout;
   constructor(
-    private readonly audio: Pick<
-      AudioWorker,
-      "start" | "pause" | "dispose"
-    > = new AudioWorker(),
+    private readonly audio: Pick<AudioWorker, "start" | "pause" | "dispose"> &
+      Partial<Pick<AudioWorker, "reference">> = new AudioWorker(),
     private readonly load: () => Pick<
       Config,
       "defaultTranscription" | "providers" | "voice"
@@ -54,11 +52,10 @@ export class VoiceController {
   private steer(event: VoiceEvent, { steering, running, cancel }: VoiceStart) {
     switch (event.type) {
       case "speech":
-        clearTimeout(this.deadline);
-        if (running()) steering.holdSpeech();
+        steering.beginSpeech(running());
         return;
       case "empty":
-        steering.releaseSpeech();
+        steering.finishSpeech(false);
         return;
       case "error":
         if (steering.hearing) cancel();
@@ -67,15 +64,19 @@ export class VoiceController {
         if (event.command === "off") return this.stop();
         if (event.command === "cancel") {
           cancel();
-          return steering.releaseSpeech();
+          return steering.finishSpeech(false);
         }
         // ACP sends corrections back asynchronously. Cancel if the client
         // disappears before queuing the correction for this particular hold.
         const hold = steering.hearing;
-        if (hold)
+        steering.expectSpeechDelivery();
+        if (hold) {
+          clearTimeout(this.deadline);
           this.deadline = setTimeout(() => {
-            if (steering.hearing === hold) cancel();
+            if (steering.hearing === hold && steering.awaitingSpeechDelivery)
+              cancel();
           }, 3000);
+        }
       }
     }
   }
@@ -86,10 +87,27 @@ export class VoiceController {
     // Workspace overrides must never select a microphone destination.
     const config = this.load();
     const model = runtimeModel(config.defaultTranscription, config);
+    let captioned = false;
     const dispatch = (event: VoiceEvent) => {
       if (!test) this.steer(event, options);
       else if (event.type === "final") this.stop();
       if (event.type === "error") this.dispose();
+      if (test && event.type === "status" && event.text === "Finishing…")
+        return;
+      if (test && event.listening) event = { ...event, text: "Listening" };
+      // Onset and silence control tool execution, not the caption.
+      if (event.type === "final") return notify(event);
+      if (event.type === "empty" && !event.text) return;
+      clearTimeout(this.idle);
+      if (event.type === "speech") return;
+      if (event.listening && captioned) {
+        this.idle = setTimeout(() => {
+          captioned = false;
+          notify(event);
+        }, 1800);
+        return;
+      }
+      if (event.type === "partial" || event.type === "empty") captioned = true;
       notify(event);
     };
     const interaction = test
@@ -97,7 +115,9 @@ export class VoiceController {
       : new VoiceInteraction(config.voice, dispatch, {
           images,
           speech: new SpeechOutput(
-            createPlayer(config.voice.tts, config.providers),
+            createPlayer(config.voice.tts, config.providers, (pcm) =>
+              this.audio.reference?.(pcm),
+            ),
           ),
           scan: async (w, signal) => {
             if (options.running() || !options.canObserveControls?.()) return [];
@@ -111,7 +131,7 @@ export class VoiceController {
     this.current = current;
     steering.listening = !test;
     try {
-      notify({ type: "status", text: "Starting · " + modelLabel(model) });
+      notify({ type: "status", text: "Starting…" });
       if (this.current !== current) return;
       this.audio.start(model, (event) => {
         if (this.current !== current) return;
@@ -124,6 +144,7 @@ export class VoiceController {
     }
   }
   stop() {
+    clearTimeout(this.idle);
     clearTimeout(this.deadline);
     this.current?.steering.endVoice();
     this.current?.interaction?.stop();

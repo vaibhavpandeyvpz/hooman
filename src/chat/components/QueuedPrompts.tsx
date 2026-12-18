@@ -1,3 +1,4 @@
+import { commandText } from "../../core/prompts/commands.js";
 import React from "react";
 import { Box, Text, useStdout } from "ink";
 import type { PromptSubmission } from "./prompt-input/hooks/usePromptInputController.js";
@@ -16,7 +17,7 @@ function normalizePrompt(prompt: string): string {
 }
 
 function promptPreview(prompt: PromptSubmission): string {
-  const text = normalizePrompt(prompt.text);
+  const text = normalizePrompt(commandText(prompt.text));
   if (prompt.attachments.length === 0) {
     return text;
   }

@@ -92,6 +92,7 @@
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "^1.9.0",
+    "@ai-ecoverse/wasm-webrtc-audio-processing": "^2.1.0-2",
     "@ai-sdk/anthropic": "^3.0.148",
     "@ai-sdk/azure": "^3.0.159",
     "@ai-sdk/groq": "^3.0.86",
@@ -101,6 +102,7 @@
     "@anthropic-ai/sdk": "^0.137.0",
     "@aws-sdk/client-bedrock-runtime": "^3.1187.0",
     "@deepgram/sdk": "^5.24.0",
+    "@echogarden/rnnoise-wasm": "^0.2.0",
     "@elevenlabs/elevenlabs-js": "^2.85.0",
     "@google-cloud/speech": "^8.3.1",
     "@google-cloud/text-to-speech": "^7.3.1",

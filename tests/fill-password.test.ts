@@ -1,3 +1,4 @@
+import { assertInvalidInput } from "./fixtures/invalid-input.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { inferToolKind } from "../src/acp/utils/tool-kind.js";
@@ -8,7 +9,11 @@ import { createFillCredentialTool } from "../src/core/tools/credentials/index.js
 const login = { username: "alice@example.test", password: "  synthetic 🔒  " };
 const name = "Work";
 const browser = { target: "@e2", session: "work" };
-const desktop = { ref: "@s1:e3", action: "set-value", session: "work" };
+const desktop = {
+  ref: "@s1:e3",
+  action: "set-value",
+  session: "work",
+} as const;
 
 test("saved login fills require a field and only transfer the selected value", async (t) => {
   const close = t.mock.fn(async () => {});
@@ -36,15 +41,15 @@ test("saved login fills require a field and only transfer the selected value", a
       action: desktop.action,
       session: desktop.session,
     },
-  ]) {
-    const input = { source_type: "password", source: name, ...device };
+  ] as const) {
+    const input = { source_type: "password", source: name, ...device } as const;
     const before = open.mock.callCount();
     for (const extra of [
       {},
       { field: "app" },
       { field: "password", secret_cmd: "unused" },
     ]) {
-      await assert.rejects(tool.invoke({ ...input, ...extra }));
+      await assertInvalidInput(tool, { ...input, ...extra });
     }
     assert.equal(open.mock.callCount(), before);
     for (const field of ["username", "password"] as const) {
@@ -73,10 +78,10 @@ test("missing usernames never fall back to passwords and errors stay private", a
     return login.password;
   });
   t.mock.method(PasswordService, "open", async () => ({ get, close }));
-  let sent: Buffer | undefined;
+  const sent: Buffer[] = [];
   const tool = createFillCredentialTool({
     browser: async (_target, value) => {
-      sent = value;
+      sent.push(value);
       throw new Error(value.toString());
     },
   });
@@ -85,15 +90,16 @@ test("missing usernames never fall back to passwords and errors stay private", a
     source: name,
     target_type: "browser",
     ...browser,
-  };
+  } as const;
   assert.deepEqual(await tool.invoke({ ...input, field: "username" }), {
     status: "failed",
   });
-  assert.equal(sent, undefined);
+  assert.equal(sent.length, 0);
   assert.equal(get.mock.callCount(), 1);
   assert.deepEqual(await tool.invoke({ ...input, field: "password" }), {
     status: "failed",
   });
   assert.equal(close.mock.callCount(), 2);
-  assert.ok(sent?.every((byte) => byte === 0));
+  assert.equal(sent.length, 1);
+  assert.ok(sent[0].every((byte) => byte === 0));
 });

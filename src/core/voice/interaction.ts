@@ -1,4 +1,3 @@
-import { speechLabel } from "./presentation.js";
 import { isVoiceAcknowledgement } from "../agent/voice-action.js";
 import { SpeechCoordinator } from "./speech/coordinator.js";
 import { readControls, type Control } from "../vision/controls.js";
@@ -24,9 +23,10 @@ export class VoiceInteraction {
     });
   };
   private firstDecision = true;
-  private deciding?: AbortController;
+  private readonly lifetime = new AbortController();
+  private delivery?: Promise<void>;
   private readonly decide?: Decide;
-  private pending?: Utterance;
+  private pending: Utterance[] = [];
   private readonly coordinator: SpeechCoordinator;
   private readonly speech: SpeechOutput;
   private readonly window: WindowObservation;
@@ -34,12 +34,12 @@ export class VoiceInteraction {
   private readonly visual: boolean;
   private readonly images: boolean;
   private readback = false;
+  private deferred?: BeforeToolsEvent | AgentResultEvent;
   private playing = false;
   private ready: Extract<VoiceEvent, { type: "status" }> = {
     type: "status",
     text: "Listening",
   };
-  private feedback = "";
   private capturing = false;
   constructor(
     private settings: VoiceSettings,
@@ -74,10 +74,7 @@ export class VoiceInteraction {
         if (active)
           this.event({
             type: "status",
-            text:
-              "Reading aloud · " +
-              speechLabel(this.settings.tts) +
-              " · speak to interrupt",
+            text: "Reading aloud",
           });
         else if (!this.capturing) this.notify(this.ready);
       },
@@ -94,13 +91,10 @@ export class VoiceInteraction {
   event(e: VoiceEvent) {
     switch (e.type) {
       case "speech":
-        this.deciding?.abort();
-        this.deciding = undefined;
         this.observed = undefined;
         this.capturing = true;
-        this.interrupt();
-        this.pending = undefined;
-        this.feedback = "";
+        // Stop playback immediately, but noise alone must not disarm the turn.
+        this.coordinator.interrupt();
         if (this.visual) this.vision.begin();
         if (this.settings.foreground) this.window.start(this.observe);
         break;
@@ -113,15 +107,14 @@ export class VoiceInteraction {
         this.observed = undefined;
         this.window.stop();
         this.vision.take();
+        this.resume();
         break;
       case "final":
         return this.confirm(e.text);
       case "status":
         if (e.listening) return this.listening(e);
     }
-    if (e.type === "partial") e = { ...e, text: "Transcribing · " + e.text };
-    if (e.type === "status" && e.text === "Finishing…")
-      e = { ...e, text: "Transcribing…" };
+    if (e.type === "status" && e.text === "Finishing…") return;
     this.notify(
       this.visual && !this.vision.failed && e.type !== "error"
         ? { ...e, screen: true }
@@ -131,44 +124,33 @@ export class VoiceInteraction {
 
   private listening(e: Extract<VoiceEvent, { type: "status" }>) {
     if (this.visual) this.vision.start();
-    const flags = [
-      this.settings.screenshot
-        ? !this.images
-          ? "needs image model"
-          : this.vision.failed
-            ? "capture unavailable"
-            : "screenshot on"
-        : "",
-      this.settings.readback
-        ? this.settings.speechMode === "progress"
-          ? "progress speech on"
-          : "readback on"
-        : "",
-      this.settings.readback &&
-        this.settings.tts &&
-        this.settings.tts.provider !== "native" &&
-        "speech · " + speechLabel(this.settings.tts),
-      this.settings.foreground ? "foreground on" : "",
-      this.scan && "controls on",
-      this.settings.decision &&
-        "decisions · " + this.settings.decision.provider,
-      this.feedback,
-    ].filter(Boolean);
-    if (flags.length) e = { ...e, text: e.text + " · " + flags.join(" · ") };
-
+    const warning =
+      this.settings.screenshot && (!this.images || this.vision.failed)
+        ? "Screen unavailable"
+        : "";
+    e = {
+      ...e,
+      screen: this.visual && !this.vision.failed,
+      text: warning || "Listening",
+    };
     this.ready = e;
     if (!this.playing) this.notify(e);
   }
 
   private localReply(text: string, spoken = text) {
-    this.feedback = text;
-    this.notify({ type: "empty", text });
-    if (this.settings.readback && spoken) this.coordinator.final(spoken);
+    this.notify({
+      type: "empty",
+      text: this.capturing ? "" : text,
+      screen: this.visual && !this.vision.failed,
+    });
+    if (!this.capturing && this.settings.readback && spoken)
+      this.coordinator.final(spoken);
+    if (this.ready.listening && !this.capturing && !this.playing)
+      this.notify(this.ready);
   }
 
   private async confirm(text: string) {
     this.capturing = false;
-    this.pending = undefined;
     const window = this.window.take();
     const controls =
       window && this.observed && Date.now() - this.observed.at < 2000
@@ -176,68 +158,76 @@ export class VoiceInteraction {
         : [];
     this.observed = undefined;
     const frame = this.vision.take();
-    this.deciding?.abort();
-    this.deciding = undefined;
-    if (this.speech.echo(text)) return this.localReply("");
-    let action: Decision = "agent";
-    if (this.decide) {
-      const request = (this.deciding = new AbortController());
-      const signal = AbortSignal.any([
-        request.signal,
-        AbortSignal.timeout(this.firstDecision ? 3500 : 1500),
-      ]);
-      // First use includes loading the provider and obtaining credentials.
-      this.firstDecision = false;
-      try {
-        // ADC or vault lookup may not accept a signal. Bound the entire wait.
-        action = await Promise.race([
-          this.decide(text, signal, controls),
-          new Promise<never>((_, reject) =>
-            signal.addEventListener("abort", () => reject(signal.reason), {
-              once: true,
-            }),
-          ),
+    // Snapshot each utterance before the next onset resets the observations.
+    // Decisions may overlap, but deliver their results in microphone order.
+    const echo = this.speech.echo(text);
+    if (!echo) {
+      this.readback = false;
+      this.deferred = undefined;
+    }
+    const previous = this.delivery;
+    const done = Promise.withResolvers<void>();
+    this.delivery = done.promise;
+    try {
+      let action: Decision = "agent";
+      if (this.decide && !echo) {
+        const signal = AbortSignal.any([
+          this.lifetime.signal,
+          AbortSignal.timeout(this.firstDecision ? 3500 : 1500),
         ]);
-      } catch {
-        if (!request.signal.aborted)
-          this.notify({
-            type: "status",
-            text: "Voice decision unavailable · using chat",
-          });
+        // First use includes loading the provider and obtaining credentials.
+        this.firstDecision = false;
+        try {
+          // ADC or vault lookup may not accept a signal. Bound the entire wait.
+          action = await Promise.race([
+            this.decide(text, signal, controls),
+            new Promise<never>((_, reject) =>
+              signal.addEventListener("abort", () => reject(signal.reason), {
+                once: true,
+              }),
+            ),
+          ]);
+        } catch {
+          if (!this.lifetime.signal.aborted && !this.capturing)
+            this.notify({
+              type: "status",
+              text: "Voice decision unavailable · using chat",
+            });
+        }
       }
-      if (request.signal.aborted) return;
-      this.deciding = undefined;
-    }
-    if (action === "cancel" || action === "off")
-      return this.notify({ type: "final", text, command: action });
+      if (previous) await previous;
+      if (this.lifetime.signal.aborted) return;
+      if (echo) {
+        this.resume();
+        return this.localReply("Playback echo ignored", "");
+      }
+      if (action === "cancel" || action === "off")
+        return this.notify({ type: "final", text, command: action });
 
-    if (this.settings.foreground && action === "window") {
-      if (!window) return this.localReply("No stable foreground window");
-      return this.localReply(
-        [window.app, window.title].filter(Boolean).join(" · "),
-        window.app,
-      );
+      if (this.settings.foreground && action === "window") {
+        if (!window) return this.localReply("No stable foreground window");
+        return this.localReply(
+          [window.app, window.title].filter(Boolean).join(" · "),
+          window.app,
+        );
+      }
+      if (this.visual && action === "changes") {
+        if (!frame?.compared)
+          return this.localReply("No comparable window frame");
+        return this.localReply(
+          frame.patch?.crops.length === 0
+            ? "No visible change since the reference frame"
+            : "The window changed since the reference frame",
+        );
+      }
+      this.pending = this.pending.filter((u) => Date.now() - u.at <= 5000);
+      this.pending.push({ text, window, frame, action, at: Date.now() });
+      if (this.settings.readback) this.speech.warm();
+      this.notify({ type: "final", text });
+    } finally {
+      done.resolve();
+      if (this.delivery === done.promise) this.delivery = undefined;
     }
-    if (this.visual && action === "changes") {
-      if (!frame?.compared)
-        return this.localReply("No comparable window frame");
-      return this.localReply(
-        frame.patch?.crops.length === 0
-          ? "No visible change since the reference frame"
-          : "The window changed since the reference frame",
-      );
-    }
-    this.pending = { text, window, frame, action, at: Date.now() };
-    if (this.visual) {
-      if (!frame) this.feedback = "no stable frame";
-      else if (!frame.patch) this.feedback = "frame ready";
-      else
-        this.feedback = frame.patch.crops.length
-          ? "region update"
-          : "unchanged";
-    }
-    if (this.settings.readback) this.speech.warm();
-    this.notify({ type: "final", text });
   }
   // Only the next matching prompt can consume this transcript and its context.
   prompt(
@@ -245,15 +235,16 @@ export class VoiceInteraction {
     agent?: Parameters<typeof voicePrompt>[1],
     images = false,
   ): { text: string; image?: Buffer } {
-    const utterance = this.pending;
-    this.pending = undefined;
+    const utterance = this.pending.shift();
     this.interrupt();
     if (
       !utterance ||
       text !== utterance.text ||
       Date.now() - utterance.at > 5000
-    )
+    ) {
+      this.pending = [];
       return { text };
+    }
     this.readback = !!this.settings.readback;
     return voicePrompt(
       utterance,
@@ -264,8 +255,18 @@ export class VoiceInteraction {
       this.readback && this.settings.speechMode === "progress",
     );
   }
+  private resume() {
+    if (this.capturing || !this.deferred) return;
+    const event = this.deferred;
+    this.deferred = undefined;
+    this.output(event);
+  }
   output(event: BeforeToolsEvent | AgentResultEvent) {
-    if (!this.readback || this.capturing) return;
+    if (!this.readback) return;
+    if (this.capturing) {
+      this.deferred = event;
+      return;
+    }
     if (event.type === "beforeToolsEvent") {
       if (this.settings.speechMode === "progress")
         this.coordinator.progress(event);
@@ -280,18 +281,19 @@ export class VoiceInteraction {
     this.coordinator.finish(event);
   }
   interrupt() {
+    this.deferred = undefined;
     this.readback = false;
     this.coordinator.interrupt();
   }
   stop() {
-    this.deciding?.abort();
-    this.deciding = undefined;
+    this.lifetime.abort();
+    this.deferred = undefined;
     this.observed = undefined;
     this.window.stop();
     this.vision.stop();
     this.coordinator.stop();
     this.playing = false;
-    this.pending = undefined;
+    this.pending = [];
     this.readback = false;
   }
 }

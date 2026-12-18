@@ -1,8 +1,8 @@
 import type { Config } from "../config.js";
 import { resolveTts, validateTts, type Tts } from "./settings.js";
-import { NativePlayer } from "./playback/native.js";
+import { NativePlayer, nativeWithReference } from "./playback/native.js";
 import { CloudPlayer } from "./playback/cloud.js";
-import type { Player, Synthesize } from "./types.js";
+import type { Player, Reference, Synthesize } from "./types.js";
 
 export function synthesizer(
   settings: Tts,
@@ -42,8 +42,16 @@ export function synthesizer(
 export function createPlayer(
   settings: Tts | undefined,
   providers: Config["providers"],
+  reference?: Reference,
 ): Player {
   if (!settings || settings.provider === "native")
-    return new NativePlayer(settings);
-  return new CloudPlayer(synthesizer(settings, providers), settings.streaming);
+    return reference
+      ? nativeWithReference(settings ?? {}, reference)
+      : new NativePlayer(settings);
+  return new CloudPlayer(
+    synthesizer(settings, providers),
+    settings.streaming,
+    undefined,
+    reference,
+  );
 }

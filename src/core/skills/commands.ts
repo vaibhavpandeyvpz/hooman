@@ -47,9 +47,4 @@ export async function listSkillCommands(
   return [...commands.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** Prompt that runs skill `name`, passing any text typed after the command. */
-export function skillCommandPrompt(name: string, args: string): string {
-  const run = `Run the "${name}" skill: activate it with the \`skills\` tool (skill_name: "${name}") and follow its instructions.`;
-  const input = args.trim();
-  return input ? `${run}\n\nInput:\n${input}` : run;
-}
+export { skillCommandPrompt } from "../prompts/commands.js";

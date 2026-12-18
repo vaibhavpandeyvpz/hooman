@@ -144,7 +144,7 @@ test("Local selections round-trip a pinned model, device and numeric threads", (
   assert.equal(m!.options.threads, 4);
   assert.deepEqual(resolveTranscription(m!, []), p);
   assert.equal(resolveDevice("cpu"), "cpu");
-  for (const bad of [
+  const invalid: Record<string, string>[] = [
     { threads: "0" },
     { threads: "65" },
     { threads: "2.5" },
@@ -153,7 +153,8 @@ test("Local selections round-trip a pinned model, device and numeric threads", (
     { device: "" },
     { language: "multi" },
     { model: "custom" },
-  ])
+  ];
+  for (const bad of invalid)
     assert.throws(() => localModel({ ...p.options, ...bad }));
 });
 

@@ -78,7 +78,7 @@ import {
 } from "../core/agent/turn-steering.js";
 import { getAgentSessionManager } from "../core/agent/index.js";
 import { compactConversation } from "../core/agent/context-strategies.js";
-import { readBundledPrompt } from "../core/prompts/bundled.js";
+import { initPrompt } from "../core/prompts/commands.js";
 import { modelProviders } from "../core/models/index.js";
 import {
   subscribeModelDownloadProgress,
@@ -165,6 +165,7 @@ import { extractAcpPromptOrigin } from "./meta/origin.js";
 import { deriveSessionTitleFromEcho } from "./sessions/title.js";
 import {
   acpPromptEchoText,
+  acpDisplayText,
   acpPromptToContentBlocks,
   acpPromptToInvokeArgs,
 } from "./prompt-invoke.js";
@@ -195,9 +196,6 @@ const DEFAULT_ACP_USER_ID = "default";
 
 /** Fallback when a session record is missing (never mutate). */
 const EMPTY_STREAMED_TOOL_CALL_IDS: ReadonlySet<string> = new Set<string>();
-
-/** Prompt injected by the `/init` slash command (generates AGENTS.md). */
-const INIT_AGENTS_PROMPT = readBundledPrompt("static", "init.md");
 
 /** Name + version reported to the client in `agentInfo`. */
 type AgentIdentity = { name: string; version: string };
@@ -1584,7 +1582,7 @@ export class HoomanAcpAgent {
       acpPromptToContentBlocks(this.#voicePrompt(params), rec.metadata),
     );
     if (this.#voice.owns(params.sessionId)) {
-      rec.steering.releaseSpeech();
+      rec.steering.finishSpeech();
     }
     const messageId = crypto.randomUUID();
     for (const content of params.prompt) {
@@ -1650,7 +1648,7 @@ export class HoomanAcpAgent {
     rec.promptExclusive = prevExclusive.then(() => exclusiveGate);
     await prevExclusive;
 
-    if (this.#voice.owns(params.sessionId)) rec.steering.releaseSpeech();
+    if (this.#voice.owns(params.sessionId)) rec.steering.finishSpeech();
     const turnAbort = new AbortController();
     rec.turnAbort = turnAbort;
     rec.streamedToolCallIds.clear();
@@ -1670,7 +1668,7 @@ export class HoomanAcpAgent {
     let stopReason: StopReason = "end_turn";
 
     try {
-      const echo = acpPromptEchoText(params.prompt);
+      const echo = acpDisplayText(params.prompt);
       let turnMessageId: string | undefined;
       if (echo.length > 0) {
         turnMessageId = crypto.randomUUID();
@@ -1691,7 +1689,7 @@ export class HoomanAcpAgent {
         ),
       );
       const command = parseAcpSlashCommand(
-        echo,
+        acpPromptEchoText(params.prompt),
         new Set([...ACP_RESERVED_COMMAND_NAMES, ...skillNames]),
       );
       const skillCommand =
@@ -1714,9 +1712,7 @@ export class HoomanAcpAgent {
               [
                 {
                   type: "text",
-                  text: command.args
-                    ? `${INIT_AGENTS_PROMPT}\n\n${command.args}`
-                    : INIT_AGENTS_PROMPT,
+                  text: initPrompt(command.args),
                 },
               ],
               rec.metadata,

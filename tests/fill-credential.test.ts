@@ -1,3 +1,4 @@
+import { assertInvalidInput } from "./fixtures/invalid-input.js";
 import assert from "node:assert/strict";
 import {
   copyFile,
@@ -17,7 +18,7 @@ import { test } from "node:test";
 import {
   Agent,
   InterventionActions,
-  type BeforeToolCallEvent,
+  BeforeToolCallEvent,
 } from "@strands-agents/sdk";
 import { HoomanToolApprovalIntervention } from "../src/core/approvals/intervention.js";
 import { YOLO_STATE_KEY } from "../src/core/state/yolo.js";
@@ -103,10 +104,9 @@ if (args.join(' ') === 'session list') {
       source: "test:fixture",
       target_type: "desktop_app",
       target: "@s123:e1",
-    };
-    const invoke = (
-      input: typeof args & { action?: string; session?: string },
-    ) => runWithCwd(dir, () => tool.invoke(input));
+    } as const;
+    const invoke = (input: Parameters<typeof tool.invoke>[0]) =>
+      runWithCwd(dir, () => tool.invoke(input));
     assert.deepEqual(await invoke({ ...args, session: "traced" }), {
       status: "desktop_session_requires_no_trace",
     });
@@ -159,8 +159,10 @@ test("the desktop credential tool follows standard YOLO approval behavior", asyn
       decisions.push(decision);
     },
   });
-  const event = {
+  const event = new BeforeToolCallEvent({
     agent,
+    tool: undefined,
+    invocationState: {},
     toolUse: {
       name: "fill_credential",
       toolUseId: "fill_credential",
@@ -171,7 +173,7 @@ test("the desktop credential tool follows standard YOLO approval behavior", asyn
         target: "@s123:e1",
       },
     },
-  } as BeforeToolCallEvent;
+  });
   assert.deepEqual(
     await intervention.beforeToolCall(event),
     InterventionActions.proceed(),
@@ -193,7 +195,7 @@ test("fill_credential validates target and secret arguments before reading and r
     source: "ask_user:work",
     target_type: "browser",
     target: "#token",
-  };
+  } as const;
   for (const extra of [
     { field: "username" },
     { field: "password" },
@@ -204,7 +206,7 @@ test("fill_credential validates target and secret arguments before reading and r
     { target_type: "desktop" },
     { target: " " },
   ])
-    await assert.rejects(tool.invoke({ ...input, ...extra }));
+    await assertInvalidInput(tool, { ...input, ...extra });
   assert.equal(get.mock.callCount(), 0);
   assert.deepEqual(await tool.invoke(input), { status: "succeeded" });
   assert.deepEqual(

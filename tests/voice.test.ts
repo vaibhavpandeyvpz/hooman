@@ -8,6 +8,7 @@ import { actionGate, canDispatch } from "../src/core/voice/action-gate.js";
 import { parseVoiceCommand } from "../src/core/voice/commands.js";
 import test from "node:test";
 import assert from "node:assert/strict";
+import { SpeechDetector } from "../src/core/voice/audio/input.js";
 import { Endpoint } from "../src/core/voice/audio/endpoint.js";
 import {
   ChatTurnSteeringController,
@@ -325,4 +326,70 @@ test("only cold decoder commits get extra startup time", async (t) => {
     );
     session.stop();
   }
+});
+
+test("short pauses keep captions steady and overlapping speech keeps the tool hold", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { start, voice, events, steering } = microphone();
+  const send = start("chat");
+  const ready = () =>
+    send({ type: "status", text: "Listening · model", listening: true });
+  ready();
+  assert.equal(events.at(-1)?.text, "Listening");
+  for (const text of ["one", "two"]) {
+    send({ type: "speech", text: "Hearing you…" });
+    send({ type: "partial", text });
+    send({ type: "status", text: "Finishing…" });
+    send({ type: "final", text });
+    ready();
+    t.mock.timers.tick(900);
+    assert.equal(events.at(-1)?.text, text);
+  }
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(
+    events.slice(2).map((e) => e.text),
+    ["one", "two", "one", "two"],
+  );
+  steering.finishSpeech();
+  assert.ok(steering.hearing);
+  steering.finishSpeech();
+  assert.equal(steering.hearing, undefined);
+  t.mock.timers.tick(900);
+  assert.equal(events.at(-1)?.text, "Listening");
+  voice.stop();
+});
+
+test("ambient sound and brief VAD spikes never open the endpoint or interrupt playback", async () => {
+  const detector = new SpeechDetector();
+  const events: string[] = [];
+  const sent: Int16Array[] = [];
+  const endpoint = new Endpoint(
+    {
+      send: (frame) => sent.push(frame),
+      commit: async () => "stop",
+      stop() {},
+    },
+    (type) => events.push(type),
+  );
+  async function feed(count: number, level: number, voice: boolean) {
+    for (let i = 0; i < count; i++) {
+      const frame = Int16Array.from({ length: 320 }, (_, j) =>
+        j % 2 ? level : -level,
+      );
+      await endpoint.frame(frame, detector.frame(frame, voice));
+    }
+  }
+  await feed(80, 100, false);
+  await feed(40, 125, true);
+  await feed(3, 2500, true);
+  await feed(10, 100, true);
+  await feed(4, 900, true);
+  await feed(16, 100, false);
+  assert.deepEqual(events, []);
+  assert.equal(sent.length, 0);
+  await feed(8, 650, true);
+  assert.deepEqual(events, ["speech"]);
+  assert.equal(sent.filter((f) => f[1] === 650).length, 8);
+  await feed(25, 100, false);
+  assert.equal(events.at(-1), "final");
 });

@@ -42,8 +42,12 @@ export class Endpoint {
       const final = text.trim();
       this.active = false;
       this.loud = this.count = this.quiet = 0;
+      const unconfirmed = this.partial.trim() && !final;
       this.partial = "";
-      this.emit(final ? "final" : "empty", final);
+      this.emit(
+        final ? "final" : "empty",
+        unconfirmed ? "Speech not confirmed · please repeat" : final,
+      );
     });
   }
 }

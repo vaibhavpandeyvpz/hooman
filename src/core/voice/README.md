@@ -11,16 +11,21 @@ the usual skills, approval, steering and session plugins.
    redirect audio. A mic test stops after the first confirmed transcript and
    skips the agent.
 2. [VoiceSession](session.ts) runs in the [audio worker](audio/worker.ts).
-   It feeds microphone frames to the [endpoint](audio/endpoint.ts).
+   The [audio processor](audio/processing.ts) converts the 16 kHz microphone and
+   24 kHz playback reference to 48 kHz. WebRTC AEC3 removes speaker echo, then
+   RNNoise suppresses background noise. The result returns to 16 kHz for WebRTC
+   VAD, the adaptive noise threshold and the [endpoint](audio/endpoint.ts).
+   Only Hooman speaker writes supply the reference. Interrupting speech clears
+   queued playback samples. No system loopback or second microphone is used.
    Speech onset holds the next action during a running turn. Partial text
    updates captions. Silence triggers one provider commit.
 3. [VoiceInteraction](interaction.ts) interrupts playback on speech and
-   routes confirmed transcripts through the optional [Decisions API](../decisions/index.ts). Session controls and context answers finish locally. With `voice.controls` enabled, [control observations](../vision/controls.ts) supply bounded, original accessibility labels for that same request. Eligible [voice actions](../agent/voice-action.ts) become ordinary SDK `computer` tool calls. A normal final transcript carries optional window
+   delivers confirmed transcripts in order even when requests overlap. It routes them through the optional [Decisions API](../decisions/index.ts). Session controls and context answers finish locally. With `voice.controls` enabled, [control observations](../vision/controls.ts) supply bounded, original accessibility labels for that same request. Eligible [voice actions](../agent/voice-action.ts) become ordinary SDK `computer` tool calls. A normal final transcript carries optional window
    context until the next matching prompt consumes it. [Prompt construction](prompt.ts)
    checks frame freshness and adds the [voice instructions](../prompts/static/voice.md).
 4. [Ink](../../chat/voice.ts) and [ACP](../../acp/acp-agent.ts) submit a new
    prompt or queue a correction through [turn steering](../agent/turn-steering.ts).
-   Queue the correction before releasing the speech hold. The [speech coordinator](speech/coordinator.ts) accepts completed assistant text from `beforeToolsEvent` in progress mode and final replies from `agentResultEvent`. It skips deltas, reasoning, tool arguments and tool results. Progress uses a seven-second interval and at most one waiting update. Final replies replace waiting updates. Interruption invalidates callbacks and stops the [selected player](../tts/index.ts). Windows reuses one SAPI process until interrupted or stopped.
+   Queue the correction before releasing the speech hold. The [speech coordinator](speech/coordinator.ts) accepts completed assistant text from `beforeToolsEvent` in progress mode and final replies from `agentResultEvent`. It skips deltas, reasoning, tool arguments and tool results. Progress uses a seven-second interval and at most one waiting update. Final replies replace waiting updates. Interruption invalidates callbacks and stops the [selected player](../tts/index.ts). Windows reuses one SAPI process until interrupted or stopped. Native speech also uses the PCM speaker while listening. SAPI renders in memory, eSpeak writes WAV to stdout and macOS say uses a temporary WAV removed after synthesis.
 
 5. [TTS settings](../tts/settings.ts) supply the schema and fields for both editors. [Native playback](../tts/playback/native.ts) selects SAPI, say or eSpeak. The [transport selector](../tts/transport.ts) routes by configuration and endpoint responses. [Provider adapters](../tts/providers/) and [realtime sessions](../tts/realtime/) yield mono 24 kHz PCM16. [Cloud playback](../tts/playback/cloud.ts) applies buffering and cancellation before a separate Picovoice speaker process drains the device.
 

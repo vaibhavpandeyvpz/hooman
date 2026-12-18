@@ -3,7 +3,12 @@ import { existsSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { spawn, type ChildProcess } from "node:child_process";
 
-import type { Player } from "../types.js";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { once } from "node:events";
+import { CloudPlayer } from "./cloud.js";
+import type { Player, Reference } from "../types.js";
 
 // One SAPI instance for a listening session. The parent sends one line at a
 // time and waits for acknowledgement before sending the next. 16 = plain text.
@@ -19,8 +24,17 @@ if ($name) {
 $voice.Rate = VOICE_RATE
 while ($null -ne ($line = [Console]::ReadLine())) {
   $text = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line))
-  [void]$voice.Speak($text, 16)
-  [Console]::WriteLine('done')
+  if (RENDER_PCM) {
+    $stream = New-Object -ComObject SAPI.SpMemoryStream
+    $stream.Format.Type = 26
+    $voice.AllowAudioOutputFormatChangesOnNextSet = $false
+    $voice.AudioOutputStream = $stream
+    [void]$voice.Speak($text, 16)
+    [Console]::WriteLine([Convert]::ToBase64String($stream.GetData()))
+  } else {
+    [void]$voice.Speak($text, 16)
+    [Console]::WriteLine('done')
+  }
 }
 `;
 
@@ -36,9 +50,13 @@ const launch: Launch = (command, args, persistent) =>
   });
 
 type NativeOptions = { voice?: string; speed?: number };
-function windowsBackend({ voice = "", speed = 1 }: NativeOptions) {
+function windowsBackend(
+  { voice = "", speed = 1 }: NativeOptions,
+  render: boolean,
+) {
   // Encode the name as data. Only the fixed script and numeric rate are executable.
   const script = sapi
+    .replace("RENDER_PCM", render ? "$true" : "$false")
     .replace("VOICE_NAME", Buffer.from(voice).toString("base64"))
     .replace("VOICE_RATE", String(Math.round(6 * Math.log2(speed))));
   return {
@@ -81,12 +99,13 @@ export class NativePlayer implements Player {
     private platform: NodeJS.Platform = process.platform,
     private start: Launch = launch,
     private installed: (path: string) => boolean = existsSync,
+    private onPcm?: (pcm: Buffer) => void,
   ) {}
 
   private open() {
     const windows = this.platform === "win32";
     const { command, args } = windows
-      ? windowsBackend(this.settings)
+      ? windowsBackend(this.settings, !!this.onPcm)
       : this.platform === "darwin"
         ? macBackend(this.settings)
         : linuxBackend(this.settings, this.installed);
@@ -104,7 +123,9 @@ export class NativePlayer implements Player {
     });
     if (windows && child.stdout) {
       createInterface({ input: child.stdout }).on("line", (line) => {
-        if (this.child === child && line === "done") this.done?.(true);
+        if (this.child !== child) return;
+        if (this.onPcm) this.onPcm(Buffer.from(line, "base64"));
+        this.done?.(!!this.onPcm || line === "done");
       });
     }
     return child;
@@ -137,4 +158,131 @@ export class NativePlayer implements Player {
       child.stdin?.write(Buffer.from(line).toString("base64") + "\n");
     else child.stdin?.end(line + "\n");
   }
+}
+
+// Render through the same speaker as cloud TTS so AEC gets precisely the
+// audio being played. Keep Windows' SAPI instance warm between lines.
+export function nativeWithReference(
+  settings: NativeOptions,
+  reference: Reference,
+): Player {
+  let audio: Buffer | undefined;
+  const sapiPlayer = new NativePlayer(
+    settings,
+    "win32",
+    launch,
+    existsSync,
+    (pcm) => {
+      audio = pcm;
+    },
+  );
+  const player = new CloudPlayer(
+    async function* (text, signal) {
+      if (process.platform !== "win32") {
+        yield await renderWave(settings, text, signal);
+        return;
+      }
+      const abort = () => sapiPlayer.interrupt();
+      signal.addEventListener("abort", abort, { once: true });
+      try {
+        const ok = await new Promise<boolean>((resolve) => {
+          signal.addEventListener("abort", () => resolve(false), {
+            once: true,
+          });
+          sapiPlayer.play(text, resolve);
+        });
+        if (!ok || !audio) throw Error("Speech synthesis failed");
+        yield audio;
+      } finally {
+        audio = undefined;
+        signal.removeEventListener("abort", abort);
+      }
+    },
+    true,
+    undefined,
+    reference,
+  );
+  return {
+    warm: () => {
+      if (process.platform === "win32") sapiPlayer.warm();
+    },
+    play: (line, done) => player.play(line, done),
+    interrupt: () => player.interrupt(),
+    stop: () => {
+      player.stop();
+      sapiPlayer.stop();
+    },
+  };
+}
+
+async function renderWave(
+  settings: NativeOptions,
+  text: string,
+  signal: AbortSignal,
+) {
+  const mac = process.platform === "darwin";
+  const { command, args } = mac
+    ? macBackend(settings)
+    : linuxBackend(settings, existsSync);
+  // say needs a seekable destination for the WAV header.
+  const directory = mac
+    ? await mkdtemp(join(tmpdir(), "hooman-speech-"))
+    : undefined;
+  try {
+    const path = directory && join(directory, "speech.wav");
+    if (path)
+      args.unshift(
+        "-o",
+        path,
+        "--file-format=WAVE",
+        "--data-format=LEI16@24000",
+      );
+    else args.unshift("--stdout");
+    const child = spawn(command, args, {
+      signal,
+      stdio: ["pipe", "pipe", "ignore"],
+    });
+    const chunks: Buffer[] = [];
+    child.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
+    child.stdin.on("error", () => child.kill());
+    const closed = once(child, "close");
+    child.stdin.end(text + "\n");
+    const [code] = await closed;
+    if (code !== 0) throw Error("Speech synthesis failed");
+    return waveToPcm(path ? await readFile(path) : Buffer.concat(chunks));
+  } finally {
+    if (directory) await rm(directory, { recursive: true, force: true });
+  }
+}
+
+export function waveToPcm(wav: Buffer) {
+  let rate = 0;
+  for (let offset = 12; offset + 8 <= wav.length;) {
+    const id = wav.toString("ascii", offset, offset + 4);
+    const size = wav.readUInt32LE(offset + 4);
+    offset += 8;
+    if (
+      id === "fmt " &&
+      wav.readUInt16LE(offset) === 1 &&
+      wav.readUInt16LE(offset + 2) === 1 &&
+      wav.readUInt16LE(offset + 14) === 16
+    )
+      rate = wav.readUInt32LE(offset + 4);
+    if (id === "data" && rate >= 8000 && rate <= 48000) {
+      const data = wav.subarray(offset, offset + size);
+      if (rate === 24000) return data;
+      const count = Math.floor(data.length / 2);
+      const pcm = Buffer.alloc(2 * Math.floor((count * 24000) / rate));
+      for (let i = 0; i < pcm.length / 2; i++) {
+        const pos = (i * rate) / 24000;
+        const n = Math.floor(pos);
+        const a = data.readInt16LE(2 * n);
+        const b = data.readInt16LE(2 * Math.min(count - 1, n + 1));
+        pcm.writeInt16LE(Math.round(a + (b - a) * (pos - n)), 2 * i);
+      }
+      return pcm;
+    }
+    offset += size + (size & 1);
+  }
+  throw Error("Unsupported speech audio");
 }

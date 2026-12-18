@@ -90,7 +90,7 @@ test("masked answers are reusable native credentials", async (t) => {
     source_type: "secret",
     target_type: "browser",
     target: "#field",
-  };
+  } as const;
   for (const invalid of [
     name,
     ":name",

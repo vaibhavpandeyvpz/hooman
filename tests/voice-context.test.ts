@@ -79,7 +79,7 @@ test("readback requires a voice turn and stops on speech, with no tool narration
   assert.deepEqual(spoken, []);
   v.event({ type: "speech", text: "Hearing you…" });
   v.event({ type: "partial", text: "open" });
-  assert.equal(captions.at(-1), "Transcribing · open");
+  assert.equal(captions.at(-1), "open");
   v.event({ type: "final", text: "open file" });
   v.prompt("open file");
   await reply();
@@ -87,7 +87,7 @@ test("readback requires a voice turn and stops on speech, with no tool narration
   v.event({ type: "status", text: "Listening · local", listening: true });
   assert.match(captions.at(-1)!, /Reading aloud/);
   playback?.(false);
-  assert.match(captions.at(-1)!, /Listening · local · readback on/);
+  assert.equal(captions.at(-1), "Listening");
   v.event({ type: "final", text: "another" });
   v.prompt("another");
   const before = cuts;

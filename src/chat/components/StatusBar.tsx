@@ -161,7 +161,11 @@ export function StatusBar({
             YOLO
           </Text>
         )}
-        {voiceActive && <Text color={theme.secondary}>Mic</Text>}
+        {voiceActive && (
+          <Text color={narrow ? theme.secondary : theme.muted}>
+            {narrow ? "Mic" : running ? "Mic · Esc stop all" : "Mic · Esc off"}
+          </Text>
+        )}
         {mcpNeedsAttention && <Text color={theme.warning}>MCP!</Text>}
         <Box flexGrow={1} flexBasis={0} minWidth={0}>
           <Text wrap="truncate-end" color={theme.muted}>
@@ -244,7 +248,7 @@ export function StatusBar({
         {` • tools: ${totalTools} • skills: ${skillsFound}`}
         {running ? ` • elapsed ${elapsedLabel}` : ""}
         {costUsd !== undefined ? " • " + formatCostUsd(costUsd) : ""}
-        {voiceActive ? " • Mic" : ""}
+        {voiceActive ? (running ? " • Esc stop all" : " • Esc mic off") : ""}
       </Text>
     </Box>
   );

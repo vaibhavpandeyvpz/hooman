@@ -10,6 +10,7 @@ import {
   Paperclip,
   Mic,
   MicOff,
+  ScreenShare,
   Square,
   ToggleLeft,
   ToggleRight,
@@ -297,7 +298,7 @@ export default function Composer() {
         </dl>
       </dialog>
       <Show when={state.voice.text}>
-        <div class="mb-2 flex min-h-7 items-center gap-2 rounded-md border border-border bg-panel/40 px-2 py-1 text-[11px]">
+        <div class="mb-1 flex h-7 items-center gap-2 px-1 text-[11px]">
           <span
             class="flex shrink-0 items-center gap-1.5 font-medium"
             classList={{
@@ -309,14 +310,46 @@ export default function Composer() {
               <span class="h-1.5 w-1.5 rounded-full bg-success" />
             </Show>
             {state.voice.active ? "Voice" : "Mic off"}
+            <Show when={state.voice.active && state.voice.screen}>
+              <span
+                title="Focused window screenshots enabled"
+                aria-label="Focused window screenshots enabled"
+                role="img"
+              >
+                <ScreenShare size={13} />
+              </span>
+            </Show>
           </span>
           <span
-            class="min-w-0 flex-1 line-clamp-3 [overflow-wrap:anywhere]"
+            class="min-w-0 flex-1 overflow-hidden whitespace-nowrap"
+            classList={{
+              "text-muted": state.voice.active && !state.voice.live,
+            }}
+            ref={(el) =>
+              createEffect(() => {
+                const text = state.voice.text;
+                el.scrollLeft = state.voice.live && text ? el.scrollWidth : 0;
+              })
+            }
             title={state.voice.text}
           >
             {state.voice.text}
           </span>
-          <Show when={state.voice.active && sessionState().busy}>
+          <Show
+            when={state.voice.active && sessionState().busy}
+            fallback={
+              <Show when={state.voice.active}>
+                <button
+                  type="button"
+                  class="btn btn-ghost shrink-0"
+                  title="Stop listening (Esc)"
+                  onClick={() => toggleVoice(false)}
+                >
+                  Stop
+                </button>
+              </Show>
+            }
+          >
             <button
               class="btn btn-secondary shrink-0"
               onClick={() => {

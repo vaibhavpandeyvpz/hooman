@@ -1,3 +1,4 @@
+import { transcriptMessages } from "../sessions/transcript.js";
 import {
   AfterInvocationEvent,
   HookOrder,
@@ -54,7 +55,8 @@ export function createSessionTitlePlugin(
         if (message.content.some((b) => b.type === "toolResultBlock")) {
           return;
         }
-        const text = message.content
+        const text = [...transcriptMessages([message], "labels")]
+          .flatMap((m) => m.content)
           .filter((b) => b.type === "textBlock")
           .map((b) => b.text)
           .join("\n")

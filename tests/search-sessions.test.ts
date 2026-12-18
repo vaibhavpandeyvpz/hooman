@@ -1,3 +1,9 @@
+import {
+  initPrompt,
+  skillCommandPrompt,
+} from "../src/core/prompts/commands.js";
+import { voicePrompt } from "../src/core/voice/prompt.js";
+import { Vision } from "../src/core/vision/index.js";
 import assert from "node:assert/strict";
 import {
   mkdtemp,
@@ -175,4 +181,52 @@ test("the SDK tool fails closed without invocation context", async () => {
   assert.equal(result.totalMatches, 0);
   assert.ok("unavailable" in result);
   await assert.rejects(tool.invoke({ query: "  ", scope: "all", limit: 5 }));
+});
+
+test("search and fallback titles use the visible prompt without generated instructions", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "hooman-visible-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const directory = join(root, "saved");
+  await mkdir(directory);
+  const voice = voicePrompt(
+    { text: "Read this", at: Date.now() },
+    undefined,
+    new Vision(),
+    true,
+    false,
+    true,
+  );
+  const messages = [
+    message("user", initPrompt("Focus on testing")),
+    message("user", skillCommandPrompt("review", "Changes")),
+    message("user", voice.text),
+  ];
+  await writeFile(
+    join(directory, "snapshot_latest.json"),
+    JSON.stringify({ data: { state: { userId: "owner" }, messages } }),
+  );
+  const search = (query: string) =>
+    searchSessions({
+      root,
+      query,
+      sessionId: "current",
+      userId: "owner",
+      scope: "all",
+      limit: 5,
+    });
+  for (const term of [
+    "skill_name",
+    "spoken progress",
+    "no current screenshot",
+    "explore the current project",
+  ])
+    assert.equal((await search(term)).totalMatches, 0);
+  const [hit] = (await search("changes")).matches;
+  assert.equal(hit?.title, "/init Focus on testing");
+  assert.equal(hit?.turns[0]?.prompt?.excerpt, "/review Changes");
+  assert.equal(hit?.turns[0]?.prompt?.messageIndex, 1);
+  assert.equal(
+    (await search("Read this")).matches[0]?.turns[0]?.prompt?.excerpt,
+    "Read this",
+  );
 });

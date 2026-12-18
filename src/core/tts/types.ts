@@ -12,3 +12,5 @@ export interface Player {
   interrupt(): void;
   stop(): void;
 }
+
+export type Reference = (pcm: Uint8Array | null) => void;

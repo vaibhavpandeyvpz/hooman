@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { pipeline } from "node:stream/promises";
 import { once } from "node:events";
-import type { Player, Synthesize } from "../types.js";
+import type { Player, Reference, Synthesize } from "../types.js";
 
 export async function* audioFrames(
   source: AsyncIterable<Uint8Array>,
@@ -21,7 +21,11 @@ export async function* audioFrames(
   if (!streaming) yield Buffer.concat(buffered);
 }
 
-async function playPcm(frames: AsyncIterable<Uint8Array>, signal: AbortSignal) {
+async function playPcm(
+  frames: AsyncIterable<Uint8Array>,
+  signal: AbortSignal,
+  reference?: Reference,
+) {
   const dev = import.meta.url.endsWith(".ts");
   const worker = fileURLToPath(
     new URL(dev ? "./pcm.ts" : "./pcm.js", import.meta.url),
@@ -30,9 +34,12 @@ async function playPcm(frames: AsyncIterable<Uint8Array>, signal: AbortSignal) {
     ? ["--import", import.meta.resolve("tsx"), worker]
     : [worker];
   const child = spawn(process.execPath, args, {
-    stdio: ["pipe", "ignore", "ignore"],
+    stdio: ["pipe", "pipe", "ignore"],
     windowsHide: true,
     signal,
+  });
+  child.stdout.on("data", (chunk: Buffer) => {
+    if (!signal.aborted) reference?.(chunk);
   });
   try {
     const [, [code]] = await Promise.all([
@@ -51,6 +58,7 @@ export class CloudPlayer implements Player {
     private synthesize: Synthesize,
     private streaming: boolean,
     private playAudio = playPcm,
+    private reference?: Reference,
   ) {}
   play(text: string, done: (ok: boolean) => void) {
     this.interrupt();
@@ -66,12 +74,13 @@ export class CloudPlayer implements Player {
       done(ok);
     };
     const frames = audioFrames(this.synthesize(text, signal), this.streaming);
-    void this.playAudio(frames, signal).then(
+    void this.playAudio(frames, signal, this.reference).then(
       () => finish(true),
       () => finish(false),
     );
   }
   interrupt() {
+    if (this.current) this.reference?.(null);
     this.current?.abort();
     this.current = undefined;
   }

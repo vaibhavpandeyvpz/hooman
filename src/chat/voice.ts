@@ -53,6 +53,7 @@ export function useChatVoice({
   appendLine,
   pushPrompt,
 }: ChatVoiceOptions) {
+  const [sharing, setSharing] = useState(false);
   const [caption, setCaption] = useState("");
   const reviewing = useRef(false);
   reviewing.current = review;
@@ -83,7 +84,8 @@ export function useChatVoice({
         return;
       }
       if (type !== "final") {
-        setCaption(screen ? "Screen on · " + text : text);
+        setSharing(!!screen);
+        setCaption(text);
         return;
       }
 
@@ -118,7 +120,7 @@ export function useChatVoice({
           done: true,
         });
       } else pushPrompt(text);
-      steering.releaseSpeech();
+      steering.finishSpeech();
     },
     [
       appendLine,
@@ -169,5 +171,5 @@ export function useChatVoice({
     [agent, images, onVoice, runningRef, steering, stopVoice, voice],
   );
 
-  return { caption, stopVoice, voiceCommand };
+  return { sharing, caption, stopVoice, voiceCommand };
 }

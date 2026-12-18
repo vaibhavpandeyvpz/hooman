@@ -327,3 +327,51 @@ test("platform players use stdin, keep Windows warm and discard callbacks from i
     }
   }
 });
+
+test("empty mic activity preserves voice progress and final readback", async () => {
+  const speech = new FakeSpeech();
+  const v = new VoiceInteraction(
+    { readback: true, speechMode: "progress" },
+    () => {},
+    { speech },
+  );
+  const agent = { cancelSignal: new AbortController().signal };
+  const message = (text: string) => ({
+    role: "assistant",
+    content: [{ type: "textBlock", text }],
+  });
+  for (const line of [
+    "Calculator is open. I’ll open Google now.",
+    "I’ll close both.",
+  ]) {
+    await v.event({ type: "final", text: "request" });
+    v.prompt("request");
+    v.event({ type: "speech", text: "" });
+    v.event({ type: "empty", text: "" });
+    v.output({
+      type: "beforeToolsEvent",
+      agent,
+      message: {
+        role: "assistant",
+        content: [
+          ...message(line).content,
+          { type: "toolUseBlock", toolUseId: "id" },
+        ],
+      },
+    } as unknown as BeforeToolsEvent);
+    assert.equal(speech.lines.at(-1), line);
+    speech.callbacks.at(-1)!(false);
+    v.event({ type: "speech", text: "" });
+    const final =
+      "Calculator is open, and Google.com loaded in the browser. What would you like me to do next?";
+    v.output({
+      type: "agentResultEvent",
+      agent,
+      result: { stopReason: "endTurn", lastMessage: message(final) },
+    } as unknown as Parameters<typeof v.output>[0]);
+    assert.equal(speech.lines.at(-1), line);
+    v.event({ type: "empty", text: "" });
+    assert.equal(speech.lines.at(-1), final);
+  }
+  v.stop();
+});

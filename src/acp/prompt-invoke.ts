@@ -1,3 +1,5 @@
+import { attachmentLabel } from "../core/sessions/transcript.js";
+import { commandText } from "../core/prompts/commands.js";
 import type {
   ContentBlock as AcpContentBlock,
   BlobResourceContents,
@@ -120,7 +122,7 @@ export function acpPromptToInvokeArgs(
   ];
 }
 
-/** Flattened text for `user_message_chunk` echoes (lossy but readable). */
+/** Preserve the original command input independently of the displayed echo. */
 export function acpPromptEchoText(prompt: AcpContentBlock[]): string {
   const lines: string[] = [];
   for (const block of prompt) {
@@ -156,4 +158,27 @@ export function acpPromptEchoText(prompt: AcpContentBlock[]): string {
     }
   }
   return lines.join("\n\n").trim();
+}
+
+/** Live text echoes and fallback titles never include embedded resource bodies. */
+export function acpDisplayText(prompt: AcpContentBlock[]): string {
+  return prompt
+    .map((block) => {
+      switch (block.type) {
+        case "text":
+          return commandText(block.text);
+        case "resource":
+          return attachmentLabel(basename(block.resource.uri));
+        case "resource_link":
+          return attachmentLabel(block.name);
+        case "image":
+        case "audio":
+          return attachmentLabel(
+            block.type + "." + block.mimeType.split("/").at(-1),
+          );
+      }
+    })
+    .filter(Boolean)
+    .join("\n\n")
+    .trim();
 }

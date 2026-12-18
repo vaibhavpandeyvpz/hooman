@@ -1,3 +1,4 @@
+import { assertInvalidInput } from "./fixtures/invalid-input.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { getModeTools } from "../src/core/modes/definitions.js";
@@ -17,7 +18,7 @@ test("computer is Agent-only and validates sessions and batches before execution
     { commands: [{ command: "status" }], session: "run-1", end: true },
     { commands: [{ command: "status" }], headed: true },
   ])
-    await assert.rejects(computer.invoke(invalid));
+    await assertInvalidInput(computer, invalid);
 });
 
 test(
@@ -33,8 +34,10 @@ test(
     assert.ok(first.session);
     const session = first.session;
     try {
-      assert.equal(first.results[0].data.session_id, session);
-      assert.equal(first.results[0].data.tracing, false);
+      const status = first.results?.[0]?.data;
+      assert.ok(status && typeof status === "object" && !Array.isArray(status));
+      assert.equal(status.session_id, session);
+      assert.equal(status.tracing, false);
       const batch = await computer.invoke({
         session,
         commands: [
@@ -46,6 +49,7 @@ test(
           { command: "status" },
         ],
       });
+      assert.ok(batch.results && batch.results.length === 2);
       assert.equal(batch.results[0].ok, true);
       assert.equal(batch.results[1].ok, false);
       assert.equal(batch.skipped, 1);

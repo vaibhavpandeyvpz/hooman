@@ -150,7 +150,7 @@ test("rejects invented tools, refusals and invalid confidence; uncertain decisio
     "agent",
   );
 });
-test("errors fall through once without leaking provider errors, and a later speech onset or stop invalidates late decisions", async () => {
+test("errors fall through once without leaking provider errors, and only stop invalidates late decisions", async () => {
   const events: VoiceEvent[] = [];
   const v = new VoiceInteraction({}, (e) => events.push(e), {
     decide: async (text) => {
@@ -172,7 +172,10 @@ test("errors fall through once without leaking provider errors, and a later spee
     else v.event({ type: "speech", text: "" });
     await pending;
   }
-  assert.equal(events.filter((e) => e.type === "final").length, 1);
+  assert.deepEqual(
+    events.filter((e) => e.type === "final").map((e) => e.text),
+    ["broken", "late"],
+  );
 });
 test("provider errors never include a gateway response or retry through direct OpenAI", async (t) => {
   const mock = t.mock.method(
@@ -278,3 +281,27 @@ test(
     }
   },
 );
+
+test("overlapping decisions deliver confirmed speech and prompt context in order", async () => {
+  const first = Promise.withResolvers<"agent">();
+  const finals: string[] = [];
+  const v = new VoiceInteraction(
+    {},
+    (e) => {
+      if (e.type === "final") finals.push(e.text);
+    },
+    { decide: async (text) => (text === "first" ? first.promise : "agent") },
+  );
+  v.event({ type: "speech", text: "" });
+  const a = v.event({ type: "final", text: "first" });
+  v.event({ type: "speech", text: "" });
+  const b = v.event({ type: "final", text: "second" });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(finals, []);
+  first.resolve("agent");
+  await Promise.all([a, b]);
+  assert.deepEqual(finals, ["first", "second"]);
+  for (const text of finals)
+    assert.ok(v.prompt(text).text.startsWith(text + "\n"));
+  v.stop();
+});
