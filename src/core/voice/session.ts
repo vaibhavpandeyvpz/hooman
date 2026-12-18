@@ -1,7 +1,7 @@
 import { createTranscription } from "../transcription/index.js";
 import type { TranscriptionSession } from "../transcription/types.js";
 import { Endpoint } from "./audio/endpoint.js";
-import type { AudioInput } from "./audio/input.js";
+import type { AudioFrame, AudioInput } from "./audio/input.js";
 import type { VoiceEvent } from "./types.js";
 import {
   modelLabel,
@@ -44,7 +44,11 @@ export class VoiceSession {
     };
     try {
       this.engine ??= await this.open(this.model, {
-        emit: this.emit,
+        emit: (type, text) =>
+          this.emit(
+            type,
+            type === "partial" ? (this.endpoint?.caption(text) ?? text) : text,
+          ),
         signal,
         fail: this.stop,
       });
@@ -71,20 +75,58 @@ export class VoiceSession {
           if (type === "speech") touch();
           this.emit(type, text);
         },
+        capture.signal,
       ));
-      touch();
-      for await (const { samples, speech } of input(capture.signal, ready)) {
-        if (capture.signal.aborted) break;
-        const pending = endpoint.frame(samples, speech);
-        if (!pending) continue;
+      // Keep draining the recorder while a provider confirms a segment.
+      // Only one commit can own the connection at a time.
+      const queued: AudioFrame[] = [];
+      let pending: Promise<void> | undefined;
+      const complete = async (commit: Promise<void>) => {
+        touch();
         deadline = setTimeout(
           () => this.stop(Error("Transcription timed out. Please repeat.")),
-          // Short first utterances can finish while the CPU decoder is loading.
-          this.engine.loading ? 15000 : 4500,
+          endpoint.long ? 30000 : this.engine?.loading ? 15000 : 4500,
         );
-        await pending;
-        clearTimeout(deadline);
-        ready();
+        try {
+          await commit;
+        } finally {
+          clearTimeout(deadline);
+        }
+        if (!endpoint.continuing) ready();
+      };
+      const drain = async (commit: Promise<void>) => {
+        try {
+          await complete(commit);
+          // Release consumed audio between commits, even if another turn
+          // arrives before we have caught up with the recorder.
+          while (queued.length && !capture.signal.aborted) {
+            const frame = queued.shift()!;
+            const next = endpoint.frame(frame.samples, frame.speech);
+            if (next) await complete(next);
+          }
+        } catch (error) {
+          this.stop(
+            error instanceof Error ? error : Error("Voice unavailable."),
+          );
+        } finally {
+          queued.length = 0;
+          pending = undefined;
+        }
+      };
+      touch();
+      for await (const frame of input(capture.signal, ready)) {
+        if (capture.signal.aborted) break;
+        if (pending) {
+          queued.push(frame);
+          continue;
+        }
+        const commit = endpoint.frame(frame.samples, frame.speech);
+        if (commit) pending = drain(commit);
+      }
+      await pending;
+      if (!capture.signal.aborted) {
+        const last = endpoint.finish();
+        if (last) await complete(last);
       }
       if (!signal.aborted) await this.engine.reset?.();
     } catch (error) {

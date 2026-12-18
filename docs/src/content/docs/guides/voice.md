@@ -348,4 +348,4 @@ Stopping voice closes the microphone. The local recognizer can stay loaded for u
 - **No microphone input** — Check the default input device and microphone permission for the local CLI process. Try `/voice test` again.
 - **Voice unavailable in VS Code** — Use a local desktop window. Remote and web windows cannot start capture. If you configured a custom ACP CLI, check that it supports voice. Switching chat tabs or hiding the chat view stops listening.
 - **Model installation fails** — Check free space and access to the download. Local archives need `tar` with bzip2 support. On Linux, CUDA installation also needs `unzip`.
-- **Listening stopped** — Hooman stops after five minutes of inactivity. After 30 seconds of continuous sound it stops capture and discards the unfinished utterance. Restart voice and try a shorter request.
+- **Listening stopped** — Hooman stops after five minutes of inactivity. Long speech is transcribed in segments while you keep talking. Hooman joins them into one request and submits it after you pause for about 680 ms. If a segment remains unconfirmed after a retry, Hooman reports the failure and withholds the incomplete request.
