@@ -2,6 +2,12 @@
 
 All notable changes to the Hooman VS Code extension are documented in this file.
 
+## [1.72.0]
+
+- Choose Auto, Speech API or Realtime for spoken replies with OpenAI, LiteLLM and Gemini. Auto tries the Speech API first and switches to Realtime only if the endpoint rejects the route before sending audio.
+- Control playback streaming independently of transport. Realtime uses speaking instructions for pace. Switching to Realtime keeps the model and voice and clears numeric speed.
+- See the selected speech transport during playback and distinguish live captions from file uploads in LiteLLM transcription settings.
+
 ## [1.71.1]
 
 - Choose local or hosted transcription, optional voice decisions and speech output independently. Start with just a language model and use local transcription and system speech by default.
