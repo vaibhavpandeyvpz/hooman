@@ -1,5 +1,6 @@
 import { NativePlayer } from "../../tts/native.js";
 import type { Player } from "../../tts/types.js";
+
 // Never pipe model output into a shell, SAPI markup, or command arguments.
 export function spokenSummary(text: string) {
   const plain = text.trim();

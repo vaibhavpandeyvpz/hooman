@@ -1,8 +1,12 @@
 // Voice data may only leave the host over HTTPS. Local gateways can use HTTP.
-export function supportsOpenAiVoice(p: { provider: string; options: object }) {
-  if (p.provider !== "openai") return false;
-  if (!("baseURL" in p.options) || !p.options.baseURL) return true;
-  const u = URL.parse(String(p.options.baseURL));
+export function supportsOpenAiVoice(provider: {
+  provider: string;
+  options: object;
+}) {
+  if (provider.provider !== "openai") return false;
+  if (!("baseURL" in provider.options) || !provider.options.baseURL)
+    return true;
+  const u = URL.parse(String(provider.options.baseURL));
   return (
     !!u &&
     !u.username &&

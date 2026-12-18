@@ -4,12 +4,12 @@ import type { Settings, Synthesize } from "./types.js";
 
 // LiteLLM accepts the same wire format, with the configured deployment alias.
 export async function openai(
-  t: Settings,
+  settings: Settings,
   options: OpenAIProviderOptions,
 ): Promise<Synthesize> {
   const client = await voiceClient(options);
   return async function* (input, signal) {
-    const { model, voice, instructions, speed } = t;
+    const { model, voice, instructions, speed } = settings;
     const response = await client.audio.speech.create(
       { input, model, voice, instructions, speed, response_format: "pcm" },
       { signal },

@@ -43,14 +43,14 @@ export function safeLabel(name: unknown): name is string {
     !/[\p{Cc}\p{Bidi_Control}]|\p{Nd}{5}|https?:\/\/|\S+@\S+/iu.test(name)
   );
 }
-export function candidates(data: unknown, w: WindowInfo): Control[] {
+export function candidates(data: unknown, target: WindowInfo): Control[] {
   if (
     !object(data) ||
     data.complete !== true ||
     !object(data.window) ||
-    data.window.id !== w.id ||
-    data.window.title !== w.title ||
-    data.app !== w.app ||
+    data.window.id !== target.id ||
+    data.window.title !== target.title ||
+    data.app !== target.app ||
     typeof data.snapshot_id !== "string" ||
     !object(data.tree) ||
     !rect(data.tree.bounds)
@@ -148,7 +148,7 @@ export function controlsHome() {
   return join(basePath(), "voice-desktop");
 }
 export async function readControls(
-  w: WindowInfo,
+  target: WindowInfo,
   signal: AbortSignal,
 ): Promise<Control[]> {
   try {
@@ -165,7 +165,7 @@ export async function readControls(
       [
         "snapshot",
         "--window-id",
-        w.id,
+        target.id,
         "--interactive-only",
         "--compact",
         "--include-bounds",
@@ -181,7 +181,7 @@ export async function readControls(
       },
     );
     const result = JSON.parse(stdout);
-    if (result.ok) return candidates(result.data, w);
+    if (result.ok) return candidates(result.data, target);
   } catch {
     // Unavailable or incomplete snapshots leave the ordinary routes intact.
   }

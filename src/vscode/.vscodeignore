@@ -3,6 +3,13 @@ src/**
 scripts/**
 webview/**
 /node_modules/**
+runtime/node_modules/**/*.d.ts
+runtime/node_modules/**/*.d.mts
+runtime/node_modules/**/*.d.cts
+runtime/node_modules/**/README.md
+runtime/node_modules/**/CHANGELOG.md
+runtime/node_modules/openai/src/**
+runtime/node_modules/openai-voice/src/**
 tsconfig.json
 tsconfig.webview.json
 vite.config.mts

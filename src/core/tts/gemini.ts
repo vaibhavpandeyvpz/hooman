@@ -4,23 +4,25 @@ import { resolveCredentials } from "../secrets/config.js";
 import type { Settings, Synthesize } from "./types.js";
 
 export async function gemini(
-  t: Settings,
+  settings: Settings,
   options: GoogleProviderOptions,
 ): Promise<Synthesize> {
   const client = googleClient(await resolveCredentials(options));
   return async function* (text, signal) {
     const request = {
-      model: t.model,
-      contents: t.instructions ? t.instructions + "\n\n" + text : text,
+      model: settings.model,
+      contents: settings.instructions
+        ? settings.instructions + "\n\n" + text
+        : text,
       config: {
         abortSignal: signal,
         responseModalities: ["AUDIO"],
         speechConfig: {
-          voiceConfig: { prebuiltVoiceConfig: { voiceName: t.voice } },
+          voiceConfig: { prebuiltVoiceConfig: { voiceName: settings.voice } },
         },
       },
     };
-    const responses = t.streaming
+    const responses = settings.streaming
       ? await client.models.generateContentStream(request)
       : [await client.models.generateContent(request)];
     for await (const response of responses) {

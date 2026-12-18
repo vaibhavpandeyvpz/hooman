@@ -4,6 +4,7 @@ import { createInterface } from "node:readline";
 import { spawn, type ChildProcess } from "node:child_process";
 
 import type { Player } from "./types.js";
+
 // One SAPI instance for a listening session. The parent sends one line at a
 // time and waits for acknowledgement before sending the next. 16 = plain text.
 const sapi = `
