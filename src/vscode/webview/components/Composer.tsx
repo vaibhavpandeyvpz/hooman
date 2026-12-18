@@ -310,7 +310,10 @@ export default function Composer() {
             </Show>
             {state.voice.active ? "Voice" : "Mic off"}
           </span>
-          <span class="min-w-0 flex-1 truncate" title={state.voice.text}>
+          <span
+            class="min-w-0 flex-1 line-clamp-3 [overflow-wrap:anywhere]"
+            title={state.voice.text}
+          >
             {state.voice.text}
           </span>
           <Show when={state.voice.active && sessionState().busy}>

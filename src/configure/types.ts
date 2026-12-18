@@ -37,7 +37,10 @@ export type Screen =
   | { kind: "config-llm-provider"; name: string }
   | { kind: "config-llm-delete-confirm"; name: string }
   | { kind: "config-prompts" }
-  | { kind: "config-voice" }
+  | {
+      kind: "config-voice";
+      page?: import("../core/voice/presentation.js").VoiceSection;
+    }
   | { kind: "config-search" }
   | { kind: "config-search-provider" }
   | { kind: "mcp" }
@@ -85,6 +88,7 @@ export type MenuItem = {
   summary?: string;
   detail?: string;
   checked?: boolean;
+  choice?: boolean;
   key?: string;
   label: string;
   /** First occurrence in `label` is rendered bold (MCP server name, skill title, etc.). */

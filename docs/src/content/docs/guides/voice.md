@@ -31,10 +31,25 @@ Typed chat needs no voice configuration. Starting voice without a transcription 
 
 Speech can delay the next tool call or browser or desktop action. An action already sent to an app can still finish. Use the usual approval controls for permission requests.
 
+## Voice settings
+
+Both editors group the global settings into four sections. Each service can use a different provider.
+
+| Section              | What it controls                                                                           | When it applies                                                                                                                  |
+| -------------------- | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| Transcription models | `transcriptions` selects the recognizer that receives microphone audio.                    | Voice chat and `/voice test`. Defaults to local recognition.                                                                     |
+| Voice decisions      | `voice.decision` routes confirmed transcripts for quick actions.                           | Off until you choose a saved provider and model.                                                                                 |
+| Spoken replies       | `voice.readback`, `voice.speechMode` and `voice.tts` control which text is spoken and how. | Final replies use the system voice by default. Turning speech off retains the provider settings.                                 |
+| Window sharing       | `voice.foreground`, `voice.controls` and `voice.screenshot` control context sharing.       | Window details and screenshots start enabled. Control labels are opt-in and require both foreground sharing and voice decisions. |
+
+In **Models**, each provider lists the features that use it. To delete a provider, first switch or remove all references, including saved speech settings when playback is off.
+
+Turning off foreground sharing or decisions pauses a saved control-label preference. It resumes when both are enabled. Screenshot sharing is independent and requires an image-capable chat model.
+
 ## Choose a transcription model
 
-- **CLI** — Run `hooman config` or enter `/config` in chat, then select **Voice**.
-- **VS Code** — Run **Hooman: Open settings…** and select **Open Hooman configuration → Voice**. Choose **Set default** to switch to a saved model. To change a model, choose **Edit** beside it. To add one, pick a provider under **Add a model**. After editing, choose **Save and use** and save the document. From a project config, click **Open global configuration** first.
+- **CLI** — Run `hooman config` or enter `/config` in chat. Open **Voice → Transcription models**. Choose an existing model to edit it or an **Add** row to create one. **Save changes** keeps the current default. Use **Save and use** to activate a new or inactive model.
+- **VS Code** — Run **Hooman: Open settings…** and select **Open Hooman configuration → Voice**. From a project config, choose **Open global configuration** first. Under **Transcription models**, use **Add a model → Save and use** for a new default. **Edit → Save changes** preserves the current default. Choose **Set default** to switch models, then save the document.
 
 Stop and restart voice after changing settings. The chat model can stay the same.
 
@@ -157,9 +172,9 @@ Use the mic button or `/voice off` to stop listening independently of the model.
 
 ## Text to speech
 
-Choose **Voice → Text to speech** in the terminal or VS Code. Restart voice after saving. The global `voice.tts` setting is independent of transcription, decisions and the chat model. Omit it to use the system voice. Changing engines in the editor resets model and voice options and preserves the streaming flag. In JSON, replace `tts` when switching engines and preserve other `voice` fields. Cloud synthesis sends the text read aloud, including progress updates and local spoken answers, to the selected provider. Each line can incur a charge. A failure leaves the reply on screen and never sends it to another provider.
+Choose **Voice → Spoken replies** in the terminal or VS Code. Restart voice after saving. The global `voice.tts` setting is independent of transcription, decisions and the chat model. Omit it to use the system voice. Changing providers in the editor resets model and voice options and preserves the streaming flag. In JSON, replace `tts` when switching engines and preserve other `voice` fields. Cloud synthesis sends the text read aloud, including progress updates and local spoken answers, to the selected provider. Each line can incur a charge. A failure leaves the reply on screen and never sends it to another provider.
 
-Set `streaming` to `true` (default) to play cloud audio as it arrives. Set it to `false` to wait for the complete audio for each line. Both modes speak completed assistant text. Native engines play directly. Omit `voice.tts.voice` for the operating system default. A speed of `1` means normal pace. Omit unsupported options, including `instructions` for `tts-1` and `tts-1-hd`. Speaking interrupts playback in either mode.
+Set `streaming` to `true` (default) to play cloud audio as it arrives. Set it to `false` to wait for the complete audio for each line. Both modes speak completed assistant text. The streaming switch appears only for supported models. Native engines play directly. Google Cloud streams only with `Chirp3-HD`. Omit `voice.tts.voice` for the operating system default. A speed of `1` means normal pace. Omit unsupported options, including `instructions` for `tts-1` and `tts-1-hd`. Speaking interrupts playback in either mode.
 
 | `provider`   | `connection`                     | Default model and voice                                                     | Other options                                                                                                                                   |
 | ------------ | -------------------------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -272,7 +287,7 @@ Use a speech deployment that returns 24 kHz mono PCM16 from `/v1/audio/speech`. 
 
 Local recognition keeps microphone audio on your device. Submitted transcripts enter chat history and go to the configured chat model, which may be remote. All three options below are enabled by default during voice chat. Set any option to `false` to disable it.
 
-- **Spoken replies** defaults to native playback through Windows SAPI, macOS `say`, or Linux `espeak-ng` or `espeak`. Select **Text to speech** to configure voice, speed and streaming (on by default) or choose OpenAI, LiteLLM, Google Cloud, Gemini or ElevenLabs. Cloud providers receive the spoken text. Choose **Off**, **Final replies only** (default), or **Progress and final replies**. Set `voice.readback` to `false` for silence. With readback on, set `voice.speechMode` to `"progress"` for brief updates during voice tasks or `"final"` for final replies only. Restart voice after saving. Speak to interrupt playback. Headphones help reduce echo and keep replies private.
+- **Spoken replies** defaults to native playback through Windows SAPI, macOS `say`, or Linux `espeak-ng` or `espeak`. Under **Spoken replies**, enable playback to configure the voice, speed and supported streaming options or choose OpenAI, LiteLLM, Google Cloud, Gemini or ElevenLabs. Cloud providers receive the spoken text. Choose **Off**, **Final replies only** (default), or **Progress and final replies**. Set `voice.readback` to `false` for silence. With readback on, set `voice.speechMode` to `"progress"` for brief updates during voice tasks or `"final"` for final replies only. Restart voice after saving. Speak to interrupt playback. Headphones help reduce echo and keep replies private.
 - **Share foreground window details** (`foreground`) lets the chat model receive app names and window titles. This option alone captures no images.
 - **Share screenshots** (`screenshot`) continuously samples the focused window and can send a recent image to an image-capable chat model. When a usable image is unavailable, the request continues as text.
 

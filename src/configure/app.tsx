@@ -1,6 +1,7 @@
 import { DetailPanel } from "../chat/components/DetailPanel.js";
 import { SettingsPath } from "./components/Chrome.js";
 import { googleFields } from "../core/models/google-fields.js";
+import { providerUses } from "../core/voice/presentation.js";
 import { usesProvider } from "../core/transcription/config.js";
 import { VoiceSettings, type VoiceDraft } from "./components/VoiceSettings.js";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
@@ -1198,6 +1199,7 @@ export function ConfigureApp({
             original: voiceDraft.original,
           });
         else if (voiceDraft) setVoiceDraft(null);
+        else if (screen.page) setScreen({ kind: "config-voice" });
         else setScreen({ kind: "home" });
         return;
       }
@@ -1764,14 +1766,8 @@ export function ConfigureApp({
     [config],
   );
 
-  const providerUsageCount = useCallback(
-    (name: string): number =>
-      config.llms.filter((llm) => llm.provider === name).length +
-      Number(config.voice.tts?.connection === name) +
-      Number(config.voice.decision?.provider === name) +
-      (config.transcriptions?.filter((m) => usesProvider(m, name)).length ?? 0),
-    [config],
-  );
+  const providerUsage = (name: string) =>
+    providerUses(name, config.llms, config.transcriptions, config.voice);
 
   const renderHome = () => {
     const defaultLlm = config.llms.find((m) => m.default) ?? config.llms[0];
@@ -2152,7 +2148,7 @@ export function ConfigureApp({
   const renderProvidersMenu = () => {
     const providerItems: MenuItem[] = config.providers.map((provider) => ({
       key: `provider:${provider.name}`,
-      label: `${provider.name} • ${provider.provider} • ${providerUsageCount(provider.name)} model(s)`,
+      label: `${provider.name} • ${provider.provider} • ${providerUsage(provider.name).join(" · ") || "Unused"}`,
       boldSubstring: provider.name,
       value: () =>
         setScreen({ kind: "config-provider-edit", name: provider.name }),
@@ -2405,7 +2401,7 @@ export function ConfigureApp({
     if (!entry) {
       return null;
     }
-    const usageCount = providerUsageCount(entry.name);
+    const uses = providerUsage(entry.name);
     const providerFields = PROVIDER_FIELD_DEFINITIONS[entry.provider];
     const providerOptions = entry.options as Record<string, unknown>;
 
@@ -2608,7 +2604,7 @@ export function ConfigureApp({
             },
           }) satisfies MenuItem,
       ),
-      ...(usageCount > 0
+      ...(uses.length > 0
         ? []
         : [
             {
@@ -2631,8 +2627,8 @@ export function ConfigureApp({
       <MenuScreen
         title={`Edit provider • ${entry.name}`}
         description={
-          usageCount > 0
-            ? `Used by ${usageCount} model(s). Rename updates references automatically; delete is disabled while in use.`
+          uses.length > 0
+            ? `Used by ${uses.join(", ")}. Renaming updates references. Remove these references before deleting.`
             : "Edit shared provider settings or delete this provider."
         }
         items={items}
@@ -4481,6 +4477,8 @@ export function ConfigureApp({
         return (
           <VoiceSettings
             config={config}
+            page={screen.page}
+            openPage={(page) => setScreen({ kind: "config-voice", page })}
             voiceDraft={voiceDraft}
             setVoiceDraft={setVoiceDraft}
             setPrompt={setPrompt}
@@ -4523,7 +4521,13 @@ export function ConfigureApp({
       ) : null}
 
       <SettingsPath.Provider
-        value={settingsPath(screen.kind, Boolean(voiceDraft))}
+        value={
+          screen.kind === "config-voice" && screen.page
+            ? voiceDraft
+              ? "Settings › Voice › Transcription models"
+              : "Settings › Voice"
+            : settingsPath(screen.kind)
+        }
       >
         {body}
       </SettingsPath.Provider>
@@ -4531,14 +4535,13 @@ export function ConfigureApp({
   );
 }
 
-function settingsPath(kind: Screen["kind"], editingVoice: boolean) {
+function settingsPath(kind: Screen["kind"]) {
   if (kind === "home") return "";
   if (kind === "config-providers" || kind === "config-llms")
     return "Settings › Models";
   if (kind.startsWith("config-provider-"))
     return "Settings › Models › Providers";
   if (kind.startsWith("config-llm-")) return "Settings › Models › LLMs";
-  if (kind === "config-voice" && editingVoice) return "Settings › Voice";
   if (kind.startsWith("mcp-")) return "Settings › MCP";
   if (kind.startsWith("skills-")) return "Settings › Skills";
   if (kind === "config-search-provider") return "Settings › Search";

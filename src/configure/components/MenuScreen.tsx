@@ -209,7 +209,7 @@ function Menu({
                 <Box
                   flexGrow={item.summary ? 0 : 1}
                   flexBasis={
-                    item.summary ? Math.min(24, Math.floor(columns * 0.4)) : 0
+                    item.summary ? Math.min(32, Math.round(columns * 0.45)) : 0
                   }
                   minWidth={0}
                 >
@@ -221,7 +221,7 @@ function Menu({
                   />
                 </Box>
                 {item.summary && (
-                  <Box flexGrow={1} flexBasis={0} minWidth={0}>
+                  <Box flexGrow={1} flexBasis={0} minWidth={0} marginLeft={1}>
                     <Text
                       wrap="truncate-end"
                       color={active ? theme.info : theme.muted}
@@ -232,7 +232,14 @@ function Menu({
                 )}
                 {item.checked !== undefined && (
                   <Text color={item.checked ? theme.success : theme.muted}>
-                    {item.checked ? "● On " : "○ Off"}
+                    {" "}
+                    {item.choice
+                      ? item.checked
+                        ? "● Selected"
+                        : "○"
+                      : item.checked
+                        ? "● On "
+                        : "○ Off"}
                   </Text>
                 )}
               </Box>
@@ -252,7 +259,9 @@ function Menu({
           : filter !== null
             ? "↑↓ Move · Enter Select · Ctrl+U Clear"
             : toggle
-              ? "Space Toggle & save · Esc Back"
+              ? selected?.choice
+                ? "Enter Select · Esc Back"
+                : "Space Toggle & save · Esc Back"
               : (hint ??
                 (chat
                   ? "↑↓ Move · Enter Select · Esc Cancel"

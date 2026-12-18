@@ -1,3 +1,4 @@
+import { providerUses } from "../../core/voice/presentation";
 import { validateTts } from "../../core/tts/settings";
 import { decisionProvider } from "../../core/decisions/settings";
 import {
@@ -477,17 +478,8 @@ function configLlms(doc: ConfigJson): NamedLlmEntry[] {
   );
 }
 
-function configProviderUsageCount(
-  doc: ConfigJson,
-  providerName: string,
-): number {
-  return (
-    configLlms(doc).filter((llm) => llm.provider === providerName).length +
-    Number(doc.voice?.tts?.connection === providerName) +
-    Number(doc.voice?.decision?.provider === providerName) +
-    (doc.transcriptions?.filter((m) => usesProvider(m, providerName)).length ??
-      0)
-  );
+function configProviderUses(doc: ConfigJson, name: string) {
+  return providerUses(name, configLlms(doc), doc.transcriptions, doc.voice);
 }
 
 function providerOptionValue(
@@ -711,7 +703,7 @@ function configStateFromDoc(
       provider: provider.provider,
       options: structuredClone(provider.options ?? {}),
       fields: providerFieldMap(provider),
-      usageCount: configProviderUsageCount(doc, provider.name),
+      uses: configProviderUses(doc, provider.name),
     }),
   );
   const llms = configLlms(doc).map((llm): ConfigLlmEntryState => ({
@@ -768,7 +760,7 @@ function configStateFromDoc(
     },
     prompts,
     tools,
-    voice: resolveVoiceSettings(doc.voice),
+    voice: resolveVoiceSettings(VoiceOptionsSchema.parse(doc.voice ?? {})),
     transcriptions: doc.transcriptions ?? defaultTranscriptions(),
     search,
     providers,
@@ -1137,9 +1129,10 @@ export function saveConfigProvider(
 
 export function deleteConfigProvider(text: string, name: string): string {
   return updateConfigText(text, (doc) => {
-    if (configProviderUsageCount(doc, name)) {
+    const uses = configProviderUses(doc, name);
+    if (uses.length) {
       throw new Error(
-        `Provider "${name}" is still used by one or more models.`,
+        `Provider "${name}" is still used by ${uses.join(", ")}.`,
       );
     }
     doc.providers = configProviders(doc).filter((entry) => entry.name !== name);

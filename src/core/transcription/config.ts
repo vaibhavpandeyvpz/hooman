@@ -127,6 +127,7 @@ export function saveTranscription(
   models: Transcription[],
   draft: ResolvedTranscription,
   original?: string,
+  makeDefault = !original || defaultTranscription(models).name === original,
 ) {
   validateModel(draft);
   const { name, provider, kind } = draft;
@@ -142,9 +143,9 @@ export function saveTranscription(
       options[key] =
         kind === "local" && key === "threads" ? Number(value) : value;
   }
-  const entry = { name, provider, options, default: true };
+  const entry = { name, provider, options, default: makeDefault };
   const next = models.map((m) =>
-    m.name === original ? entry : { ...m, default: false },
+    m.name === original ? entry : makeDefault ? { ...m, default: false } : m,
   );
   if (!original) next.push(entry);
   return next;

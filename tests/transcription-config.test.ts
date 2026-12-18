@@ -1,3 +1,10 @@
+import {
+  providerUses,
+  sharingOptions,
+  voiceSummary,
+} from "../src/core/voice/presentation.js";
+import { resolveVoiceSettings } from "../src/core/voice/types.js";
+import { supportsStreaming } from "../src/core/tts/settings.js";
 import { playbackMode } from "../src/core/voice/types.js";
 import {
   resolveTts,
@@ -388,4 +395,74 @@ test("voice configuration examples match the defaults and parse in global config
     ] as const)
       assert.ok(text.includes(newTranscription(kind).options.model!), kind);
   }
+});
+
+test("editing an inactive transcription keeps the default unless explicitly activated", () => {
+  const initial = saveTranscription(
+    defaultTranscriptions(),
+    newTranscription("deepgram"),
+  );
+  const renamed = { ...resolveTranscription(initial[0], []), name: "Offline" };
+  const edited = saveTranscription(initial, renamed, initial[0].name);
+  assert.deepEqual(
+    edited.map((m) => m.default),
+    [false, true],
+  );
+  assert.deepEqual(edited[1], initial[1]);
+  const switched = saveTranscription(edited, renamed, renamed.name, true);
+  assert.deepEqual(
+    switched.map((m) => m.default),
+    [true, false],
+  );
+  const implicit = edited.map((m) => ({ ...m, default: false }));
+  assert.equal(
+    saveTranscription(implicit, renamed, renamed.name)[0].default,
+    true,
+  );
+});
+test("voice settings distinguish saved references from active options", () => {
+  const voice = resolveVoiceSettings({
+    controls: true,
+    foreground: false,
+    readback: false,
+    decision: { provider: "gateway", model: "route" },
+    tts: { provider: "litellm", connection: "gateway", streaming: true },
+  });
+  assert.deepEqual(providerUses("gateway", [], [], voice), [
+    "Voice decisions",
+    "Spoken replies",
+  ]);
+  assert.deepEqual(
+    providerUses(
+      "openai",
+      [],
+      saveTranscription([], newTranscription("openai")),
+    ),
+    [],
+  );
+  const controls = () =>
+    sharingOptions(voice).find((x) => x.key === "controls")!;
+  assert.equal(controls().active, false);
+  assert.equal(voiceSummary(voice, "Local").playback, "Off");
+  voice.foreground = true;
+  assert.equal(controls().active, true);
+  delete voice.decision;
+  assert.equal(controls().active, false);
+  assert.equal(voice.controls, true);
+  assert.equal(
+    supportsStreaming({ provider: "native", streaming: true }),
+    false,
+  );
+  assert.equal(
+    supportsStreaming({ provider: "google", streaming: false }),
+    true,
+  );
+  assert.equal(
+    supportsStreaming({
+      provider: "google",
+      model: "Neural2",
+      streaming: true,
+    }),
+    false,
+  );
 });

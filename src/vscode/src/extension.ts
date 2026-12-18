@@ -42,7 +42,8 @@ async function pickLauncherAction(): Promise<LauncherAction | undefined> {
   const items: Array<vscode.QuickPickItem & { value: LauncherAction }> = [
     {
       label: "$(settings-gear) Open Hooman configuration",
-      description: "Global settings, voice, transcription and models",
+      description:
+        "Models, transcription, voice decisions, spoken replies and sharing",
       value: "open-config",
     },
     {

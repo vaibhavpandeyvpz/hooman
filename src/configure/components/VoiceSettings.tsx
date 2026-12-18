@@ -1,4 +1,5 @@
 import {
+  supportsStreaming,
   ttsChoices,
   ttsFields,
   matchesTts,
@@ -25,7 +26,6 @@ import {
 } from "../../core/transcription/config.js";
 import {
   newTranscription,
-  modelLabel,
   selectOption,
   optionChoices,
   builtins,
@@ -33,6 +33,16 @@ import {
   type ResolvedTranscription,
 } from "../../core/transcription/settings.js";
 
+import {
+  voiceSections,
+  voiceSummary,
+  speechHint,
+  sharingOptions,
+  decisionHint,
+  connectionHint,
+  transcriptionLabel,
+  type VoiceSection,
+} from "../../core/voice/presentation.js";
 import type { Config, ConfigData } from "../../core/config.js";
 import type { MenuItem, PromptState } from "../types.js";
 import { Confirmation, MenuScreen } from "./MenuScreen.js";
@@ -44,6 +54,8 @@ export type VoiceDraft = {
   removing?: boolean;
 };
 type Props = {
+  page?: VoiceSection;
+  openPage(page?: VoiceSection): void;
   config: Config;
   voiceDraft: VoiceDraft | null;
   setVoiceDraft(value: VoiceDraft | null): void;
@@ -54,6 +66,8 @@ type Props = {
 };
 export function VoiceSettings({
   config,
+  page,
+  openPage,
   voiceDraft,
   setVoiceDraft,
   setPrompt,
@@ -64,6 +78,16 @@ export function VoiceSettings({
   const settings = config.voice;
   const models = config.transcriptions;
   const back = () => setVoiceDraft(null);
+  const descriptions: Record<VoiceSection, string> = {
+    decisions: decisionHint + " " + connectionHint,
+    transcription:
+      "Choose a model to edit or add a new one. Cloud services receive microphone audio.",
+    playback: settings.readback
+      ? "Cloud voices receive spoken text. Google Cloud TTS requires ADC. " +
+        connectionHint
+      : "Choose when to speak to configure text to speech. Saved voice settings are retained.",
+    context: "Stop voice before opening private content.",
+  };
   const items: MenuItem[] = [];
   if (voiceDraft) {
     const { model, original } = voiceDraft;
@@ -156,14 +180,21 @@ export function VoiceSettings({
           value: () => setVoiceDraft({ ...voiceDraft, choosing: key }),
         });
     }
-    items.push({
-      label: "Save and use",
+    const save = (label: string, makeDefault?: boolean) => ({
+      label,
       value: () => {
         try {
           if (
             updateConfig(
-              { transcriptions: saveTranscription(models, model, original) },
-              "Transcription model saved.",
+              {
+                transcriptions: saveTranscription(
+                  models,
+                  model,
+                  original,
+                  makeDefault,
+                ),
+              },
+              "Saved. Restart voice to apply.",
             )
           )
             back();
@@ -172,6 +203,9 @@ export function VoiceSettings({
         }
       },
     });
+    if (original) items.push(save("Save changes"));
+    if (!original || original !== config.defaultTranscription.name)
+      items.push(save("Save and use", true));
     if (original)
       items.push({
         label: "Remove transcription model",
@@ -179,163 +213,202 @@ export function VoiceSettings({
       });
     items.push({ label: "Discard changes", value: back });
   } else {
-    for (const [mode, label] of playbackModes)
-      items.push({
-        key: "speech:" + mode,
-        section: "Spoken replies",
-        label,
-        checked: playbackMode(settings) === mode,
-        value: () =>
-          void updateConfig(
-            { voice: setPlaybackMode(settings, mode) },
-            "Saved. Restart voice to apply.",
-          ),
-      });
-
-    const tts = settings.tts ?? TtsSchema.parse({});
-    const saveTts = (next: Tts) =>
-      updateConfig(
-        { voice: { ...settings, tts: next } },
-        "Speech saved. Restart voice to apply.",
-      );
-    const speechSection = "Text to speech";
-    for (const { label, provider, connection } of ttsChoices(
-      config.providers,
-    )) {
-      const current = matchesTts(tts, { provider, connection });
-      items.push({
-        key: "tts:" + provider + ":" + connection,
-        label,
-        section: speechSection,
-        checked: current,
-        summary:
-          provider === "native"
-            ? "Local playback"
-            : "Sends spoken text to this provider",
-        value: () => {
-          if (!current)
-            saveTts({ provider, connection, streaming: tts.streaming });
-        },
-      });
-    }
-    items.push({
-      key: "streaming",
-      section: speechSection,
-      label: "Stream speech audio",
-      checked: tts.streaming,
-      value: () => {
-        saveTts({ ...tts, streaming: !tts.streaming });
-      },
-    });
-    for (const field of ttsFields(tts)) {
-      items.push({
-        key: "tts-field:" + field.key,
-        section: speechSection,
-        label: field.label + " · " + (field.value || "Default"),
-        value: () =>
-          setPrompt({
-            title: "Text to speech · " + tts.provider,
-            label: field.label,
-            initialValue: field.value,
-            onSubmit: async (raw) => {
-              try {
-                if (saveTts(editTts(tts, field, raw))) setPrompt(null);
-              } catch {
-                setError(
-                  "Check " + field.label + ". Clear to restore the default.",
-                );
-              }
-            },
-          }),
-      });
-    }
-    for (const [key, label] of [
-      ["foreground", "Share foreground window details"],
-      ["controls", "Share control labels for named clicks"],
-      ["screenshot", "Share screenshots"],
-    ] as const) {
-      items.push({
-        key,
-        section: "Voice controls",
-        label,
-        checked: !!settings[key],
-        value: () =>
-          void updateConfig(
-            { voice: { ...config.voice, [key]: !settings[key] } },
-            "Saved. Restart voice to apply.",
-          ),
-      });
-    }
-    const selected = settings.decision;
-    const section = "Voice decisions";
-    items.push({
-      section,
-      label: "Off · send requests to chat",
-      checked: !selected,
-      value: () => {
-        updateConfig(
-          { voice: { ...settings, decision: undefined } },
-          "Decision routing off. Restart voice to apply.",
-        );
-      },
-    });
-    for (const provider of config.providers.filter(supportsDecisions)) {
-      const active = selected?.provider === provider.name;
-      const initialValue = active ? selected.model : decisionModel(provider);
+    if (!page) {
+      const summary = voiceSummary(settings, config.defaultTranscription.name);
+      for (const id of Object.keys(voiceSections) as VoiceSection[]) {
+        items.push({
+          key: id,
+          label: voiceSections[id],
+          summary: summary[id],
+          value: () => openPage(id),
+        });
+      }
+    } else if (page === "transcription") {
+      for (const model of models.map((m) =>
+        resolveTranscription(m, config.providers),
+      ))
+        items.push({
+          section: "Transcription",
+          label: model.name,
+          summary:
+            (config.defaultTranscription.name === model.name
+              ? "Default · "
+              : "") + transcriptionLabel(model),
+          value: () => setVoiceDraft({ model, original: model.name }),
+        });
+      for (const saved of config.providers.filter(supportsTranscription)) {
+        items.push({
+          section: "Add a model",
+          label: "Add · " + saved.name,
+          summary: presets[forProvider(saved).kind].label + " · Saved",
+          value: () => setVoiceDraft({ model: forProvider(saved) }),
+        });
+      }
+      for (const k of builtins)
+        items.push({
+          section: "Add a model",
+          label: "Add · " + presets[k].label,
+          summary: k === "local" ? "On device" : "Direct connection",
+          value: () => setVoiceDraft({ model: newTranscription(k) }),
+        });
+    } else if (page === "decisions") {
+      const selected = settings.decision;
+      const section = "Decision provider";
       items.push({
         section,
-        key: "decision:" + provider.name,
-        checked: active,
-        label: provider.name + (active ? " · " + initialValue : ""),
-        summary: "Send confirmed transcripts to this provider",
-        value: () =>
-          setPrompt({
-            title: provider.name,
-            label: "Decision model or LiteLLM alias",
-            initialValue,
-            onSubmit: async (raw) => {
-              if (
-                updateConfig(
-                  {
-                    voice: {
-                      ...settings,
-                      decision: { provider: provider.name, model: raw.trim() },
+        label: "Off · send requests to chat",
+        choice: true,
+        checked: !selected,
+        value: () => {
+          updateConfig(
+            { voice: { ...settings, decision: undefined } },
+            "Decision routing off. Restart voice to apply.",
+          );
+        },
+      });
+      for (const provider of config.providers.filter(supportsDecisions)) {
+        const active = selected?.provider === provider.name;
+        const initialValue = active ? selected.model : decisionModel(provider);
+        items.push({
+          section,
+          key: "decision:" + provider.name,
+          choice: true,
+          checked: active,
+          label: provider.name,
+          summary: initialValue,
+          value: () =>
+            setPrompt({
+              title: provider.name,
+              label: "Decision model or LiteLLM alias",
+              initialValue,
+              onSubmit: async (raw) => {
+                if (
+                  updateConfig(
+                    {
+                      voice: {
+                        ...settings,
+                        decision: {
+                          provider: provider.name,
+                          model: raw.trim(),
+                        },
+                      },
                     },
-                  },
-                  "Decision model saved. Restart voice to apply.",
+                    "Decision model saved. Restart voice to apply.",
+                  )
                 )
-              )
-                setPrompt(null);
+                  setPrompt(null);
+              },
+            }),
+        });
+      }
+    } else if (page === "playback") {
+      for (const [mode, label] of playbackModes)
+        items.push({
+          key: "speech:" + mode,
+          section: "When to speak",
+          label,
+          choice: true,
+          checked: playbackMode(settings) === mode,
+          value: () =>
+            void updateConfig(
+              { voice: setPlaybackMode(settings, mode) },
+              "Saved. Restart voice to apply.",
+            ),
+        });
+
+      if (settings.readback) {
+        const tts = settings.tts ?? TtsSchema.parse({});
+        const saveTts = (next: Tts) =>
+          updateConfig(
+            { voice: { ...settings, tts: next } },
+            "Speech saved. Restart voice to apply.",
+          );
+        const speechSection = "Text to speech";
+        for (const { label, provider, connection } of ttsChoices(
+          config.providers,
+        )) {
+          const current = matchesTts(tts, { provider, connection });
+          items.push({
+            key: "tts:" + provider + ":" + connection,
+            label,
+            section: speechSection,
+            choice: true,
+            checked: current,
+            detail: current
+              ? speechHint(tts)
+              : "Switching resets provider options and keeps your streaming preference.",
+            summary: connection
+              ? undefined
+              : provider === "native"
+                ? "On device"
+                : "Cloud",
+            value: () => {
+              if (!current)
+                saveTts({ provider, connection, streaming: tts.streaming });
             },
-          }),
-      });
+          });
+        }
+        if (supportsStreaming(tts))
+          items.push({
+            key: "streaming",
+            section: speechSection,
+            label: "Stream speech audio",
+            checked: tts.streaming,
+            value: () => {
+              saveTts({ ...tts, streaming: !tts.streaming });
+            },
+          });
+        for (const field of ttsFields(tts)) {
+          items.push({
+            key: "tts-field:" + field.key,
+            section: "Voice options",
+            label: field.label,
+            summary: field.value || "Default",
+            detail: speechHint(tts),
+            value: () =>
+              setPrompt({
+                title: "Text to speech · " + tts.provider,
+                label: field.label,
+                initialValue: field.value,
+                onSubmit: async (raw) => {
+                  try {
+                    if (saveTts(editTts(tts, field, raw))) setPrompt(null);
+                  } catch {
+                    setError(
+                      "Check " +
+                        field.label +
+                        ". Clear to restore the default.",
+                    );
+                  }
+                },
+              }),
+          });
+        }
+      }
+    } else {
+      for (const option of sharingOptions(settings)) {
+        const { disabled } = option;
+        items.push({
+          key: option.key,
+          label: disabled ? "Share control labels" : option.label,
+          checked: disabled ? undefined : option.active,
+          summary: disabled
+            ? settings.controls
+              ? "Paused"
+              : "Unavailable"
+            : undefined,
+          detail: option.description,
+          value: () => {
+            if (disabled) return setError(option.description);
+            updateConfig(
+              { voice: { ...settings, [option.key]: !option.active } },
+              "Saved. Restart voice to apply.",
+            );
+          },
+        });
+      }
     }
-    for (const model of models.map((m) =>
-      resolveTranscription(m, config.providers),
-    ))
-      items.push({
-        section: "Transcription",
-        label:
-          modelLabel(model) +
-          (config.defaultTranscription.name === model.name ? " • Default" : ""),
-        value: () => setVoiceDraft({ model, original: model.name }),
-      });
-    for (const saved of config.providers.filter(supportsTranscription)) {
-      items.push({
-        section: "Add a model",
-        label: saved.name,
-        summary: "Use saved provider",
-        value: () => setVoiceDraft({ model: forProvider(saved) }),
-      });
-    }
-    for (const k of builtins)
-      items.push({
-        section: "Add a model",
-        label: presets[k].label,
-        summary: "Set up model",
-        value: () => setVoiceDraft({ model: newTranscription(k) }),
-      });
-    items.push({ label: "Back", value: onBack });
+    items.push({ label: "Back", value: page ? () => openPage() : onBack });
   }
   return (
     <MenuScreen
@@ -345,29 +418,32 @@ export function VoiceSettings({
           ? voiceDraft.original
             ? "Edit transcription model"
             : "Add transcription model"
-          : "Voice"
+          : page
+            ? voiceSections[page]
+            : "Voice"
       }
       description={
         voiceDraft
-          ? "Save and use sets this model as the default."
-          : "Toggles save immediately. Cloud providers receive speech."
+          ? transcriptionLabel(voiceDraft.model) +
+            (voiceDraft.model.kind === "local"
+              ? " · On device"
+              : " · Sends microphone audio to this service")
+          : page
+            ? descriptions[page]
+            : "Global settings · Restart voice after changes. Use /voice test to check transcription."
       }
       footerHint={(item) => {
         if (item?.key?.startsWith("decision:"))
-          return "Sends confirmed transcripts to this provider. Enter to choose the decision model.";
+          return "Enter to choose a decision model or deployment alias.";
         if (item?.key?.startsWith("speech:"))
-          return "Use the selected speech provider. Speak to interrupt. Headphones help reduce echo.";
+          return "Speak to interrupt playback.";
         switch (item?.key) {
           case "streaming":
-            return "Play cloud audio as it arrives when supported. Native speech plays directly.";
-          case "foreground":
-            return "The active app and window title can reach the model and chat history.";
-          case "controls":
-            return "Send up to 32 foreground control labels to the decision provider. Requires foreground sharing.";
-          case "screenshot":
-            return "Samples the focused window continuously. A screenshot can enter chat history per request.";
+            return "Play audio as it arrives or wait for a complete line.";
           default:
-            return "↑↓ Move · Enter Select · Esc Back";
+            return item?.checked !== undefined
+              ? ""
+              : "↑↓ Move · Enter Select · Esc Back";
         }
       }}
       items={items}

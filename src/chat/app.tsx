@@ -11,6 +11,7 @@ import React, {
 } from "react";
 import fastq from "fastq";
 import { VoiceController } from "../core/voice/controller.js";
+import wrapAnsi from "wrap-ansi";
 import { Box, Text, Static, useApp, useInput, useWindowSize } from "ink";
 import {
   Message,
@@ -2097,7 +2098,12 @@ export function ChatApp({
             color={voice.active ? theme.secondary : theme.warning}
             wrap="truncate-end"
           >
-            Voice · {caption}
+            {wrapAnsi("Voice · " + caption, Math.max(1, windowSize.columns), {
+              hard: true,
+            })
+              .split("\n")
+              .slice(0, windowSize.rows >= 20 ? 2 : 1)
+              .join("\n")}
           </Text>
         ) : null}
         {panel && !pendingApproval && !pendingQuestion ? (

@@ -73,7 +73,12 @@ export class VoiceInteraction {
         if (active)
           this.event({
             type: "status",
-            text: "Reading aloud · speak to interrupt",
+            text:
+              "Reading aloud · " +
+              (this.settings.tts?.connection ??
+                this.settings.tts?.provider ??
+                "System voice") +
+              " · speak to interrupt",
           });
         else if (!this.capturing) this.notify(this.ready);
       },
@@ -143,7 +148,8 @@ export class VoiceInteraction {
       this.settings.readback &&
         this.settings.tts &&
         this.settings.tts.provider !== "native" &&
-        "speech · " + this.settings.tts.provider,
+        "speech · " +
+          (this.settings.tts.connection ?? this.settings.tts.provider),
       this.settings.foreground ? "foreground on" : "",
       this.scan && "controls on",
       this.settings.decision &&

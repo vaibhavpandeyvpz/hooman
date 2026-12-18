@@ -393,7 +393,7 @@ function ConfigModeView(props: {
                 setEditingProvider({
                   name: "",
                   provider: providerType(),
-                  usageCount: 0,
+                  uses: [],
                   options: {},
                   fields: {
                     name: providerDraftName().trim(),
@@ -419,13 +419,16 @@ function ConfigModeView(props: {
               {(provider) => (
                 <SummaryCard
                   title={provider.name}
-                  subtitle={`${providerKindLabel(provider.provider)} · ${provider.usageCount} ${provider.usageCount === 1 ? "model" : "models"}`}
+                  subtitle={`${providerKindLabel(provider.provider)} · ${provider.uses.join(" · ") || "Unused"}`}
                   onEdit={() => setEditingProvider(provider)}
-                  onDelete={() =>
-                    sendConfigEditorAction({
-                      type: "deleteProvider",
-                      name: provider.name,
-                    })
+                  onDelete={
+                    provider.uses.length
+                      ? undefined
+                      : () =>
+                          sendConfigEditorAction({
+                            type: "deleteProvider",
+                            name: provider.name,
+                          })
                   }
                 />
               )}
@@ -541,8 +544,8 @@ function ConfigModeView(props: {
           fallback={
             <Section title="Voice" icon={<Mic size={15} class="text-accent" />}>
               <p class="mb-3 text-xs text-muted">
-                Choose the transcription provider, model and voice settings in
-                your global configuration.
+                Configure transcription, voice decisions, spoken replies and
+                window sharing in your global configuration.
               </p>
               <button
                 type="button"

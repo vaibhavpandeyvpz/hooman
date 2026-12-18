@@ -46,7 +46,7 @@ hooman chat --yolo              # auto-approve tool calls
 
 The compact status bar shows the active mode, model, context usage and elapsed time. Watch for **YOLO**, **Mic** and **MCP!** indicators. Use `/status` to toggle detailed usage, including token counts, cost, tools, skills and MCP connectivity.
 
-In longer menus, press `/` to filter, use arrow keys or Page Up and Page Down to navigate, and press Enter to select. Ctrl+U clears the filter. In voice settings, Space toggles a setting and saves immediately. Model drafts require **Save and use**.
+In longer menus, press `/` to filter, use arrow keys or Page Up and Page Down to navigate, and press Enter to select. Ctrl+U clears the filter. In voice settings, Space toggles a setting and saves immediately. For transcription models, **Save changes** keeps your current default. **Save and use** makes the edited or new model the default.
 
 Approval prompts explain what **Always allow** saves. Check the tool name and scope before granting ongoing access. **Allow once** applies to the current call only.
 
@@ -155,7 +155,7 @@ In Agent mode, ask Hooman to operate a [website](/hooman/guides/browser/) or [de
 
 In long setup and settings menus press `/` to filter and `Ctrl+U` to clear. Skill search includes descriptions. On an MCP server, press `T` outside filter mode to connect and count available tools. Testing a local server can launch its configured command. The same check is available with `hooman mcp status --test <server>`. Add `--file <path>` to select a single MCP file.
 
-Choose **Voice** to choose a [transcription model](/hooman/guides/voice/#choose-a-transcription-model), optional [voice decisions](/hooman/guides/voice/#voice-decisions), [text to speech](/hooman/guides/voice/#text-to-speech) and window sharing. Save and restart voice to apply changes.
+Open **Voice** to review the current settings for your [transcription model](/hooman/guides/voice/#choose-a-transcription-model), optional [voice decisions](/hooman/guides/voice/#voice-decisions), [spoken replies](/hooman/guides/voice/#text-to-speech) and window sharing. Press Enter to open a section and Esc to go back. Save and restart voice to apply changes.
 
 Open the interactive configuration UI (same workflow as chat `/config`). Pass **`-d` / `--debug`** to dump the merged runtime `config.json` for the current working directory instead (credential-like values redacted).
 

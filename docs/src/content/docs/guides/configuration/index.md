@@ -167,7 +167,7 @@ For app config (`config.json`):
 - plain objects are deep-merged
 - scalar values are overridden by the nearest file
 - `providers` and `llms` are merged by `name` (nearest entry with the same name replaces inherited entries)
-- Keep `voice` and `transcriptions` out of project files. Choose [transcription](/hooman/guides/voice/#choose-a-transcription-model), [decisions](/hooman/guides/voice/#voice-decisions) and [spoken replies](/hooman/guides/voice/#text-to-speech) independently in global settings.
+- Keep `voice` and `transcriptions` out of project files. Choose [transcription](/hooman/guides/voice/#choose-a-transcription-model), [decisions](/hooman/guides/voice/#voice-decisions), [spoken replies](/hooman/guides/voice/#text-to-speech) and [window sharing](/hooman/guides/voice/#voice-settings) in global **Voice** settings.
 
 For MCP config (`mcp.json`):
 

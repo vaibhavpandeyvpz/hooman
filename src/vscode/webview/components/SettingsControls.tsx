@@ -60,6 +60,7 @@ export function Field(props: {
 export function ToggleRow(props: {
   label: string;
   checked: boolean;
+  disabled?: boolean;
   description?: string;
   onChange: (value: boolean) => void;
 }) {
@@ -67,9 +68,10 @@ export function ToggleRow(props: {
     <button
       type="button"
       role="switch"
+      disabled={props.disabled}
       aria-checked={props.checked}
       aria-label={props.label}
-      class="flex w-full min-w-0 items-center justify-between gap-3 rounded-md px-2 py-2 text-left hover:bg-list-hover-bg"
+      class="flex w-full min-w-0 items-center justify-between gap-3 rounded-md px-2 py-2 text-left enabled:hover:bg-list-hover-bg disabled:opacity-70"
       onClick={() => props.onChange(!props.checked)}
     >
       <span class="min-w-0 text-xs font-medium">

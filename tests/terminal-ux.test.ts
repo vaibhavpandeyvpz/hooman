@@ -1,3 +1,10 @@
+import { VoiceSettings } from "../src/configure/components/VoiceSettings.js";
+import { defaultTranscriptions } from "../src/core/transcription/config.js";
+import {
+  resolveVoiceSettings,
+  type VoiceSettings as VoiceOptions,
+} from "../src/core/voice/types.js";
+import type { Config } from "../src/core/config.js";
 import { EmptyChatBanner } from "../src/chat/components/EmptyChatBanner.js";
 import { DetailPanel } from "../src/chat/components/DetailPanel.js";
 import {
@@ -424,4 +431,59 @@ test("compact tool headings keep durations visible and avoid repeated hints", as
   assert.match(screen, /REDACTED/);
   assert.equal(screen.match(/1\.5s/g)?.length, 2);
   assert.equal(screen.match(/Ctrl\+O/g)?.length, 1);
+});
+
+test("voice settings show active options at terminal widths", async () => {
+  const transcriptions = defaultTranscriptions();
+  const view = (
+    page?: import("../src/core/voice/presentation.js").VoiceSection,
+    voice: VoiceOptions = {},
+  ) =>
+    h(VoiceSettings, {
+      config: {
+        providers: [],
+        transcriptions,
+        defaultTranscription: transcriptions[0],
+        voice: resolveVoiceSettings(voice),
+      } as unknown as Config,
+      page,
+      openPage: noop,
+      voiceDraft: null,
+      setVoiceDraft: noop,
+      setPrompt: noop,
+      updateConfig: () => true,
+      setError: noop,
+      onBack: noop,
+    });
+  for (const page of [
+    undefined,
+    "transcription",
+    "decisions",
+    "playback",
+    "context",
+  ] as const) {
+    const compact = await frame(view(page), 48, 16);
+    assert.match(compact, /Esc Back/);
+  }
+  const overview = await frame(view(), 80, 24);
+  assert.match(overview, /Zipformer Multilingual/);
+  assert.match(overview, /Final only · System/);
+  const native = await frame(view("playback"), 80, 24);
+  assert.doesNotMatch(native, /Stream speech audio/);
+  assert.match(native, /Speed/);
+  assert.doesNotMatch(
+    await frame(view("playback", { readback: false }), 80, 24),
+    /Speed/,
+  );
+  const cloud = await frame(
+    view("playback", { tts: { provider: "elevenlabs", streaming: true } }),
+    100,
+    32,
+  );
+  assert.match(cloud, /Stream speech audio/);
+  assert.match(cloud, /Voice ID/);
+  assert.match(
+    await frame(view("context", { controls: true }), 80, 24),
+    /Paused/,
+  );
 });

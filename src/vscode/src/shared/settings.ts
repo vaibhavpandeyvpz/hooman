@@ -67,7 +67,7 @@ export interface ConfigProviderEntryState {
   provider: ProviderKind;
   options: Record<string, unknown>;
   fields: Record<string, string>;
-  usageCount: number;
+  uses: string[];
 }
 
 export interface ConfigLlmEntryState {

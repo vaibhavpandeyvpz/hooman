@@ -1,9 +1,10 @@
+import { supportsStreaming } from "./settings.js";
 import wavefile from "wavefile";
 import type { Settings, Synthesize } from "./types.js";
 import type { GoogleProviderOptions } from "../models/types.js";
 
 export function google(
-  t: Settings,
+  speech: Settings,
   options: GoogleProviderOptions,
 ): Synthesize {
   return async function* (text, signal) {
@@ -11,16 +12,16 @@ export function google(
     signal.throwIfAborted();
     const client = new TextToSpeechClient({ projectId: options.project });
     const voice = {
-      languageCode: t.language,
-      name: [t.language, t.model, t.voice].join("-"),
+      languageCode: speech.language,
+      name: [speech.language, speech.model, speech.voice].join("-"),
     };
     const audio = {
       audioEncoding: "PCM" as const,
       sampleRateHertz: 24000,
-      speakingRate: t.speed,
+      speakingRate: speech.speed,
     };
     try {
-      if (t.streaming && t.model === "Chirp3-HD") {
+      if (speech.streaming && supportsStreaming(speech)) {
         const stream = client.streamingSynthesize({ timeout: 30000 });
         const abort = () => stream.cancel();
         signal.addEventListener("abort", abort, { once: true });
