@@ -12,7 +12,7 @@ export const speechTransports = [
     value: "auto",
     label: "Auto",
     detail:
-      "Try Speech API first. Use Realtime if the endpoint rejects that route.",
+      "Try Realtime only if the Speech API rejects the route before sending audio.",
   },
   {
     value: "speech",
@@ -23,7 +23,7 @@ export const speechTransports = [
     value: "realtime",
     label: "Realtime",
     detail:
-      "Use a live model over WebSocket. Set pacing with speaking instructions.",
+      "Use a live model over WebSocket. This clears numeric speed. Set pace in instructions.",
   },
 ] as const;
 export function supportsTransport(settings: { provider: string }) {

@@ -81,7 +81,7 @@ export const presets = {
     label: "LiteLLM",
     fields: {
       model: "Deployment alias",
-      transport: "Transport (live or file)",
+      transport: "Transcription transport",
     },
   },
 } as const;

@@ -42,6 +42,9 @@ import {
   voiceSections,
   voiceSummary,
   speechHint,
+  speechFieldHint,
+  streamingHint,
+  transcriptionTransportHint,
   sharingOptions,
   decisionHint,
   connectionHint,
@@ -135,6 +138,10 @@ export function VoiceSettings({
           )}
           items={choices.map(([value, title]) => ({
             key: value,
+            detail:
+              key === "transport"
+                ? transcriptionTransportHint(value)
+                : undefined,
             label: title + (value === model.options[key] ? " • Current" : ""),
             value: () =>
               setVoiceDraft({
@@ -177,6 +184,10 @@ export function VoiceSettings({
       else
         items.push({
           key,
+          detail:
+            key === "transport"
+              ? transcriptionTransportHint(model.options.transport)
+              : undefined,
           label:
             label +
             " • " +
@@ -357,13 +368,18 @@ export function VoiceSettings({
           for (const { value, label, detail } of speechTransports) {
             items.push({
               key: "tts-transport:" + value,
-              section: "Speech transport",
-              label,
-              detail,
+              label: "Speech transport · " + label,
+              detail:
+                value === "realtime" &&
+                tts.transport === "realtime" &&
+                !tts.model
+                  ? speechFieldHint(tts, "model")
+                  : detail,
               choice: true,
               checked: speechTransport(tts).value === value,
               value: () => {
-                saveTts(setSpeechTransport(tts, value));
+                if (speechTransport(tts).value !== value)
+                  saveTts(setSpeechTransport(tts, value));
               },
             });
           }
@@ -384,7 +400,7 @@ export function VoiceSettings({
             section: "Voice options",
             label: field.label,
             summary: field.value || "Default",
-            detail: speechHint(tts),
+            detail: speechFieldHint(tts, field.key) ?? speechHint(tts),
             value: () =>
               setPrompt({
                 title: "Text to speech · " + tts.provider,
@@ -459,7 +475,7 @@ export function VoiceSettings({
           return "Speak to interrupt playback.";
         switch (item?.key) {
           case "streaming":
-            return "Play audio as it arrives or wait for a complete line.";
+            return streamingHint;
           default:
             return item?.checked !== undefined
               ? ""

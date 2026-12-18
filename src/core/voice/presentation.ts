@@ -1,6 +1,6 @@
 import { usesProvider, type Transcription } from "../transcription/config.js";
 import { playbackMode, type VoiceSettings } from "./types.js";
-import { resolveTts, type Tts } from "../tts/settings.js";
+import { resolveTts, speechTransport, type Tts } from "../tts/settings.js";
 import {
   presets,
   type ResolvedTranscription,
@@ -14,9 +14,16 @@ export const voiceSections = {
 };
 export type VoiceSection = keyof typeof voiceSections;
 
+export function speechLabel(settings?: Tts) {
+  const speech = resolveTts(settings);
+  const name =
+    speech.connection ??
+    (speech.provider === "native" ? "System" : "ElevenLabs");
+  return speech.transport ? name + " · " + speechTransport(speech).label : name;
+}
+
 export function voiceSummary(settings: VoiceSettings, transcription: string) {
   const mode = playbackMode(settings);
-  const speech = resolveTts(settings.tts);
   return {
     transcription,
     decisions: settings.decision
@@ -27,8 +34,7 @@ export function voiceSummary(settings: VoiceSettings, transcription: string) {
         ? "Off"
         : (mode === "final" ? "Final only" : "Progress + final") +
           " · " +
-          (speech.connection ??
-            (speech.provider === "native" ? "System" : "ElevenLabs")),
+          speechLabel(settings.tts),
     context:
       sharingOptions(settings)
         .filter((x) => x.active)
@@ -76,6 +82,46 @@ export const decisionHint =
   "Use a saved OpenAI, LiteLLM or Google provider for confirmed transcripts. Google ADC requires global, us or eu.";
 export const connectionHint =
   "Add connections under Models. OpenAI gateways require HTTPS or loopback HTTP.";
+export const streamingHint =
+  "Play audio as it arrives or wait for a complete line. This keeps the selected transport.";
+
+export function speechFieldHint(speech: Tts, key: string) {
+  if (key === "model" && speech.transport === "realtime") {
+    if (!speech.model)
+      return "The Speech API default is still selected. Enter a live model or deployment alias.";
+    if (speech.provider === "gemini")
+      return "Choose a Gemini Live model available in this connection’s region.";
+    return "Use the exact model or deployment alias served by /realtime.";
+  }
+  if (
+    key === "voice" &&
+    (speech.provider === "openai" || speech.provider === "litellm")
+  ) {
+    switch (speechTransport(speech).value) {
+      case "auto":
+        return "Leave blank for alloy on the Speech API and the service default on Realtime.";
+      case "realtime":
+        return "Clear the voice to use the Realtime service default.";
+      case "speech":
+        return "Clear the voice to use alloy.";
+    }
+  }
+  if (key === "instructions" && speech.transport === "realtime")
+    return "Describe pace and tone here. Realtime models can paraphrase spoken text.";
+  if (
+    key === "speed" &&
+    (speech.provider === "openai" || speech.provider === "litellm")
+  )
+    return "Speed applies to the Speech API. Choosing Realtime clears this value.";
+  return undefined;
+}
+
+export function transcriptionTransportHint(transport: string | undefined) {
+  return transport === "file"
+    ? "Upload one WAV per utterance. Use a file transcription deployment alias."
+    : "Stream microphone audio for live captions. Use a live transcription deployment alias.";
+}
+
 export function speechHint(speech: Tts) {
   switch (speech.provider) {
     case "native":
@@ -83,12 +129,12 @@ export function speechHint(speech: Tts) {
     case "elevenlabs":
       return "Use a voice ID and a Hooman secret name such as elevenlabs:api-key. Never enter the API key here.";
     case "google":
-      return "Use Google ADC. Disable streaming for voices that require complete lines.";
+      return "Google Cloud can retry with a complete line if the voice rejects streaming before playback.";
     case "gemini":
       return "Use a Google API key or ADC. For Realtime, choose a Live model available in your connection's region.";
     case "litellm":
     case "openai":
-      return "Use the exact model or deployment name. Leave voice blank for the transport default.";
+      return "Enter the exact model or deployment alias. Changing transport keeps the model and voice.";
   }
 }
 export function transcriptionLabel(model: ResolvedTranscription) {
@@ -96,7 +142,10 @@ export function transcriptionLabel(model: ResolvedTranscription) {
   const saved =
     model.provider !== model.kind ||
     (model.kind === "openai" && !Object.hasOwn(model.options, "apiKey"));
-  return saved ? engine + " · " + model.provider : engine;
+  const label = saved ? engine + " · " + model.provider : engine;
+  return model.kind === "litellm"
+    ? label + (model.options.transport === "file" ? " · File" : " · Live")
+    : label;
 }
 
 export function providerUses(

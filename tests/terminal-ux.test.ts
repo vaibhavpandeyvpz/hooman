@@ -498,6 +498,28 @@ test("voice settings show active options at terminal widths", async () => {
   for (const label of ["Auto", "Speech API", "Realtime"])
     assert.ok(live.includes(label), live);
   assert.doesNotMatch(live, /Speed/);
+  const realtime = {
+    tts: {
+      provider: "openai",
+      connection: "Direct",
+      streaming: false,
+      transport: "realtime",
+    },
+  } as const;
+  const compact = await frame(view("playback", realtime), 48, 16, [
+    "/",
+    "r",
+    "e",
+    "a",
+    "l",
+    "\x1b[B",
+  ]);
+  assert.match(compact, /Speech transport · Realtime/);
+  assert.match(compact, /live model/);
+  assert.match(
+    await frame(view(undefined, realtime), 80, 24),
+    /Direct · Realtime/,
+  );
   assert.match(
     await frame(view("context", { controls: true }), 80, 24),
     /Paused/,

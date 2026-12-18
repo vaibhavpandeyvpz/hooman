@@ -1,3 +1,4 @@
+import { speechLabel } from "./presentation.js";
 import { isVoiceAcknowledgement } from "../agent/voice-action.js";
 import { SpeechCoordinator } from "./speech/coordinator.js";
 import { readControls, type Control } from "../vision/controls.js";
@@ -75,9 +76,7 @@ export class VoiceInteraction {
             type: "status",
             text:
               "Reading aloud · " +
-              (this.settings.tts?.connection ??
-                this.settings.tts?.provider ??
-                "System voice") +
+              speechLabel(this.settings.tts) +
               " · speak to interrupt",
           });
         else if (!this.capturing) this.notify(this.ready);
@@ -148,8 +147,7 @@ export class VoiceInteraction {
       this.settings.readback &&
         this.settings.tts &&
         this.settings.tts.provider !== "native" &&
-        "speech · " +
-          (this.settings.tts.connection ?? this.settings.tts.provider),
+        "speech · " + speechLabel(this.settings.tts),
       this.settings.foreground ? "foreground on" : "",
       this.scan && "controls on",
       this.settings.decision &&

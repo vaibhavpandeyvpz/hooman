@@ -21,6 +21,9 @@ import {
   sharingOptions,
   decisionHint,
   speechHint,
+  speechFieldHint,
+  streamingHint,
+  transcriptionTransportHint,
   connectionHint,
   transcriptionLabel,
 } from "../../../core/voice/presentation";
@@ -131,7 +134,7 @@ export function VoiceSettingsPanel(props: {
               <For each={props.providers.filter(supportsTranscription)}>
                 {(p) => (
                   <option value={"saved:" + p.name}>
-                    {transcriptionLabel(forProvider(p))} · Saved
+                    {presets[forProvider(p).kind].label} · {p.name} · Saved
                   </option>
                 )}
               </For>
@@ -366,7 +369,7 @@ export function VoiceSettingsPanel(props: {
               <ToggleRow
                 label="Stream speech audio"
                 checked={tts().streaming}
-                description="Play audio as it arrives. Turn off to wait for each complete line."
+                description={streamingHint}
                 onChange={(streaming) => saveTts({ ...tts(), streaming })}
               />
             </Show>
@@ -374,7 +377,10 @@ export function VoiceSettingsPanel(props: {
               {(key) => (
                 <Show when={fields().find((f) => f.key === key)}>
                   {(field) => (
-                    <Field label={field().label}>
+                    <Field
+                      label={field().label}
+                      note={speechFieldHint(tts(), key)}
+                    >
                       <input
                         aria-label={field().label}
                         class={inputClass}
@@ -477,7 +483,9 @@ export function VoiceSettingsPanel(props: {
                     note={
                       key === "apiKey"
                         ? "Use ${secret:service:name} or a literal API key."
-                        : undefined
+                        : key === "transport"
+                          ? transcriptionTransportHint(d().options.transport)
+                          : undefined
                     }
                     label={
                       (presets[d().kind].fields as Record<string, string>)[key]
@@ -504,6 +512,11 @@ export function VoiceSettingsPanel(props: {
                     >
                       <select
                         class={inputClass}
+                        aria-label={
+                          (presets[d().kind].fields as Record<string, string>)[
+                            key
+                          ]
+                        }
                         value={d().options[key]}
                         onChange={(e) =>
                           setDraft(

@@ -1,5 +1,8 @@
 import {
   providerUses,
+  speechFieldHint,
+  speechLabel,
+  transcriptionLabel,
   sharingOptions,
   voiceSummary,
 } from "../src/core/voice/presentation.js";
@@ -466,5 +469,31 @@ test("voice settings distinguish saved references from active options", () => {
       streaming: true,
     }),
     true,
+  );
+});
+
+test("speech and transcription present transport-specific choices independently", () => {
+  const speech = {
+    provider: "litellm",
+    connection: "Office",
+    streaming: false,
+  } as const;
+  assert.equal(speechLabel(speech), "Office · Auto");
+  assert.match(speechFieldHint(speech, "voice")!, /alloy.*Realtime/);
+  const live = { ...speech, transport: "realtime" } as const;
+  assert.match(speechFieldHint(live, "model")!, /live model/);
+  assert.doesNotMatch(
+    speechFieldHint({ ...live, model: "custom" }, "model")!,
+    /default/,
+  );
+  const saved = forProvider({
+    name: "Office",
+    provider: "openai",
+    options: { baseURL: "https://example.com" },
+  });
+  assert.match(transcriptionLabel(saved), /Office · Live/);
+  assert.match(
+    transcriptionLabel(selectOption(saved, "transport", "file")),
+    /Office · File/,
   );
 });
