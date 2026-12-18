@@ -2,6 +2,13 @@
 
 All notable changes to the Hooman VS Code extension are documented in this file.
 
+## [1.72.1]
+
+- Long voice requests are transcribed in segments and sent together after you pause. If a segment still fails after a retry, Hooman reports the problem and holds back the incomplete request.
+- RNNoise and acoustic echo cancellation help keep background noise and speaker playback from triggering transcription or interrupting spoken replies.
+- Live captions stay in a compact voice bar. Spoken progress updates and final replies play more reliably.
+- Reopened conversations, session previews and search results show your words and attachment labels without internal voice, steering or command instructions.
+
 ## [1.72.0]
 
 - Choose Auto, Speech API or Realtime for spoken replies with OpenAI, LiteLLM and Gemini. Auto tries the Speech API first and switches to Realtime only if the endpoint rejects the route before sending audio.
