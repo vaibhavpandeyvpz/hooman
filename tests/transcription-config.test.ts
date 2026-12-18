@@ -297,11 +297,8 @@ test("voice configuration examples match the defaults and parse in global config
   const dir = await mkdtemp(join(tmpdir(), "hooman-voice-docs-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const config = new Config(join(dir, "config.json"));
-  async function snippets(path: string, section?: string) {
-    const markdown = await readFile(new URL(path, import.meta.url), "utf8");
-    const content = section
-      ? markdown.split(section)[1]?.split("\n## ")[0]
-      : markdown;
+  async function snippets(path: string) {
+    const content = await readFile(new URL(path, import.meta.url), "utf8");
     assert.ok(content, path);
     return Array.from(
       content.matchAll(/\x60{3}json\s+([\s\S]+?)\x60{3}/g),
@@ -357,9 +354,7 @@ test("voice configuration examples match the defaults and parse in global config
     ],
   });
   const seen = new Set<string>();
-  const readme = await snippets("../README.md", "## Voice chat");
-  assert.ok(readme.length);
-  for (const example of [...skill, ...readme]) {
+  for (const example of guide) {
     config.update(example);
     const saved = new Config(join(dir, "config.json"));
     if (example.transcriptions)

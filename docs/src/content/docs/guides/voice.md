@@ -293,7 +293,11 @@ Local recognition keeps microphone audio on your device. Submitted transcripts e
 
 In progress mode, Hooman speaks short assistant updates when the model provides them before tool calls, at most once every seven seconds. A final reply replaces any waiting update. Quick desktop actions stay quiet. Native playback requires no extra API calls. Typed requests stay silent.
 
-Window titles and images can enter chat history. Stop listening before opening sensitive content.
+Window titles and full screenshots can enter saved chat history and travel with later requests. The transcription service receives no images. Typed messages, voice controls and `/voice test` do not attach a fresh screenshot. Stop listening before opening sensitive content.
+
+Hooman skips stale frames and detected window changes. It can reuse a full image with up to two cropped updates for small changes. A local comparison can detect a visible change but cannot confirm that an action succeeded.
+
+Stopping voice closes the microphone. The local recognizer can stay loaded for up to 90 seconds to speed up restarts.
 
 ## Troubleshooting
 

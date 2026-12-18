@@ -144,14 +144,22 @@ If the tool returns `desktop_session_requires_no_trace`, start a fresh untraced 
 
 When a value is missing, Hooman can ask through `ask_user` with a plain `secret_name` and no `options`. Accepting **saves or replaces** an OS credential. For example, `calendar_token` becomes `ask_user:calendar_token`. The agent gets the qualified reference. You can find it later with `hooman secret search calendar_token`.
 
+Names can appear in tool history. To remove the saved copy, run `hooman secret delete ask_user:calendar_token`. The corresponding [credicrypt](https://github.com/vaibhavpandeyvpz/credicrypt) vault key is `hooman:ask_user:calendar_token`. If the vault is unavailable, masked input fails without writing a file.
+
 Interactive CLI chat, interactive `exec` and the VS Code extension support masked entry. Other [ACP clients](/hooman/guides/acp/) must opt in. If masked input is unavailable, enter the value directly in the verified destination.
 
 ## Storage and recovery
 
 Hooman uses Windows Credential Manager, macOS Keychain or Linux Secret Service. Linux needs a D-Bus session and an unlocked provider.
 
-Passwords use AES-256-GCM. Names, usernames and app labels are stored in plaintext. The OS credential store holds the encryption key. Hooman can list metadata without decrypting passwords.
+Hooman applies bundled Prisma migrations when it opens the database. Passwords use AES-256-GCM. On first encryption in an empty store, Hooman generates a random 256-bit key if needed. It loads the key on demand and caches it for the life of the process. Names, usernames and app labels are stored in plaintext. The OS credential store holds the encryption key. Hooman can list metadata without decrypting passwords.
 
 - **Missing entries** — Check the OS account, machine and `HOOMAN_HOME`. Changing the home directory selects a different database but uses the same OS vault under that account.
 - **Names appear but passwords won't decrypt** — Check that the original OS credential store is accessible and unlocked. Copying the database alone cannot restore access. Hooman refuses to generate a replacement key over existing records.
 - **Store unavailable** — A remote host, container or headless session may lack access to your desktop credential store. Use the environment that owns the credentials. Avoid posting raw values in troubleshooting reports.
+
+## Use credentials from the library
+
+- Create a `SecretService` with the default OS vault or pass a custom `SecretBackend`. The default backend opens the vault on first use.
+- Pass the service to `new CryptService(service)`. Use the same context string for `encrypt(value, context)` and `decrypt(ciphertext, context)`.
+- Call `await PasswordService.open()` for SQLite or pass a custom `PasswordBackend` to `open(backend)`. The service encrypts passwords before writing and decrypts them after reading. Call `await service.close()` when finished.

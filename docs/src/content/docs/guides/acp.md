@@ -77,7 +77,14 @@ Background shell job lifecycle updates are also pushed on tool/`session/update` 
 
 Rewind only works for turns that still have an in-memory checkpoint (not for replayed history). The VS Code extension pairs it with restoring workspace file edits from that turn onward — see [VS Code](/hooman/guides/vscode/).
 
-For voice, check `agentCapabilities._meta["hoomanjs/voice"]` before requesting capture. Send `sessionId`, `action: "start"` and a unique `generation` string. Use `test: true` for a single test utterance. Match notifications to that session and generation. Send `action: "stop"` with the same identifiers to end capture. The VS Code client enables this only for local desktop sessions.
+### Voice capture
+
+Check `agentCapabilities._meta["hoomanjs/voice"]` before enabling [voice](/hooman/guides/voice/). The microphone runs on the ACP host. No audio crosses stdio. VS Code enables capture only for local desktop sessions.
+
+1. After a user gesture, request `_hoomanjs/voice` with `sessionId`, `action: "start"` and a fresh `generation` string. Add `test: true` for one test utterance.
+2. Match notifications on the same method to both identifiers. Show status, speech and partial events transiently. Ignore empty events and reset on error.
+3. Skip test transcripts and finals with `command` set to `cancel` or `off`. The server handles these controls. Send each other final exactly once through `session/prompt`, using `_meta["hoomanjs/steer"]` during an active turn.
+4. Send `action: "stop"` with the same identifiers to end capture. Close the connection on client exit.
 
 ## Building an ACP client
 

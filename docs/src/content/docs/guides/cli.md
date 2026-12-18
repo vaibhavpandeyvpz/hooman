@@ -93,6 +93,8 @@ hooman exec "Summarize this repo" --yolo
 
 Local interactive chat and exec runs can show alerts for questions, approvals and completed turns. To suppress them without changing terminal output, use `hooman --quiet chat` or `hooman --quiet exec "Summarize the changes"`. Redirected, CI and SSH runs stay quiet. VS Code uses alerts when its window is unfocused. Respond to questions and approvals inside Hooman.
 
+On macOS 13+, Hooman downloads and caches a pinned, verified copy of Alerter on the first eligible alert. **Show**, **Review approval** and **Answer in Hooman** bring VS Code or a recognized terminal to the front. If Alerter is unavailable, Hooman shows an informational alert. Windows and Linux use `node-notifier` with native fallbacks.
+
 ## `hooman daemon`
 
 Run a long-lived daemon that **always** subscribes to MCP servers advertising the `hooman/channel` capability, and multiplexes every distinct conversation over one supervised ACP agent process (`hooman acp`) instead of one shared agent. Each channel's `hooman/session` (falling back to `--session`, then a stable `server:channel` key) maps to its own ACP session, so unrelated conversations run and get approved concurrently while messages for the same conversation stay strictly ordered. See [MCP Channels](/hooman/guides/mcp/channels/) for the full automation model.
