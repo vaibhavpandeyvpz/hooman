@@ -1,5 +1,5 @@
-import { readApiKey } from "../secrets/api-key.js";
-import type { Settings, Synthesize } from "./types.js";
+import { readApiKey } from "../../secrets/api-key.js";
+import type { Settings, Synthesize } from "../types.js";
 
 export async function elevenlabs(settings: Settings): Promise<Synthesize> {
   const { ElevenLabsClient } = await import("@elevenlabs/elevenlabs-js");

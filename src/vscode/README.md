@@ -54,6 +54,8 @@ Run **Hooman: Open settings…** and choose **Open Hooman configuration**. Under
 
 Under **Voice decisions**, select a saved provider and model to enable routing. Under **Spoken replies**, choose when to speak, then select an engine and adjust its supported options. `voice.tts.streaming` defaults to `true` and controls when cloud audio starts playing. Native speech uses the system voice by default. ElevenLabs reads the `elevenlabs:api-key` Hooman secret. Save the document and restart voice. Use `/voice on` and ask for a short reply to check playback.
 
+Under **Spoken replies**, OpenAI, LiteLLM and Gemini offer **Speech transport**. **Auto** tries HTTP first and can switch to Realtime on the same connection. Select **Speech API** for HTTP only or **Realtime** for a live WebSocket session. Enter the exact model ID or deployment alias. **Stream speech audio** controls when playback starts. Restart voice after saving.
+
 For Gemini chat and Live transcription, add a Google provider with a Vertex AI project ID and `adc` authentication after running `gcloud auth application-default login`. For the Gemini Developer API, enter `${secret:gemini:api-key}` in **API key**.
 
 For Deepgram or direct OpenAI, enter `${secret:deepgram:api-key}` or `${secret:openai:api-key}` in **API key**. For Nova 2.5 Sonic, select a saved Bedrock provider. Only the user transcript goes into the current chat.

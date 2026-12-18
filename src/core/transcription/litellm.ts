@@ -23,10 +23,9 @@ export const create: TranscriptionProvider["create"] = async (
   const base = options.baseURL!.replace(/\/+$/, "").replace(/\/v1$/, "");
   const key = options.apiKey;
   if (options.transport !== "file")
-    return realtime({ base, model: options.model!, key, proxy: true }, context);
-  if (options.model === "gpt-live-transcribe")
-    throw Error(
-      "Select a file transcription model, e.g. whisper-1, or switch transport to live.",
+    return realtime(
+      { base, model: options.model!, key, litellm: true },
+      context,
     );
   const { default: OpenAI } = await import("openai-voice");
   const client = await resolvedVoiceClient({ apiKey: key, baseURL: base });

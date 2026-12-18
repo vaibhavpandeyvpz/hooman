@@ -21,17 +21,17 @@ type Connection = {
   key?: string;
   model: string;
   language?: string;
-  proxy?: boolean;
+  litellm?: boolean;
 };
 export async function realtime(
-  { base, model, key, language, proxy = false }: Connection,
+  { base, model, key, language, litellm = false }: Connection,
   { emit, signal, fail }: TranscriptionContext,
 ): Promise<TranscriptionSession> {
   const headers: Record<string, string> = key
     ? { Authorization: "Bearer " + key }
     : {};
   // LiteLLM needs both model and intent, which the SDK treats as mutually exclusive.
-  const live = proxy
+  const live = litellm
     ? undefined
     : new (await import("openai-voice/realtime/ws")).OpenAIRealtimeWS(
         { intent: "transcription", options: { handshakeTimeout: 10000 } },
@@ -52,9 +52,6 @@ export async function realtime(
     live ? live.send(data) : socket.send(JSON.stringify(data));
   let pending: ReturnType<typeof Promise.withResolvers<string>> | undefined,
     committed: string | undefined;
-  // Gatekeeper's Gemini Live adapter returns a completion directly after
-  // commit, without an input_audio_buffer.committed acknowledgement.
-  const directCompletion = proxy && /(?:^|[-/])gemini[-.]/i.test(model);
   const partials = new Map<string, string>();
   const completed = new Set<string>();
   let closed = false;
@@ -62,7 +59,7 @@ export async function realtime(
     if (closed || signal.aborted) return;
     closed = true;
     const e = Error(
-      (proxy ? "LiteLLM" : "OpenAI") +
+      (litellm ? "LiteLLM" : "OpenAI") +
         " realtime transcription disconnected. Check credentials and model routing.",
     );
     ready.reject(e);
@@ -125,7 +122,8 @@ export async function realtime(
         }
         case "conversation.item.input_audio_transcription.completed": {
           if (!pending || !e.item_id || completed.has(e.item_id)) return;
-          if (committed ? committed !== e.item_id : !directCompletion) return;
+          // Some gateways complete a pending turn without a commit acknowledgement.
+          if (committed ? committed !== e.item_id : !litellm) return;
           const transcript = e.transcript.trim();
           completed.add(e.item_id);
           const { resolve } = pending;

@@ -104,7 +104,7 @@ test("LiteLLM file mode uploads PCM WAV and never follows redirects", async (t) 
 });
 
 test(
-  "Realtime proxy streams PCM24, commits explicitly and ignores stale completions",
+  "Realtime connection streams PCM24, commits explicitly and ignores stale completions",
   { timeout: 4000 },
   async (t) => {
     const ws = new WebSocketServer({ host: "127.0.0.1", port: 0 });
@@ -160,7 +160,7 @@ test(
 );
 
 test(
-  "Gemini Live accepts an unacknowledged commit once and ignores a replay",
+  "An arbitrary deployment alias accepts an unacknowledged commit once and ignores a replay",
   { timeout: 4000 },
   async (t) => {
     const ws = new WebSocketServer({ host: "127.0.0.1", port: 0 });
@@ -190,7 +190,7 @@ test(
     const p = newTranscription("litellm");
     p.options.baseURL =
       "http://127.0.0.1:" + (ws.address() as { port: number }).port;
-    p.options.model = "google-gemini-3.5-transcribe-live";
+    p.options.model = "custom-live-alias";
     const e = await connect(
       p,
       () => {},

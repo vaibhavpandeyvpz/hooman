@@ -1,8 +1,8 @@
 import { VoiceController } from "../src/core/voice/controller.js";
 import { ChatTurnSteeringController } from "../src/core/agent/turn-steering.js";
 import { VoiceSession } from "../src/core/voice/session.js";
-import { NativePlayer } from "../src/core/tts/native.js";
-import { CloudPlayer } from "../src/core/tts/cloud.js";
+import { NativePlayer } from "../src/core/tts/playback/native.js";
+import { CloudPlayer } from "../src/core/tts/playback/cloud.js";
 import type { VoiceEvent } from "../src/core/voice/types.js";
 import type { AgentResultEvent } from "@strands-agents/sdk";
 

@@ -7,12 +7,35 @@ const nonempty = z
   .min(1)
   .max(256)
   .regex(/^[^\x00-\x1f]+$/);
+export const speechTransports = [
+  {
+    value: "auto",
+    label: "Auto",
+    detail:
+      "Try Speech API first. Use Realtime if the endpoint rejects that route.",
+  },
+  {
+    value: "speech",
+    label: "Speech API",
+    detail: "Use HTTP only. Enter a model that supports speech synthesis.",
+  },
+  {
+    value: "realtime",
+    label: "Realtime",
+    detail:
+      "Use a live model over WebSocket. Set pacing with speaking instructions.",
+  },
+] as const;
+export function supportsTransport(settings: { provider: string }) {
+  return ["gemini", "openai", "litellm"].includes(settings.provider);
+}
 export const TtsSchema = z
   .strictObject({
     provider: z
       .enum(["native", "openai", "litellm", "google", "gemini", "elevenlabs"])
       .default("native"),
     connection: nonempty.optional(),
+    transport: z.enum(["auto", "speech", "realtime"]).optional(),
     streaming: z.boolean().default(true),
     model: nonempty.optional(),
     voice: nonempty.optional(),
@@ -31,6 +54,12 @@ export const TtsSchema = z
       .optional(),
   })
   .superRefine((settings, ctx) => {
+    if (settings.transport && !supportsTransport(settings))
+      ctx.addIssue({
+        code: "custom",
+        path: ["transport"],
+        message: "Choose Gemini, OpenAI or LiteLLM to select a transport.",
+      });
     const allowed = ttsFields(settings).map((f) => f.key);
     for (const k of Object.keys(fields) as Field[]) {
       if (
@@ -43,7 +72,7 @@ export const TtsSchema = z
         ctx.addIssue({
           code: "custom",
           path: [k],
-          message: "Unsupported speech setting for this model.",
+          message: "Unsupported setting for this speech provider or transport.",
         });
     }
     const range = speedRange(settings.provider);
@@ -81,21 +110,52 @@ export const defaults = {
     secret: "elevenlabs:api-key",
   },
 };
+export function speechTransport(settings: Tts) {
+  return (
+    speechTransports.find((t) => t.value === settings.transport) ??
+    speechTransports[0]
+  );
+}
+
+export function changeSpeechProvider(
+  current: Tts,
+  choice: Pick<Tts, "provider" | "connection">,
+): Tts {
+  const { provider, connection } = choice;
+  const next: Tts = { provider, connection, streaming: current.streaming };
+  if (supportsTransport(next)) next.transport = speechTransport(next).value;
+  return next;
+}
+
+export function setSpeechTransport(
+  settings: Tts,
+  transport: NonNullable<Tts["transport"]>,
+) {
+  const next = { ...settings, transport };
+  if (transport === "realtime") delete next.speed;
+  return TtsSchema.parse(next);
+}
 export function resolveTts(
   settings: Tts = { provider: "native", streaming: true },
 ) {
+  const model = settings.model ?? defaults[settings.provider].model;
+  const voice =
+    ["openai", "litellm"].includes(settings.provider) &&
+    settings.transport !== "speech"
+      ? ""
+      : defaults[settings.provider].voice;
   return {
     ...defaults[settings.provider],
     ...settings,
-    model: settings.model ?? defaults[settings.provider].model,
-    voice: settings.voice ?? defaults[settings.provider].voice,
+    transport: supportsTransport(settings)
+      ? speechTransport(settings).value
+      : undefined,
+    model,
+    voice: settings.voice ?? voice,
   };
 }
 export function supportsStreaming(speech: Tts) {
-  return (
-    speech.provider !== "native" &&
-    (speech.provider !== "google" || resolveTts(speech).model === "Chirp3-HD")
-  );
+  return speech.provider !== "native";
 }
 export function ttsChoices(providers: readonly Provider[]) {
   const choices: {
@@ -174,21 +234,19 @@ export function ttsFields(settings: Tts) {
   const keys: Field[] =
     settings.provider === "native" ? ["voice"] : ["model", "voice"];
   if (settings.provider === "google") keys.push("language");
-  if (settings.provider !== "gemini") keys.push("speed");
+  if (settings.provider !== "gemini" && settings.transport !== "realtime")
+    keys.push("speed");
   if (settings.provider === "elevenlabs") {
     keys.push("stability", "similarityBoost", "style", "secret");
-  } else if (
-    settings.provider === "gemini" ||
-    (["openai", "litellm"].includes(settings.provider) &&
-      !/^tts-1(?:-hd)?(?:-\d+)?$/.test(speech.model))
-  )
-    keys.push("instructions");
+  } else if (supportsTransport(settings)) keys.push("instructions");
   return keys.map((key) => {
     let label = fields[key];
     if (key === "voice" && settings.provider === "elevenlabs")
       label = "Voice ID";
     if (key === "model" && settings.provider === "litellm")
       label = "Model or deployment alias";
+    if (key === "speed" && speech.transport === "auto")
+      label = "Speed · Speech API";
     if (key === "speed")
       label += " (" + speedRange(settings.provider).join("–") + ")";
     const range =
@@ -219,10 +277,6 @@ export function editTts(
   if (!value) delete next[field.key];
   else
     Object.assign(next, { [field.key]: field.numeric ? Number(value) : value });
-  if (
-    field.key === "model" &&
-    !ttsFields(next).some((f) => f.key === "instructions")
-  )
-    delete next.instructions;
+
   return TtsSchema.parse(next);
 }

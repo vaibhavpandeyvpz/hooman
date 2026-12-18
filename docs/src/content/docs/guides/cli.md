@@ -159,6 +159,8 @@ In long setup and settings menus press `/` to filter and `Ctrl+U` to clear. Skil
 
 Open **Voice** to review the current settings for your [transcription model](/hooman/guides/voice/#choose-a-transcription-model), optional [voice decisions](/hooman/guides/voice/#voice-decisions), [spoken replies](/hooman/guides/voice/#text-to-speech) and window sharing. Press Enter to open a section and Esc to go back. Save and restart voice to apply changes.
 
+Under **Spoken replies**, OpenAI, LiteLLM and Gemini offer **Speech transport**. **Auto** tries HTTP first and can switch to Realtime on the same connection. Select **Speech API** for HTTP only or **Realtime** for a live WebSocket session. Enter the exact model ID or deployment alias. **Stream speech audio** controls when playback starts. Restart voice after saving.
+
 Open the interactive configuration UI (same workflow as chat `/config`). Pass **`-d` / `--debug`** to dump the merged runtime `config.json` for the current working directory instead (credential-like values redacted).
 
 ```bash

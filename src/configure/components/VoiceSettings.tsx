@@ -1,5 +1,10 @@
 import {
   supportsStreaming,
+  supportsTransport,
+  speechTransports,
+  speechTransport,
+  changeSpeechProvider,
+  setSpeechTransport,
   ttsChoices,
   ttsFields,
   matchesTts,
@@ -336,7 +341,7 @@ export function VoiceSettings({
             checked: current,
             detail: current
               ? speechHint(tts)
-              : "Switching resets provider options and keeps your streaming preference.",
+              : "Changing providers resets model, voice and transport. Streaming stays as selected.",
             summary: connection
               ? undefined
               : provider === "native"
@@ -344,14 +349,29 @@ export function VoiceSettings({
                 : "Cloud",
             value: () => {
               if (!current)
-                saveTts({ provider, connection, streaming: tts.streaming });
+                saveTts(changeSpeechProvider(tts, { provider, connection }));
             },
           });
+        }
+        if (supportsTransport(tts)) {
+          for (const { value, label, detail } of speechTransports) {
+            items.push({
+              key: "tts-transport:" + value,
+              section: "Speech transport",
+              label,
+              detail,
+              choice: true,
+              checked: speechTransport(tts).value === value,
+              value: () => {
+                saveTts(setSpeechTransport(tts, value));
+              },
+            });
+          }
         }
         if (supportsStreaming(tts))
           items.push({
             key: "streaming",
-            section: speechSection,
+            section: "Voice options",
             label: "Stream speech audio",
             checked: tts.streaming,
             value: () => {

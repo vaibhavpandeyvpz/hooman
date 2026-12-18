@@ -1,4 +1,4 @@
-import { NativePlayer } from "../src/core/tts/native.js";
+import { NativePlayer } from "../src/core/tts/playback/native.js";
 import {
   Agent,
   Model,

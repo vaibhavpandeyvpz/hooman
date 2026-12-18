@@ -482,6 +482,22 @@ test("voice settings show active options at terminal widths", async () => {
   );
   assert.match(cloud, /Stream speech audio/);
   assert.match(cloud, /Voice ID/);
+  assert.doesNotMatch(cloud, /Speech transport/i);
+  const live = await frame(
+    view("playback", {
+      tts: {
+        provider: "litellm",
+        model: "my-alias",
+        transport: "realtime",
+        streaming: true,
+      },
+    }),
+    100,
+    40,
+  );
+  for (const label of ["Auto", "Speech API", "Realtime"])
+    assert.ok(live.includes(label), live);
+  assert.doesNotMatch(live, /Speed/);
   assert.match(
     await frame(view("context", { controls: true }), 80, 24),
     /Paused/,

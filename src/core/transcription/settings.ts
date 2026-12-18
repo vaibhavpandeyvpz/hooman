@@ -151,8 +151,6 @@ export function validateModel(model: ResolvedTranscription) {
   if ((model.kind === "gemini" || model.kind === "openai") && !o.model?.trim())
     throw Error("Choose a transcription model.");
   if (model.kind === "litellm") {
-    if (o.transport === "file" && o.model === "gpt-live-transcribe")
-      throw Error("Choose a file transcription deployment for file mode.");
     if (!o.model || !["file", "live"].includes(o.transport ?? ""))
       throw Error("Set a deployment alias and live or file transport.");
   }

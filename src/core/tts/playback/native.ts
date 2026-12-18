@@ -1,9 +1,9 @@
-import { windowsSystemPath } from "../utils/paths.js";
+import { windowsSystemPath } from "../../utils/paths.js";
 import { existsSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { spawn, type ChildProcess } from "node:child_process";
 
-import type { Player } from "./types.js";
+import type { Player } from "../types.js";
 
 // One SAPI instance for a listening session. The parent sends one line at a
 // time and waits for acknowledgement before sending the next. 16 = plain text.

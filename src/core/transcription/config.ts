@@ -32,7 +32,7 @@ export function supportsTranscription(provider: Provider) {
 export function forProvider(provider: Provider): ResolvedTranscription {
   if (!supportsTranscription(provider))
     throw Error(
-      "Choose a saved Bedrock, Google or OpenAI provider. Proxy URLs must use HTTPS or loopback HTTP without credentials or query parameters.",
+      "Choose a saved Bedrock, Google or OpenAI provider. Custom URLs must use HTTPS or loopback HTTP without credentials or query parameters.",
     );
   const url =
     "baseURL" in provider.options ? provider.options.baseURL : undefined;

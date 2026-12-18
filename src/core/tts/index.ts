@@ -1,7 +1,7 @@
 import type { Config } from "../config.js";
 import { resolveTts, validateTts, type Tts } from "./settings.js";
-import { NativePlayer } from "./native.js";
-import { CloudPlayer } from "./cloud.js";
+import { NativePlayer } from "./playback/native.js";
+import { CloudPlayer } from "./playback/cloud.js";
 import type { Player, Synthesize } from "./types.js";
 
 export function synthesizer(
@@ -14,14 +14,14 @@ export function synthesizer(
   const saved = providers.find((p) => p.name === t.connection);
   async function connect(): Promise<Synthesize> {
     if (t.provider === "elevenlabs")
-      return (await import("./elevenlabs.js")).elevenlabs(t);
+      return (await import("./providers/elevenlabs.js")).elevenlabs(t);
     if (saved?.provider === "openai")
-      return (await import("./openai.js")).openai(t, saved.options);
+      return (await import("./providers/openai.js")).openai(t, saved.options);
     if (saved?.provider === "google") {
       const create =
         t.provider === "google"
-          ? (await import("./google.js")).google
-          : (await import("./gemini.js")).gemini;
+          ? (await import("./providers/google.js")).google
+          : (await import("./providers/gemini.js")).gemini;
       return create(t, saved.options);
     }
     throw Error("Missing speech provider");

@@ -1,6 +1,6 @@
 import { usesProvider, type Transcription } from "../transcription/config.js";
 import { playbackMode, type VoiceSettings } from "./types.js";
-import { resolveTts, supportsStreaming, type Tts } from "../tts/settings.js";
+import { resolveTts, type Tts } from "../tts/settings.js";
 import {
   presets,
   type ResolvedTranscription,
@@ -83,15 +83,12 @@ export function speechHint(speech: Tts) {
     case "elevenlabs":
       return "Use a voice ID and a Hooman secret name such as elevenlabs:api-key. Never enter the API key here.";
     case "google":
-      return supportsStreaming(speech)
-        ? "Google Cloud uses a saved Google ADC connection."
-        : "Only Chirp3-HD streams audio. This model plays complete lines.";
+      return "Use Google ADC. Disable streaming for voices that require complete lines.";
     case "gemini":
-      return "Use speaking instructions for tone or pace. Gemini supports Google API key and ADC connections.";
+      return "Use a Google API key or ADC. For Realtime, choose a Live model available in your connection's region.";
     case "litellm":
-      return "Enter a speech deployment alias that supports 24 kHz mono PCM16.";
     case "openai":
-      return "Speaking instructions are unavailable for tts-1 and tts-1-hd.";
+      return "Use the exact model or deployment name. Leave voice blank for the transport default.";
   }
 }
 export function transcriptionLabel(model: ResolvedTranscription) {

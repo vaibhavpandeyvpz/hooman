@@ -160,7 +160,7 @@ test("saved transcription models resolve to named provider references without co
   const path = join(home, "config.json");
   const init = new Config(path);
   const saved = {
-    name: "LiteLLM OpenAI",
+    name: "Example endpoint",
     provider: "openai",
     options: {
       baseURL: "https://example.org/v1",
@@ -170,7 +170,7 @@ test("saved transcription models resolve to named provider references without co
   };
   const p = forProvider(saved);
   p.name = "GPT Live Transcribe";
-  p.options.model = "openai-gpt-live-transcribe";
+  p.options.model = "caption-deployment";
   const voice = { screenshot: false };
   const effective = { readback: true, foreground: true, screenshot: false };
   const models = saveTranscription(defaultTranscriptions(), p);
@@ -207,7 +207,7 @@ test("saved transcription models resolve to named provider references without co
     },
   ]);
   assert.deepEqual(new Config(path).voice, effective);
-  const renamed = { ...saved, name: "Proxy" };
+  const renamed = { ...saved, name: "Renamed connection" };
   const transcriptions = disk.transcriptions.map((m: { provider: string }) =>
     m.provider === saved.name ? { ...m, provider: renamed.name } : m,
   );
@@ -256,7 +256,11 @@ test("custom models and provider destinations are validated before starting capt
     "invalid",
   ]) {
     assert.throws(() =>
-      forProvider({ name: "Proxy", provider: "openai", options: { baseURL } }),
+      forProvider({
+        name: "Renamed connection",
+        provider: "openai",
+        options: { baseURL },
+      }),
     );
   }
 });
@@ -287,10 +291,10 @@ test("named openai gateways never inherit the direct OpenAI API key", () => {
   };
   const gateway = forProvider(saved);
   const [direct] = saveTranscription([], newTranscription("openai"));
-  const [proxy] = saveTranscription([], gateway);
+  const [entry] = saveTranscription([], gateway);
   assert.equal(resolveTranscription(direct!, [saved]).kind, "openai");
-  assert.equal(resolveTranscription(proxy!, [saved]).kind, "litellm");
-  assert.equal(resolveTranscription(proxy!, [saved]).options.apiKey, undefined);
+  assert.equal(resolveTranscription(entry!, [saved]).kind, "litellm");
+  assert.equal(resolveTranscription(entry!, [saved]).options.apiKey, undefined);
 });
 
 test("voice configuration examples match the defaults and parse in global config", async (t) => {
@@ -343,7 +347,7 @@ test("voice configuration examples match the defaults and parse in global config
         options: { apiKey: "fixture" },
       },
       {
-        name: "LiteLLM OpenAI",
+        name: "Example endpoint",
         provider: LlmProvider.OpenAI,
         options: {
           baseURL: "https://example.org/v1",
@@ -366,7 +370,10 @@ test("voice configuration examples match the defaults and parse in global config
       const tts = saved.voice.tts!;
       seen.add(tts.provider);
       const preset = ttsDefaults[tts.provider];
-      if (tts.provider !== "litellm") assert.equal(tts.model, preset.model);
+      if (tts.transport === "realtime")
+        assert.equal(tts.model, "live-audio-model");
+      else if (tts.provider !== "litellm")
+        assert.equal(tts.model, preset.model);
       if (tts.provider === "elevenlabs")
         assert.equal(tts.secret, ttsDefaults.elevenlabs.secret);
     }
@@ -455,9 +462,9 @@ test("voice settings distinguish saved references from active options", () => {
   assert.equal(
     supportsStreaming({
       provider: "google",
-      model: "Neural2",
+      model: "new-cloud-voice",
       streaming: true,
     }),
-    false,
+    true,
   );
 });

@@ -1,14 +1,16 @@
-import type { GoogleProviderOptions } from "../models/types.js";
-import { googleClient } from "../models/google-client.js";
-import { resolveCredentials } from "../secrets/config.js";
-import type { Settings, Synthesize } from "./types.js";
+import { selectTransport } from "../transport.js";
+import { geminiLive } from "../realtime/gemini.js";
+import type { GoogleProviderOptions } from "../../models/types.js";
+import { googleClient } from "../../models/google-client.js";
+import { resolveCredentials } from "../../secrets/config.js";
+import type { Settings, Synthesize } from "../types.js";
 
 export async function gemini(
   settings: Settings,
   options: GoogleProviderOptions,
 ): Promise<Synthesize> {
   const client = googleClient(await resolveCredentials(options));
-  return async function* (text, signal) {
+  const speech: Synthesize = async function* (text, signal) {
     const request = {
       model: settings.model,
       contents: settings.instructions
@@ -33,4 +35,9 @@ export async function gemini(
       }
     }
   };
+  return selectTransport(
+    settings.transport,
+    speech,
+    geminiLive(settings, client),
+  );
 }

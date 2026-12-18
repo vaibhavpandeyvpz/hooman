@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { pipeline } from "node:stream/promises";
 import { once } from "node:events";
-import type { Player, Synthesize } from "./types.js";
+import type { Player, Synthesize } from "../types.js";
 
 export async function* audioFrames(
   source: AsyncIterable<Uint8Array>,

@@ -55,6 +55,8 @@ In a local desktop window, enter `/voice test` to check the microphone. Click th
 
 Open **Hooman: Open settings… → Open Hooman configuration → Voice** to configure **Transcription models**, **Voice decisions**, **Spoken replies** and **Window sharing**. Choose **Set default** to switch recognizers. Enable spoken replies to see the selected provider’s supported fields. Save the document and restart voice. If you opened a project config, choose **Open global configuration**. See [Voice chat](/hooman/guides/voice/) for defaults, examples and privacy.
 
+Under **Spoken replies**, OpenAI, LiteLLM and Gemini offer **Speech transport**. **Auto** tries HTTP first and can switch to Realtime on the same connection. Select **Speech API** for HTTP only or **Realtime** for a live WebSocket session. Enter the exact model ID or deployment alias. **Stream speech audio** controls when playback starts. Restart voice after saving.
+
 ## Work in the editor
 
 - **Sessions** — Use the arrow keys to focus neighboring tabs, then Enter to switch. Double-click a saved tab to rename it. Right-click for session actions. The Sessions overlay searches saved sessions. To find a phrase from a previous conversation, ask the [session history skill](/hooman/guides/skills/#hooman-session-history).

@@ -1,5 +1,10 @@
 import {
   supportsStreaming,
+  supportsTransport,
+  speechTransports,
+  speechTransport,
+  changeSpeechProvider,
+  setSpeechTransport,
   ttsChoices,
   ttsFields,
   matchesTts,
@@ -310,12 +315,7 @@ export function VoiceSettingsPanel(props: {
                 value={String(choices().findIndex((c) => matchesTts(tts(), c)))}
                 onChange={(e) => {
                   const choice = choices()[Number(e.currentTarget.value)];
-                  if (choice)
-                    saveTts({
-                      provider: choice.provider,
-                      connection: choice.connection,
-                      streaming: tts().streaming,
-                    });
+                  if (choice) saveTts(changeSpeechProvider(tts(), choice));
                 }}
               >
                 <For each={choices()}>
@@ -329,9 +329,39 @@ export function VoiceSettingsPanel(props: {
             </Field>
             <p class="text-[11px] leading-4 text-muted">
               Cloud providers receive the text read aloud. Changing provider
-              resets model and voice options. Google Cloud requires Google ADC.{" "}
-              {connectionHint}
+              resets the model, voice and transport. Google Cloud requires
+              Google ADC. {connectionHint}
             </p>
+            <Show when={supportsTransport(tts())}>
+              <Field
+                label="Speech transport"
+                note={speechTransport(tts()).detail}
+              >
+                <select
+                  class={inputClass}
+                  aria-label="Speech transport"
+                  value={speechTransport(tts()).value}
+                  onChange={(event) => {
+                    const choice = speechTransports.find(
+                      (t) => t.value === event.currentTarget.value,
+                    );
+                    if (choice)
+                      saveTts(setSpeechTransport(tts(), choice.value));
+                  }}
+                >
+                  <For each={speechTransports}>
+                    {(choice) => (
+                      <option
+                        value={choice.value}
+                        selected={choice.value === speechTransport(tts()).value}
+                      >
+                        {choice.label}
+                      </option>
+                    )}
+                  </For>
+                </select>
+              </Field>
+            </Show>
             <Show when={supportsStreaming(tts())}>
               <ToggleRow
                 label="Stream speech audio"

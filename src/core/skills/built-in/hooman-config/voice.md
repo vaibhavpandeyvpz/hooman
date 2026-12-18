@@ -44,7 +44,7 @@ Sherpa-ONNX downloads the verified archive (about 259 MB) on first use. It recog
 | `voice.decision.provider`   | A saved Google or OpenAI provider name. Set `voice.decision.model` alongside it.                    | Omitting `decision` sends requests to chat.                     |
 | `voice.tts.provider`        | The engine ID, such as `gemini`. For saved providers, put the exact name in `voice.tts.connection`. | Native system voice, final replies only.                        |
 
-These settings are independent. A single saved provider can serve several roles. For LiteLLM, use a saved OpenAI provider with an HTTPS or loopback HTTP URL. Choose a deployment for each endpoint separately. A working chat or decision alias does not establish that the gateway serves transcription or speech synthesis.
+These settings are independent. A single saved provider can serve several roles. For LiteLLM, use a saved OpenAI provider with an HTTPS or loopback HTTP URL. Choose a deployment for each endpoint separately. A working chat or decision alias does not establish that the endpoint serves transcription or speech synthesis.
 
 ## Choosing a transcription provider
 
@@ -61,7 +61,7 @@ Cloud transcription sends speech to the selected service. Use a saved provider n
 | Saved Bedrock provider | Nova Sonic defaults to `amazon.nova-2-5-sonic`.                                                                                                                                                                |
 | Saved OpenAI provider  | Without a custom URL, use `gpt-live-transcribe` and optional `language`. With a custom URL, specify the LiteLLM deployment alias and `transport` (`live` or `file`). Use a file-capable deployment for `file`. |
 
-Example entries for direct OpenAI and a saved proxy named `LiteLLM OpenAI`. Replace the example alias with one available on your gateway. To upload one WAV per utterance, use `transport: "file"` with a file transcription deployment. Both `transport` and `model` are required for LiteLLM. Keep other saved entries when merging the array.
+Example entries for direct OpenAI and a saved connection named `Example endpoint`. Replace the example alias with one available on your endpoint. To upload one WAV per utterance, use `transport: "file"` with a file transcription deployment. Both `transport` and `model` are required for LiteLLM. Keep other saved entries when merging the array.
 
 ```json
 {
@@ -76,9 +76,9 @@ Example entries for direct OpenAI and a saved proxy named `LiteLLM OpenAI`. Repl
       "default": true
     },
     {
-      "name": "Proxy captions",
-      "provider": "LiteLLM OpenAI",
-      "options": { "model": "openai-gpt-live-transcribe", "transport": "live" },
+      "name": "Hosted captions",
+      "provider": "Example endpoint",
+      "options": { "model": "caption-deployment", "transport": "live" },
       "default": false
     }
   ]
@@ -87,18 +87,18 @@ Example entries for direct OpenAI and a saved proxy named `LiteLLM OpenAI`. Repl
 
 ## Text to speech
 
-Choose **Voice → Spoken replies** in the terminal or VS Code. Restart voice after saving. The global `voice.tts` setting is independent of transcription, decisions and the chat model. Omit it to use the system voice. Changing providers in the editor resets model and voice options and preserves the streaming flag. In JSON, replace `tts` when switching engines and preserve other `voice` fields. Cloud synthesis sends the text read aloud, including progress updates and local spoken answers, to the selected provider. Each line can incur a charge. A failure leaves the reply on screen and never sends it to another provider.
+Choose **Voice → Spoken replies** in the terminal or VS Code. Restart voice after saving. The global `voice.tts` setting is independent of transcription, decisions and the chat model. Omit it to use the system voice. Changing providers resets the model, voice and transport while preserving the streaming flag. In JSON, replace `tts` when switching engines and preserve other `voice` fields. Cloud synthesis sends the text read aloud, including progress updates and local spoken answers, to the selected provider. Each line can incur a charge. A failure leaves the reply on screen and never sends it to another provider.
 
-Set `streaming` to `true` (default) to play cloud audio as it arrives. Set it to `false` to wait for the complete audio for each line. Both modes speak completed assistant text. The streaming switch appears only for supported models. Native engines play directly. Google Cloud streams only with `Chirp3-HD`. Omit `voice.tts.voice` for the operating system default. A speed of `1` means normal pace. Omit unsupported options, including `instructions` for `tts-1` and `tts-1-hd`. Speaking interrupts playback in either mode.
+Set `streaming` to `true` (default) to play cloud audio as it arrives. Set it to `false` to wait for the complete audio for each line. Both modes speak completed assistant text. Native engines play directly. For Google Cloud voices that reject streaming, Hooman can request a complete line before playback. Omit `voice.tts.voice` for the operating system default. A speed of `1` means normal pace. Omit unsupported options, including `instructions` for `tts-1` and `tts-1-hd`. Speaking interrupts playback in either mode.
 
-| `provider`   | `connection`                     | Default model and voice                                                     | Other options                                                                                                                                   |
-| ------------ | -------------------------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `native`     | Omit                             | `system` and OS default                                                     | Optional installed SAPI description, macOS voice name or eSpeak voice code. Approximate speed 0.5–2.                                            |
-| `openai`     | Saved OpenAI name                | `gpt-4o-mini-tts`, `alloy`                                                  | Speed 0.25–4. Use `instructions` on models that support them.                                                                                   |
-| `litellm`    | Saved OpenAI gateway name        | Set `model` to the speech deployment alias and `voice` to a supported voice | Requires OpenAI-compatible PCM output. Speed and instructions depend on the deployment.                                                         |
-| `google`     | Saved Google ADC name            | `Chirp3-HD`, `Kore`                                                         | Set `language` (default `en-US`) and speed 0.5–2. For `en-US-Neural2-F`, use model `Neural2` and voice `F`. Only Chirp3-HD streams here.        |
-| `gemini`     | Saved Google API key or ADC name | `gemini-3.8-flash-tts`, `Kore`                                              | Describe pacing or tone in `instructions`.                                                                                                      |
-| `elevenlabs` | Omit                             | `eleven_flash_v2_5`, voice ID `JBFqnCBsd6RMkjVDRZzb`                        | Speed 0.7–1.2. Optional `stability`, `similarityBoost` and `style` from 0 to 1. `secret` defaults to the Hooman reference `elevenlabs:api-key`. |
+| `provider`   | `connection`                     | Default model and voice                                                     | Other options                                                                                                                                       |
+| ------------ | -------------------------------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `native`     | Omit                             | `system` and OS default                                                     | Optional installed SAPI description, macOS voice name or eSpeak voice code. Approximate speed 0.5–2.                                                |
+| `openai`     | Saved OpenAI name                | `gpt-4o-mini-tts`, `alloy`                                                  | Speed 0.25–4. Use `instructions` on models that support them.                                                                                       |
+| `litellm`    | Saved custom endpoint name       | Set `model` to the speech deployment alias and `voice` to a supported voice | Requires OpenAI-compatible PCM output. Speed and instructions depend on the deployment.                                                             |
+| `google`     | Saved Google ADC name            | `Chirp3-HD`, `Kore`                                                         | Set `language` (default `en-US`) and speed 0.5–2. For `en-US-Neural2-F`, use model `Neural2` and voice `F`. Streaming support depends on the voice. |
+| `gemini`     | Saved Google API key or ADC name | `gemini-3.8-flash-tts`, `Kore`                                              | Describe pacing or tone in `instructions`.                                                                                                          |
+| `elevenlabs` | Omit                             | `eleven_flash_v2_5`, voice ID `JBFqnCBsd6RMkjVDRZzb`                        | Speed 0.7–1.2. Optional `stability`, `similarityBoost` and `style` from 0 to 1. `secret` defaults to the Hooman reference `elevenlabs:api-key`.     |
 
 ### OpenAI speech
 
@@ -110,6 +110,7 @@ For example, merge this setting into the existing global voice configuration, re
     "tts": {
       "provider": "openai",
       "connection": "OpenAI",
+      "transport": "auto",
       "model": "gpt-4o-mini-tts",
       "voice": "coral",
       "speed": 1.1,
@@ -171,6 +172,7 @@ To use Gemini instead, replace the entire `tts` object. Either a saved Google AD
     "tts": {
       "provider": "gemini",
       "connection": "Google Cloud",
+      "transport": "speech",
       "model": "gemini-3.8-flash-tts",
       "voice": "Kore",
       "instructions": "Speak slowly and clearly.",
@@ -180,16 +182,50 @@ To use Gemini instead, replace the entire `tts` object. Either a saved Google AD
 }
 ```
 
+### Speech transport
+
+In **Voice → Spoken replies**, choose OpenAI, LiteLLM or Gemini. These engines default to `auto` when `transport` is omitted. Omit `transport` for native, ElevenLabs and Google Cloud Text-to-Speech. Both the CLI and VS Code offer **Speech transport**. Enter the exact model or deployment alias. Names do not determine which API handles the request.
+
+| Selection      | `voice.tts.transport` | Behavior                                                                                                                                                             |
+| -------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Auto (default) | `auto`                | Try HTTP first. On an unsupported endpoint response before any audio, try Realtime on the same connection. Remember the successful route for this listening session. |
+| Speech API     | `speech`              | Use OpenAI-compatible `/v1/audio/speech` or Gemini audio generation over HTTP.                                                                                       |
+| Realtime       | `realtime`            | Use OpenAI-compatible `/v1/realtime` or the Gemini Live API over WebSockets.                                                                                         |
+
+Choose Realtime for a known live deployment to avoid the initial HTTP request. Each spoken line opens a new live session. The independent `streaming` switch controls when playback begins. Set tone and pace with `instructions` for Realtime. Numeric `speed` applies to the Speech API. Realtime models can paraphrase text.
+
+- For direct OpenAI, use `openai` with a saved OpenAI connection and the model ID available to your account.
+- For an OpenAI-compatible deployment, use `litellm` with the saved OpenAI-compatible connection and its exact alias. Leave the voice blank to use the realtime service default.
+- For direct Gemini Live, select `gemini` with a saved Google API key or Vertex AI (ADC) connection. Choose a Vertex AI location that serves the model. Save separate connections if your speech and live models need different regions. The separate `google` engine uses Google Cloud Text-to-Speech.
+
+Replace `Google Cloud` with your saved Google connection and `live-audio-model` with a supported Live model ID.
+
+```json
+{
+  "voice": {
+    "tts": {
+      "provider": "gemini",
+      "connection": "Google Cloud",
+      "model": "live-audio-model",
+      "transport": "realtime",
+      "voice": "Kore",
+      "streaming": true
+    }
+  }
+}
+```
+
 ### LiteLLM speech
 
-Use a speech deployment that returns 24 kHz mono PCM16 from `/v1/audio/speech`. Replace `speech-deployment` with its actual alias. Hooman suggests `gpt-4o-mini-tts` if you omit the model. The gateway must expose that name for the suggestion to work.
+For Speech API, use a deployment that returns 24 kHz mono PCM16 from `/v1/audio/speech`. Replace `speech-deployment` with its actual alias. Hooman suggests `gpt-4o-mini-tts` if you omit the model. The endpoint must expose that name for the suggestion to work.
 
 ```json
 {
   "voice": {
     "tts": {
       "provider": "litellm",
-      "connection": "LiteLLM OpenAI",
+      "connection": "Example endpoint",
+      "transport": "speech",
       "model": "speech-deployment",
       "voice": "alloy",
       "streaming": true
@@ -208,12 +244,15 @@ Decisions are off by default. To enable them, select a saved provider in **Voice
 
 - Google suggests `gemini-decision-2`. Use ADC in `global`, `us` or `eu`, or a saved API key for the Gemini Developer API.
 - Direct OpenAI suggests `gpt-6-luna`.
-- LiteLLM uses a saved OpenAI provider with a gateway base URL and the exact deployment alias. For example, if your provider is named LiteLLM OpenAI and exposes openai-gpt-6-luna, merge this into your global settings.
+- LiteLLM uses a saved OpenAI provider with a custom base URL and the exact deployment alias. For example, if your provider is named Example endpoint and exposes decision-deployment, merge this into your global settings.
 
 ```json
 {
   "voice": {
-    "decision": { "provider": "LiteLLM OpenAI", "model": "openai-gpt-6-luna" }
+    "decision": {
+      "provider": "Example endpoint",
+      "model": "decision-deployment"
+    }
   }
 }
 ```

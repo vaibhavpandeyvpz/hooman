@@ -1,4 +1,4 @@
-import { NativePlayer } from "../../tts/native.js";
+import { NativePlayer } from "../../tts/playback/native.js";
 import type { Player } from "../../tts/types.js";
 
 // Never pipe model output into a shell, SAPI markup, or command arguments.

@@ -23,18 +23,18 @@ test("global decisions reference a supported provider, drop legacy phrases and r
   const file = join(dir, "config.json");
   const config = new Config(file);
   const provider = {
-    name: "proxy",
+    name: "custom",
     provider: LlmProvider.OpenAI,
     options: { baseURL: "https://example.com/v1" },
   } as const;
   config.update({ providers: [...config.providers, provider] });
-  const decision = { provider: "proxy", model: "luna" };
+  const decision = { provider: "custom", model: "luna" };
   config.update({ voice: { decision } });
   assert.deepEqual(new Config(file).voice.decision, decision);
   assert.throws(
     () =>
       config.update({
-        providers: config.providers.filter((p) => p.name !== "proxy"),
+        providers: config.providers.filter((p) => p.name !== "custom"),
       }),
     /saved Google/,
   );
@@ -68,8 +68,8 @@ test("OpenAI, LiteLLM and Gemini use their own typed choice requests and only th
     ],
     [
       LlmProvider.OpenAI,
-      { apiKey: "fixture", baseURL: "https://example.com/proxy/v1/" },
-      "https://example.com/proxy/v1/decisions",
+      { apiKey: "fixture", baseURL: "https://example.com/custom/v1/" },
+      "https://example.com/custom/v1/decisions",
     ],
     [
       LlmProvider.Google,
