@@ -1,3 +1,4 @@
+import { defaultLocalLlms } from "../../core/models/local-presets";
 import { providerUses } from "../../core/voice/presentation";
 import { validateTts } from "../../core/tts/settings";
 import { decisionProvider } from "../../core/decisions/settings";
@@ -196,44 +197,7 @@ const DEFAULT_HOME_CONFIG: ConfigJson = {
     { name: "llama.cpp", provider: "llama-cpp", options: {} },
     { name: "mlx", provider: "mlx", options: { promptCache: {} } },
   ],
-  llms: [
-    {
-      name: "Gemma 4 E2B (llama.cpp)",
-      provider: "llama.cpp",
-      options: {
-        model: "unsloth/gemma-4-E2B-it-GGUF:Q4_K_M",
-        context: 131072,
-      },
-      default: false,
-    },
-    {
-      name: "Qwen3.5 2B (llama.cpp)",
-      provider: "llama.cpp",
-      options: {
-        model: "unsloth/Qwen3.5-2B-MTP-GGUF:Q4_K_M",
-        context: 262144,
-      },
-      default: false,
-    },
-    {
-      name: "Gemma 4 E2B (MLX)",
-      provider: "mlx",
-      options: {
-        model: "mlx-community/gemma-4-e2b-it-OptiQ-4bit",
-        context: 131072,
-      },
-      default: false,
-    },
-    {
-      name: "Qwen3.5 2B (MLX)",
-      provider: "mlx",
-      options: {
-        model: "mlx-community/Qwen3.5-2B-OptiQ-4bit",
-        context: 262144,
-      },
-      default: false,
-    },
-  ],
+  llms: defaultLocalLlms(),
   search: structuredClone(DEFAULT_SEARCH),
   prompts: { ...DEFAULT_PROMPTS },
   tools: {

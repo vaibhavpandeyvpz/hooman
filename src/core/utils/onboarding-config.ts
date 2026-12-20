@@ -16,6 +16,7 @@ import {
   probeSearchProvider,
   type SearchProbeProvider,
 } from "./search-probe.js";
+import { LOCAL_CONTEXT_TOKENS } from "../models/local-presets.js";
 import { configJsonPath } from "./paths.js";
 
 export type OnboardingProviderId = PrefetchProviderId;
@@ -331,20 +332,17 @@ function buildHomeConfig(
   };
   const list = models.length > 0 ? models : [fallback];
   const usedNames = new Set<string>();
-  const llms = list.map((model, index) => {
-    const entry: Record<string, unknown> = {
-      name: uniqueLlmName(model.displayName, model.id, usedNames),
-      provider: displayName,
-      options: { model: model.id },
-      metadata: { name: model.id },
-      default: index === 0,
-    };
-    if (input.provider === "llama-cpp" || input.provider === "mlx") {
-      const context = model.id.toLowerCase().includes("qwen") ? 262144 : 131072;
-      (entry.options as Record<string, unknown>).context = context;
-    }
-    return entry;
-  });
+  const local = input.provider === "llama-cpp" || input.provider === "mlx";
+  const llms = list.map((model, index) => ({
+    name: uniqueLlmName(model.displayName, model.id, usedNames),
+    provider: displayName,
+    options: {
+      model: model.id,
+      ...(local ? { context: LOCAL_CONTEXT_TOKENS } : {}),
+    },
+    metadata: { name: model.id },
+    default: index === 0,
+  }));
 
   return {
     name: "Hooman",

@@ -1,3 +1,7 @@
+import {
+  LOCAL_CONTEXT_TOKENS,
+  LOCAL_MODEL_PRESETS,
+} from "../../../core/models/local-presets";
 import { googleFields } from "../../../core/models/google-fields";
 import type { Transcription } from "../../../core/transcription/config";
 import type { VoiceSettings } from "../../../core/voice/types";
@@ -305,9 +309,9 @@ export const DEFAULT_MODEL_BY_PROVIDER: Record<ProviderKind, string> = {
   bedrock: "anthropic.claude-sonnet-4-6",
   google: "gemini-3.5-flash",
   groq: "openai/gpt-oss-20b",
-  "llama-cpp": "unsloth/gemma-4-E2B-it-GGUF:Q4_K_M",
+  "llama-cpp": LOCAL_MODEL_PRESETS["llama-cpp"][0].id,
   minimax: "MiniMax-M3",
-  mlx: "mlx-community/gemma-4-e2b-it-OptiQ-4bit",
+  mlx: LOCAL_MODEL_PRESETS.mlx[0].id,
   moonshot: "kimi-k2.7-code",
   ollama: "gemma4:e4b",
   openai: "gpt-5.5",
@@ -510,7 +514,7 @@ export const PROVIDER_FIELD_DEFINITIONS: Record<
       key: "context",
       label: "Context size",
       kind: "optionalInteger",
-      placeholder: "8192",
+      placeholder: String(LOCAL_CONTEXT_TOKENS),
     },
     {
       key: "gpuLayers",
@@ -576,7 +580,7 @@ export const PROVIDER_FIELD_DEFINITIONS: Record<
       key: "context",
       label: "Context size",
       kind: "optionalInteger",
-      placeholder: "262144",
+      placeholder: String(LOCAL_CONTEXT_TOKENS),
     },
     {
       key: "promptCache",
@@ -749,7 +753,7 @@ export const LLM_FIELD_DEFINITIONS: TypedFieldDefinition[] = [
     key: "context",
     label: "Context size",
     kind: "optionalInteger",
-    placeholder: "32768",
+    placeholder: String(LOCAL_CONTEXT_TOKENS),
   },
 ];
 
@@ -765,7 +769,7 @@ export const LLM_METADATA_FIELD_DEFINITIONS: TypedFieldDefinition[] = [
     key: "metadataContext",
     label: "Metadata context size",
     kind: "optionalInteger",
-    placeholder: "200000",
+    placeholder: String(LOCAL_CONTEXT_TOKENS),
   },
   {
     key: "metadataCostInput",

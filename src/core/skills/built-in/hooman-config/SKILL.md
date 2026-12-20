@@ -80,10 +80,10 @@ ids). Preferred model is `default: true`; other listed chat LLMs follow:
       "name": "Qwen3.5 2B (llama.cpp)",
       "provider": "llama.cpp",
       "options": {
-        "model": "unsloth/Qwen3.5-2B-MTP-GGUF:Q4_K_M",
-        "context": 262144
+        "model": "unsloth/Qwen3.5-2B-GGUF:Q4_K_M",
+        "context": 131072
       },
-      "metadata": { "name": "unsloth/Qwen3.5-2B-MTP-GGUF:Q4_K_M" },
+      "metadata": { "name": "unsloth/Qwen3.5-2B-GGUF:Q4_K_M" },
       "default": false
     }
   ],

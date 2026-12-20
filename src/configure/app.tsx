@@ -1,3 +1,7 @@
+import {
+  LOCAL_CONTEXT_TOKENS,
+  LOCAL_MODEL_PRESETS,
+} from "../core/models/local-presets.js";
 import { DetailPanel } from "../chat/components/DetailPanel.js";
 import { SettingsPath } from "./components/Chrome.js";
 import { googleFields } from "../core/models/google-fields.js";
@@ -226,9 +230,9 @@ const DEFAULT_MODEL_BY_PROVIDER: Record<
   [LlmProvider.Bedrock]: "anthropic.claude-sonnet-4-6",
   [LlmProvider.Google]: "gemini-3.5-flash",
   [LlmProvider.Groq]: "openai/gpt-oss-20b",
-  [LlmProvider.LlamaCpp]: "unsloth/gemma-4-E2B-it-GGUF:Q4_K_M",
+  [LlmProvider.LlamaCpp]: LOCAL_MODEL_PRESETS["llama-cpp"][0].id,
   [LlmProvider.Minimax]: "MiniMax-M3",
-  [LlmProvider.Mlx]: "mlx-community/gemma-4-e2b-it-OptiQ-4bit",
+  [LlmProvider.Mlx]: LOCAL_MODEL_PRESETS.mlx[0].id,
   [LlmProvider.Moonshot]: "kimi-k2.7-code",
   [LlmProvider.Ollama]: "gemma4:e4b",
   [LlmProvider.OpenAI]: "gpt-5.5",
@@ -493,7 +497,7 @@ const PROVIDER_FIELD_DEFINITIONS: Record<
       key: "context",
       label: "Context size",
       kind: "optionalInteger",
-      placeholder: "8192",
+      placeholder: String(LOCAL_CONTEXT_TOKENS),
       note: "Context size in tokens (per-LLM `context` overrides this). Leave blank to let node-llama-cpp adapt it to the model and available memory.",
     },
     {
@@ -567,7 +571,7 @@ const PROVIDER_FIELD_DEFINITIONS: Record<
       key: "context",
       label: "Context size",
       kind: "optionalInteger",
-      placeholder: "262144",
+      placeholder: String(LOCAL_CONTEXT_TOKENS),
       note: "Declared context window in tokens for the context-usage gauge (per-LLM `context` overrides this). MLX allocates KV state dynamically, so this doesn't size an allocation.",
     },
     {
@@ -756,7 +760,7 @@ const LLM_FIELD_DEFINITIONS: TypedFieldDefinition[] = [
     key: "context",
     label: "Context size",
     kind: "optionalInteger",
-    placeholder: "32768",
+    placeholder: String(LOCAL_CONTEXT_TOKENS),
     note: "Context size in tokens; only honored by the local llama-cpp and mlx providers (overrides their provider-level `context`). Leave blank to clear.",
   },
 ];
@@ -773,7 +777,7 @@ const LLM_METADATA_FIELD_DEFINITIONS: TypedFieldDefinition[] = [
     key: "metadataContext",
     label: "Metadata context size",
     kind: "optionalInteger",
-    placeholder: "200000",
+    placeholder: String(LOCAL_CONTEXT_TOKENS),
   },
   {
     key: "metadataCostInput",

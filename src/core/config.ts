@@ -1,3 +1,4 @@
+import { defaultLocalLlms } from "./models/local-presets.js";
 import { validateTts } from "./tts/settings.js";
 import { decisionProvider } from "./decisions/settings.js";
 import { resolveVoiceSettings, VoiceOptionsSchema } from "./voice/types.js";
@@ -288,53 +289,7 @@ const defaultConfigData = (): ConfigData => ({
       options: { promptCache: {} },
     },
   ],
-  llms: [
-    {
-      // The unsloth conversion, not Google's official
-      // `google/gemma-4-E2B-it-qat-q4_0-gguf`: that GGUF ships a malformed
-      // metadata entry (empty key) that llama.cpp's parser rejects with
-      // `GGML_ASSERT(!key.empty())`, aborting the process.
-      name: "Gemma 4 E2B (llama.cpp)",
-      provider: "llama.cpp",
-      options: {
-        model: "unsloth/gemma-4-E2B-it-GGUF:Q4_K_M",
-        context: 131072,
-      },
-      default: false,
-    },
-    {
-      name: "Qwen3.5 2B (llama.cpp)",
-      provider: "llama.cpp",
-      options: {
-        model: "unsloth/Qwen3.5-2B-MTP-GGUF:Q4_K_M",
-        context: 262144,
-      },
-      default: false,
-    },
-    // The MLX entries below are Apple Silicon + macOS 26+ only (prebuilt
-    // mlex.js binaries); other platforms fail at load time if selected.
-    // MLX allocates KV state dynamically, so `context` declares each
-    // model's usable window (its full training window per config.json's
-    // max_position_embeddings) for the context-usage gauge.
-    {
-      name: "Gemma 4 E2B (MLX)",
-      provider: "mlx",
-      options: {
-        model: "mlx-community/gemma-4-e2b-it-OptiQ-4bit",
-        context: 131072,
-      },
-      default: false,
-    },
-    {
-      name: "Qwen3.5 2B (MLX)",
-      provider: "mlx",
-      options: {
-        model: "mlx-community/Qwen3.5-2B-OptiQ-4bit",
-        context: 262144,
-      },
-      default: false,
-    },
-  ],
+  llms: defaultLocalLlms(),
   search: {
     enabled: true,
     provider: "duckduckgo",

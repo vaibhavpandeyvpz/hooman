@@ -1,3 +1,4 @@
+import { LOCAL_MODEL_PRESETS } from "../models/local-presets.js";
 import { resolveCredentials } from "../secrets/config.js";
 /**
  * Prefetch model ids from provider-specific list endpoints (or curated
@@ -69,9 +70,9 @@ export const DEFAULT_PREFETCH_MODEL_BY_PROVIDER: Record<
   bedrock: "anthropic.claude-sonnet-4-6",
   google: "gemini-3.5-flash",
   groq: "openai/gpt-oss-20b",
-  "llama-cpp": "unsloth/gemma-4-E2B-it-GGUF:Q4_K_M",
+  "llama-cpp": LOCAL_MODEL_PRESETS["llama-cpp"][0].id,
   minimax: "MiniMax-M3",
-  mlx: "mlx-community/gemma-4-e2b-it-OptiQ-4bit",
+  mlx: LOCAL_MODEL_PRESETS.mlx[0].id,
   moonshot: "kimi-k2.7-code",
   ollama: "gemma4:e4b",
   openai: "gpt-5.5",
@@ -85,6 +86,9 @@ export const DEFAULT_PREFETCH_MODEL_BY_PROVIDER: Record<
 export function defaultPrefetchedModel(
   provider: PrefetchProviderId,
 ): PrefetchedModel {
+  if (provider === "llama-cpp" || provider === "mlx") {
+    return { ...LOCAL_MODEL_PRESETS[provider][0] };
+  }
   const id = DEFAULT_PREFETCH_MODEL_BY_PROVIDER[provider];
   const curated = CURATED_DISPLAY_NAMES[provider]?.[id];
   return { id, displayName: curated ?? humanizeModelId(id) };
@@ -154,6 +158,7 @@ export async function resolvePrefetchModels(
   switch (options.provider) {
     case "llama-cpp":
     case "mlx":
+      return prefetchProviderModels(options);
     case "bedrock":
       return prefetchProviderModels({
         ...options,
@@ -207,12 +212,6 @@ export async function resolvePrefetchModels(
 const CURATED_DISPLAY_NAMES: Partial<
   Record<PrefetchProviderId, Record<string, string>>
 > = {
-  "llama-cpp": {
-    "unsloth/gemma-4-E2B-it-GGUF:Q4_K_M": "Gemma 4 E2B (llama.cpp)",
-  },
-  mlx: {
-    "mlx-community/gemma-4-e2b-it-OptiQ-4bit": "Gemma 4 E2B (MLX)",
-  },
   bedrock: {
     "anthropic.claude-sonnet-4-6": "Claude Sonnet 4.6",
   },
@@ -235,34 +234,10 @@ export async function prefetchProviderModels(
 
   switch (provider) {
     case "llama-cpp":
-      return finalizePrefetchModels(
-        provider,
-        [
-          {
-            id: "unsloth/gemma-4-E2B-it-GGUF:Q4_K_M",
-            displayName: "Gemma 4 E2B (llama.cpp)",
-          },
-          {
-            id: "unsloth/Qwen3.5-2B-MTP-GGUF:Q4_K_M",
-            displayName: "Qwen3.5 2B (llama.cpp)",
-          },
-        ],
-        preferred,
-        limit,
-      );
     case "mlx":
       return finalizePrefetchModels(
         provider,
-        [
-          {
-            id: "mlx-community/gemma-4-e2b-it-OptiQ-4bit",
-            displayName: "Gemma 4 E2B (MLX)",
-          },
-          {
-            id: "mlx-community/Qwen3.5-2B-OptiQ-4bit",
-            displayName: "Qwen3.5 2B (MLX)",
-          },
-        ],
+        LOCAL_MODEL_PRESETS[provider].map((model) => ({ ...model })),
         preferred,
         limit,
       );

@@ -44,7 +44,8 @@ A minimal valid `config.json` needs `name`, `providers`, and a non-empty `llms` 
       "name": "Gemma 4 E2B (llama.cpp)",
       "provider": "llama.cpp",
       "options": {
-        "model": "unsloth/gemma-4-E2B-it-GGUF:Q4_K_M"
+        "model": "unsloth/gemma-4-E2B-it-GGUF:Q4_K_M",
+        "context": 131072
       },
       "default": false
     },
@@ -52,7 +53,8 @@ A minimal valid `config.json` needs `name`, `providers`, and a non-empty `llms` 
       "name": "Qwen3.5 2B (llama.cpp)",
       "provider": "llama.cpp",
       "options": {
-        "model": "unsloth/Qwen3.5-2B-MTP-GGUF:Q4_K_M"
+        "model": "unsloth/Qwen3.5-2B-GGUF:Q4_K_M",
+        "context": 131072
       },
       "default": false
     }

@@ -80,7 +80,7 @@ Each LLM entry may carry an optional `metadata` block used to display context-wi
   "provider": "LiteLLM Anthropic",
   "metadata": {
     "name": "claude-haiku-4.5",
-    "context": 200000,
+    "context": 131072,
     "costs": { "input/m": 1, "cache/m": 0.1, "output/m": 5 },
     "modality": { "text": true, "image": true, "pdf": true }
   },
