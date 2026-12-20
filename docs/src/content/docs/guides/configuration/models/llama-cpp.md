@@ -46,7 +46,7 @@ Model options override provider defaults for all three settings.
 
 - `gpuLayers` (`-ngl`) requests a nonnegative number of layers to offload. Use `0` for CPU layers or omit it for automatic placement.
 - `flashAttention` (`-fa`) accepts `true` or `false`. Omit it for automatic selection. Support depends on the model and backend.
-- `context` (`-c`) sets the requested window in tokens. If a window above 8,192 tokens fails to allocate, Hooman retries with a smaller batch. The runtime can then reduce the window down to 8,192 tokens if necessary. The usage gauge and compaction limit reflect the actual allocation. Agent mode needs room for the system prompt and tool definitions, which can exceed 8,192 tokens before you send a message.
+- `context` (`-c`) sets the requested window in tokens. Hooman tries the configured size first. If memory is insufficient or context creation fails, it asks node-llama-cpp to estimate a window up to the requested size with a batch of 128. It tries that estimate once. If you omit `context`, Hooman uses the runtime estimate from the start. A failed estimate or allocation returns an error. The usage gauge and compaction limit reflect the actual allocation.
 
 Hooman uses one sequence per context. The in-process provider does not accept raw server arguments. To use speculative decoding with `--spec-type draft-mtp` and `--spec-draft-n-max`, run a compatible `llama-server` with MTP weights and connect through the [OpenAI provider](/hooman/guides/configuration/models/openai/) with `api: "chat"` and the server's `/v1` base URL.
 

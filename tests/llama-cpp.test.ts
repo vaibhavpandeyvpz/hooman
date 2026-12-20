@@ -108,15 +108,16 @@ test("llama.cpp reuses the allocated window and releases it when settings change
   assert.equal(binding.allocations.length, 2);
   assert.deepEqual(binding.allocations[0], {
     contextSize: 262144,
+    failedCreationRemedy: false,
     flashAttention: true,
   });
   assert.deepEqual(binding.allocations[1], {
-    contextSize: { min: 8192, max: 262144 },
+    contextSize: { max: 262144 },
     batchSize: 128,
-    failedCreationRemedy: { autoContextSizeShrink: 0.5 },
+    failedCreationRemedy: false,
     flashAttention: true,
   });
-  assert.equal(modelContextWindow(model, 262144), 8192);
+  assert.equal(modelContextWindow(model, 262144), 92672);
   assert.equal(await generateSessionTitle(model, "Hi"), "Greeting");
   assert.deepEqual(binding.titleCalls, [
     {
@@ -168,6 +169,34 @@ test("llama.cpp reuses the allocated window and releases it when settings change
   await assert.rejects(start(), /Unsupported backend/);
   assert.equal(binding.allocations.length, 5);
   assert.equal(binding.liveContexts, 0);
+
+  // A title failure and the main chat share one allocation attempt pair.
+  model.updateConfig({ context: 8192 });
+  assert.equal(await generateSessionTitle(model, "Hi"), null);
+  await assert.rejects(start(), /Estimated window failed/);
+  assert.deepEqual(binding.allocations.slice(5), [
+    { contextSize: 8192, failedCreationRemedy: false, flashAttention: false },
+    {
+      contextSize: { max: 8192 },
+      batchSize: 128,
+      failedCreationRemedy: false,
+      flashAttention: false,
+    },
+  ]);
+  // A later prompt may retry once memory becomes available.
+  await assert.rejects(start(), /Estimated window failed/);
+  assert.equal(binding.allocations.length, 9);
+
+  // With no explicit size the first attempt is already an estimate.
+  model.updateConfig({ context: undefined });
+  await assert.rejects(start(), /Failed to create context/);
+  assert.deepEqual(binding.allocations.slice(9), [
+    {
+      contextSize: undefined,
+      failedCreationRemedy: false,
+      flashAttention: false,
+    },
+  ]);
   model.updateConfig({ context: 16384, gpuLayers: 0 });
   await start();
   assert.deepEqual(binding.loads, [99, 0]);

@@ -301,20 +301,20 @@ export class StrandsLlamaCppModel extends Model<LlamaCppModelConfig> {
     return this.releasing;
   }
 
-  private getChat(): Promise<LlamaChat> {
-    if (this.chatPromise) return this.chatPromise;
-    const pending = this.initChat(this.config);
-    this.chatPromise = pending;
-    pending.then(
-      (chat) => {
-        if (this.chatPromise === pending)
-          this.allocatedTokens = chat.context.contextSize;
-      },
-      () => {
-        if (this.chatPromise === pending) this.chatPromise = undefined;
-      },
-    );
-    return pending;
+  private async getChat(caller: "title" | "chat"): Promise<LlamaChat> {
+    const pending = (this.chatPromise ??= this.initChat(this.config));
+    try {
+      const chat = await pending;
+      if (this.chatPromise === pending)
+        this.allocatedTokens = chat.context.contextSize;
+      return chat;
+    } catch (error) {
+      // Titles run before chat and swallow errors. Share a failed allocation
+      // with the same turn's chat, then allow a new prompt to try again.
+      if (caller === "chat" && this.chatPromise === pending)
+        this.chatPromise = undefined;
+      throw error;
+    }
   }
 
   /** The title plugin runs this before the turn takes ownership of the sequence. */
@@ -323,7 +323,7 @@ export class StrandsLlamaCppModel extends Model<LlamaCppModelConfig> {
     prompt: string,
     timeoutMs: number,
   ): Promise<string> {
-    const chat = await this.getChat();
+    const chat = await this.getChat("title");
     const { LlamaChat, resolveChatWrapper } = await import("node-llama-cpp");
     // A separate wrapper lets us disable thinking without changing the chat's
     // template or allocating another context. The sequence belongs to the chat.
@@ -409,19 +409,20 @@ export class StrandsLlamaCppModel extends Model<LlamaCppModelConfig> {
         },
       },
     });
+    const contextOptions = {
+      flashAttention,
+      failedCreationRemedy: false,
+    } as const;
     let context: LlamaContext;
     try {
       context = await model.createContext({
+        ...contextOptions,
         contextSize: requested,
-        flashAttention,
       });
     } catch (error) {
-      // Numeric sizes disable node-llama-cpp's automatic shrink retries.
-      // Give large presets a bounded retry if the full window cannot fit.
-      const min = 8192;
+      // An unconfigured window already used the runtime estimate.
       if (
         requested === undefined ||
-        requested <= min ||
         !(
           error instanceof InsufficientMemoryError ||
           (error instanceof Error &&
@@ -430,13 +431,12 @@ export class StrandsLlamaCppModel extends Model<LlamaCppModelConfig> {
       ) {
         throw error;
       }
+      // Let the runtime estimate once with a smaller working batch. If
+      // allocation still fails, propagate the error without shrinking again.
       context = await model.createContext({
-        // A smaller batch can free enough scratch space for the full window.
-        // Let the binding shrink it only if it still cannot fit.
-        contextSize: { min, max: requested },
+        ...contextOptions,
+        contextSize: { max: requested },
         batchSize: 128,
-        failedCreationRemedy: { autoContextSizeShrink: 0.5 },
-        flashAttention,
       });
     }
     try {
@@ -456,7 +456,7 @@ export class StrandsLlamaCppModel extends Model<LlamaCppModelConfig> {
   ): AsyncIterable<ModelStreamEvent> {
     let chat: LlamaChat;
     try {
-      chat = await this.getChat();
+      chat = await this.getChat("chat");
     } catch (e) {
       if (e instanceof ModelError) {
         throw e;

@@ -24,15 +24,20 @@ export const getLlama = async () => ({
   async loadModel({ gpuLayers }: { gpuLayers: number }) {
     loads.push(gpuLayers);
     return {
-      async createContext(options: { contextSize: number | { min: number } }) {
+      async createContext(options: { contextSize?: number | { max: number } }) {
         allocations.push(options);
         const size = options.contextSize;
+        if (size === undefined) throw new Error("Failed to create context");
+        if (size === 8192) throw new InsufficientMemoryError();
+        if (typeof size === "object" && size.max === 8192)
+          throw new Error("Estimated window failed");
         if (size === 262144) throw new Error("Failed to create context");
         if (size === 65536) throw new InsufficientMemoryError();
         if (size === 32768) throw new Error("Unsupported backend");
         liveContexts++;
         return {
-          contextSize: typeof size === "number" ? size : size.min,
+          contextSize:
+            typeof size === "number" ? size : Math.min(size.max, 92672),
           getSequence() {
             return new FakeSequence(this);
           },
