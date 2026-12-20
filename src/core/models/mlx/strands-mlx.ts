@@ -25,6 +25,9 @@ import type {
   JsTool,
   MlexModel,
 } from "mlex.js";
+import type { ModelSession } from "../index.js";
+import { extractingMemory } from "../../memory/runtime.js";
+import { mlxSnapshotPath, pruneMlxSnapshots } from "./snapshots.js";
 import { resolveModelDir } from "./resolve-model.js";
 import { mlxUnsupportedReason } from "./support.js";
 import {
@@ -65,9 +68,20 @@ const DEFAULT_MAX_TOKENS = 8192;
  * process-wide keyed by resolved model directory. mlex.js is stateless like
  * the OpenAI/Anthropic APIs — every `generate` call takes the full
  * transcript, and an internal prompt-cache pool transparently reuses KV
- * state for whatever prefix a previous call already computed.
+ * state when a complete cached sequence matches the rendered prefix.
  */
 const loadedModelPromises = new Map<string, Promise<MlexModel>>();
+
+function poolOptions(cache: MlxModelConfig["promptCache"]) {
+  const options = cache || {};
+  // Disk policy and per-request opt-out must not split the shared weights.
+  return {
+    maxEntries: options.maxEntries,
+    ttlSeconds: options.ttl,
+    minCacheableTokens: options.minTokens,
+    maxBytes: options.maxBytes,
+  };
+}
 
 /**
  * Streamed token classification is best-effort at token granularity, so the
@@ -244,19 +258,33 @@ export class StrandsMlxModel extends Model<MlxModelConfig> {
   private config: MlxModelConfig;
   private modelPromise: Promise<MlexModel> | undefined;
 
-  constructor(config: MlxModelConfig) {
+  private lifetime = new AbortController();
+
+  get hasContext() {
+    return this.modelPromise !== undefined;
+  }
+
+  releaseContext(): void {
+    this.lifetime.abort();
+    this.lifetime = new AbortController();
+    this.modelPromise = undefined;
+  }
+
+  constructor(
+    config: MlxModelConfig,
+    private readonly session?: ModelSession,
+  ) {
     super();
     this.config = { ...config };
   }
 
   updateConfig(modelConfig: MlxModelConfig): void {
     const modelKey = (c: MlxModelConfig) =>
-      JSON.stringify([c.modelId, c.promptCache ?? null]);
+      JSON.stringify([c.modelId, poolOptions(c.promptCache)]);
     const before = modelKey(this.config);
     this.config = { ...this.config, ...modelConfig };
     if (modelKey(this.config) !== before) {
-      // Weights stay cached process-wide; just re-resolve on the next stream.
-      this.modelPromise = undefined;
+      this.releaseContext();
     }
   }
 
@@ -282,33 +310,13 @@ export class StrandsMlxModel extends Model<MlxModelConfig> {
       throw new ModelError(unsupported);
     }
     const modelDir = await resolveModelDir(modelId, this.config.hfToken);
-    const promptCache = this.config.promptCache;
-    const cacheEnabled = promptCache !== undefined && promptCache !== false;
-    // The prompt-cache pool is sized once at load time; key the shared
-    // instance by pool config too so two provider configs pointing at the
-    // same model directory with different sizing each get their own
-    // session instead of silently reusing whichever loaded first.
-    const cacheKey = `${modelDir}\u0000${JSON.stringify(cacheEnabled ? promptCache : false)}`;
+    const pool = poolOptions(this.config.promptCache);
+    const cacheKey = JSON.stringify([modelDir, pool]);
     let promise = loadedModelPromises.get(cacheKey);
     if (!promise) {
       promise = (async () => {
         const { MlexModel } = await import("mlex.js");
-        return MlexModel.load(
-          modelDir,
-          cacheEnabled
-            ? {
-                ...(promptCache.maxEntries !== undefined
-                  ? { maxEntries: promptCache.maxEntries }
-                  : {}),
-                ...(promptCache.ttl !== undefined
-                  ? { ttlSeconds: promptCache.ttl }
-                  : {}),
-                ...(promptCache.minTokens !== undefined
-                  ? { minCacheableTokens: promptCache.minTokens }
-                  : {}),
-              }
-            : undefined,
-        );
+        return MlexModel.load(modelDir, pool);
       })();
       loadedModelPromises.set(cacheKey, promise);
       promise.catch(() => loadedModelPromises.delete(cacheKey));
@@ -343,12 +351,32 @@ export class StrandsMlxModel extends Model<MlxModelConfig> {
     messages: Message[],
     options?: StreamOptions,
   ): AsyncIterable<ModelStreamEvent> {
-    let model: MlexModel;
+    const stop = new AbortController();
+    const signal = AbortSignal.any([
+      stop.signal,
+      this.lifetime.signal,
+      ...(options?.cancelSignal ? [options.cancelSignal] : []),
+    ]);
+    signal.throwIfAborted();
     try {
-      model = await this.getModel();
+      yield* this.streamChat(messages, options, signal);
+    } finally {
+      stop.abort();
+    }
+  }
+
+  private async *streamChat(
+    messages: Message[],
+    options: StreamOptions | undefined,
+    signal: AbortSignal,
+  ): AsyncIterable<ModelStreamEvent> {
+    let model: MlexModel;
+    const pending = this.getModel();
+    try {
+      model = await pending;
     } catch (e) {
       // Let a failed init (bad model spec, download failure) be retried.
-      this.modelPromise = undefined;
+      if (this.modelPromise === pending) this.modelPromise = undefined;
       if (e instanceof ModelError) {
         throw e;
       }
@@ -356,6 +384,7 @@ export class StrandsMlxModel extends Model<MlxModelConfig> {
       throw new ModelError(`MLX initialization failed: ${msg}`, { cause: e });
     }
 
+    signal.throwIfAborted();
     const systemText = extractSystemText(options?.systemPrompt);
     const history = strandsMessagesToHistory(
       messages,
@@ -363,12 +392,26 @@ export class StrandsMlxModel extends Model<MlxModelConfig> {
       model.supportsImages(),
     );
     const generateOptions = this.buildGenerateOptions(options?.toolSpecs);
+    generateOptions.signal = signal;
+    if (extractingMemory.getStore()) {
+      // Extraction uses a different prompt and must leave chat state intact.
+      generateOptions.promptCache = false;
+    } else if (
+      this.session &&
+      this.config.promptCache &&
+      this.config.promptCache.persist &&
+      !history.some((m) => m.images?.length)
+    ) {
+      generateOptions.snapshotPath = await mlxSnapshotPath(this.session);
+      signal.throwIfAborted();
+    }
 
     // Adapt mlex's onToken callback + result promise to a pull-based queue
     // the generator below can drain with backpressure-free yields.
     const queue: StreamQueueItem[] = [];
     let notify: (() => void) | undefined;
     const push = (item: StreamQueueItem) => {
+      if (signal.aborted) return;
       queue.push(item);
       notify?.();
       notify = undefined;
@@ -380,42 +423,47 @@ export class StrandsMlxModel extends Model<MlxModelConfig> {
             notify = resolve;
           });
 
-    model
-      .generate(history, generateOptions, (err, token) => {
-        if (err) {
-          push({ error: err });
-        } else {
-          push({ token });
-        }
-      })
-      .then(
-        (result) => push({ result }),
-        (error: unknown) => push({ error }),
-      );
-
-    yield new ModelMessageStartEvent({
-      type: "modelMessageStartEvent",
-      role: "assistant",
-    });
-
-    let textBlockOpen = false;
-    let reasoningBlockOpen = false;
-    const closeOpenBlock = (): ModelStreamEvent | undefined => {
-      if (textBlockOpen || reasoningBlockOpen) {
-        textBlockOpen = false;
-        reasoningBlockOpen = false;
-        return new ModelContentBlockStopEvent({
-          type: "modelContentBlockStopEvent",
-        });
-      }
-      return undefined;
-    };
-
+    const wake = () => notify?.();
+    signal.addEventListener("abort", wake, { once: true });
     try {
+      model
+        .generate(history, generateOptions, (err, token) => {
+          if (err) {
+            push({ error: err });
+          } else {
+            push({ token });
+          }
+        })
+        .then(
+          (result) => push({ result }),
+          (error: unknown) => push({ error }),
+        );
+
+      yield new ModelMessageStartEvent({
+        type: "modelMessageStartEvent",
+        role: "assistant",
+      });
+
+      let textBlockOpen = false;
+      let reasoningBlockOpen = false;
+      const closeOpenBlock = (): ModelStreamEvent | undefined => {
+        if (textBlockOpen || reasoningBlockOpen) {
+          textBlockOpen = false;
+          reasoningBlockOpen = false;
+          return new ModelContentBlockStopEvent({
+            type: "modelContentBlockStopEvent",
+          });
+        }
+        return undefined;
+      };
+
       let finalResult: JsGenerateResult | undefined;
       while (finalResult === undefined) {
+        signal.throwIfAborted();
         await waitForItem();
+        signal.throwIfAborted();
         while (queue.length > 0 && finalResult === undefined) {
+          signal.throwIfAborted();
           const item = queue.shift()!;
           if ("error" in item) {
             const e = item.error;
@@ -424,6 +472,12 @@ export class StrandsMlxModel extends Model<MlxModelConfig> {
           }
           if ("result" in item) {
             finalResult = item.result;
+            if (finalResult.finishReason === "aborted")
+              throw new DOMException("MLX generation cancelled", "AbortError");
+            if (generateOptions.snapshotPath && this.session) {
+              await pruneMlxSnapshots(this.session.sessionsRoot);
+              signal.throwIfAborted();
+            }
             break;
           }
           const token = item.token;
@@ -502,10 +556,6 @@ export class StrandsMlxModel extends Model<MlxModelConfig> {
         });
       }
 
-      // Native finish reason from mlex ("stop" | "length" | "toolCalls" |
-      // "aborted"), mapped onto Strands' stop reasons. "aborted" (the
-      // onToken callback stopped generation early — unused by this
-      // provider) degrades to endTurn.
       const stopReason =
         finalResult.finishReason === "toolCalls"
           ? ("toolUse" as const)
@@ -533,11 +583,17 @@ export class StrandsMlxModel extends Model<MlxModelConfig> {
         },
       });
     } catch (e) {
-      if (e instanceof ModelError) {
+      signal.throwIfAborted();
+      if (
+        e instanceof ModelError ||
+        (e instanceof DOMException && e.name === "AbortError")
+      ) {
         throw e;
       }
       const msg = e instanceof Error ? e.message : String(e);
       throw new ModelError(`MLX generation error: ${msg}`, { cause: e });
+    } finally {
+      signal.removeEventListener("abort", wake);
     }
   }
 }

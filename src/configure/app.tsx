@@ -1,3 +1,4 @@
+import type { MlxPromptCacheConfig } from "../core/models/types.js";
 import {
   LOCAL_CONTEXT_TOKENS,
   LOCAL_MODEL_PRESETS,
@@ -848,11 +849,7 @@ function formatPromptCacheSummary(value: unknown): string {
   if (value === undefined || value === null || value === false) {
     return "disabled";
   }
-  const config = value as {
-    minTokens?: number;
-    maxEntries?: number;
-    ttl?: number;
-  };
+  const config = value as MlxPromptCacheConfig;
   const overrides: string[] = [];
   if (config.maxEntries !== undefined) {
     overrides.push(`maxEntries=${config.maxEntries}`);
@@ -860,6 +857,9 @@ function formatPromptCacheSummary(value: unknown): string {
   if (config.ttl !== undefined) {
     overrides.push(`ttl=${config.ttl}s`);
   }
+  if (config.maxBytes !== undefined)
+    overrides.push(`maxBytes=${config.maxBytes}`);
+  if (config.persist) overrides.push("disk");
   if (config.minTokens !== undefined) {
     overrides.push(`minTokens=${config.minTokens}`);
   }
@@ -2448,14 +2448,7 @@ export function ConfigureApp({
     );
   };
 
-  /**
-   * The mlx `promptCache` provider field: unset/`null`/`false` disables
-   * caching entirely; an object (even `{}`) enables it, with `minTokens`/
-   * `maxEntries`/`ttl` overriding mlex's own pool-sizing defaults (8/16/300s).
-   * Setting any of the three fields below auto-enables caching if it was
-   * disabled; the "Enabled" toggle exists for turning caching on with pure
-   * defaults (or off, dropping any overrides) without touching a field.
-   */
+  /** An object enables in-memory caching. Disk snapshots require explicit opt-in. */
   const renderPromptCacheMenu = () => {
     if (screen.kind !== "config-provider-prompt-cache") {
       return null;
@@ -2469,17 +2462,14 @@ export function ConfigureApp({
     const current =
       "promptCache" in entry.options
         ? ((entry.options as Record<string, unknown>).promptCache as
-            | { minTokens?: number; maxEntries?: number; ttl?: number }
-            | false
-            | null
-            | undefined)
+            MlxPromptCacheConfig | false | null | undefined)
         : undefined;
     const enabled =
       current !== undefined && current !== null && current !== false;
     const poolConfig = enabled ? current : undefined;
 
     const patchField = (
-      key: "minTokens" | "maxEntries" | "ttl",
+      key: "minTokens" | "maxEntries" | "ttl" | "maxBytes",
       next: number | undefined,
     ) => {
       const merged = { ...(poolConfig ?? {}), [key]: next };
@@ -2487,7 +2477,7 @@ export function ConfigureApp({
     };
 
     const numberField = (
-      key: "minTokens" | "maxEntries" | "ttl",
+      key: "minTokens" | "maxEntries" | "ttl" | "maxBytes",
       label: string,
       placeholder: string,
       note: string,
@@ -2508,7 +2498,7 @@ export function ConfigureApp({
                 ? undefined
                 : parseNumber(trimmed, label, {
                     integer: true,
-                    min: key === "minTokens" ? 0 : 1,
+                    min: key === "minTokens" || key === "maxBytes" ? 0 : 1,
                   });
             if (
               updateConfig(
@@ -2540,6 +2530,32 @@ export function ConfigureApp({
           }
         },
       },
+      {
+        label: `Save text snapshots on disk (unencrypted) • ${poolConfig?.persist ? "Yes" : "No"}`,
+        value: () => {
+          const persist = !poolConfig?.persist;
+          if (
+            updateConfig(
+              {
+                providers: patchProvider(entry.name, {
+                  promptCache: { ...poolConfig, persist },
+                }),
+              },
+              `${persist ? "Enabled" : "Disabled"} MLX disk snapshots for "${entry.name}".`,
+            )
+          )
+            setScreen({
+              kind: "config-provider-prompt-cache",
+              name: entry.name,
+            });
+        },
+      },
+      numberField(
+        "maxBytes",
+        "Memory budget (bytes)",
+        "536870912",
+        "Limits retained KV state and token IDs. Zero disables memory retention. Leave blank for automatic eviction.",
+      ),
       numberField(
         "maxEntries",
         "Max entries",
@@ -2568,7 +2584,7 @@ export function ConfigureApp({
     return (
       <MenuScreen
         title={`Prompt cache • ${entry.name}`}
-        description="Sizing for mlex's internal prompt-cache pool, applied once when the model loads. Setting any field below also enables caching if it was disabled."
+        description="Setting a limit or enabling disk snapshots also enables the cache. Disk snapshots can contain sensitive chat data."
         items={items}
       />
     );

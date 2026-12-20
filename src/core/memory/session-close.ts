@@ -1,5 +1,6 @@
 import type { Agent } from "@strands-agents/sdk";
 import { releaseModelContext } from "../models/index.js";
+import { StrandsMlxModel } from "../models/mlx/strands-mlx.js";
 import { StrandsLlamaCppModel } from "../models/llama-cpp/strands-llama-cpp.js";
 import { closingSignal, flushAgentMemory } from "./runtime.js";
 
@@ -13,7 +14,12 @@ export async function closeAgentSession(
   let timer: NodeJS.Timeout | undefined;
   try {
     // An evicted or unused session shouldn't load weights just to close.
-    if (model instanceof StrandsLlamaCppModel && !model.hasContext) return;
+    if (
+      (model instanceof StrandsLlamaCppModel ||
+        model instanceof StrandsMlxModel) &&
+      !model.hasContext
+    )
+      return;
     await Promise.race([
       closingSignal.run(controller.signal, () => flushAgentMemory(agent)),
       new Promise<void>((resolve) => {

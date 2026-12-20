@@ -7,7 +7,7 @@ Use [credential references](/hooman/guides/credentials/#use-secrets-in-configura
 
 Hooman is **bring-your-own-model** by design: local llama.cpp / MLX with no API keys, hosted providers with your keys, or OpenAI-compatible `baseUrl`s pointed at private gateways and vLLM clusters. First-run [setup](/hooman/guides/cli/#hooman-setup) (CLI and VS Code) validates one provider and writes its available chat LLMs into `config.json`. That file splits model configuration into reusable `providers` (credentials and provider-level options) and `llms` (named model presets that reference a provider by name). Each provider page below covers its `options` fields, reasoning support, and example configs.
 
-Setup enables prompt caching in provider `options` with `"promptCache": true` for [llama.cpp](/hooman/guides/configuration/models/llama-cpp/#sessions-and-prompt-caching) and `"promptCache": {}` for [MLX](/hooman/guides/configuration/models/mlx/). Omitting the field disables caching for either provider.
+Setup enables prompt caching in provider `options` with `"promptCache": true` for [llama.cpp](/hooman/guides/configuration/models/llama-cpp/#sessions-and-prompt-caching) and `"promptCache": {}` for [MLX](/hooman/guides/configuration/models/mlx/#sessions-and-prompt-caching). MLX saves text snapshots to disk only if you add `"persist": true` inside the cache object. Omitting `promptCache` disables caching for either provider.
 
 ## Supported providers
 

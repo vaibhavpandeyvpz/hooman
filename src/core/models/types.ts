@@ -162,6 +162,10 @@ export type MinimaxProviderOptions = {
 export type MlxPromptCacheConfig = {
   minTokens?: number;
   maxEntries?: number;
+  /** Logical limit for retained KV state. Zero disables in-memory retention. */
+  maxBytes?: number;
+  /** Allow private, project-local text snapshots across restarts. */
+  persist?: boolean;
   ttl?: number;
 };
 
@@ -381,6 +385,8 @@ export const MinimaxProviderOptionsSchema = z
 export const MlxPromptCacheConfigSchema = z
   .object({
     minTokens: z.number().int().nonnegative().optional(),
+    maxBytes: z.number().int().nonnegative().optional(),
+    persist: z.boolean().optional(),
     maxEntries: z.number().int().positive().optional(),
     ttl: z.number().int().positive().optional(),
   })

@@ -53,7 +53,10 @@ with credential-like values redacted.
 For llama.cpp models, recommend setting `"promptCache": true` in the provider's
 `options` to reuse prompts in memory and save local KV snapshots. Mention that
 snapshots may contain sensitive prompt data. Omitting this field or setting it
-to `false` disables both. MLX uses `"promptCache": {}` to enable its own cache.
+to `false` disables both. For MLX, recommend `"promptCache": {}` for memory reuse.
+Use `maxBytes` inside this object to limit retained state. Disk snapshots
+are off by default. Explain that they contain sensitive, unencrypted
+conversation state before suggesting `"persist": true`.
 
 **First-run setup** with llama.cpp and DuckDuckGo writes the following configuration.
 The preferred model has `default: true`.

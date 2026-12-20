@@ -1,3 +1,4 @@
+import type { ModelSession } from "../index.js";
 import { StrandsMlxModel } from "./strands-mlx.js";
 import { markTotalInclusiveInputUsage } from "../../utils/usage.js";
 import type {
@@ -20,26 +21,30 @@ export function create(
   providerOptions: MlxProviderOptions,
   llmOptions: LlmOptions,
   effort?: ReasoningEffort,
+  session?: ModelSession,
 ): StrandsMlxModel {
   // `undefined`/`null`/`false` all disable caching; an object (even `{}`)
   // enables it. Normalize `null` away since the internal model config only
   // distinguishes `MlxPromptCacheConfig | false`.
   const promptCache = providerOptions.promptCache;
-  const model = new StrandsMlxModel({
-    modelId: llmOptions.model,
-    ...(providerOptions.hfToken ? { hfToken: providerOptions.hfToken } : {}),
-    ...(promptCache !== undefined
-      ? { promptCache: promptCache === null ? false : promptCache }
-      : {}),
-    effort,
-    ...(llmOptions.temperature !== undefined
-      ? { temperature: llmOptions.temperature }
-      : {}),
-    ...(llmOptions.topP !== undefined ? { topP: llmOptions.topP } : {}),
-    ...(llmOptions.maxTokens !== undefined
-      ? { maxTokens: llmOptions.maxTokens }
-      : {}),
-  });
+  const model = new StrandsMlxModel(
+    {
+      modelId: llmOptions.model,
+      ...(providerOptions.hfToken ? { hfToken: providerOptions.hfToken } : {}),
+      ...(promptCache !== undefined
+        ? { promptCache: promptCache === null ? false : promptCache }
+        : {}),
+      effort,
+      ...(llmOptions.temperature !== undefined
+        ? { temperature: llmOptions.temperature }
+        : {}),
+      ...(llmOptions.topP !== undefined ? { topP: llmOptions.topP } : {}),
+      ...(llmOptions.maxTokens !== undefined
+        ? { maxTokens: llmOptions.maxTokens }
+        : {}),
+    },
+    session,
+  );
   // mlex usage is OpenAI-style: promptTokens includes cachedTokens.
   markTotalInclusiveInputUsage(model);
   return model;

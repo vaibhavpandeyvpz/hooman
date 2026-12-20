@@ -55,6 +55,7 @@ export interface TypedFieldDefinition {
   key: string;
   label: string;
   kind: TypedFieldKind;
+  children?: TypedFieldDefinition[];
   placeholder?: string;
   note?: string;
   sensitive?: boolean;
@@ -514,6 +515,42 @@ export const PROVIDER_FIELD_DEFINITIONS: Record<
       key: "promptCache",
       label: "Prompt cache",
       kind: "promptCache",
+      placeholder: "yes / no",
+      note: "Blank disables caching unless you set a limit or enable disk snapshots.",
+      children: [
+        {
+          key: "promptCacheMaxEntries",
+          label: "Max cache entries",
+          kind: "optionalInteger",
+          placeholder: "16",
+        },
+        {
+          key: "promptCacheTtl",
+          label: "Idle TTL (seconds)",
+          kind: "optionalInteger",
+          placeholder: "300",
+        },
+        {
+          key: "promptCacheMinTokens",
+          label: "Min cacheable tokens",
+          kind: "optionalInteger",
+          placeholder: "8",
+        },
+        {
+          key: "promptCacheMaxBytes",
+          label: "Memory budget (bytes)",
+          kind: "optionalInteger",
+          placeholder: "Automatic",
+          note: "Zero disables in-memory retention.",
+        },
+        {
+          key: "promptCachePersist",
+          label: "Save text snapshots on disk",
+          kind: "optionalBoolean",
+          placeholder: "no",
+          note: "Enter yes to save unencrypted model state across restarts. Snapshots may contain sensitive chat data.",
+        },
+      ],
     },
   ],
   moonshot: [

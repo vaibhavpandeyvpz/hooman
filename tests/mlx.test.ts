@@ -1,0 +1,181 @@
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+import { test } from "node:test";
+import {
+  mkdtemp,
+  rm,
+  writeFile,
+  stat,
+  utimes,
+  readFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { type Agent, Message, TextBlock } from "@strands-agents/sdk";
+import { calls, loads } from "./fixtures/mlx.js";
+import { closingSignal, extractingMemory } from "../src/core/memory/runtime.js";
+import {
+  mlxSnapshotPath,
+  pruneMlxSnapshots,
+} from "../src/core/models/mlx/snapshots.js";
+import { MlxProviderOptionsSchema } from "../src/core/models/types.js";
+import { FlatFileStorage } from "../src/core/sessions/flat-file-storage.js";
+
+test("MLX uses separate session controls with shared weights", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "hooman-mlx-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await writeFile(join(dir, "config.json"), "{}");
+  const hooks = registerHooks({
+    resolve(specifier, context, next) {
+      if (specifier === "mlex.js")
+        return {
+          shortCircuit: true,
+          url: new URL("./fixtures/mlx.ts", import.meta.url).href,
+        };
+      if (
+        specifier === "./support.js" &&
+        context.parentURL?.includes("/models/mlx/")
+      ) {
+        return {
+          shortCircuit: true,
+          url: "data:text/javascript,export function mlxUnsupportedReason() {}",
+        };
+      }
+      return next(specifier, context);
+    },
+  });
+  t.after(() => hooks.deregister());
+  const { create } = await import("../src/core/models/mlx/index.js");
+  const { releaseModelContext } = await import("../src/core/models/index.js");
+  const session = { sessionsRoot: join(dir, "sessions"), sessionId: "one" };
+  const promptCache = {
+    maxBytes: 4096,
+    ttl: 30,
+    minTokens: 2,
+    maxEntries: 3,
+    persist: true,
+  };
+  const a = create({ promptCache }, { model: dir }, undefined, session);
+  const b = create(
+    { promptCache: { ...promptCache, persist: false } },
+    { model: dir },
+    undefined,
+    { ...session, sessionId: "two" },
+  );
+  const input = (text: string) => [
+    new Message({ role: "user", content: [new TextBlock(text)] }),
+  ];
+  const run = async (model: typeof a) =>
+    Array.fromAsync(model.stream(input("hi")));
+  const events = await run(a);
+  assert.equal(events.at(-1)?.type, "modelMetadataEvent");
+  assert.equal(calls.at(-1)?.snapshotPath, await mlxSnapshotPath(session));
+  assert.ok(calls.at(-1)?.signal);
+  await run(b);
+  assert.equal(calls.at(-1)?.snapshotPath, undefined);
+  assert.deepEqual(loads, [
+    { maxEntries: 3, ttlSeconds: 30, minCacheableTokens: 2, maxBytes: 4096 },
+  ]);
+  await extractingMemory.run(true, () => run(a));
+  assert.equal(calls.at(-1)?.promptCache, false);
+  assert.equal(calls.at(-1)?.snapshotPath, undefined);
+  const cold = create({}, { model: dir }, undefined, session);
+  await run(cold);
+  assert.equal(calls.at(-1)?.promptCache, false);
+  assert.equal(calls.at(-1)?.snapshotPath, undefined);
+  const { generateSessionTitle } =
+    await import("../src/core/sessions/generate-title.js");
+  const title = await generateSessionTitle(a, "wait", {
+    timeoutMs: 30,
+    createTitleModel: async () => b,
+  });
+  assert.equal(title, null);
+  assert.equal(calls.at(-1)?.signal?.aborted, true);
+  assert.equal(calls.at(-1)?.enableThinking, false);
+  const early = AbortSignal.abort();
+  const before = calls.length;
+  await assert.rejects(
+    Array.fromAsync(b.stream(input("wait"), { cancelSignal: early })),
+    { name: "AbortError" },
+  );
+  assert.equal(calls.length, before);
+  const controller = new AbortController();
+  const it = a
+    .stream(input("wait"), { cancelSignal: controller.signal })
+    [Symbol.asyncIterator]();
+  await it.next();
+  const first = calls.at(-1)!.signal!;
+  const pending = it.next();
+  const other = b.stream(input("wait"))[Symbol.asyncIterator]();
+  await other.next();
+  const second = calls.at(-1)!.signal!;
+  controller.abort();
+  await assert.rejects(pending, { name: "AbortError" });
+  assert.ok(first.aborted);
+  assert.equal(second.aborted, false);
+  await other.return!();
+  assert.ok(second.aborted);
+  const closing = a.stream(input("wait"))[Symbol.asyncIterator]();
+  await closing.next();
+  const active = calls.at(-1)!.signal!;
+  await releaseModelContext(a);
+  assert.ok(active.aborted);
+  assert.equal(a.hasContext, false);
+  await closing.return!();
+  await run(a);
+  assert.equal(loads.length, 2);
+  assert.equal(a.hasContext, true);
+
+  const { closeAgentSession } =
+    await import("../src/core/memory/session-close.js");
+  const beforeClose = calls.length;
+  const agent = {
+    model: a,
+    appState: new Map([["sessionId", session.sessionId]]),
+    memoryManager: {
+      flush: () =>
+        extractingMemory.run(true, () =>
+          Array.fromAsync(
+            a.stream(input("wait"), { cancelSignal: closingSignal.getStore() }),
+          ),
+        ),
+    },
+  } as unknown as Agent;
+  await closeAgentSession(agent, 40);
+  assert.equal(calls.length, beforeClose + 1);
+  assert.ok(calls.at(-1)?.signal?.aborted);
+  assert.equal(calls.at(-1)?.snapshotPath, undefined);
+  assert.equal(a.hasContext, false);
+  // Closing an unloaded session must not start another extraction.
+  await closeAgentSession(agent, 40);
+  assert.equal(calls.length, beforeClose + 1);
+});
+
+test("MLX snapshots expire, remain isolated, and are removed on session deletion", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "hooman-mlx-snapshot-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const sessionsRoot = join(dir, "sessions");
+  const one = (await mlxSnapshotPath({ sessionsRoot, sessionId: "one" }))!;
+  const two = (await mlxSnapshotPath({ sessionsRoot, sessionId: "two" }))!;
+  assert.notEqual(one, two);
+  await writeFile(one, "old");
+  await writeFile(two, "keep");
+  await utimes(one, 1, 1);
+  await pruneMlxSnapshots(sessionsRoot);
+  await assert.rejects(stat(one), { code: "ENOENT" });
+  await writeFile(one, "new");
+  await new FlatFileStorage(sessionsRoot).deleteSession({ sessionId: "one" });
+  await assert.rejects(stat(one), { code: "ENOENT" });
+  assert.equal(await readFile(two, "utf8"), "keep");
+  assert.ok(
+    MlxProviderOptionsSchema.safeParse({
+      promptCache: { persist: true, maxBytes: 0 },
+    }).success,
+  );
+  for (const maxBytes of [-1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.equal(
+      MlxProviderOptionsSchema.safeParse({ promptCache: { maxBytes } }).success,
+      false,
+    );
+  }
+});

@@ -79,7 +79,7 @@
   "optionalDependencies": {
     "agent-browser": "0.45.1",
     "agent-desktop": "1.4.1",
-    "mlex.js": "^0.1.3",
+    "mlex.js": "^0.2.0",
     "node-llama-cpp": "^3.22.4",
     "node-notifier": "12.1.0",
     "node-screenshots": "0.2.8"

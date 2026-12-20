@@ -1,9 +1,11 @@
 import type { Model, BaseModelConfig } from "@strands-agents/sdk";
 import type { LlmOptions, ProviderOptions, ReasoningEffort } from "./types.js";
+import { StrandsMlxModel } from "./mlx/strands-mlx.js";
 import { StrandsLlamaCppModel } from "./llama-cpp/strands-llama-cpp.js";
 
 export async function releaseModelContext(model: Model): Promise<void> {
-  if (model instanceof StrandsLlamaCppModel) await model.releaseContext();
+  if (model instanceof StrandsLlamaCppModel || model instanceof StrandsMlxModel)
+    await model.releaseContext();
 }
 
 /** A local context can be smaller than the model's advertised window. */

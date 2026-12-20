@@ -30,19 +30,41 @@ Multi-modal Gemma 4 checkpoints accept image input; images attached to the conve
 
 ## Provider options
 
-| Field         | Type                                                     | Notes                                                                                                                                                                                      |
-| ------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `hfToken`     | string                                                   | Optional. Hugging Face access token for gated/private repos. Falls back to the `HF_TOKEN` env var.                                                                                         |
-| `context`     | number                                                   | Optional. Declared context window in tokens (per-LLM `options.context` overrides it). MLX allocates KV state dynamically, so this feeds the context-usage gauge rather than sizing memory. |
-| `promptCache` | `{ minTokens?, maxEntries?, ttl? }` \| `false` \| `null` | Optional. Sizes and gates mlex's internal prompt-cache pool, applied once when the model loads. See below.                                                                                 |
+| Field         | Type                                                                          | Notes                                                                                                                                                                                      |
+| ------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `hfToken`     | string                                                                        | Optional. Hugging Face access token for gated/private repos. Falls back to the `HF_TOKEN` env var.                                                                                         |
+| `context`     | number                                                                        | Optional. Declared context window in tokens (per-LLM `options.context` overrides it). MLX allocates KV state dynamically, so this feeds the context-usage gauge rather than sizing memory. |
+| `promptCache` | `{ minTokens?, maxEntries?, ttl?, maxBytes?, persist? }` \| `false` \| `null` | Optional. Controls memory reuse and local text snapshots.                                                                                                                                  |
 
-`promptCache` being `undefined` (the default when omitted), `null`, or `false` disables caching entirely — every turn is a fully cold generate call. An object — even `{}` — enables it, using mlex's own pool defaults (16 entries, 300s TTL, 8-token minimum) for any field left unset:
+## Sessions and prompt caching
 
-- `maxEntries` — maximum cached prefixes the pool keeps at once (LRU-evicted beyond this).
-- `ttl` — seconds an unused pool entry is kept before eviction.
-- `minTokens` — prompts shorter than this many tokens are never cached.
+Setup sets `"promptCache": {}` to enable in-memory caching. Omitting the field, setting it to `false` or using `null` disables both memory and disk reuse. Configure the provider in `hooman config` or VS Code Settings.
 
-These are forwarded to `MlexModel.load`'s pool-sizing argument, so they take effect once, when the model is loaded — not per turn. Two LLM entries sharing the same underlying model directory but different `promptCache` configs each get their own loaded session rather than silently sharing whichever loaded first. The default `config.json` ships the `mlx` provider with `"promptCache": {}` (caching on, mlex defaults).
+| Option       | Default | Behavior                                                                                                                                  |
+| ------------ | ------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `maxEntries` | 16      | Maximum number of cached prefixes.                                                                                                        |
+| `ttl`        | 300     | Seconds an idle entry stays in memory.                                                                                                    |
+| `minTokens`  | 8       | Minimum sequence length for in-memory retention.                                                                                          |
+| `maxBytes`   | Unset   | Optional byte budget for retained token IDs and tensors. Zero disables memory retention. This excludes model weights and active requests. |
+| `persist`    | `false` | Save text snapshots for reopening sessions across process restarts.                                                                       |
+
+For example, to limit the memory cache to 512 MiB and allow disk snapshots, set the provider's options as follows.
+
+```json
+{
+  "promptCache": { "maxBytes": 536870912, "persist": true }
+}
+```
+
+The cache evicts least recently used entries when active MLX allocations exceed 90% of the MLX allocator limit. Sessions in one process share weights when they use the same resolved checkpoint and pool sizing. Switching disk persistence alone keeps the shared weights. Separate processes load independently.
+
+A cache hit requires the complete saved token sequence to match the start of the new rendered prompt. Template changes, edited history and changed attachments can cause a cold prefill. Images can reuse memory with matching attachments. Disk snapshots are text-only.
+
+:::caution
+Snapshots contain unencrypted model state that may reveal conversation data. Hooman keeps one file per session in the project's `mlx-kv` directory beside `sessions`. It removes the file on session deletion. During cache use it discards files older than 24 hours and trims the directory to 2 GiB after a successful turn. Turning persistence off stops reads and writes without erasing existing files.
+:::
+
+Cancelling a turn or closing a session signals the active MLX request. Text prefill checks for cancellation between 512-token chunks and generation checks during decoding. Already submitted GPU work can finish first. Title generation and memory extraction do not replace session snapshots.
 
 ## Model spec
 
@@ -114,4 +136,4 @@ Gated repo with an access token:
 
 First use of a Hub model downloads the weights, which can take a while for large repos; subsequent runs load from the cache. Downloads report live progress — percent, transferred/total size, speed, and ETA — on every surface: a progress bar above the composer in `chat`, a progress line on stderr in `exec` and `daemon`, and a download strip in the [VS Code extension](/hooman/guides/vscode/). Multi-shard safetensors report per-shard progress.
 
-Loaded weights are shared process-wide, and each turn replays the full conversation through the runtime's stateless generate API — when `promptCache` is set, an internal prompt-cache pool reuses KV state for whatever prefix a previous call already computed, so continuing a conversation only prefills the new tokens. Leave the provider-level `promptCache` unset (or set it to `false`/`null`) to run every turn fully cold instead.
+See [Sessions and prompt caching](#sessions-and-prompt-caching) for reuse across turns and restarts.

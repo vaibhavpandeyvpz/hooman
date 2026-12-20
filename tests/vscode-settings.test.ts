@@ -150,3 +150,56 @@ test("webview messages support structured cloning", async (t) => {
     assert.deepEqual(sent.at(-1), { type: "openAttachment", attachment });
   });
 });
+
+test("MLX cache settings round-trip as nested provider options", async (t) => {
+  const { registerHooks } = await import("node:module");
+  const hook = registerHooks({
+    resolve(id, context, next) {
+      if (id === "vscode")
+        return {
+          shortCircuit: true,
+          url: new URL("./fixtures/vscode.cjs", import.meta.url).href,
+        };
+      return next(id, context);
+    },
+  });
+  t.after(() => hook.deregister());
+  const { loadConfigState, saveConfigProvider } =
+    await import("../src/vscode/src/settings-utils.js");
+  const text = saveConfigProvider('{"providers":[]}', undefined, "mlx", {
+    name: "Apple",
+    promptCache: "yes",
+    promptCacheMaxEntries: "2",
+    promptCacheMaxBytes: "0",
+    promptCachePersist: "yes",
+    promptCacheMinTokens: "128",
+    promptCacheTtl: "60",
+  });
+  const options = JSON.parse(text).providers[0].options;
+  assert.deepEqual(options, {
+    promptCache: {
+      maxEntries: 2,
+      maxBytes: 0,
+      persist: true,
+      minTokens: 128,
+      ttl: 60,
+    },
+  });
+  const fields = loadConfigState("/project/config.json", text).providers[0]!
+    .fields;
+  assert.equal(fields.promptCachePersist, "yes");
+  assert.equal(fields.promptCacheMaxBytes, "0");
+  const updated = saveConfigProvider(text, "Apple", "mlx", fields);
+  assert.deepEqual(JSON.parse(updated).providers[0].options, options);
+  const disabled = saveConfigProvider(text, "Apple", "mlx", {
+    ...fields,
+    promptCache: "no",
+  });
+  assert.equal(JSON.parse(disabled).providers[0].options.promptCache, false);
+  assert.throws(() =>
+    saveConfigProvider(text, "Apple", "mlx", {
+      ...fields,
+      promptCacheMaxBytes: "-1",
+    }),
+  );
+});

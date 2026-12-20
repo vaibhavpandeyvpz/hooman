@@ -1042,6 +1042,12 @@ function ProviderDrawer(props: {
     name: props.provider.fields.name ?? props.provider.name,
   });
   const [kind, setKind] = createSignal<ProviderKind>(props.provider.provider);
+  const fields = createMemo(() =>
+    (PROVIDER_FIELD_DEFINITIONS[kind()] ?? []).flatMap((field) => [
+      field,
+      ...(field.children ?? []),
+    ]),
+  );
   const drafts = new Map<ProviderKind, Record<string, string>>();
   function changeKind(next: ProviderKind) {
     // Never carry credentials or endpoint URLs across provider types.
@@ -1072,7 +1078,7 @@ function ProviderDrawer(props: {
         next.project = "Enter a Vertex AI project for ADC.";
       if (adc && apiKey) next.auth = "Clear the API key to use ADC.";
     }
-    for (const field of PROVIDER_FIELD_DEFINITIONS[kind()] ?? []) {
+    for (const field of fields()) {
       const value = (draft()[field.key] ?? "").trim();
       if (
         field.key === "apiKey" &&
@@ -1138,7 +1144,7 @@ function ProviderDrawer(props: {
             </For>
           </select>
         </Field>
-        <For each={PROVIDER_FIELD_DEFINITIONS[kind()] ?? []}>
+        <For each={fields()}>
           {(field) => (
             <Field
               label={field.label}

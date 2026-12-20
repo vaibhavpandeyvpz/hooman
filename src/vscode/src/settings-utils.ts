@@ -317,7 +317,7 @@ function parseNumber(
 function parseOptionalNumber(
   input: string,
   label: string,
-  options: { min?: number; integer?: boolean } = {},
+  options: { min?: number; max?: number; integer?: boolean } = {},
 ): number | undefined {
   const trimmed = input.trim();
   if (!trimmed) {
@@ -485,6 +485,10 @@ function providerFieldMap(entry: NamedProviderEntry): Record<string, string> {
         !Array.isArray(promptCache)
           ? (promptCache as JsonObject)
           : {};
+      fields.promptCacheMaxBytes =
+        pool.maxBytes === undefined ? "" : String(pool.maxBytes);
+      fields.promptCachePersist =
+        pool.persist === undefined ? "" : pool.persist ? "yes" : "no";
       fields.promptCacheMaxEntries =
         pool.maxEntries === undefined ? "" : String(pool.maxEntries);
       fields.promptCacheTtl = pool.ttl === undefined ? "" : String(pool.ttl);
@@ -922,6 +926,15 @@ function applyProviderFields(
       case "promptCache": {
         if (providerType === "mlx") {
           const enabled = parseOptionalBoolean(raw, definition.label);
+          const maxBytes = parseOptionalNumber(
+            fields.promptCacheMaxBytes ?? "",
+            "Memory budget",
+            { integer: true, min: 0, max: Number.MAX_SAFE_INTEGER },
+          );
+          const persist = parseOptionalBoolean(
+            fields.promptCachePersist ?? "",
+            "Save text snapshots on disk",
+          );
           const maxEntries = parseOptionalNumber(
             fields.promptCacheMaxEntries ?? "",
             "Max entries",
@@ -943,11 +956,15 @@ function applyProviderFields(
             options.promptCache = false;
           } else if (
             enabled === true ||
+            maxBytes !== undefined ||
+            persist === true ||
             maxEntries !== undefined ||
             ttl !== undefined ||
             minTokens !== undefined
           ) {
             const next: JsonObject = {};
+            if (maxBytes !== undefined) next.maxBytes = maxBytes;
+            if (persist !== undefined) next.persist = persist;
             if (maxEntries !== undefined) {
               next.maxEntries = maxEntries;
             }

@@ -64,8 +64,9 @@ export async function generateSessionTitle(
     }
     // Never fall back to streaming on the reasoning-enabled chat model.
     if (!options.createTitleModel) return null;
+    const createModel = options.createTitleModel;
     const raw = await withTimeout(
-      streamTitle(options.createTitleModel, prompt),
+      (signal) => streamTitle(createModel, prompt, signal),
       timeoutMs,
     );
     return raw === null ? null : cleanTitle(raw);
@@ -77,8 +78,10 @@ export async function generateSessionTitle(
 async function streamTitle(
   createModel: TitleModelFactory,
   prompt: string,
+  cancelSignal: AbortSignal,
 ): Promise<string> {
   const model = await createModel();
+  cancelSignal.throwIfAborted();
   const messages = [
     new Message({
       role: "user",
@@ -87,6 +90,7 @@ async function streamTitle(
   ];
   const generator = model.streamAggregated(messages, {
     systemPrompt: TITLE_SYSTEM_PROMPT,
+    cancelSignal,
   });
   while (true) {
     const next = await generator.next();
@@ -126,20 +130,21 @@ function cleanTitle(raw: string): string | null {
 }
 
 async function withTimeout<T>(
-  promise: Promise<T>,
+  run: (signal: AbortSignal) => Promise<T>,
   timeoutMs: number,
 ): Promise<T | null> {
-  // Model streams are not abortable here; on timeout the caller moves on and
-  // the dangling request is left to settle. The extra catch keeps a late
-  // rejection from surfacing as an unhandled rejection.
-  promise.catch(() => {});
+  // Retain the deadline even when a provider ignores the cancellation signal.
+  const controller = new AbortController();
   let timer: NodeJS.Timeout | undefined;
   const timeout = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), timeoutMs);
+    timer = setTimeout(() => {
+      controller.abort();
+      resolve(null);
+    }, timeoutMs);
     timer.unref?.();
   });
   try {
-    return await Promise.race([promise, timeout]);
+    return await Promise.race([run(controller.signal), timeout]);
   } finally {
     clearTimeout(timer);
   }
