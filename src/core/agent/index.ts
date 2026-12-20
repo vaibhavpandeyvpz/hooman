@@ -62,6 +62,7 @@ import { createComputerTool } from "../tools/computer.js";
 import { createBrowserTool } from "../tools/browser.js";
 import { createShellTools } from "../shell/index.js";
 import { createSessionModePromptPlugin } from "./session-mode-plugin.js";
+import { createTurnTimePlugin } from "./turn-time-plugin.js";
 import {
   clearAgentSkillsPromptInjectionState,
   createAgentSkillsPlugin,
@@ -301,10 +302,7 @@ export async function create(
   } = ctx;
   const skillsPlugin = createAgentSkillsPlugin();
   const fixedMode = meta.fixedMode ?? false;
-  const sessionModePlugin = createSessionModePromptPlugin(
-    fixedMode,
-    () => system.turnTimestamp,
-  );
+  const sessionModePlugin = createSessionModePromptPlugin(fixedMode);
   // Insert prompt-cache breakpoints for providers that require them (Anthropic,
   // Bedrock). `config.llm` is read per call so runtime model switches apply.
   const promptCachePlugin = createPromptCachePlugin({
@@ -383,6 +381,7 @@ export async function create(
     plugins: [
       skillsPlugin,
       sessionModePlugin,
+      createTurnTimePlugin(),
       createToolHistoryRecoveryPlugin(),
       sessionTitlePlugin,
       createToolVisibilityPlugin(catalog),

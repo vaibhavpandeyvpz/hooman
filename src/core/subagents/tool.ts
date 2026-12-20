@@ -1,6 +1,7 @@
 import { Agent, tool, type Tool, type ToolContext } from "@strands-agents/sdk";
 import type { BaseModelConfig, Model } from "@strands-agents/sdk";
 import { z } from "zod";
+import { createTurnTimePlugin } from "../agent/turn-time-plugin.js";
 import { releaseModelContext } from "../models/index.js";
 import type { ResolvedLlmInputModality } from "../utils/model-metadata.js";
 import type { ResolvedLlmMetadata } from "../utils/metadata.js";
@@ -165,6 +166,7 @@ export function createSubagentTools(
           const child = new Agent({
             name: `${options.parent}-${kind.id}`,
             systemPrompt: kind.instructions,
+            plugins: [createTurnTimePlugin()],
             model,
             appState: {
               ...(readAppStateString(context, "userId")

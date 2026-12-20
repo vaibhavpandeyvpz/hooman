@@ -1,5 +1,3 @@
-import { System } from "../src/core/prompts/system.js";
-import { SessionConfig } from "../src/core/session-config.js";
 import assert from "node:assert/strict";
 import {
   mkdtemp,
@@ -238,28 +236,4 @@ test("a failed native restore clears the sequence and evaluates the prompt norma
   await cache("B").preload(target, system, undefined);
   assert.equal(clear.mock.callCount(), 2);
   assert.deepEqual(events, ["prefill 1", "checkpoint", "save"]);
-});
-
-test("llama.cpp keeps a stable prefix across start times and preserves the clock for the user turn", async (t) => {
-  const { path } = await setup(t);
-  const configPath = path + ".json";
-  await writeFile(
-    configPath,
-    JSON.stringify({
-      name: "Hooman",
-      providers: [{ name: "Local", provider: "llama-cpp", options: {} }],
-      llms: [{ name: "Model", provider: "Local", options: { model: path } }],
-    }),
-  );
-  const config = new SessionConfig(configPath);
-  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
-  const first = new System(path + ".md", config);
-  await first.reload();
-  t.mock.timers.tick(120000);
-  const second = new System(path + ".md", config);
-  await second.reload();
-  assert.ok(first.turnTimestamp);
-  assert.notEqual(first.turnTimestamp, second.turnTimestamp);
-  assert.ok(!first.content.includes(first.turnTimestamp));
-  assert.equal(first.content, second.content);
 });

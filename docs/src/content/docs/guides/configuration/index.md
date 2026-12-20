@@ -147,7 +147,9 @@ There's no schema — it's plain Markdown/text, appended verbatim (after light H
 4. `AGENTS.md` content, discovered from the git root down to the current directory
 5. `DESIGN.md` content (same walk as `AGENTS.md`, 32k budget, deepest wins) — brand rules for [design mode](/hooman/guides/modes/design/)
 
-Each section is separated by a `---` break. Because the whole template (including your `instructions.md` content) is compiled with Handlebars, you can reference the same variables the built-in prompts use — `{{name}}`, `{{llm.model}}`, `{{environment.datetime}}`, `{{compaction.ratio}}` — and they're substituted with live values from the current session.
+Each section is separated by a `---` break. Because the whole template (including your `instructions.md` content) is compiled with Handlebars, you can reference the same variables the built-in prompts use — `{{name}}`, `{{llm.model}}`, `{{environment.timeZone}}`, `{{compaction.ratio}}` — and they're substituted with live values from the current session.
+
+Hooman adds the current local date and time alongside session mode on each new user turn. This keeps the system prompt stable for caching across providers. Use the [`get_current_time` tool](/hooman/guides/tools/#get_current_time--convert_time) when precise timing matters.
 
 `instructions.md` is a single home-level file: unlike `config.json`/`mcp.json`, it has **no** project-local `.hooman/` overlay. For project-specific guidance that should only apply inside a given repo, use an `AGENTS.md` (and optionally `DESIGN.md`) file at the relevant directory instead — see [repo-local overlays](#repo-local-runtime-overlays) below for how the two mechanisms differ.
 

@@ -230,7 +230,7 @@ Always registered (approval-exempt). A sequential-thinking tool for breaking com
 
 ## `get_current_time` / `convert_time`
 
-Always registered. The system prompt only carries the session-start date & time, so use `get_current_time` whenever the precise current time matters.
+Both tools are always registered. Hooman supplies the local date and time at the start of each user turn. Use `get_current_time` for the precise current time during a long task or for the time in another zone.
 
 | Tool               | Argument          | Type   | Required | Description                                         |
 | ------------------ | ----------------- | ------ | -------- | --------------------------------------------------- |

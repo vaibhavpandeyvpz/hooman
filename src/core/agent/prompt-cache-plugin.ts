@@ -34,16 +34,13 @@ const CACHEABLE_BLOCK_TYPES: ReadonlySet<string> = new Set([
 /**
  * Adds prompt-cache breakpoints to model input for providers that require them.
  *
- * The Anthropic and Bedrock adapters only cache when a `CachePointBlock`
- * immediately follows a cacheable block. hooman otherwise sends a plain string
- * system prompt with no breakpoints, so nothing is ever cached on those
- * providers. This plugin runs at {@link InvokeModelStage.Input} — after skills
- * / session-mode injection — and appends:
+ * At {@link InvokeModelStage.Input}, after skills, mode and time injection,
+ * mark two stable boundaries for Anthropic and Bedrock:
  *
  * - one cache point at the end of the system prompt (caches the stable
  *   `tools → system` prefix), and
- * - one rolling cache point at the end of the last message (caches the growing
- *   conversation prefix across the agentic tool loop).
+ * - one rolling cache point after the last message’s stable content, before
+ *   any injected context that Strands can omit on the next request.
  *
  * Two breakpoints stays well under Anthropic's four-breakpoint limit. Providers
  * that cache automatically (OpenAI, Azure) are left untouched.
@@ -64,7 +61,10 @@ export function createPromptCachePlugin(opts: {
         return {
           ...context,
           systemPrompt: withSystemCachePoint(context.systemPrompt),
-          messages: withLastMessageCachePoint(context.messages),
+          messages: withLastMessageCachePoint(
+            context.messages,
+            context.dynamicTrailingBlocks,
+          ),
         };
       });
     },
@@ -96,6 +96,7 @@ function withSystemCachePoint(
 
 function withLastMessageCachePoint(
   messages: readonly Message[],
+  dynamicTrailingBlocks = 0,
 ): readonly Message[] {
   if (messages.length === 0) {
     return messages;
@@ -103,7 +104,14 @@ function withLastMessageCachePoint(
   const index = messages.length - 1;
   const last = messages[index]!;
   const content = last.content;
-  const tail = content[content.length - 1];
+  // ContextInjector appends InjectedBlocks. Other SDK middleware can also
+  // append per-call text marked by dynamicTrailingBlocks.
+  const injected = content.findIndex((block) => block.type === "injectedBlock");
+  const boundary = Math.min(
+    injected < 0 ? content.length : injected,
+    content.length - dynamicTrailingBlocks,
+  );
+  const tail = content[boundary - 1];
   // Nothing to anchor the breakpoint to, or one is already present.
   if (!tail || !CACHEABLE_BLOCK_TYPES.has(tail.type)) {
     return messages;
@@ -111,7 +119,12 @@ function withLastMessageCachePoint(
   const next = [...messages];
   next[index] = new Message({
     role: last.role,
-    content: [...content, new CachePointBlock({ cacheType: "default" })],
+    trackingId: last.trackingId,
+    content: [
+      ...content.slice(0, boundary),
+      new CachePointBlock({ cacheType: "default" }),
+      ...content.slice(boundary),
+    ],
     ...(last.metadata !== undefined && { metadata: last.metadata }),
   });
   return next;

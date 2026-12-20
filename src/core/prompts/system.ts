@@ -6,10 +6,7 @@ import {
   hasBundledPrompt,
   readBundledPrompt,
 } from "./bundled.js";
-import {
-  formatPromptDateTime,
-  getEnvironmentPromptContext,
-} from "./environment.js";
+import { getEnvironmentPromptContext } from "./environment.js";
 import {
   candidateDesignSystemPaths,
   readDesignSystemInstructions,
@@ -59,12 +56,6 @@ export class System {
   private readonly path: string;
   private readonly config: Config;
   private readonly mode: SystemMode;
-  /**
-   * Captured once per instance so every `reload()` in a session renders the
-   * same date/time — a per-turn timestamp would change the prompt prefix on
-   * every request and defeat provider prompt caching.
-   */
-  private readonly builtAt = new Date();
   private data = "";
   private sourceFingerprint = "";
   private compiledTemplate: ReturnType<typeof compile> | null = null;
@@ -205,20 +196,12 @@ export class System {
     return this.data;
   }
 
-  /** Keep the clock outside the shared llama.cpp prefix, even across restarts. */
-  get turnTimestamp(): string | undefined {
-    return this.config.llm.provider === "llama-cpp"
-      ? formatPromptDateTime(this.builtAt)
-      : undefined;
-  }
-
   /** Plain object for Handlebars (`{{name}}`, `{{llm.model}}`, …). */
   private context(): Record<string, unknown> {
     return {
       name: this.config.name,
       llm: this.config.llm,
-      environment: getEnvironmentPromptContext(this.builtAt),
-      sessionTimeInTurn: this.turnTimestamp !== undefined,
+      environment: getEnvironmentPromptContext(),
       compaction: this.config.compaction,
       mode: this.mode,
     };
