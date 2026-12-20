@@ -304,6 +304,28 @@ export async function create(
   // session manager's snapshot save persists them).
   const sessionTitlePlugin = createSessionTitlePlugin({
     onTitle: meta.onSessionTitle,
+    async createTitleModel() {
+      // Provider factories bake reasoning into their clients. Never mutate
+      // the live model while it is answering the user.
+      const current = config.llm;
+      const provider = providerCache.get(current.provider)!;
+      const options = { ...current.providerOptions };
+      delete options.reasoning;
+      const maxTokens = Math.min(current.llmOptions.maxTokens ?? 64, 64);
+      const titleModel = await provider.create(
+        await resolveCredentials(options),
+        {
+          ...current.llmOptions,
+          maxTokens,
+        },
+      );
+      if (current.provider === "ollama") {
+        // Omission lets Ollama choose the model's default thinking mode.
+        const settings = { maxTokens, think: false };
+        titleModel.updateConfig(settings);
+      }
+      return titleModel;
+    },
   });
 
   async function buildBaseSystemPrompt(): Promise<string> {

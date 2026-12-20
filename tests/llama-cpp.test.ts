@@ -11,6 +11,7 @@ import {
   releaseModelContext,
 } from "../src/core/models/index.js";
 import { create } from "../src/core/models/llama-cpp/index.js";
+import { generateSessionTitle } from "../src/core/sessions/generate-title.js";
 import {
   LlamaCppProviderOptionsSchema,
   LlmOptionsSchema,
@@ -84,6 +85,23 @@ test("llama.cpp reuses the allocated window and releases it when settings change
     flashAttention: true,
   });
   assert.equal(modelContextWindow(model, 262144), 8192);
+  assert.equal(await generateSessionTitle(model, "Hi"), "Greeting");
+  assert.deepEqual(binding.titleCalls, [
+    {
+      wrapper: {
+        customWrapperSettings: {
+          qwen: { thoughts: "discourage" },
+          gemma4: { reasoning: false },
+          harmony: { reasoningEffort: "low" },
+        },
+      },
+      budgets: { thoughtTokens: 0 },
+      maxTokens: 64,
+    },
+  ]);
+  assert.equal(model.getConfig().thoughtBudgetTokens, 4096);
+  await start();
+  assert.equal(binding.allocations.length, 2);
   const turn = async () => {
     const messages = [
       new Message({ role: "user", content: [new TextBlock("Hi")] }),

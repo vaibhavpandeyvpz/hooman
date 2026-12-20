@@ -4,9 +4,11 @@ import {
   HookOrder,
   MessageAddedEvent,
   type LocalAgent,
+  type Model,
   type Plugin,
 } from "@strands-agents/sdk";
 import { generateSessionTitle } from "../sessions/generate-title.js";
+import { StrandsLlamaCppModel } from "../models/llama-cpp/strands-llama-cpp.js";
 import { getSessionTitle, setSessionTitle } from "../state/session-title.js";
 
 /** Invoked once per session after a generated title lands on appState. */
@@ -18,7 +20,8 @@ export type SessionTitleCallback = (title: string) => void | Promise<void>;
  *
  * - `MessageAddedEvent`: when a real user message (text, no tool results)
  *   lands and no title exists on appState (`hooman.title`), kick off a
- *   side-call to the agent's current model. Runs concurrently with the turn.
+ *   side-call without the chat's reasoning settings. Only llama.cpp needs
+ *   to finish before the turn because it shares a single native sequence.
  * - `AfterInvocationEvent` (order `SDK_FIRST - 1`, i.e. before the session
  *   managers' snapshot-save hooks): await the pending generation and stage
  *   the title on appState, so the turn's own snapshot save persists it into
@@ -35,6 +38,7 @@ export type SessionTitleCallback = (title: string) => void | Promise<void>;
 export function createSessionTitlePlugin(
   options: {
     onTitle?: SessionTitleCallback;
+    createTitleModel?: () => Promise<Model>;
     timeoutMs?: number;
   } = {},
 ): Plugin {
@@ -43,7 +47,7 @@ export function createSessionTitlePlugin(
     initAgent(agent: LocalAgent): void {
       let pending: Promise<string | null> | null = null;
 
-      agent.addHook(MessageAddedEvent, (event) => {
+      agent.addHook(MessageAddedEvent, async (event) => {
         if (pending || getSessionTitle(event.agent) !== null) {
           return;
         }
@@ -66,7 +70,9 @@ export function createSessionTitlePlugin(
         }
         pending = generateSessionTitle(event.agent.model, text, {
           timeoutMs: options.timeoutMs,
+          createTitleModel: options.createTitleModel,
         });
+        if (event.agent.model instanceof StrandsLlamaCppModel) await pending;
       });
 
       agent.addHook(

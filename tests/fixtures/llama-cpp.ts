@@ -2,6 +2,7 @@
 export const LlamaLogLevel = { error: "error" };
 export class InsufficientMemoryError extends Error {}
 export const resolveChatWrapper = (_model: object, options: object) => options;
+export const titleCalls: object[] = [];
 export const loads: number[] = [];
 export const allocations: unknown[] = [];
 export const preloads: unknown[] = [];
@@ -47,14 +48,17 @@ export const getLlama = async () => ({
 export class LlamaChat {
   readonly context;
   readonly sequence;
+  readonly chatWrapper;
   constructor({
     contextSequence,
+    chatWrapper,
   }: {
     contextSequence: FakeSequence;
     chatWrapper: object;
   }) {
     this.context = contextSequence.context;
     this.sequence = contextSequence;
+    this.chatWrapper = chatWrapper;
   }
 
   async loadChatAndCompleteUserMessage(
@@ -66,10 +70,25 @@ export class LlamaChat {
       this.sequence.tokenMeter.usedInputTokens += 100;
     this.sequence.nextTokenIndex = 100;
   }
-  async generateResponse() {
-    this.sequence.tokenMeter.usedInputTokens += 10;
-    this.sequence.tokenMeter.usedOutputTokens += 5;
-    this.sequence.nextTokenIndex += 15;
-    return { metadata: { stopReason: "endTurn" }, response: "Hello" };
+  async generateResponse(
+    _history: unknown,
+    options: { budgets: { thoughtTokens: number }; maxTokens: number },
+  ) {
+    if (options.budgets.thoughtTokens !== 0) {
+      this.sequence.tokenMeter.usedInputTokens += 10;
+      this.sequence.tokenMeter.usedOutputTokens += 5;
+      this.sequence.nextTokenIndex += 15;
+      return { metadata: { stopReason: "endTurn" }, response: "Hello" };
+    }
+    titleCalls.push({
+      wrapper: this.chatWrapper,
+      budgets: options.budgets,
+      maxTokens: options.maxTokens,
+    });
+    return { response: "Greeting" };
+  }
+
+  dispose({ disposeSequence }: { disposeSequence: boolean }) {
+    if (disposeSequence) throw Error("The chat still owns this sequence");
   }
 }

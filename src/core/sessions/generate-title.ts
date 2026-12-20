@@ -4,6 +4,7 @@ import {
   type BaseModelConfig,
   type Model,
 } from "@strands-agents/sdk";
+import { StrandsLlamaCppModel } from "../models/llama-cpp/strands-llama-cpp.js";
 
 export const MAX_SESSION_TITLE_LEN = 80;
 const MAX_INPUT_CHARS = 2_000;
@@ -41,7 +42,7 @@ Examples:
 export async function generateSessionTitle(
   model: Model<BaseModelConfig>,
   promptText: string,
-  options: { timeoutMs?: number } = {},
+  options: { timeoutMs?: number; createTitleModel?: () => Promise<Model> } = {},
 ): Promise<string | null> {
   const trimmed = promptText.trim();
   if (!trimmed) {
@@ -52,9 +53,17 @@ export async function generateSessionTitle(
       ? `${trimmed.slice(0, MAX_INPUT_CHARS)}…`
       : trimmed;
   try {
+    const prompt = `Generate a title for this conversation:\n\n${input}`;
+    const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    // Start the local generation timeout after loading the shared weights.
+    if (model instanceof StrandsLlamaCppModel) {
+      return cleanTitle(
+        await model.generateTitle(TITLE_SYSTEM_PROMPT, prompt, timeoutMs),
+      );
+    }
     const raw = await withTimeout(
-      streamTitle(model, input),
-      options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+      streamTitle(options.createTitleModel?.() ?? model, prompt),
+      timeoutMs,
     );
     return raw === null ? null : cleanTitle(raw);
   } catch {
@@ -63,18 +72,16 @@ export async function generateSessionTitle(
 }
 
 async function streamTitle(
-  model: Model<BaseModelConfig>,
-  input: string,
+  model: Model<BaseModelConfig> | Promise<Model>,
+  prompt: string,
 ): Promise<string> {
   const messages = [
     new Message({
       role: "user",
-      content: [
-        new TextBlock(`Generate a title for this conversation:\n\n${input}`),
-      ],
+      content: [new TextBlock(prompt)],
     }),
   ];
-  const generator = model.streamAggregated(messages, {
+  const generator = (await model).streamAggregated(messages, {
     systemPrompt: TITLE_SYSTEM_PROMPT,
   });
   while (true) {

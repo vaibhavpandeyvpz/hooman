@@ -320,6 +320,45 @@ export class StrandsLlamaCppModel extends Model<LlamaCppModelConfig> {
     return pending;
   }
 
+  /** The title plugin runs this before the turn takes ownership of the sequence. */
+  async generateTitle(
+    system: string,
+    prompt: string,
+    timeoutMs: number,
+  ): Promise<string> {
+    const chat = await this.getChat();
+    const { LlamaChat, resolveChatWrapper } = await import("node-llama-cpp");
+    // A separate wrapper lets us disable thinking without changing the chat's
+    // template or allocating another context. The sequence belongs to the chat.
+    const title = new LlamaChat({
+      contextSequence: chat.sequence,
+      chatWrapper: resolveChatWrapper(chat.model, {
+        customWrapperSettings: {
+          qwen: { thoughts: "discourage" },
+          gemma4: { reasoning: false },
+          harmony: { reasoningEffort: "low" },
+        },
+      }),
+    });
+    try {
+      const result = await title.generateResponse(
+        [
+          { type: "system", text: system },
+          { type: "user", text: prompt },
+          { type: "model", response: [] },
+        ],
+        {
+          signal: AbortSignal.timeout(timeoutMs),
+          budgets: { thoughtTokens: 0 },
+          maxTokens: Math.min(64, this.config.maxTokens ?? 64),
+        },
+      );
+      return result.response;
+    } finally {
+      title.dispose({ disposeSequence: false });
+    }
+  }
+
   private async initChat(config: LlamaCppModelConfig): Promise<LlamaChat> {
     await this.releasing;
     const {
