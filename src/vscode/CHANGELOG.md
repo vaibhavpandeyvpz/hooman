@@ -2,9 +2,15 @@
 
 All notable changes to the Hooman VS Code extension are documented in this file.
 
-## Unreleased
+## [1.73.0]
 
-- Voice now uses audio.cpp with Cohere Transcribe 2.0 Nano and Pocket TTS with Alba. The chat panel shows download progress on first use. Replace transcription entries using `local` with `audio-cpp` and select a supported model.
+- Local voice now uses audio.cpp. Setup selects Cohere Transcribe 2.0 Nano and Pocket TTS with Alba. Choose another supported checkpoint or voice in settings. The chat panel shows download progress on first use.
+- **Configuration change** — Replace `local` transcription entries with `audio-cpp` and select a model. Reasoning effort now starts off in each session. Remove saved reasoning settings from provider configuration. Title generation disables optional reasoning across providers.
+- If CUDA cannot reserve virtual address space, voice retries once in a fresh process. With `best`, the affected model can switch to CPU. Hooman recovers unconfirmed speech without repeating audio that has already started playing.
+- Local llama.cpp setup uses the standard Qwen3.5 2B GGUF and a 128K context. Windows detects CUDA 13 runtimes. If the configured context does not fit, Hooman tries the runtime estimate once.
+- llama.cpp can reuse prompt prefixes and restore session state. Setup enables `promptCache`. Existing configurations must set it to `true` to opt in. Idle contexts can be released under memory pressure.
+- MLX supports cancellation, cache memory limits and optional text snapshots across restarts.
+- Each user turn supplies the current local time while the system prompt stays stable for caching.
 
 ## [1.72.1]
 
