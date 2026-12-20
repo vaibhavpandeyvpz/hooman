@@ -513,6 +513,18 @@ export const PROVIDER_FIELD_DEFINITIONS: Record<
       placeholder: "8192",
     },
     {
+      key: "gpuLayers",
+      label: "GPU layers",
+      kind: "optionalInteger",
+      placeholder: "Auto",
+    },
+    {
+      key: "flashAttention",
+      label: "Flash attention",
+      kind: "optionalBoolean",
+      placeholder: "true",
+    },
+    {
       key: "promptCache",
       label: "Prompt cache",
       kind: "optionalBoolean",

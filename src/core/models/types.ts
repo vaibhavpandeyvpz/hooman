@@ -56,7 +56,15 @@ export const REASONING_BUDGET_TOKENS: Record<ReasoningEffort, number> = {
   high: 8192,
 };
 
-export type LlmOptions = {
+/** Model settings override the in-process llama.cpp provider defaults. */
+export type LlamaCppRuntimeOptions = {
+  /** Layers to offload to the GPU. Omit for automatic placement. */
+  gpuLayers?: number;
+  /** Omit to let llama.cpp choose based on hardware and model support. */
+  flashAttention?: boolean;
+};
+
+export type LlmOptions = LlamaCppRuntimeOptions & {
   model: string;
   temperature?: number;
   topP?: number;
@@ -179,7 +187,7 @@ export type GroqProviderOptions = {
   reasoning?: ReasoningOptions;
 };
 
-export type LlamaCppProviderOptions = {
+export type LlamaCppProviderOptions = LlamaCppRuntimeOptions & {
   /**
    * Hugging Face access token used when downloading GGUF weights from the Hub
    * (gated/private repos). Falls back to the `HF_TOKEN` env var when unset.
@@ -384,8 +392,14 @@ export const ReasoningOptionsSchema = z
   })
   .strict();
 
+const llamaCppRuntimeFields = {
+  gpuLayers: z.number().int().nonnegative().optional(),
+  flashAttention: z.boolean().optional(),
+};
+
 export const LlmOptionsSchema = z
   .object({
+    ...llamaCppRuntimeFields,
     model: NonEmptyStringSchema,
     temperature: z.number().finite().optional(),
     topP: z.number().finite().optional(),
@@ -515,6 +529,7 @@ export const LlamaCppProviderOptionsSchema = z.preprocess(
         .union([z.enum(["auto", "metal", "cuda", "vulkan"]), z.literal(false)])
         .optional(),
       context: z.number().int().positive().optional(),
+      ...llamaCppRuntimeFields,
       promptCache: z.boolean().optional(),
       reasoning: ReasoningOptionsSchema.optional(),
     })

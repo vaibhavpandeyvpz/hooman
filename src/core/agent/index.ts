@@ -278,7 +278,14 @@ export async function create(
     return metadata?.modality;
   }
   const sessionsRoot = sessionsPath();
-  const ctx = createContext(sessionId, config.compaction, sessionsRoot);
+  // The SDK captures the initial model for memory extraction. Resolve the
+  // current one at extraction time so a switch can't reopen a retired context.
+  const ctx = createContext(
+    sessionId,
+    config.compaction,
+    sessionsRoot,
+    () => agent.model,
+  );
   const {
     plugins: contextPlugins = [],
     contextManager,
@@ -346,7 +353,7 @@ export async function create(
     },
   );
 
-  const agent = new Agent({
+  const agent: Agent = new Agent({
     name: config.name,
     systemPrompt,
     model,
@@ -445,6 +452,7 @@ export function createContext(
   sessionId: string | undefined,
   compaction: CompactionConfig,
   sessionsRoot = sessionsPath(),
+  getModel?: () => Agent["model"],
 ): {
   plugins: Plugin[];
   contextManager: ContextManager;
@@ -458,7 +466,7 @@ export function createContext(
     archive: { storage: new LocalFileStorage(offloadedContentPath()) },
   });
   const storage = new FlatFileStorage(sessionsRoot);
-  const memoryManager = createMemoryManager();
+  const memoryManager = createMemoryManager(getModel);
 
   if (!sessionId) {
     return {
@@ -482,7 +490,7 @@ export function createContext(
   };
 }
 
-function createMemoryManager() {
+function createMemoryManager(getModel?: () => Agent["model"]) {
   const store = new FileMemoryStore({
     baseDir: memoryPath(),
     name: MEMORY_STORE_NAME,
@@ -492,7 +500,7 @@ function createMemoryManager() {
     writable: true,
     extraction: {
       trigger: new IntervalTrigger({ turns: MEMORY_EXTRACTION_TURNS }),
-      extractor: new ToolBasedModelExtractor(),
+      extractor: new ToolBasedModelExtractor({ getModel }),
     },
   });
 

@@ -1,0 +1,127 @@
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+import { test } from "node:test";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Message, TextBlock } from "@strands-agents/sdk";
+import { toAdditiveUsage } from "../src/core/utils/usage.js";
+import {
+  modelContextWindow,
+  releaseModelContext,
+} from "../src/core/models/index.js";
+import { create } from "../src/core/models/llama-cpp/index.js";
+import {
+  LlamaCppProviderOptionsSchema,
+  LlmOptionsSchema,
+} from "../src/core/models/types.js";
+import * as binding from "./fixtures/llama-cpp.js";
+
+test("llama.cpp model options override provider defaults, including zero and false", () => {
+  const provider = LlamaCppProviderOptionsSchema.parse({
+    gpuLayers: 99,
+    flashAttention: true,
+    context: 262144,
+  });
+  const options = LlmOptionsSchema.parse({
+    model: "local.gguf",
+    gpuLayers: 0,
+    flashAttention: false,
+    context: 32768,
+  });
+  const config = create(provider, options).getConfig();
+  assert.equal(config.gpuLayers, 0);
+  assert.equal(config.flashAttention, false);
+  assert.equal(config.context, 32768);
+  assert.throws(() => LlamaCppProviderOptionsSchema.parse({ gpuLayers: -1 }));
+  assert.throws(() =>
+    LlmOptionsSchema.parse({ ...options, flashAttention: "on" }),
+  );
+});
+
+test("llama.cpp reuses the allocated window and releases it when settings change", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "hooman-context-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const file = join(dir, "test.gguf");
+  await writeFile(file, "");
+  const hooks = registerHooks({
+    resolve(specifier, context, next) {
+      if (specifier === "node-llama-cpp") {
+        return {
+          shortCircuit: true,
+          url: new URL("./fixtures/llama-cpp.ts", import.meta.url).href,
+        };
+      }
+      return next(specifier, context);
+    },
+  });
+  t.after(() => hooks.deregister());
+  const model = create(
+    { gpuLayers: 99, flashAttention: true, reasoning: { effort: "medium" } },
+    { model: file, context: 262144 },
+  );
+  // Stop at the first event, after initialization and before generation.
+  async function start() {
+    for await (const event of model.stream([])) {
+      assert.equal(event.type, "modelMessageStartEvent");
+      return;
+    }
+    assert.fail("No stream start");
+  }
+  await Promise.all([start(), start()]);
+  model.updateConfig({ contextWindowLimit: 262144 });
+  await start();
+  assert.equal(binding.liveContexts, 1);
+  assert.equal(binding.allocations.length, 2);
+  assert.deepEqual(binding.allocations[0], {
+    contextSize: 262144,
+    flashAttention: true,
+  });
+  assert.deepEqual(binding.allocations[1], {
+    contextSize: { min: 8192, max: 131072 },
+    batchSize: 128,
+    failedCreationRemedy: { autoContextSizeShrink: 0.5 },
+    flashAttention: true,
+  });
+  assert.equal(modelContextWindow(model, 262144), 8192);
+  const turn = async () => {
+    const messages = [
+      new Message({ role: "user", content: [new TextBlock("Hi")] }),
+    ];
+    for await (const event of model.stream(messages, {
+      systemPrompt: "System",
+    })) {
+      if (event.type === "modelMetadataEvent") return event.usage;
+    }
+    assert.fail("Missing usage");
+  };
+  assert.equal((await turn())?.inputTokens, 110);
+  const warm = await turn();
+  assert.ok(warm);
+  assert.equal(warm.inputTokens, 110);
+  assert.equal(warm.cacheReadInputTokens, 100);
+  assert.equal(toAdditiveUsage(warm, model).inputTokens, 10);
+  assert.deepEqual(binding.preloads[0], [
+    [{ type: "system", text: "System" }],
+    0,
+  ]);
+  assert.equal(binding.checkpoints, 2);
+  model.updateConfig({ promptCache: false });
+  assert.equal((await turn())?.cacheReadInputTokens, undefined);
+  assert.equal(binding.checkpoints, 2);
+  model.updateConfig({ context: 65536, flashAttention: false });
+  await start();
+  assert.equal(binding.liveContexts, 1);
+  assert.deepEqual(binding.loads, [99]);
+  assert.equal(binding.allocations.length, 4);
+  model.updateConfig({ context: 32768 });
+  await assert.rejects(start(), /Unsupported backend/);
+  assert.equal(binding.allocations.length, 5);
+  assert.equal(binding.liveContexts, 0);
+  model.updateConfig({ context: 16384, gpuLayers: 0 });
+  await start();
+  assert.deepEqual(binding.loads, [99, 0]);
+  assert.equal(modelContextWindow(model, 262144), 16384);
+  await releaseModelContext(model);
+  assert.equal(binding.liveContexts, 0);
+});

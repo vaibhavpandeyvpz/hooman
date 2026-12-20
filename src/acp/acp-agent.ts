@@ -79,7 +79,11 @@ import {
 import { getAgentSessionManager } from "../core/agent/index.js";
 import { compactConversation } from "../core/agent/context-strategies.js";
 import { initPrompt } from "../core/prompts/commands.js";
-import { modelProviders } from "../core/models/index.js";
+import {
+  modelProviders,
+  modelContextWindow,
+  releaseModelContext,
+} from "../core/models/index.js";
 import {
   subscribeModelDownloadProgress,
   type ModelDownloadProgress,
@@ -300,9 +304,9 @@ type SessionRecord = {
   costUnpriced: boolean;
   /** Context tokens of the latest request (additive prompt total), for `usage_update.used`. */
   lastContextTokens: number | undefined;
-  /** Timestamp of the first output-text delta of the in-flight model request, for output tokens/sec. */
+  /** Timestamp of the first reasoning or text delta of the in-flight request. */
   genStartedAt: number | null;
-  /** Output tokens/sec over the latest request's generation window (first text delta through its metadata event). */
+  /** Output tokens/sec over the latest request's generation window. */
   lastTokensPerSecond: number | undefined;
 };
 
@@ -737,6 +741,7 @@ export class HoomanAcpAgent {
       record.turnAbort?.abort();
       record.subagentUsageUnsub?.();
       await this.#teardownShellJobs(params.sessionId, record);
+      await releaseModelContext(record.agent.model);
       await record.mcpDisconnect();
     }
     await deleteSessionEntry(this.#acpRoot, params.sessionId);
@@ -1017,6 +1022,7 @@ export class HoomanAcpAgent {
       record.subagentUsageUnsub?.();
       await this.#teardownShellJobs(params.sessionId, record);
       await flushAgentMemory(record.agent).catch(() => undefined);
+      await releaseModelContext(record.agent.model);
       await record.mcpDisconnect();
     }
     return {};
@@ -1433,10 +1439,12 @@ export class HoomanAcpAgent {
     try {
       const resolved = rec.config.llm;
       const provider = await modelProviders[resolved.provider]!();
+      const previousModel = rec.agent.model;
       rec.agent.model = await provider.create(
         await resolveCredentials(resolved.providerOptions),
         await resolveEffectiveLlmOptions(resolved),
       );
+      await releaseModelContext(previousModel);
       rec.metadata = await resolveLlmMetadata(
         resolved.metadata,
         resolved.llmOptions.model,
@@ -1930,7 +1938,7 @@ export class HoomanAcpAgent {
     return this.#sendUpdate(client, sessionId, {
       sessionUpdate: "usage_update",
       used: contextUsed,
-      size: rec.metadata?.context ?? 0,
+      size: modelContextWindow(rec.agent.model, rec.metadata?.context) ?? 0,
       ...(includeCost && {
         cost: { amount: rec.cumulativeCostUsd, currency: "USD" },
       }),
@@ -2046,6 +2054,7 @@ export class HoomanAcpAgent {
     }
     switch (inner.type) {
       case "modelMessageStartEvent": {
+        rec.genStartedAt = null;
         // A new assistant message starts a fresh `messageId` shared by all of
         // its `agent_message_chunk`/`agent_thought_chunk` updates.
         rec.currentAssistantMessageId = crypto.randomUUID();
@@ -2083,6 +2092,7 @@ export class HoomanAcpAgent {
         }
         if (delta.type === "reasoningContentDelta") {
           if (delta.text) {
+            rec.genStartedAt ??= Date.now();
             await this.#sendUpdate(client, sessionId, {
               sessionUpdate: "agent_thought_chunk",
               content: { type: "text", text: delta.text },
@@ -2725,6 +2735,7 @@ export class HoomanAcpAgent {
       record.turnAbort?.abort();
       await this.#teardownShellJobs(sessionId, record);
       await flushAgentMemory(record.agent).catch(() => undefined);
+      await releaseModelContext(record.agent.model);
       await record.mcpDisconnect();
     }
   }

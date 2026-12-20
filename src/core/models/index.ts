@@ -1,5 +1,20 @@
 import type { Model, BaseModelConfig } from "@strands-agents/sdk";
 import type { LlmOptions, ProviderOptions } from "./types.js";
+import { StrandsLlamaCppModel } from "./llama-cpp/strands-llama-cpp.js";
+
+export async function releaseModelContext(model: Model): Promise<void> {
+  if (model instanceof StrandsLlamaCppModel) await model.releaseContext();
+}
+
+/** A local context can be smaller than the model's advertised window. */
+export function modelContextWindow(
+  model: Model,
+  declared?: number,
+): number | undefined {
+  return model instanceof StrandsLlamaCppModel
+    ? (model.getConfig().contextWindowLimit ?? declared)
+    : declared;
+}
 
 export type ModelProvider = {
   create(

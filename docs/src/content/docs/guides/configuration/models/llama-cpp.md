@@ -17,6 +17,40 @@ Runtime provider id: `llama-cpp`. Runs GGUF models in-process via [node-llama-cp
 | `promptCache` | boolean           | Optional, default `true`. Reuse KV state evaluated by previous turns (prompt caching), so continuing a conversation only prefills the new tokens. Set `false` to re-prefill the full conversation every turn. |
 | `reasoning`   | object            | Optional. See [Reasoning](/hooman/guides/configuration/models/#reasoning-options).                                                                                                                            |
 
+## Local runtime settings
+
+For example, to request GPU offload and flash attention with a 32,768-token window, set the provider and model entries in `~/.hooman/config.json` like this:
+
+```json
+{
+  "providers": [
+    {
+      "name": "llama.cpp",
+      "provider": "llama-cpp",
+      "options": { "gpuLayers": 99, "flashAttention": true }
+    }
+  ],
+  "llms": [
+    {
+      "name": "Qwen3.5 2B",
+      "provider": "llama.cpp",
+      "options": {
+        "model": "unsloth/Qwen3.5-2B-GGUF:Q4_K_M",
+        "context": 32768
+      }
+    }
+  ]
+}
+```
+
+Model options override provider defaults for all three settings.
+
+- `gpuLayers` (`-ngl`) requests a nonnegative number of layers to offload. Use `0` for CPU layers or omit it for automatic placement.
+- `flashAttention` (`-fa`) accepts `true` or `false`. Omit it for automatic selection. Support depends on the model and backend.
+- `context` (`-c`) sets the requested window in tokens. If a window above 8,192 tokens fails to allocate, Hooman retries with a smaller window down to 8,192. The usage gauge and compaction limit reflect the smaller allocation. Agent mode needs room for the system prompt and tool definitions, which can exceed 8,192 tokens before you send a message.
+
+Hooman uses one sequence per context. The in-process provider does not accept raw server arguments. To use speculative decoding with `--spec-type draft-mtp` and `--spec-draft-n-max`, run a compatible `llama-server` with MTP weights and connect through the [OpenAI provider](/hooman/guides/configuration/models/openai/) with `api: "chat"` and the server's `/v1` base URL.
+
 ## Model spec
 
 The LLM entry's `options.model` accepts:

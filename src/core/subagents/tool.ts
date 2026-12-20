@@ -1,6 +1,7 @@
 import { Agent, tool, type Tool, type ToolContext } from "@strands-agents/sdk";
 import type { BaseModelConfig, Model } from "@strands-agents/sdk";
 import { z } from "zod";
+import { releaseModelContext } from "../models/index.js";
 import type { ResolvedLlmInputModality } from "../utils/model-metadata.js";
 import type { ResolvedLlmMetadata } from "../utils/metadata.js";
 import { toAdditiveUsage } from "../utils/usage.js";
@@ -154,15 +155,17 @@ export function createSubagentTools(
         if (!kind) {
           return `Unknown subagent kind '${input.kind}'.`;
         }
+        let model: Model | undefined;
         try {
           const modelName = input.model?.trim() || undefined;
           const modality =
             (await options.resolveModality(modelName)) ??
             (modelName ? null : getLlmModality(context.agent));
+          model = await options.createModel(modelName);
           const child = new Agent({
             name: `${options.parent}-${kind.id}`,
             systemPrompt: kind.instructions,
-            model: await options.createModel(modelName),
+            model,
             appState: {
               ...(readAppStateString(context, "userId")
                 ? { userId: readAppStateString(context, "userId") }
@@ -197,6 +200,8 @@ export function createSubagentTools(
         } catch (error) {
           const detail = error instanceof Error ? error.message : String(error);
           return `Subagent '${kind.id}' failed: ${detail}`;
+        } finally {
+          if (model) await releaseModelContext(model);
         }
       },
     }),

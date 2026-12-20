@@ -31,7 +31,11 @@ import {
 import { createEmptyUsage } from "../core/utils/strands-usage-accumulate.js";
 import type { Config } from "../core/config.js";
 import type { Manager as McpManager } from "../core/mcp/index.js";
-import { modelProviders } from "../core/models/index.js";
+import {
+  modelProviders,
+  modelContextWindow,
+  releaseModelContext,
+} from "../core/models/index.js";
 import {
   subscribeModelDownloadProgress,
   type ModelDownloadProgress,
@@ -630,7 +634,7 @@ export function ChatApp({
   const thoughtStartedAtRef = useRef<number | null>(null);
   const toolLineIdsRef = useRef(new Map<string, string>());
   const pendingToolLineIdsRef = useRef<string[]>([]);
-  // Timestamp of the first output-text delta since the last model request
+  // Timestamp of the first reasoning or text delta since the last model request
   // completed; used to derive output tokens/sec (generation-only, excludes
   // time-to-first-token and inter-request tool time).
   const genStartRef = useRef<number | null>(null);
@@ -1009,10 +1013,12 @@ export function ChatApp({
       try {
         const resolved = config.llm;
         const provider = await modelProviders[resolved.provider]!();
+        const previousModel = agent.model;
         agent.model = await provider.create(
           await resolveCredentials(resolved.providerOptions),
           await resolveEffectiveLlmOptions(resolved),
         );
+        await releaseModelContext(previousModel);
         // Persist the default-model choice to the shared config so it survives
         // restarts. Only applies when the model exists in the base config
         // (overlay-only models stay session-scoped).
@@ -1061,10 +1067,12 @@ export function ChatApp({
       try {
         const resolved = config.llm;
         const provider = await modelProviders[resolved.provider]!();
+        const previousModel = agent.model;
         agent.model = await provider.create(
           await resolveCredentials(resolved.providerOptions),
           await resolveEffectiveLlmOptions(resolved),
         );
+        await releaseModelContext(previousModel);
         // Persist the effort change to the shared config (recomputed against the
         // base provider so its other reasoning keys stay intact). Skips when the
         // provider only exists in a project overlay.
@@ -1573,6 +1581,7 @@ export function ChatApp({
                 ).event;
                 // A steered retry can start a new reply without a tool boundary.
                 if (modelEvent?.type === "modelMessageStartEvent") {
+                  genStartRef.current = null;
                   finalizeThoughtLine();
                   finalizeAssistantLine();
                 }
@@ -1583,6 +1592,7 @@ export function ChatApp({
                     }
                   ).delta;
                   if (delta?.type === "reasoningContentDelta" && delta.text) {
+                    genStartRef.current ??= Date.now();
                     appendThoughtText(delta.text);
                   } else if (delta?.type === "textDelta" && delta.text) {
                     if (genStartRef.current === null) {
@@ -2059,6 +2069,7 @@ export function ChatApp({
   );
 
   const isEmpty = lines.length === 0;
+  const contextWindow = modelContextWindow(agent.model, metadata?.context);
 
   return (
     <Box flexDirection="column" width="100%">
@@ -2136,9 +2147,9 @@ export function ChatApp({
             mcpNeedsAttention={mcpNeedsAttention}
             usage={usage}
             contextUsage={
-              metadata?.context !== undefined &&
+              contextWindow !== undefined &&
               billingMeter.contextUsed !== undefined
-                ? { used: billingMeter.contextUsed, size: metadata.context }
+                ? { used: billingMeter.contextUsed, size: contextWindow }
                 : undefined
             }
             costUsd={

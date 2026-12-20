@@ -18,9 +18,14 @@ export function create(
   // (wrappers discourage thoughts, thought budget forced to 0).
   const reasoning = providerOptions.reasoning;
   const effort = reasoning?.effort;
-  // Per-LLM `context` wins over the provider-level default.
+  // Model settings take precedence, including zero layers and disabled flash attention.
   const context = llmOptions.context ?? providerOptions.context;
+  const gpuLayers = llmOptions.gpuLayers ?? providerOptions.gpuLayers;
+  const flashAttention =
+    llmOptions.flashAttention ?? providerOptions.flashAttention;
   return new StrandsLlamaCppModel({
+    ...(gpuLayers !== undefined ? { gpuLayers } : {}),
+    ...(flashAttention !== undefined ? { flashAttention } : {}),
     modelId: llmOptions.model,
     ...(providerOptions.hfToken ? { hfToken: providerOptions.hfToken } : {}),
     gpu: providerOptions.gpu ?? "auto",

@@ -497,6 +497,20 @@ const PROVIDER_FIELD_DEFINITIONS: Record<
       note: "Context size in tokens (per-LLM `context` overrides this). Leave blank to let node-llama-cpp adapt it to the model and available memory.",
     },
     {
+      key: "gpuLayers",
+      label: "GPU layers",
+      kind: "optionalInteger",
+      placeholder: "99",
+      note: "Set 0 for CPU or leave blank for automatic placement.",
+    },
+    {
+      key: "flashAttention",
+      label: "Flash attention",
+      kind: "optionalBoolean",
+      placeholder: "true",
+      note: "Leave blank for automatic selection.",
+    },
+    {
       key: "promptCache",
       label: "Prompt cache",
       kind: "optionalBoolean",
@@ -933,7 +947,7 @@ function parseTypedFieldValue(
         ? undefined
         : parseNumber(input, definition.label, {
             integer: true,
-            min: 1,
+            min: definition.key === "gpuLayers" ? 0 : 1,
           });
     case "bedrockCredentials":
       return undefined;

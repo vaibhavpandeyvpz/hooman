@@ -33,8 +33,11 @@ import type {
 } from "node-llama-cpp";
 import { jsonSchemaToGbnf, pruneOptionalNulls } from "./gbnf-schema.js";
 import { resolveModelFile } from "./resolve-model.js";
+import type { LlamaCppRuntimeOptions } from "../types.js";
+import { markTotalInclusiveInputUsage } from "../../utils/usage.js";
 
-export interface LlamaCppModelConfig extends BaseModelConfig {
+export interface LlamaCppModelConfig
+  extends BaseModelConfig, LlamaCppRuntimeOptions {
   /**
    * Model spec: local `.gguf` path, `owner/repo` Hugging Face repo (GGUF file
    * auto-detected), or `owner/repo/path/to/file.gguf`.
@@ -66,11 +69,27 @@ export interface LlamaCppModelConfig extends BaseModelConfig {
 
 /**
  * Loaded llama.cpp runtimes are expensive (weights in RAM/VRAM), so share them
- * process-wide keyed by resolved GGUF path. Contexts stay per Strands model
- * instance so concurrent agents (e.g. subagents) get independent sequences.
+ * process-wide by backend, layer placement and resolved GGUF path. Keep each
+ * agent's context separate so concurrent agents get independent sequences.
  */
 const llamaRuntimePromises = new Map<string, Promise<Llama>>();
 const loadedModelPromises = new Map<string, Promise<LlamaModel>>();
+
+// A failed load must not poison all future sessions using the same settings.
+function reuseLoad<T>(
+  cache: Map<string, Promise<T>>,
+  key: string,
+  load: () => Promise<T>,
+): Promise<T> {
+  const existing = cache.get(key);
+  if (existing) return existing;
+  const pending = load().catch((error) => {
+    cache.delete(key);
+    throw error;
+  });
+  cache.set(key, pending);
+  return pending;
+}
 
 function extractSystemText(system?: SystemPrompt): string | undefined {
   if (system === undefined) {
@@ -233,69 +252,109 @@ function strandsToolsToFunctions(
 export class StrandsLlamaCppModel extends Model<LlamaCppModelConfig> {
   private config: LlamaCppModelConfig;
   private chatPromise: Promise<LlamaChat> | undefined;
-  private context: LlamaContext | undefined;
+  private releasing = Promise.resolve();
+  private allocatedTokens?: number;
 
   constructor(config: LlamaCppModelConfig) {
     super();
     this.config = { ...config };
+    markTotalInclusiveInputUsage(this);
   }
 
   updateConfig(modelConfig: LlamaCppModelConfig): void {
     const chatKey = (c: LlamaCppModelConfig) =>
-      JSON.stringify([c.modelId, c.gpu, c.context, c.reasoning ?? null]);
+      JSON.stringify([
+        c.modelId,
+        c.gpu,
+        c.gpuLayers,
+        c.flashAttention,
+        c.context,
+        c.reasoning ?? null,
+      ]);
     const before = chatKey(this.config);
     this.config = { ...this.config, ...modelConfig };
     if (chatKey(this.config) !== before) {
       // The chat wrapper bakes in reasoning settings and the context bakes in
       // its size, so drop the lazily-built chat/context and rebuild on the
       // next stream call (loaded weights are cached process-wide).
-      this.chatPromise = undefined;
-      this.context = undefined;
+      void this.releaseContext();
     }
   }
 
   getConfig(): LlamaCppModelConfig {
-    return { ...this.config };
+    const config = { ...this.config };
+    if (this.allocatedTokens !== undefined) {
+      config.contextWindowLimit = Math.min(
+        config.contextWindowLimit ?? Infinity,
+        this.allocatedTokens,
+      );
+    }
+    return config;
+  }
+
+  /** Free the sequence and native buffers while leaving shared weights loaded. */
+  releaseContext(): Promise<void> {
+    const pending = this.chatPromise;
+    if (!pending) return this.releasing;
+    this.chatPromise = undefined;
+    this.allocatedTokens = undefined;
+    this.releasing = pending
+      .then((chat) => chat.context.dispose())
+      .catch(() => undefined);
+    return this.releasing;
   }
 
   private getChat(): Promise<LlamaChat> {
-    this.chatPromise ??= this.initChat();
-    return this.chatPromise;
+    if (this.chatPromise) return this.chatPromise;
+    const pending = this.initChat(this.config);
+    this.chatPromise = pending;
+    pending.then(
+      (chat) => {
+        if (this.chatPromise === pending)
+          this.allocatedTokens = chat.context.contextSize;
+      },
+      () => {
+        if (this.chatPromise === pending) this.chatPromise = undefined;
+      },
+    );
+    return pending;
   }
 
-  private async initChat(): Promise<LlamaChat> {
-    const modelId = this.config.modelId;
+  private async initChat(config: LlamaCppModelConfig): Promise<LlamaChat> {
+    await this.releasing;
+    const {
+      modelId,
+      gpu = "auto",
+      gpuLayers,
+      flashAttention,
+      context: requested,
+    } = config;
     if (!modelId) {
       throw new ModelError("llama.cpp model is not configured");
     }
-    const { getLlama, LlamaChat, LlamaLogLevel, resolveChatWrapper } =
-      await import("node-llama-cpp");
-    const modelPath = await resolveModelFile(modelId, this.config.hfToken);
-    const gpu = this.config.gpu ?? "auto";
-    const runtimeKey = JSON.stringify(gpu);
-    let llamaPromise = llamaRuntimePromises.get(runtimeKey);
-    if (!llamaPromise) {
-      // Keep llama.cpp's native logging out of the TUI transcript.
-      llamaPromise = getLlama({ gpu, logLevel: LlamaLogLevel.error });
-      llamaRuntimePromises.set(runtimeKey, llamaPromise);
-    }
-    const llama = await llamaPromise;
-    let modelPromise = loadedModelPromises.get(modelPath);
-    if (!modelPromise) {
-      modelPromise = llama.loadModel({ modelPath });
-      loadedModelPromises.set(modelPath, modelPromise);
-    }
-    const model = await modelPromise;
-    this.context = await model.createContext({
-      ...(this.config.context !== undefined
-        ? { contextSize: this.config.context }
-        : {}),
-    });
+    const {
+      getLlama,
+      LlamaChat,
+      LlamaLogLevel,
+      resolveChatWrapper,
+      InsufficientMemoryError,
+    } = await import("node-llama-cpp");
+    const modelPath = await resolveModelFile(modelId, config.hfToken);
+    const llama = await reuseLoad(
+      llamaRuntimePromises,
+      JSON.stringify(gpu),
+      () => getLlama({ gpu, logLevel: LlamaLogLevel.error }),
+    );
+    const model = await reuseLoad(
+      loadedModelPromises,
+      JSON.stringify([modelPath, gpu, gpuLayers]),
+      () => llama.loadModel({ modelPath, gpuLayers }),
+    );
     // Reasoning on/off lives in the chat template, so resolve the wrapper
     // explicitly (same auto-detection LlamaChat would do) with per-wrapper
     // thinking settings derived from the shared `reasoning` option.
-    const reasoningEnabled = this.config.reasoning !== undefined;
-    const effort = this.config.reasoning?.effort;
+    const reasoningEnabled = config.reasoning !== undefined;
+    const effort = config.reasoning?.effort;
     const harmonyEffort =
       effort === "high" || effort === "medium" ? effort : "low";
     const chatWrapper = resolveChatWrapper(model, {
@@ -307,10 +366,45 @@ export class StrandsLlamaCppModel extends Model<LlamaCppModelConfig> {
         },
       },
     });
-    return new LlamaChat({
-      contextSequence: this.context.getSequence(),
-      chatWrapper,
-    });
+    let context: LlamaContext;
+    try {
+      context = await model.createContext({
+        contextSize: requested,
+        flashAttention,
+      });
+    } catch (error) {
+      // Numeric sizes disable node-llama-cpp's automatic shrink retries.
+      // Give large presets a bounded retry if the full window cannot fit.
+      const min = 8192;
+      if (
+        requested === undefined ||
+        requested <= min ||
+        !(
+          error instanceof InsufficientMemoryError ||
+          (error instanceof Error &&
+            error.message === "Failed to create context")
+        )
+      ) {
+        throw error;
+      }
+      context = await model.createContext({
+        contextSize: { min, max: Math.max(min, Math.floor(requested / 2)) },
+        // Reduce scratch space too. Vulkan may run out of compute buffers
+        // even when the smaller KV cache fits.
+        batchSize: 128,
+        failedCreationRemedy: { autoContextSizeShrink: 0.5 },
+        flashAttention,
+      });
+    }
+    try {
+      return new LlamaChat({
+        contextSequence: context.getSequence(),
+        chatWrapper,
+      });
+    } catch (error) {
+      await context.dispose();
+      throw error;
+    }
   }
 
   async *stream(
@@ -321,8 +415,6 @@ export class StrandsLlamaCppModel extends Model<LlamaCppModelConfig> {
     try {
       chat = await this.getChat();
     } catch (e) {
-      // Let a failed init (bad model spec, download failure) be retried.
-      this.chatPromise = undefined;
       if (e instanceof ModelError) {
         throw e;
       }
@@ -341,7 +433,8 @@ export class StrandsLlamaCppModel extends Model<LlamaCppModelConfig> {
 
     const systemText = extractSystemText(options?.systemPrompt);
     const history = strandsMessagesToHistory(messages, systemText);
-    if (history.at(-1)?.type === "user") {
+    const userTurn = history.at(-1)?.type === "user";
+    if (userTurn) {
       history.push({ type: "model", response: [] });
     }
     const functions = strandsToolsToFunctions(options?.toolSpecs);
@@ -386,6 +479,30 @@ export class StrandsLlamaCppModel extends Model<LlamaCppModelConfig> {
       input: chat.sequence.tokenMeter.usedInputTokens,
       output: chat.sequence.tokenMeter.usedOutputTokens,
     };
+
+    // Hybrid models cannot rewind to an arbitrary token. The SDK moves its
+    // injected instructions to the newest user message on every turn, so the
+    // wrapper's checkpoint *after* that message is too late for prefix reuse.
+    // Preload through the previous turn with the same tool definitions.
+    if (
+      userTurn &&
+      history.length > 2 &&
+      this.config.promptCache !== false &&
+      chat.sequence.needsCheckpoints
+    ) {
+      try {
+        await chat.loadChatAndCompleteUserMessage(history.slice(0, -2), {
+          functions,
+          maxTokens: 0,
+          signal: options?.cancelSignal,
+        });
+        await chat.sequence.takeCheckpoint();
+      } catch {
+        // Some templates cannot render an unfinished user message. The
+        // regular generation path can still render the complete conversation.
+        options?.cancelSignal?.throwIfAborted();
+      }
+    }
 
     // Budget 0 closes any thought segment as soon as it opens, covering models
     // whose template ignores the wrapper's discourage setting (e.g. DeepSeek
@@ -515,10 +632,17 @@ export class StrandsLlamaCppModel extends Model<LlamaCppModelConfig> {
           }),
         );
 
-        const inputTokens =
+        const evaluatedTokens =
           chat.sequence.tokenMeter.usedInputTokens - meterBefore.input;
         const outputTokens =
           chat.sequence.tokenMeter.usedOutputTokens - meterBefore.output;
+        // The native meter only counts newly evaluated tokens. Strands uses
+        // the entire prompt length for compaction, including any cached prefix.
+        const cacheReadInputTokens = Math.max(
+          0,
+          chat.sequence.nextTokenIndex - outputTokens - evaluatedTokens,
+        );
+        const inputTokens = evaluatedTokens + cacheReadInputTokens;
         push(
           new ModelMetadataEvent({
             type: "modelMetadataEvent",
@@ -526,6 +650,7 @@ export class StrandsLlamaCppModel extends Model<LlamaCppModelConfig> {
               inputTokens,
               outputTokens,
               totalTokens: inputTokens + outputTokens,
+              ...(cacheReadInputTokens > 0 ? { cacheReadInputTokens } : {}),
             },
           }),
         );
