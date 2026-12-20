@@ -287,9 +287,6 @@ type TypedFieldKind =
   | "optionalInteger"
   | "bedrockCredentials"
   | "openaiApi"
-  | "reasoningEffort"
-  | "reasoningSummary"
-  | "reasoningDisplay"
   | "promptCache";
 
 type TypedFieldDefinition = {
@@ -324,20 +321,6 @@ const PROVIDER_FIELD_DEFINITIONS: Record<
       label: "Headers",
       kind: "stringRecord",
       placeholder: '{"x-my-header":"value"}',
-    },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
-      note: 'Enables extended thinking (thinking: { type: "enabled", budget_tokens }). Allowed: "minimal", "low", "medium", "high", or blank to disable. Effort maps to a budget (1024/2048/4096/8192); defaults to "medium".',
-    },
-    {
-      key: "reasoningDisplay",
-      label: "Reasoning display",
-      kind: "reasoningDisplay",
-      placeholder: "summarized",
-      note: 'For Bedrock Claude via an Anthropic-compatible proxy (Opus 4.7+ hide reasoning by default): "summarized" reveals it (switches to adaptive thinking + output_config.effort); "omitted" to hide; blank keeps the enabled+budget scheme. Do NOT set for the native Anthropic API — it rejects adaptive/display.',
     },
   ],
   [LlmProvider.Azure]: [
@@ -382,20 +365,6 @@ const PROVIDER_FIELD_DEFINITIONS: Record<
       placeholder: "false",
       note: "Toggle between yes and no. Leave unset to use the AI SDK default.",
     },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
-      note: 'Responses API. Allowed: "minimal", "low", "medium", "high", or blank. Only reasoning-capable deployments honor it.',
-    },
-    {
-      key: "reasoningSummary",
-      label: "Reasoning summary",
-      kind: "reasoningSummary",
-      placeholder: "auto",
-      note: 'Responses API. Allowed: "auto" (default), "concise", "detailed", or "none" to disable.',
-    },
   ],
   [LlmProvider.Bedrock]: [
     {
@@ -424,20 +393,6 @@ const PROVIDER_FIELD_DEFINITIONS: Record<
       placeholder: "...",
       sensitive: true,
     },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
-      note: 'Enables extended thinking on supported models (e.g. Claude). Allowed: "minimal", "low", "medium", "high", or blank. Effort maps to a thinking budget (1024/2048/4096/8192 tokens); defaults to "medium".',
-    },
-    {
-      key: "reasoningDisplay",
-      label: "Reasoning display",
-      kind: "reasoningDisplay",
-      placeholder: "summarized",
-      note: 'Newer Bedrock Claude (Opus 4.7+) hide reasoning by default. Set "summarized" to reveal it (switches to adaptive thinking + output_config.effort); "omitted" to hide; blank keeps the enabled+budget scheme.',
-    },
   ],
   [LlmProvider.Google]: [
     ...googleFields,
@@ -447,13 +402,6 @@ const PROVIDER_FIELD_DEFINITIONS: Record<
       kind: "string",
       placeholder: "...",
       sensitive: true,
-    },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
-      note: 'Enables Gemini thinking with a dynamic budget. Allowed: "minimal", "low", "medium", "high", or blank to leave at the model default.',
     },
   ],
   [LlmProvider.Groq]: [
@@ -475,13 +423,6 @@ const PROVIDER_FIELD_DEFINITIONS: Record<
       label: "Headers",
       kind: "stringRecord",
       placeholder: '{"x-my-header":"value"}',
-    },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
-      note: 'Qwen on Groq: any level → "default". GPT-OSS: minimal/low → "low", medium/high as-is. Blank leaves the model default.',
     },
   ],
   [LlmProvider.LlamaCpp]: [
@@ -521,13 +462,6 @@ const PROVIDER_FIELD_DEFINITIONS: Record<
       placeholder: "true",
       note: "Reuse KV state evaluated by previous turns (prompt caching). Defaults to true; set false to re-prefill the full conversation every turn.",
     },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
-      note: 'Enables thinking on reasoning-capable GGUFs (Qwen3, Gemma 4, gpt-oss) and caps thought tokens (1024/2048/4096/8192). Allowed: "minimal", "low", "medium", "high", or blank to disable thinking.',
-    },
   ],
   [LlmProvider.Minimax]: [
     {
@@ -542,20 +476,6 @@ const PROVIDER_FIELD_DEFINITIONS: Record<
       label: "Headers",
       kind: "stringRecord",
       placeholder: '{"x-my-header":"value"}',
-    },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
-      note: 'Enables thinking (normalized to MiniMax adaptive, with budget_tokens). Allowed: "minimal", "low", "medium", "high", or blank to disable. Effort maps to a budget (1024/2048/4096/8192); defaults to "medium".',
-    },
-    {
-      key: "reasoningDisplay",
-      label: "Reasoning display",
-      kind: "reasoningDisplay",
-      placeholder: "summarized",
-      note: 'Set "summarized" to switch to adaptive thinking + output_config.effort; "omitted" to hide; blank keeps the adaptive+budget scheme.',
     },
   ],
   [LlmProvider.Mlx]: [
@@ -580,13 +500,6 @@ const PROVIDER_FIELD_DEFINITIONS: Record<
       kind: "promptCache",
       note: "Reuse KV state from mlex's internal prompt-cache pool (prefix matching against previous calls), applied when the model loads. Unset, null, or false disables caching entirely; enabling it (with or without overriding mlex's own sizing defaults: 16 entries, 300s TTL, 8-token minimum) turns it on.",
     },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
-      note: 'Enables thinking on reasoning-capable MLX models (Qwen3/3.5, Gemma 4, Nemotron) and caps thought tokens (1024/2048/4096/8192). Allowed: "minimal", "low", "medium", "high", or blank to disable thinking.',
-    },
   ],
   [LlmProvider.Moonshot]: [
     {
@@ -609,13 +522,6 @@ const PROVIDER_FIELD_DEFINITIONS: Record<
       kind: "stringRecord",
       placeholder: '{"x-my-header":"value"}',
     },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
-      note: 'Enables Kimi thinking (thinking: { type: "enabled" }). Allowed: "minimal", "low", "medium", "high", or blank to disable.',
-    },
   ],
   [LlmProvider.Ollama]: [
     {
@@ -623,13 +529,6 @@ const PROVIDER_FIELD_DEFINITIONS: Record<
       label: "Base URL",
       kind: "string",
       placeholder: "http://127.0.0.1:11434",
-    },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
-      note: 'Enables Ollama thinking, mapped to the think level ("minimal"/"low" -> "low"). Allowed: "minimal", "low", "medium", "high", or blank to disable.',
     },
   ],
   [LlmProvider.OpenAI]: [
@@ -657,21 +556,7 @@ const PROVIDER_FIELD_DEFINITIONS: Record<
       label: "API",
       kind: "openaiApi",
       placeholder: "responses",
-      note: 'Allowed: "responses" (default, streams reasoning) or "chat" (for OpenAI-compatible endpoints without the Responses API).',
-    },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
-      note: 'Responses API only. Allowed: "minimal", "low", "medium", "high", or blank. Some models (e.g. GPT-5) only emit a reasoning summary at "medium"+.',
-    },
-    {
-      key: "reasoningSummary",
-      label: "Reasoning summary",
-      kind: "reasoningSummary",
-      placeholder: "auto",
-      note: 'Responses API only. Allowed: "auto" (default), "concise", "detailed", or "none" to disable.',
+      note: 'Allowed: "responses" (default, supports thought summaries) or "chat" (for OpenAI-compatible endpoints without the Responses API).',
     },
   ],
   [LlmProvider.OpenRouter]: [
@@ -696,13 +581,6 @@ const PROVIDER_FIELD_DEFINITIONS: Record<
       placeholder: '{"HTTP-Referer":"https://example.com","X-Title":"Hooman"}',
       note: "Optional extra headers such as attribution metadata for OpenRouter.",
     },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
-      note: 'Maps to OpenRouter\'s unified reasoning: { effort }. Allowed: "minimal", "low", "medium", "high", or blank. Only reasoning models honor it.',
-    },
   ],
   [LlmProvider.Xai]: [
     {
@@ -723,13 +601,6 @@ const PROVIDER_FIELD_DEFINITIONS: Record<
       label: "Headers",
       kind: "stringRecord",
       placeholder: '{"x-my-header":"value"}',
-    },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "high",
-      note: 'Maps to xAI reasoning_effort (low/high; "minimal"/"low" -> "low", "medium"/"high" -> "high"). Allowed: "minimal", "low", "medium", "high", or blank. Only reasoning models (e.g. grok-3-mini) honor it.',
     },
   ],
 };
@@ -964,50 +835,6 @@ function parseTypedFieldValue(
         return value;
       }
       throw new Error(`${definition.label} must be "chat" or "responses".`);
-    }
-    case "reasoningEffort": {
-      const value = normalizeOptional(input);
-      if (value === undefined) {
-        return undefined;
-      }
-      if (
-        value === "minimal" ||
-        value === "low" ||
-        value === "medium" ||
-        value === "high"
-      ) {
-        return value;
-      }
-      throw new Error(
-        `${definition.label} must be "minimal", "low", "medium", or "high".`,
-      );
-    }
-    case "reasoningSummary": {
-      const value = normalizeOptional(input);
-      if (value === undefined) {
-        return undefined;
-      }
-      if (
-        value === "auto" ||
-        value === "concise" ||
-        value === "detailed" ||
-        value === "none"
-      ) {
-        return value;
-      }
-      throw new Error(
-        `${definition.label} must be "auto", "concise", "detailed", or "none".`,
-      );
-    }
-    case "reasoningDisplay": {
-      const value = normalizeOptional(input);
-      if (value === undefined) {
-        return undefined;
-      }
-      if (value === "summarized" || value === "omitted") {
-        return value;
-      }
-      throw new Error(`${definition.label} must be "summarized" or "omitted".`);
     }
     case "promptCache":
       // Edited via a dedicated screen (config-provider-prompt-cache), never
@@ -1264,9 +1091,6 @@ export function ConfigureApp({
       }
       if (
         screen.kind === "config-provider-openai-api" ||
-        screen.kind === "config-provider-reasoning-effort" ||
-        screen.kind === "config-provider-reasoning-summary" ||
-        screen.kind === "config-provider-reasoning-display" ||
         screen.kind === "config-provider-prompt-cache"
       ) {
         setScreen({ kind: "config-provider-edit", name: screen.name });
@@ -1960,14 +1784,14 @@ export function ConfigureApp({
       {
         key: "reasoning-display",
         section: "Conversation",
-        label: "Reasoning display",
+        label: "Thought display (CLI only)",
         summary: configData.reasoning,
         value: () => {
           const next =
             configData.reasoning === "collapsed" ? "full" : "collapsed";
           updateConfig(
             { reasoning: next },
-            `Set reasoning display to "${next}".`,
+            `Set CLI thought display to "${next}".`,
           );
         },
       },
@@ -2294,57 +2118,6 @@ export function ConfigureApp({
               options.api = nextValue;
               continue;
             }
-            if (definition.kind === "reasoningEffort") {
-              const effort = parseTypedFieldValue(
-                providerDraft[definition.key] ?? "",
-                definition,
-              );
-              const reasoning = {
-                ...((options.reasoning as
-                  Record<string, unknown> | undefined) ?? {}),
-                effort,
-              };
-              options.reasoning = Object.values(reasoning).some(
-                (value) => value !== undefined,
-              )
-                ? reasoning
-                : undefined;
-              continue;
-            }
-            if (definition.kind === "reasoningSummary") {
-              const summary = parseTypedFieldValue(
-                providerDraft[definition.key] ?? "",
-                definition,
-              );
-              const reasoning = {
-                ...((options.reasoning as
-                  Record<string, unknown> | undefined) ?? {}),
-                summary,
-              };
-              options.reasoning = Object.values(reasoning).some(
-                (value) => value !== undefined,
-              )
-                ? reasoning
-                : undefined;
-              continue;
-            }
-            if (definition.kind === "reasoningDisplay") {
-              const display = parseTypedFieldValue(
-                providerDraft[definition.key] ?? "",
-                definition,
-              );
-              const reasoning = {
-                ...((options.reasoning as
-                  Record<string, unknown> | undefined) ?? {}),
-                display,
-              };
-              options.reasoning = Object.values(reasoning).some(
-                (value) => value !== undefined,
-              )
-                ? reasoning
-                : undefined;
-              continue;
-            }
             if (definition.kind === "bedrockCredentials") {
               const accessKeyId = normalizeOptional(
                 providerDraft.accessKeyId ?? "",
@@ -2468,50 +2241,14 @@ export function ConfigureApp({
               definition,
               definition.kind === "bedrockCredentials"
                 ? providerOptions.accessKeyId && providerOptions.secretAccessKey
-                : definition.kind === "reasoningEffort"
-                  ? (
-                      providerOptions.reasoning as
-                        { effort?: unknown } | undefined
-                    )?.effort
-                  : definition.kind === "reasoningSummary"
-                    ? (
-                        providerOptions.reasoning as
-                          { summary?: unknown } | undefined
-                      )?.summary
-                    : definition.kind === "reasoningDisplay"
-                      ? (
-                          providerOptions.reasoning as
-                            { display?: unknown } | undefined
-                        )?.display
-                      : definition.kind === "promptCache"
-                        ? formatPromptCacheSummary(providerOptions.promptCache)
-                        : providerOptions[definition.key],
+                : definition.kind === "promptCache"
+                  ? formatPromptCacheSummary(providerOptions.promptCache)
+                  : providerOptions[definition.key],
             )}`,
             value: () => {
               if (definition.kind === "openaiApi") {
                 setScreen({
                   kind: "config-provider-openai-api",
-                  name: entry.name,
-                });
-                return;
-              }
-              if (definition.kind === "reasoningEffort") {
-                setScreen({
-                  kind: "config-provider-reasoning-effort",
-                  name: entry.name,
-                });
-                return;
-              }
-              if (definition.kind === "reasoningSummary") {
-                setScreen({
-                  kind: "config-provider-reasoning-summary",
-                  name: entry.name,
-                });
-                return;
-              }
-              if (definition.kind === "reasoningDisplay") {
-                setScreen({
-                  kind: "config-provider-reasoning-display",
                   name: entry.name,
                 });
                 return;
@@ -2705,81 +2442,10 @@ export function ConfigureApp({
     return (
       <MenuScreen
         title={`Choose API • ${entry.name}`}
-        description='Pick one: "responses" (default, streams reasoning) or "chat" (compatibility mode).'
+        description='Pick one: "responses" (default, supports thought summaries) or "chat" (compatibility mode).'
         items={items}
       />
     );
-  };
-
-  const renderOpenAIEnumMenu = (
-    screenKind:
-      | "config-provider-reasoning-effort"
-      | "config-provider-reasoning-summary"
-      | "config-provider-reasoning-display",
-    subKey: "effort" | "summary" | "display",
-    title: string,
-    description: string,
-    values: readonly string[],
-    clearedLabel: string,
-  ) => {
-    if (screen.kind !== screenKind) {
-      return null;
-    }
-    const entry = config.providers.find(
-      (provider) => provider.name === screen.name,
-    );
-    if (!entry) {
-      return null;
-    }
-    const reasoning =
-      "reasoning" in entry.options
-        ? ((entry.options as Record<string, unknown>).reasoning as
-            Record<string, unknown> | undefined)
-        : undefined;
-    const current = reasoning?.[subKey];
-    // Merge into the sibling reasoning key, collapsing to `undefined` when the
-    // object would end up empty so we never persist `"reasoning": {}`.
-    const patchReasoning = (next: string | undefined) => {
-      const merged = { ...(reasoning ?? {}), [subKey]: next };
-      const hasValues = Object.values(merged).some((v) => v !== undefined);
-      return patchProvider(entry.name, {
-        reasoning: hasValues ? merged : undefined,
-      });
-    };
-    const items: MenuItem[] = [
-      {
-        label: current === undefined ? clearedLabel : "Not set (clear value)",
-        value: () => {
-          if (
-            updateConfig(
-              { providers: patchReasoning(undefined) },
-              `Cleared reasoning.${subKey} for "${entry.name}".`,
-            )
-          ) {
-            setScreen({ kind: "config-provider-edit", name: entry.name });
-          }
-        },
-      },
-      ...values.map((value) => ({
-        label: current === value ? `${value} • current` : value,
-        value: () => {
-          if (
-            updateConfig(
-              { providers: patchReasoning(value) },
-              `Updated reasoning.${subKey} for "${entry.name}" to "${value}".`,
-            )
-          ) {
-            setScreen({ kind: "config-provider-edit", name: entry.name });
-          }
-        },
-      })),
-      {
-        label: "Back",
-        value: () =>
-          setScreen({ kind: "config-provider-edit", name: entry.name }),
-      },
-    ];
-    return <MenuScreen title={title} description={description} items={items} />;
   };
 
   /**
@@ -4444,33 +4110,6 @@ export function ConfigureApp({
         return renderProviderTypeMenu();
       case "config-provider-openai-api":
         return renderOpenAIApiMenu();
-      case "config-provider-reasoning-effort":
-        return renderOpenAIEnumMenu(
-          "config-provider-reasoning-effort",
-          "effort",
-          `Choose Reasoning effort • ${screen.name}`,
-          'Enables thinking/reasoning. Pick one: "minimal", "low", "medium", "high", or clear to disable. GPT-5 needs "medium"+ to show a summary.',
-          ["minimal", "low", "medium", "high"],
-          "Not set (off) • current",
-        );
-      case "config-provider-reasoning-summary":
-        return renderOpenAIEnumMenu(
-          "config-provider-reasoning-summary",
-          "summary",
-          `Choose Reasoning summary • ${screen.name}`,
-          'Responses API only. Pick one: "auto" (default), "concise", "detailed", or "none".',
-          ["auto", "concise", "detailed", "none"],
-          "Not set (auto) • current",
-        );
-      case "config-provider-reasoning-display":
-        return renderOpenAIEnumMenu(
-          "config-provider-reasoning-display",
-          "display",
-          `Choose Reasoning display • ${screen.name}`,
-          'Bedrock Claude / MiniMax only (not native Anthropic). "summarized" reveals reasoning on newer Bedrock Claude (Opus 4.7+) and switches to adaptive thinking; "omitted" hides it. Clear to keep the enabled+budget scheme.',
-          ["summarized", "omitted"],
-          "Not set • current",
-        );
       case "config-provider-prompt-cache":
         return renderPromptCacheMenu();
       case "config-provider-delete-confirm":

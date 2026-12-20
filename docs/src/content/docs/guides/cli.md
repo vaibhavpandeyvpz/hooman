@@ -60,7 +60,7 @@ Type `/` inside a chat session to discover slash commands:
 | `/tools`      | Press Ctrl+O in chat to expand or collapse recent tool previews inline. Use `/tools` to browse completed calls with ← and →. Scroll input and results with ↑, ↓ or Page Up/Down. Esc closes the panel. |
 | `/status`     | Toggle detailed session statistics.                                                                                                                                                                    |
 | `/model`      | Pick or set the chat model for this session.                                                                                                                                                           |
-| `/effort`     | Pick or set reasoning effort (`off`, `minimal`, `low`, `medium`, `high`); Shift+Tab cycles it.                                                                                                         |
+| `/effort`     | Set session effort (`off`, `minimal`, `low`, `medium`, `high`); Shift+Tab cycles it.                                                                                                                   |
 | `/mode`       | Switch session mode (`agent`, `ask`, `plan`, `design`); see [Modes](/hooman/guides/modes/).                                                                                                            |
 | `/yolo`       | Toggle auto-approve of tool calls (`on` / `off`).                                                                                                                                                      |
 | `/init`       | Generate or refresh `AGENTS.md` for the current project.                                                                                                                                               |
@@ -126,7 +126,7 @@ hooman daemon --no-dashboard
 
 See the [Modes overview](/hooman/guides/modes/). In `chat`, `/mode` switches between them. ACP and the VS Code extension expose the same values; **Yolo** is a separate boolean (CLI `/yolo` / `--yolo`, ACP `yolo`) and is not a mode.
 
-`--model` selects a named entry from `config.json` `llms` (and persists it as the default when that entry exists in the home config). `--effort` sets reasoning effort on the active provider (`off`, `minimal`, `low`, `medium`, `high`), matching chat `/effort`.
+`--model` selects a named entry from `config.json` `llms` (and persists it as the default when that entry exists in the home config). `--effort` sets the initial effort for this invocation only. New and resumed chats start off by default. Use `/effort` to change it for the current session, even if you switch models. Titles never inherit chat effort.
 
 ## `hooman sessions`
 
@@ -170,7 +170,7 @@ hooman config --debug
 
 It currently lets you:
 
-- manage general settings such as name, prompts, tools, compaction, and global reasoning display
+- manage general settings such as name, prompts, tools, compaction, and CLI thought display
 - manage models and providers with field-by-field editors, including per-LLM metadata overrides
 - skip web search or choose a provider and set its API key (DuckDuckGo needs no key)
 - toggle bundled harness prompts (`behaviour`, `communication`, `execution`, `guardrails`)

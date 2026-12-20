@@ -21,12 +21,12 @@ hooman acp
 
 Hooman advertises ACP [session config options](https://agentclientprotocol.com/protocol/v1/session-config-options) so clients can render pickers without hardcoding Hooman-specific UI:
 
-| Id       | Name             | Category       | Type      | Purpose                                                                      |
-| -------- | ---------------- | -------------- | --------- | ---------------------------------------------------------------------------- |
-| `model`  | Model            | `model`        | `select`  | Active named LLM from `config.json`.                                         |
-| `effort` | Reasoning Effort | `model_config` | `select`  | `off` / `minimal` / `low` / `medium` / `high` for the active model.          |
-| `mode`   | Session Mode     | `mode`         | `select`  | `agent` / `plan` / `ask` / `design` — tool surface and permission behaviour. |
-| `yolo`   | Yolo             | `model_config` | `boolean` | Auto-approve tool calls without prompting (default `false`).                 |
+| Id       | Name             | Category       | Type      | Purpose                                                                              |
+| -------- | ---------------- | -------------- | --------- | ------------------------------------------------------------------------------------ |
+| `model`  | Model            | `model`        | `select`  | Active named LLM from `config.json`.                                                 |
+| `effort` | Reasoning Effort | `model_config` | `select`  | `off` / `minimal` / `low` / `medium` / `high` for this session only (default `off`). |
+| `mode`   | Session Mode     | `mode`         | `select`  | `agent` / `plan` / `ask` / `design` — tool surface and permission behaviour.         |
+| `yolo`   | Yolo             | `model_config` | `boolean` | Auto-approve tool calls without prompting (default `false`).                         |
 
 `effort` and `yolo` use the `model_config` category so clients group them with secondary model controls alongside the primary Model selector, not as peers of Session Mode. Clients should keep any legacy `modes` field in sync with `mode` during the protocol transition.
 

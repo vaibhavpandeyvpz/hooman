@@ -450,15 +450,6 @@ function providerOptionValue(
   definition: TypedFieldDefinition,
   options: JsonObject,
 ): unknown {
-  if (definition.kind === "reasoningEffort") {
-    return (options.reasoning as JsonObject | undefined)?.effort;
-  }
-  if (definition.kind === "reasoningSummary") {
-    return (options.reasoning as JsonObject | undefined)?.summary;
-  }
-  if (definition.kind === "reasoningDisplay") {
-    return (options.reasoning as JsonObject | undefined)?.display;
-  }
   if (definition.kind === "openaiApi") {
     return options.api;
   }
@@ -858,16 +849,6 @@ export function saveConfigSearch(
   });
 }
 
-function mergeReasoning(options: JsonObject): void {
-  const reasoning = options.reasoning as JsonObject | undefined;
-  if (!reasoning) {
-    return;
-  }
-  if (!Object.values(reasoning).some((value) => value !== undefined)) {
-    delete options.reasoning;
-  }
-}
-
 function applyProviderFields(
   providerType: ProviderKind,
   base: JsonObject,
@@ -934,33 +915,6 @@ function applyProviderFields(
         }
         break;
       }
-      case "reasoningEffort": {
-        const value = normalizeOptional(raw);
-        const reasoning = {
-          ...((options.reasoning as JsonObject | undefined) ?? {}),
-          effort: value,
-        };
-        options.reasoning = reasoning;
-        break;
-      }
-      case "reasoningSummary": {
-        const value = normalizeOptional(raw);
-        const reasoning = {
-          ...((options.reasoning as JsonObject | undefined) ?? {}),
-          summary: value,
-        };
-        options.reasoning = reasoning;
-        break;
-      }
-      case "reasoningDisplay": {
-        const value = normalizeOptional(raw);
-        const reasoning = {
-          ...((options.reasoning as JsonObject | undefined) ?? {}),
-          display: value,
-        };
-        options.reasoning = reasoning;
-        break;
-      }
       case "promptCache": {
         if (providerType === "mlx") {
           const enabled = parseOptionalBoolean(raw, definition.label);
@@ -1017,7 +971,6 @@ function applyProviderFields(
         break;
     }
   }
-  mergeReasoning(options);
   if (providerType === "google" || providerType === "bedrock") {
     const schema =
       providerType === "google"

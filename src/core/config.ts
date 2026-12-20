@@ -18,6 +18,7 @@ import {
   type NamedLlmConfig,
   type NamedProviderConfig,
   type ProviderOptions,
+  type ReasoningEffort,
   NamedLlmConfigSchema,
   NamedProviderConfigSchema,
 } from "./models/types.js";
@@ -394,6 +395,8 @@ export { LlmProvider };
 export type { NamedLlmConfig, NamedProviderConfig };
 
 export class Config {
+  /** In-memory selection for this session. Never part of ConfigData. */
+  sessionEffort?: ReasoningEffort;
   private data!: ConfigData;
   protected readonly path: string;
   private readonly overlayPaths: string[];

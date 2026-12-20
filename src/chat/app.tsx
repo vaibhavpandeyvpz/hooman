@@ -1,3 +1,4 @@
+import type { ReasoningEffort } from "../core/models/types.js";
 import { commandText, initPrompt } from "../core/prompts/commands.js";
 import {
   attachmentLabel,
@@ -55,13 +56,10 @@ import {
   type ResolvedLlmMetadata,
 } from "../core/utils/metadata.js";
 import {
-  currentReasoningEffort,
   nextReasoningEffort,
   parseReasoningEffortArg,
-  readProviderEffort,
   REASONING_EFFORT_LEVELS,
   REASONING_EFFORT_OFF,
-  withReasoningEffort,
 } from "../core/utils/reasoning-effort.js";
 import {
   formatModeNames,
@@ -444,7 +442,7 @@ const SLASH_COMMANDS = [
   },
   {
     name: "effort",
-    description: "Pick or set the reasoning effort.",
+    description: "Pick reasoning effort for this session only.",
   },
   {
     name: "mode",
@@ -1017,6 +1015,7 @@ export function ChatApp({
         agent.model = await provider.create(
           await resolveCredentials(resolved.providerOptions),
           await resolveEffectiveLlmOptions(resolved),
+          config.sessionEffort,
         );
         await releaseModelContext(previousModel);
         // Persist the default-model choice to the shared config so it survives
@@ -1053,17 +1052,9 @@ export function ChatApp({
   );
 
   const applyReasoningEffort = useCallback(
-    async (nextEffort: string | undefined, providerName: string) => {
-      const nextProviders = config.providers.map((entry) =>
-        entry.name === providerName
-          ? {
-              ...entry,
-              options: withReasoningEffort(entry.options, nextEffort),
-            }
-          : entry,
-      ) as typeof config.providers;
-      const previousProviders = config.providers;
-      config.update({ providers: nextProviders });
+    async (nextEffort: ReasoningEffort | undefined) => {
+      const previous = config.sessionEffort;
+      config.sessionEffort = nextEffort;
       try {
         const resolved = config.llm;
         const provider = await modelProviders[resolved.provider]!();
@@ -1071,28 +1062,12 @@ export function ChatApp({
         agent.model = await provider.create(
           await resolveCredentials(resolved.providerOptions),
           await resolveEffectiveLlmOptions(resolved),
+          config.sessionEffort,
         );
         await releaseModelContext(previousModel);
-        // Persist the effort change to the shared config (recomputed against the
-        // base provider so its other reasoning keys stay intact). Skips when the
-        // provider only exists in a project overlay.
-        config.persistToDisk((base) =>
-          base.providers.some((entry) => entry.name === providerName)
-            ? {
-                providers: base.providers.map((entry) =>
-                  entry.name === providerName
-                    ? {
-                        ...entry,
-                        options: withReasoningEffort(entry.options, nextEffort),
-                      }
-                    : entry,
-                ) as typeof base.providers,
-              }
-            : null,
-        );
         bumpSessionChrome();
       } catch (error) {
-        config.update({ providers: previousProviders });
+        config.sessionEffort = previous;
         bumpSessionChrome();
         appendLine({
           id: nowId(),
@@ -1111,23 +1086,9 @@ export function ChatApp({
       if (runningRef.current) {
         return;
       }
-      const active =
-        config.llms.find((entry) => entry.default) ?? config.llms[0];
-      if (!active) {
-        return;
-      }
-      const providerName = active.provider;
-      const providerEntry = config.providers.find(
-        (entry) => entry.name === providerName,
+      await applyReasoningEffort(
+        nextReasoningEffort(config.sessionEffort, direction),
       );
-      if (!providerEntry) {
-        return;
-      }
-      const nextEffort = nextReasoningEffort(
-        readProviderEffort(providerEntry.options),
-        direction,
-      );
-      await applyReasoningEffort(nextEffort, providerName);
     },
     [applyReasoningEffort, config],
   );
@@ -1143,15 +1104,6 @@ export function ChatApp({
             "Wait for the active turn to finish before changing reasoning effort.",
           done: true,
         });
-        return;
-      }
-      const active =
-        config.llms.find((entry) => entry.default) ?? config.llms[0];
-      if (!active) {
-        return;
-      }
-      const providerName = active.provider;
-      if (!config.providers.some((entry) => entry.name === providerName)) {
         return;
       }
       const trimmed = args.trim();
@@ -1172,10 +1124,10 @@ export function ChatApp({
         });
         return;
       }
-      if (parsed.value === currentReasoningEffort(config)) {
+      if (parsed.value === config.sessionEffort) {
         return;
       }
-      await applyReasoningEffort(parsed.value, providerName);
+      await applyReasoningEffort(parsed.value);
     },
     [appendLine, applyReasoningEffort, config],
   );
@@ -2137,7 +2089,7 @@ export function ChatApp({
             config={config}
             running={running}
             currentModel={currentModelLabel(config)}
-            reasoningEffort={currentReasoningEffort(config)}
+            reasoningEffort={config.sessionEffort}
             yoloOn={isYoloEnabled(agent)}
             sessionMode={getModeState(agent).mode}
             elapsedLabel={elapsedLabel}

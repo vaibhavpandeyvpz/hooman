@@ -9,21 +9,20 @@ Runtime provider id: `azure`. Uses the Vercel AI SDK `@ai-sdk/azure` provider to
 
 ## Provider options
 
-| Field                    | Type                     | Notes                                                                              |
-| ------------------------ | ------------------------ | ---------------------------------------------------------------------------------- |
-| `resourceName`           | string                   | Optional. Your Azure OpenAI resource name.                                         |
-| `baseURL`                | string                   | Optional. Override the resource-derived endpoint.                                  |
-| `apiKey`                 | string                   | Optional (or set via environment).                                                 |
-| `headers`                | `Record<string, string>` | Optional. Extra HTTP headers.                                                      |
-| `apiVersion`             | string                   | Optional. Azure OpenAI API version.                                                |
-| `useDeploymentBasedUrls` | boolean                  | Optional. Use `/deployments/<name>` style URLs.                                    |
-| `reasoning`              | object                   | Optional. See [Reasoning](/hooman/guides/configuration/models/#reasoning-options). |
+| Field                    | Type                     | Notes                                             |
+| ------------------------ | ------------------------ | ------------------------------------------------- |
+| `resourceName`           | string                   | Optional. Your Azure OpenAI resource name.        |
+| `baseURL`                | string                   | Optional. Override the resource-derived endpoint. |
+| `apiKey`                 | string                   | Optional (or set via environment).                |
+| `headers`                | `Record<string, string>` | Optional. Extra HTTP headers.                     |
+| `apiVersion`             | string                   | Optional. Azure OpenAI API version.               |
+| `useDeploymentBasedUrls` | boolean                  | Optional. Use `/deployments/<name>` style URLs.   |
 
 **Important:** set the LLM `model` field to your Azure **deployment name**, not the raw OpenAI model id.
 
 ## Reasoning
 
-Reasoning is forwarded to the Azure OpenAI Responses API; only reasoning-capable deployments honor `effort`/`summary`. `display` is not applicable to Azure.
+[Session effort](/hooman/guides/configuration/models/#reasoning-options) starts off. For a compatible deployment, Hooman sends the selected effort and requests automatic summaries.
 
 ## Example configs
 
@@ -47,29 +46,5 @@ Reasoning is forwarded to the Azure OpenAI Responses API; only reasoning-capable
     "model": "my-gpt-4o-deployment"
   },
   "default": true
-}
-```
-
-With reasoning summaries on a reasoning-capable deployment:
-
-```json
-{
-  "name": "Azure Reasoning",
-  "provider": "azure",
-  "options": {
-    "resourceName": "my-resource",
-    "apiKey": "${secret:azure:api-key}",
-    "reasoning": { "effort": "medium", "summary": "detailed" }
-  }
-}
-```
-
-```json
-{
-  "name": "o4-mini (Azure)",
-  "provider": "Azure Reasoning",
-  "options": {
-    "model": "my-o4-mini-deployment"
-  }
 }
 ```

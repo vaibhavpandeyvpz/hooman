@@ -1,6 +1,9 @@
 import { StrandsLlamaCppModel } from "./strands-llama-cpp.js";
-import { REASONING_BUDGET_TOKENS } from "../types.js";
-import type { LlamaCppProviderOptions, LlmOptions } from "../types.js";
+import type {
+  LlamaCppProviderOptions,
+  LlmOptions,
+  ReasoningEffort,
+} from "../types.js";
 
 /**
  * Strands {@link Model} backed by in-process llama.cpp via `node-llama-cpp`.
@@ -10,14 +13,8 @@ import type { LlamaCppProviderOptions, LlmOptions } from "../types.js";
 export function create(
   providerOptions: LlamaCppProviderOptions,
   llmOptions: LlmOptions,
+  effort?: ReasoningEffort,
 ): StrandsLlamaCppModel {
-  // The shared `reasoning` option follows the usual Hooman semantics: its
-  // presence enables thinking (chat wrapper configured to allow thought
-  // segments, effort mapped to a thought-token budget and, on Harmony models,
-  // to the native reasoning-effort level); omitting it disables thinking
-  // (wrappers discourage thoughts, thought budget forced to 0).
-  const reasoning = providerOptions.reasoning;
-  const effort = reasoning?.effort;
   // Model settings take precedence, including zero layers and disabled flash attention.
   const context = llmOptions.context ?? providerOptions.context;
   const gpuLayers = llmOptions.gpuLayers ?? providerOptions.gpuLayers;
@@ -33,12 +30,7 @@ export function create(
     ...(providerOptions.promptCache !== undefined
       ? { promptCache: providerOptions.promptCache }
       : {}),
-    ...(reasoning !== undefined
-      ? {
-          reasoning: { ...(effort !== undefined ? { effort } : {}) },
-          thoughtBudgetTokens: REASONING_BUDGET_TOKENS[effort ?? "medium"],
-        }
-      : {}),
+    effort,
     ...(llmOptions.temperature !== undefined
       ? { temperature: llmOptions.temperature }
       : {}),

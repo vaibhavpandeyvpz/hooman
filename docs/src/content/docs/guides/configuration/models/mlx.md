@@ -35,7 +35,6 @@ Multi-modal Gemma 4 checkpoints accept image input; images attached to the conve
 | `hfToken`     | string                                                   | Optional. Hugging Face access token for gated/private repos. Falls back to the `HF_TOKEN` env var.                                                                                         |
 | `context`     | number                                                   | Optional. Declared context window in tokens (per-LLM `options.context` overrides it). MLX allocates KV state dynamically, so this feeds the context-usage gauge rather than sizing memory. |
 | `promptCache` | `{ minTokens?, maxEntries?, ttl? }` \| `false` \| `null` | Optional. Sizes and gates mlex's internal prompt-cache pool, applied once when the model loads. See below.                                                                                 |
-| `reasoning`   | object                                                   | Optional. See [Reasoning](#reasoning).                                                                                                                                                     |
 
 `promptCache` being `undefined` (the default when omitted), `null`, or `false` disables caching entirely — every turn is a fully cold generate call. An object — even `{}` — enables it, using mlex's own pool defaults (16 entries, 300s TTL, 8-token minimum) for any field left unset:
 
@@ -58,7 +57,7 @@ LLM entries also support `temperature`, `topP`, `maxTokens`, and `context` (cont
 
 ## Reasoning
 
-Providing `reasoning` enables thinking on reasoning-capable models (Qwen3/3.5, Gemma 4, Nemotron): the model thinks naturally and `reasoning.effort` caps thought tokens via the runtime's reasoning-budget enforcement (`minimal`→1024, `low`→2048, `medium`→4096, `high`→8192; default `medium`) — when the budget runs out mid-thought, the runtime force-closes the reasoning span and moves on to the answer rather than truncating the reply. Omit `reasoning` to disable thinking. `summary`/`display` are not used.
+[Session effort](/hooman/guides/configuration/models/#reasoning-options) starts off. Off disables thinking in the template. The minimal, low, medium and high budgets are 1,024, 2,048, 4,096 and 8,192 tokens. When the budget runs out, the runtime closes the thought and continues with the answer.
 
 ## Tool calling
 

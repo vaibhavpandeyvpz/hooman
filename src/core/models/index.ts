@@ -1,5 +1,5 @@
 import type { Model, BaseModelConfig } from "@strands-agents/sdk";
-import type { LlmOptions, ProviderOptions } from "./types.js";
+import type { LlmOptions, ProviderOptions, ReasoningEffort } from "./types.js";
 import { StrandsLlamaCppModel } from "./llama-cpp/strands-llama-cpp.js";
 
 export async function releaseModelContext(model: Model): Promise<void> {
@@ -20,6 +20,7 @@ export type ModelProvider = {
   create(
     providerOptions: ProviderOptions,
     llmOptions: LlmOptions,
+    effort?: ReasoningEffort,
   ): Model<BaseModelConfig> | Promise<Model<BaseModelConfig>>;
 };
 

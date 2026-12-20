@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { join, resolve } from "node:path";
+import { PROVIDER_FIELD_DEFINITIONS } from "../src/vscode/src/shared/settings.js";
 import { scopeForPath } from "../src/vscode/src/settings-paths.js";
+
+test("VS Code provider settings exclude session effort and reasoning controls", () => {
+  for (const fields of Object.values(PROVIDER_FIELD_DEFINITIONS)) {
+    for (const field of fields)
+      assert.doesNotMatch(field.kind, /reasoning|effort/i);
+  }
+});
 
 test("VS Code distinguishes global settings from projects with similar paths", (t) => {
   const previous = process.env.HOOMAN_HOME;

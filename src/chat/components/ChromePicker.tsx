@@ -4,7 +4,6 @@ import type { Config } from "../../core/config.js";
 import { MODE_DEFINITIONS, type SessionMode } from "../../core/modes/index.js";
 import type { ShellJobInfo } from "../../core/shell/index.js";
 import {
-  currentReasoningEffort,
   REASONING_EFFORT_LEVELS,
   REASONING_EFFORT_OFF,
 } from "../../core/utils/reasoning-effort.js";
@@ -122,13 +121,13 @@ export function ChromePicker({
   }
 
   if (picker === "effort") {
-    const active = currentReasoningEffort(config);
+    const active = config.sessionEffort;
     return (
       <SelectPicker
-        title="Reasoning effort"
+        title="Reasoning effort for this session"
         items={[
           {
-            label: `${REASONING_EFFORT_OFF} • no reasoning${
+            label: `${REASONING_EFFORT_OFF} • disable optional reasoning${
               active === undefined ? " • current" : ""
             }`,
             value: REASONING_EFFORT_OFF,

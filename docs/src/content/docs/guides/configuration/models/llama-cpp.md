@@ -15,7 +15,6 @@ Runtime provider id: `llama-cpp`. Runs GGUF models in-process via [node-llama-cp
 | `gpu`         | string or `false` | Optional. `"auto"` (the default when unset), `"metal"`, `"cuda"`, `"vulkan"`, or `false` for CPU-only inference.                                                                                              |
 | `context`     | number            | Optional. Context size in tokens. A per-LLM `options.context` overrides it; when both are absent, node-llama-cpp adapts it to the model's training context and available memory.                              |
 | `promptCache` | boolean           | Optional, default `true`. Reuse KV state evaluated by previous turns (prompt caching), so continuing a conversation only prefills the new tokens. Set `false` to re-prefill the full conversation every turn. |
-| `reasoning`   | object            | Optional. See [Reasoning](/hooman/guides/configuration/models/#reasoning-options).                                                                                                                            |
 
 ## Local runtime settings
 
@@ -90,7 +89,7 @@ An optional `hf:` prefix is accepted and stripped.
 
 ## Reasoning
 
-Providing `reasoning` enables thinking on reasoning-capable GGUFs: the chat template is configured to allow thought segments (Qwen3 thinking mode, Gemma 4 reasoning turns, gpt-oss/Harmony native reasoning-effort levels), and `reasoning.effort` caps thought tokens via node-llama-cpp's thought budget (`minimal`→1024, `low`→2048, `medium`→4096, `high`→8192; default `medium`). Omit `reasoning` to disable thinking — templates are told to discourage thoughts and the thought budget is forced to `0`, which also reins in models that always think (e.g. DeepSeek-R1 distills). `summary`/`display` are not used.
+[Session effort](/hooman/guides/configuration/models/#reasoning-options) starts off. Off sets the thought budget to zero. The minimal, low, medium and high levels allow 1,024, 2,048, 4,096 and 8,192 thought tokens respectively. Titles always use a zero budget.
 
 ## Example configs
 

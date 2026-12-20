@@ -30,9 +30,6 @@ export type SearchProvider =
   | "serper"
   | "tavily";
 
-export type ReasoningEffort = "minimal" | "low" | "medium" | "high";
-export type ReasoningSummary = "auto" | "concise" | "detailed" | "none";
-export type ReasoningDisplay = "summarized" | "omitted";
 export type GlobalReasoningDisplay = "collapsed" | "full";
 export type OpenAIApi = "chat" | "responses";
 export type McpTransportType = "stdio" | "streamable-http" | "sse";
@@ -52,9 +49,6 @@ export type TypedFieldKind =
   | "stringRecord"
   | "optionalBoolean"
   | "openaiApi"
-  | "reasoningEffort"
-  | "reasoningSummary"
-  | "reasoningDisplay"
   | "promptCache";
 
 export interface TypedFieldDefinition {
@@ -343,18 +337,6 @@ export const PROVIDER_FIELD_DEFINITIONS: Record<
       kind: "stringRecord",
       placeholder: '{"x-my-header":"value"}',
     },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
-    },
-    {
-      key: "reasoningDisplay",
-      label: "Reasoning display",
-      kind: "reasoningDisplay",
-      placeholder: "summarized",
-    },
   ],
   azure: [
     {
@@ -393,18 +375,6 @@ export const PROVIDER_FIELD_DEFINITIONS: Record<
       label: "Deployment-based URLs",
       kind: "optionalBoolean",
       placeholder: "false",
-    },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
-    },
-    {
-      key: "reasoningSummary",
-      label: "Reasoning summary",
-      kind: "reasoningSummary",
-      placeholder: "auto",
     },
   ],
   bedrock: [
@@ -446,18 +416,6 @@ export const PROVIDER_FIELD_DEFINITIONS: Record<
       placeholder: "...",
       sensitive: true,
     },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
-    },
-    {
-      key: "reasoningDisplay",
-      label: "Reasoning display",
-      kind: "reasoningDisplay",
-      placeholder: "summarized",
-    },
   ],
   google: [
     ...googleFields,
@@ -467,12 +425,6 @@ export const PROVIDER_FIELD_DEFINITIONS: Record<
       kind: "string",
       placeholder: "...",
       sensitive: true,
-    },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
     },
   ],
   groq: [
@@ -494,12 +446,6 @@ export const PROVIDER_FIELD_DEFINITIONS: Record<
       label: "Headers",
       kind: "stringRecord",
       placeholder: '{"x-my-header":"value"}',
-    },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
     },
   ],
   "llama-cpp": [
@@ -534,12 +480,6 @@ export const PROVIDER_FIELD_DEFINITIONS: Record<
       kind: "optionalBoolean",
       placeholder: "true",
     },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
-    },
   ],
   minimax: [
     {
@@ -554,18 +494,6 @@ export const PROVIDER_FIELD_DEFINITIONS: Record<
       label: "Headers",
       kind: "stringRecord",
       placeholder: '{"x-my-header":"value"}',
-    },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
-    },
-    {
-      key: "reasoningDisplay",
-      label: "Reasoning display",
-      kind: "reasoningDisplay",
-      placeholder: "summarized",
     },
   ],
   mlx: [
@@ -586,12 +514,6 @@ export const PROVIDER_FIELD_DEFINITIONS: Record<
       key: "promptCache",
       label: "Prompt cache",
       kind: "promptCache",
-    },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
     },
   ],
   moonshot: [
@@ -614,12 +536,6 @@ export const PROVIDER_FIELD_DEFINITIONS: Record<
       kind: "stringRecord",
       placeholder: '{"x-my-header":"value"}',
     },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
-    },
   ],
   ollama: [
     {
@@ -627,12 +543,6 @@ export const PROVIDER_FIELD_DEFINITIONS: Record<
       label: "Base URL",
       kind: "string",
       placeholder: "http://127.0.0.1:11434",
-    },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
     },
   ],
   openai: [
@@ -661,18 +571,6 @@ export const PROVIDER_FIELD_DEFINITIONS: Record<
       kind: "openaiApi",
       placeholder: "responses",
     },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
-    },
-    {
-      key: "reasoningSummary",
-      label: "Reasoning summary",
-      kind: "reasoningSummary",
-      placeholder: "auto",
-    },
   ],
   openrouter: [
     {
@@ -694,12 +592,6 @@ export const PROVIDER_FIELD_DEFINITIONS: Record<
       kind: "stringRecord",
       placeholder: '{"HTTP-Referer":"https://example.com","X-Title":"Hooman"}',
     },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
-    },
   ],
   xai: [
     {
@@ -720,12 +612,6 @@ export const PROVIDER_FIELD_DEFINITIONS: Record<
       label: "Headers",
       kind: "stringRecord",
       placeholder: '{"x-my-header":"value"}',
-    },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "high",
     },
   ],
 };

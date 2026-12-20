@@ -9,16 +9,15 @@ Runtime provider id: `minimax`. Served through the AI SDK Anthropic adapter (`@a
 
 ## Provider options
 
-| Field       | Type                     | Notes                                                                                                                                                      |
-| ----------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apiKey`    | string                   | Required (or set via environment).                                                                                                                         |
-| `baseURL`   | string                   | Optional. Defaults to the Anthropic-compatible endpoint `https://api.minimax.io/anthropic/v1`; override to reach MiniMax through a gateway (e.g. LiteLLM). |
-| `headers`   | `Record<string, string>` | Optional. Extra HTTP headers.                                                                                                                              |
-| `reasoning` | object                   | Optional. See [Reasoning](/hooman/guides/configuration/models/#reasoning-options).                                                                         |
+| Field     | Type                     | Notes                                                                                                                                                      |
+| --------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apiKey`  | string                   | Required (or set via environment).                                                                                                                         |
+| `baseURL` | string                   | Optional. Defaults to the Anthropic-compatible endpoint `https://api.minimax.io/anthropic/v1`; override to reach MiniMax through a gateway (e.g. LiteLLM). |
+| `headers` | `Record<string, string>` | Optional. Extra HTTP headers.                                                                                                                              |
 
 ## Reasoning
 
-Providing `reasoning` enables MiniMax's adaptive thinking (`thinking: { type: "adaptive" }` with `output_config.effort`); omit `reasoning` to leave thinking at the model default. `effort` defaults to `medium` (`minimal` maps to `low`); `display` is forwarded when set (MiniMax accepts `display`, unlike the native Anthropic API).
+[Session effort](/hooman/guides/configuration/models/#reasoning-options) starts off. When enabled, Hooman requests adaptive thinking on supported models. Minimal maps to low.
 
 ## Example configs
 
@@ -45,7 +44,7 @@ Providing `reasoning` enables MiniMax's adaptive thinking (`thinking: { type: "a
 }
 ```
 
-Through a LiteLLM gateway, with reasoning display:
+Through a LiteLLM gateway
 
 ```json
 {
@@ -53,15 +52,14 @@ Through a LiteLLM gateway, with reasoning display:
   "provider": "minimax",
   "options": {
     "apiKey": "${secret:minimax:api-key}",
-    "baseURL": "https://litellm.internal/anthropic",
-    "reasoning": { "effort": "high", "display": "summarized" }
+    "baseURL": "https://litellm.internal/anthropic"
   }
 }
 ```
 
 ```json
 {
-  "name": "MiniMax M3 (thinking)",
+  "name": "MiniMax M3 via LiteLLM",
   "provider": "MiniMax via LiteLLM",
   "options": {
     "model": "MiniMax-M3"

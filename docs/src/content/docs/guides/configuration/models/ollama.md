@@ -7,16 +7,15 @@ Runtime provider id: `ollama`. Talks to a local (or remote) Ollama instance — 
 
 ## Provider options
 
-| Field       | Type   | Notes                                                                              |
-| ----------- | ------ | ---------------------------------------------------------------------------------- |
-| `baseURL`   | string | Optional. Defaults to the local Ollama instance.                                   |
-| `reasoning` | object | Optional. See [Reasoning](/hooman/guides/configuration/models/#reasoning-options). |
+| Field     | Type   | Notes                                            |
+| --------- | ------ | ------------------------------------------------ |
+| `baseURL` | string | Optional. Defaults to the local Ollama instance. |
 
 Normalized `temperature` on the LLM entry is mapped into Ollama's `options.temperature`.
 
 ## Reasoning
 
-Setting `reasoning.effort` enables Ollama thinking, mapped to the `think` level (`minimal`/`low` -> `"low"`, `medium` -> `"medium"`, `high` -> `"high"`); omit to leave thinking off. `summary`/`display` are not used by Ollama.
+[Session effort](/hooman/guides/configuration/models/#reasoning-options) starts off. Off sends `think: false`. Minimal and low map to `low`, while medium and high use the corresponding Ollama level.
 
 ## Example configs
 
@@ -41,22 +40,21 @@ Local instance with the default Ollama endpoint:
 }
 ```
 
-Remote instance, with thinking enabled on a reasoning-capable local model:
+Remote Ollama instance
 
 ```json
 {
   "name": "Ollama Remote",
   "provider": "ollama",
   "options": {
-    "baseURL": "http://ollama.internal:11434",
-    "reasoning": { "effort": "medium" }
+    "baseURL": "http://ollama.internal:11434"
   }
 }
 ```
 
 ```json
 {
-  "name": "Qwen3 (thinking)",
+  "name": "Qwen3",
   "provider": "Ollama Remote",
   "options": {
     "model": "qwen3:32b",

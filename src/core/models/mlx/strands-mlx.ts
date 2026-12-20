@@ -27,7 +27,11 @@ import type {
 } from "mlex.js";
 import { resolveModelDir } from "./resolve-model.js";
 import { mlxUnsupportedReason } from "./support.js";
-import type { MlxPromptCacheConfig } from "../types.js";
+import {
+  REASONING_BUDGET_TOKENS,
+  type ReasoningEffort,
+  type MlxPromptCacheConfig,
+} from "../types.js";
 
 export interface MlxModelConfig extends BaseModelConfig {
   /**
@@ -46,15 +50,8 @@ export interface MlxModelConfig extends BaseModelConfig {
    * enables it, with its fields overriding mlex's own pool-sizing defaults.
    */
   promptCache?: MlxPromptCacheConfig | false;
-  /**
-   * Thinking controls. Presence enables reasoning (`enableThinking: true` on
-   * the chat template) with `effort` capping the reasoning span via
-   * `reasoningBudgetTokens`. Absence disables it: the template renders with
-   * thinking off and reasoning content is dropped.
-   */
-  reasoning?: { effort?: "minimal" | "low" | "medium" | "high" };
-  /** Cap on reasoning-span tokens while thinking is enabled. */
-  thoughtBudgetTokens?: number;
+  /** Runtime selection for this session. Omission disables thinking. */
+  effort?: ReasoningEffort;
 }
 
 /**
@@ -322,7 +319,7 @@ export class StrandsMlxModel extends Model<MlxModelConfig> {
   private buildGenerateOptions(
     toolSpecs: ToolSpec[] | undefined,
   ): JsGenerateOptions {
-    const reasoningEnabled = this.config.reasoning !== undefined;
+    const { effort } = this.config;
     const tools = strandsToolsToDefinitions(toolSpecs);
     return {
       maxTokens: this.config.maxTokens ?? DEFAULT_MAX_TOKENS,
@@ -335,12 +332,9 @@ export class StrandsMlxModel extends Model<MlxModelConfig> {
       this.config.promptCache === false
         ? { promptCache: false }
         : {}),
-      // Presence of `reasoning` opts into thinking with a token budget;
-      // absence pins it off (the template default for every supported
-      // family, made explicit).
-      enableThinking: reasoningEnabled,
-      ...(reasoningEnabled && this.config.thoughtBudgetTokens !== undefined
-        ? { reasoningBudgetTokens: this.config.thoughtBudgetTokens }
+      enableThinking: effort !== undefined,
+      ...(effort
+        ? { reasoningBudgetTokens: REASONING_BUDGET_TOKENS[effort] }
         : {}),
     };
   }

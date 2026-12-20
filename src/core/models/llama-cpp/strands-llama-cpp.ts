@@ -34,7 +34,11 @@ import type {
 import { jsonSchemaToGbnf, pruneOptionalNulls } from "./gbnf-schema.js";
 import { resolveModelFile } from "./resolve-model.js";
 import { addWindowsCudaRuntime } from "./windows-cuda.js";
-import type { LlamaCppRuntimeOptions } from "../types.js";
+import {
+  REASONING_BUDGET_TOKENS,
+  type ReasoningEffort,
+  type LlamaCppRuntimeOptions,
+} from "../types.js";
 import { markTotalInclusiveInputUsage } from "../../utils/usage.js";
 
 export interface LlamaCppModelConfig
@@ -56,16 +60,8 @@ export interface LlamaCppModelConfig
    * generation, re-prefilling the full conversation from scratch.
    */
   promptCache?: boolean;
-  /**
-   * Thinking controls. Presence enables reasoning: the resolved chat wrapper is
-   * configured to allow thought segments (Qwen `thoughts: "auto"`, Gemma 4
-   * `reasoning: true`, Harmony `reasoningEffort` mapped from `effort`). Absence
-   * disables it: wrappers are told to discourage thoughts and the thought-token
-   * budget is forced to `0` so stray thought segments are closed immediately.
-   */
-  reasoning?: { effort?: "minimal" | "low" | "medium" | "high" };
-  /** Cap on thought-segment tokens while reasoning is enabled. */
-  thoughtBudgetTokens?: number;
+  /** Runtime selection for this session. Omission disables thinking. */
+  effort?: ReasoningEffort;
 }
 
 /**
@@ -270,7 +266,7 @@ export class StrandsLlamaCppModel extends Model<LlamaCppModelConfig> {
         c.gpuLayers,
         c.flashAttention,
         c.context,
-        c.reasoning ?? null,
+        c.effort ?? null,
       ]);
     const before = chatKey(this.config);
     this.config = { ...this.config, ...modelConfig };
@@ -399,9 +395,9 @@ export class StrandsLlamaCppModel extends Model<LlamaCppModelConfig> {
     );
     // Reasoning on/off lives in the chat template, so resolve the wrapper
     // explicitly (same auto-detection LlamaChat would do) with per-wrapper
-    // thinking settings derived from the shared `reasoning` option.
-    const reasoningEnabled = config.reasoning !== undefined;
-    const effort = config.reasoning?.effort;
+    // thinking settings derived from the session effort.
+    const { effort } = config;
+    const reasoningEnabled = effort !== undefined;
     const harmonyEffort =
       effort === "high" || effort === "medium" ? effort : "low";
     const chatWrapper = resolveChatWrapper(model, {
@@ -554,8 +550,9 @@ export class StrandsLlamaCppModel extends Model<LlamaCppModelConfig> {
     // Budget 0 closes any thought segment as soon as it opens, covering models
     // whose template ignores the wrapper's discourage setting (e.g. DeepSeek
     // R1 distills that always think).
-    const thoughtBudget =
-      this.config.reasoning === undefined ? 0 : this.config.thoughtBudgetTokens;
+    const thoughtBudget = this.config.effort
+      ? REASONING_BUDGET_TOKENS[this.config.effort]
+      : 0;
 
     let done = false;
     let failure: unknown;
@@ -569,9 +566,7 @@ export class StrandsLlamaCppModel extends Model<LlamaCppModelConfig> {
           ? { temperature: this.config.temperature }
           : {}),
         ...(this.config.topP !== undefined ? { topP: this.config.topP } : {}),
-        ...(thoughtBudget !== undefined
-          ? { budgets: { thoughtTokens: thoughtBudget } }
-          : {}),
+        budgets: { thoughtTokens: thoughtBudget },
         onResponseChunk: (chunk) => {
           if (chunk.type === "segment") {
             if (chunk.segmentType !== "thought" || chunk.text.length === 0) {

@@ -2,12 +2,17 @@ import { createXai, xai } from "@ai-sdk/xai";
 import { VercelModel } from "@strands-agents/sdk/models/vercel";
 import type { XaiProviderSettings } from "@ai-sdk/xai";
 import type { VercelModelConfig } from "@strands-agents/sdk/models/vercel";
-import type { LlmOptions, XaiProviderOptions } from "./types.js";
+import type {
+  LlmOptions,
+  XaiProviderOptions,
+  ReasoningEffort,
+} from "./types.js";
 import { markTotalInclusiveInputUsage } from "../utils/usage.js";
 
 export function create(
   providerOptions: XaiProviderOptions,
   llmOptions: LlmOptions,
+  effort?: ReasoningEffort,
 ): VercelModel {
   const settings = Object.fromEntries(
     Object.entries({
@@ -17,12 +22,12 @@ export function create(
     }).filter((entry) => entry[1] !== undefined),
   ) as XaiProviderSettings;
   const provider = Object.keys(settings).length > 0 ? createXai(settings) : xai;
-  // xAI's chat surface only accepts `reasoning_effort` of `low`/`high`
-  // (via `providerOptions.xai`), so `minimal`/`low` -> `low`, `medium`/`high` ->
-  // `high`. Only reasoning models (e.g. grok-3-mini) honor it.
-  const effort = providerOptions.reasoning?.effort;
-  const reasoningEffort =
-    effort === undefined
+  // Grok 3 Mini has two levels. Grok 4.3 also accepts none and medium.
+  const reasoningEffort = /grok-4\.3/i.test(llmOptions.model)
+    ? effort === "minimal"
+      ? "low"
+      : (effort ?? "none")
+    : !effort
       ? undefined
       : effort === "minimal" || effort === "low"
         ? "low"

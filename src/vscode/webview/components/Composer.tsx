@@ -481,6 +481,7 @@ export default function Composer() {
                         return {
                           value: item.value,
                           label: item.name,
+                          description: item.description ?? undefined,
                           icon: (
                             <EffortGauge
                               bars={meta.bars}

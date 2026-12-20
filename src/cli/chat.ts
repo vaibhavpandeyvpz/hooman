@@ -101,6 +101,7 @@ export function registerChat(program: Command) {
             continue;
           }
           if (result.nextAction === "new") {
+            config.sessionEffort = undefined;
             currentSessionId = crypto.randomUUID();
             currentPrompt = undefined;
             currentYolo = isYoloEnabled(agent);
@@ -108,6 +109,7 @@ export function registerChat(program: Command) {
             continue;
           }
           if (result.nextAction === "resume" && result.resumeSessionId) {
+            config.sessionEffort = undefined;
             currentSessionId = result.resumeSessionId;
             currentPrompt = undefined;
             currentYolo = isYoloEnabled(agent);

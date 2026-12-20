@@ -5,6 +5,7 @@ import {
   type Model,
 } from "@strands-agents/sdk";
 import { StrandsLlamaCppModel } from "../models/llama-cpp/strands-llama-cpp.js";
+import type { TitleModelFactory } from "./title-model.js";
 
 export const MAX_SESSION_TITLE_LEN = 80;
 const MAX_INPUT_CHARS = 2_000;
@@ -42,7 +43,7 @@ Examples:
 export async function generateSessionTitle(
   model: Model<BaseModelConfig>,
   promptText: string,
-  options: { timeoutMs?: number; createTitleModel?: () => Promise<Model> } = {},
+  options: { timeoutMs?: number; createTitleModel?: TitleModelFactory } = {},
 ): Promise<string | null> {
   const trimmed = promptText.trim();
   if (!trimmed) {
@@ -61,8 +62,10 @@ export async function generateSessionTitle(
         await model.generateTitle(TITLE_SYSTEM_PROMPT, prompt, timeoutMs),
       );
     }
+    // Never fall back to streaming on the reasoning-enabled chat model.
+    if (!options.createTitleModel) return null;
     const raw = await withTimeout(
-      streamTitle(options.createTitleModel?.() ?? model, prompt),
+      streamTitle(options.createTitleModel, prompt),
       timeoutMs,
     );
     return raw === null ? null : cleanTitle(raw);
@@ -72,16 +75,17 @@ export async function generateSessionTitle(
 }
 
 async function streamTitle(
-  model: Model<BaseModelConfig> | Promise<Model>,
+  createModel: TitleModelFactory,
   prompt: string,
 ): Promise<string> {
+  const model = await createModel();
   const messages = [
     new Message({
       role: "user",
       content: [new TextBlock(prompt)],
     }),
   ];
-  const generator = (await model).streamAggregated(messages, {
+  const generator = model.streamAggregated(messages, {
     systemPrompt: TITLE_SYSTEM_PROMPT,
   });
   while (true) {

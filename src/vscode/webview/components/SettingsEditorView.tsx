@@ -278,7 +278,7 @@ function ConfigModeView(props: {
                 }
               />
             </Field>
-            <Field label="Reasoning display">
+            <Field label="Thought display (CLI only)">
               <select
                 class={inputClass}
                 value={cfg().reasoning}

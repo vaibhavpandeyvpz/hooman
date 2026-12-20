@@ -1,6 +1,6 @@
 ---
 name: hooman-config
-description: Read and update Hooman's own ~/.hooman/config.json and instructions.md. Use when the user asks about Hooman's config, custom instructions, agent name, model providers, LLMs/models, voice settings, microphone input, speech recognition, transcription models, voice decisions, text to speech (TTS), ElevenLabs, voice selection, speech speed, speech transport, realtime synthesis, streaming playback, Sherpa-ONNX, API keys, reasoning options, global reasoning display, web search settings, tool or prompt toggles, compaction, `hooman daemon` session/mcproxy limits, or first-run setup (`hooman setup`). Not for MCP servers (use hooman-mcp), channel integrations (hooman-channels), or installed skills (hooman-skills).
+description: Read and update Hooman's own ~/.hooman/config.json and instructions.md. Use when the user asks about Hooman's config, custom instructions, agent name, model providers, LLMs/models, voice settings, microphone input, speech recognition, transcription models, voice decisions, text to speech (TTS), ElevenLabs, voice selection, speech speed, speech transport, realtime synthesis, streaming playback, Sherpa-ONNX, API keys, session reasoning effort, CLI thought display, web search settings, tool or prompt toggles, compaction, `hooman daemon` session/mcproxy limits, or first-run setup (`hooman setup`). Not for MCP servers (use hooman-mcp), channel integrations (hooman-channels), or installed skills (hooman-skills).
 ---
 
 # Hooman Config
@@ -20,7 +20,7 @@ Prefer `${secret:service:name}` in credential fields. Type the reference directl
 
 Read these files (next to this SKILL.md) only when the task needs the details they cover:
 
-- `providers.md` — full `providers`/`llms` shapes, all supported provider ids, per-provider option and `reasoning` details, and worked examples. Read it before adding or changing any provider or LLM entry.
+- `providers.md` — full `providers`/`llms` shapes, all supported provider ids, provider options and session effort, and worked examples. Read it before adding or changing any provider or LLM entry.
 - Read [voice.md](voice.md) before changing voice input, speech providers, transport selection, local model downloads, voice decisions, text to speech, readback or window and screen sharing.
 - `search.md` — the `search` section shape, supported search providers, and per-provider notes. Read it before enabling or changing web search.
 
@@ -145,7 +145,7 @@ A minimal config needs `name`, `providers` and `llms`. Voice and transcription d
 - `tools`: optional tool toggles and tool-specific settings.
 - `compaction`: optional context compaction settings. `ratio` must be `0..1`; `keep` must be a non-negative integer.
 - `daemon`: optional `hooman daemon` settings — `sessions.max` (default `10`, positive integer bound on concurrently active ACP sessions), `sessions.timeout` (default `300000` ms idle-close delay before an inactive ACP session closes; `0` disables ordinary idle close), and `mcproxy.port` (fixed port for the daemon's local MCP tool proxy; omitted/absent means an ephemeral port).
-- top-level `reasoning`: optional global reasoning display setting. Supported values are `"collapsed"` and `"full"`.
+- top-level `reasoning`: optional CLI thought display setting. Supported values are `"collapsed"` and `"full"`.
 
 ## Prompts
 
@@ -185,7 +185,7 @@ MCP servers and installed skills are not controlled by these toggles; do not ins
 - `collapsed`: default; show reasoning in collapsed form when available.
 - `full`: show the full reasoning stream inline when available.
 
-This top-level setting controls **display in the UI**. It is separate from provider-level `options.reasoning`, which controls **whether/how a model thinks**.
+This setting only changes CLI thought display. Never save effort in a provider, model or conversation. Effort starts off. Use `/effort` in chat, `--effort` at launch or the Reasoning Effort selector in VS Code or ACP for the current session. Title generation is independent of chat effort.
 
 ## Compaction
 

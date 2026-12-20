@@ -67,12 +67,12 @@ A minimal valid `config.json` needs `name`, `providers`, and a non-empty `llms` 
 | Section                                                  | Covers                                                                                                                                                                                               |
 | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [Voice chat](/hooman/guides/voice/#global-configuration) | `transcriptions` selects recognition. `voice.decision` enables routing. `voice.tts` selects synthesis and [speech transport](/hooman/guides/voice/#speech-transport). All are global only.           |
-| [Models](/hooman/guides/configuration/models/)           | `providers` / `llms` — credentials, model options, reasoning, and metadata overrides for cost/context tracking.                                                                                      |
+| [Models](/hooman/guides/configuration/models/)           | `providers` / `llms` — credentials, model options, and metadata overrides for cost/context tracking.                                                                                                 |
 | [Search](/hooman/guides/configuration/search/)           | `search` — enabling `web_search` and picking/configuring a provider.                                                                                                                                 |
 | [Prompts](/hooman/guides/configuration/prompts/)         | `prompts` — toggling bundled harness prompt sections.                                                                                                                                                |
 | [Tools](/hooman/guides/configuration/tools/)             | `tools` — enabling/disabling built-in tools.                                                                                                                                                         |
 | [Compaction](/hooman/guides/configuration/compaction/)   | `compaction` — context-compaction tuning.                                                                                                                                                            |
-| [`reasoning`](#global-reasoning-display)                 | global reasoning display in the CLI/chat UI (`collapsed` or `full`).                                                                                                                                 |
+| [`reasoning`](#global-reasoning-display)                 | thought display in the CLI (`collapsed` or `full`).                                                                                                                                                  |
 | [`daemon`](/hooman/guides/mcp/channels/)                 | `daemon` — `sessions.max` (default `10`) and `sessions.timeout` (default `300000` ms) for the ACP session pool, plus `mcproxy.port` (default: ephemeral) for `hooman daemon`'s local MCP tool proxy. |
 | [Instructions](#instructions)                            | `instructions.md` — free-form custom instructions, outside `config.json`.                                                                                                                            |
 
@@ -82,7 +82,7 @@ Tool approvals are session-scoped and are **not** persisted in `config.json` —
 
 | Path               | Purpose                                                                                                                                                       |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `config.json`      | App name, reusable provider configs, model configs, search/prompt/tool flags, compaction, and global reasoning display.                                       |
+| `config.json`      | App name, reusable provider configs, model configs, search/prompt/tool flags, compaction, and CLI thought display.                                            |
 | `instructions.md`  | System instructions used to build the agent prompt.                                                                                                           |
 | `mcp.json`         | MCP server definitions.                                                                                                                                       |
 | `mcp-oauth.json`   | Stored OAuth credentials for remote MCP servers.                                                                                                              |
@@ -107,7 +107,7 @@ Hooman enables the Strands `ContextOffloader` by default with file-backed storag
 
 ## Global reasoning display
 
-Top-level `reasoning` controls how model thinking is displayed in the chat UI when a provider returns reasoning content.
+Top-level `reasoning` controls how model thinking is displayed in the CLI when a provider returns reasoning content.
 
 | Value       | Default     | Meaning                                                |
 | ----------- | ----------- | ------------------------------------------------------ |
@@ -122,10 +122,7 @@ Example:
 }
 ```
 
-This is separate from provider-level `options.reasoning` on model providers:
-
-- top-level `reasoning` controls **display in the UI**
-- provider-level `options.reasoning` controls **whether/how the model thinks**
+[Reasoning effort](/hooman/guides/configuration/models/#reasoning-options) starts off and only applies to the current session. Provider and model options do not accept a reasoning setting.
 
 ## Instructions
 

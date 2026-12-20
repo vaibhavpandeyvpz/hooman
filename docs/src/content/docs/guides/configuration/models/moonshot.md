@@ -9,16 +9,15 @@ Runtime provider id: `moonshot`. Served through the reasoning-aware openai-compa
 
 ## Provider options
 
-| Field       | Type                     | Notes                                                                              |
-| ----------- | ------------------------ | ---------------------------------------------------------------------------------- |
-| `apiKey`    | string                   | Required (or set via environment).                                                 |
-| `baseURL`   | string                   | Optional. Defaults to `https://api.moonshot.ai/v1` when omitted.                   |
-| `headers`   | `Record<string, string>` | Optional. Extra HTTP headers.                                                      |
-| `reasoning` | object                   | Optional. See [Reasoning](/hooman/guides/configuration/models/#reasoning-options). |
+| Field     | Type                     | Notes                                                            |
+| --------- | ------------------------ | ---------------------------------------------------------------- |
+| `apiKey`  | string                   | Required (or set via environment).                               |
+| `baseURL` | string                   | Optional. Defaults to `https://api.moonshot.ai/v1` when omitted. |
+| `headers` | `Record<string, string>` | Optional. Extra HTTP headers.                                    |
 
 ## Reasoning
 
-Setting `reasoning.effort` enables Kimi thinking (`thinking: { type: "enabled" }`); omit to leave thinking off. `summary`/`display` are not used by Moonshot.
+[Session effort](/hooman/guides/configuration/models/#reasoning-options) starts off. Any enabled level requests thinking on compatible Kimi models. Some models always reason.
 
 ## Example configs
 
@@ -43,7 +42,7 @@ Setting `reasoning.effort` enables Kimi thinking (`thinking: { type: "enabled" }
 }
 ```
 
-Through an OpenAI-compatible proxy (e.g. LiteLLM), with thinking enabled:
+Through an OpenAI-compatible proxy such as LiteLLM
 
 ```json
 {
@@ -51,15 +50,14 @@ Through an OpenAI-compatible proxy (e.g. LiteLLM), with thinking enabled:
   "provider": "moonshot",
   "options": {
     "apiKey": "${secret:moonshot:api-key}",
-    "baseURL": "https://litellm.internal/v1",
-    "reasoning": { "effort": "high" }
+    "baseURL": "https://litellm.internal/v1"
   }
 }
 ```
 
 ```json
 {
-  "name": "Kimi K2 (thinking)",
+  "name": "Kimi K2 Thinking",
   "provider": "Kimi via Proxy",
   "options": {
     "model": "kimi-k2-thinking"

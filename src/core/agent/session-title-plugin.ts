@@ -4,10 +4,10 @@ import {
   HookOrder,
   MessageAddedEvent,
   type LocalAgent,
-  type Model,
   type Plugin,
 } from "@strands-agents/sdk";
 import { generateSessionTitle } from "../sessions/generate-title.js";
+import type { TitleModelFactory } from "../sessions/title-model.js";
 import { StrandsLlamaCppModel } from "../models/llama-cpp/strands-llama-cpp.js";
 import { getSessionTitle, setSessionTitle } from "../state/session-title.js";
 
@@ -38,7 +38,7 @@ export type SessionTitleCallback = (title: string) => void | Promise<void>;
 export function createSessionTitlePlugin(
   options: {
     onTitle?: SessionTitleCallback;
-    createTitleModel?: () => Promise<Model>;
+    createTitleModel?: TitleModelFactory;
     timeoutMs?: number;
   } = {},
 ): Plugin {

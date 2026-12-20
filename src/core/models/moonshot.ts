@@ -4,7 +4,11 @@ import type { MoonshotAIProviderSettings } from "@ai-sdk/moonshotai";
 import type { VercelModelConfig } from "@strands-agents/sdk/models/vercel";
 import { Message } from "@strands-agents/sdk";
 import type { ContentBlock, StreamOptions } from "@strands-agents/sdk";
-import type { LlmOptions, MoonshotProviderOptions } from "./types.js";
+import type {
+  LlmOptions,
+  MoonshotProviderOptions,
+  ReasoningEffort,
+} from "./types.js";
 import { markTotalInclusiveInputUsage } from "../utils/usage.js";
 
 const DEFAULT_BASE_URL = "https://api.moonshot.ai/v1";
@@ -12,6 +16,7 @@ const DEFAULT_BASE_URL = "https://api.moonshot.ai/v1";
 export function create(
   providerOptions: MoonshotProviderOptions,
   llmOptions: LlmOptions,
+  effort?: ReasoningEffort,
 ): VercelModel {
   const settings = Object.fromEntries(
     Object.entries({
@@ -32,9 +37,13 @@ export function create(
     ...(llmOptions.maxTokens !== undefined
       ? { maxTokens: llmOptions.maxTokens }
       : {}),
-    ...(providerOptions.reasoning?.effort
+    ...(effort
       ? { providerOptions: { moonshotai: { thinking: { type: "enabled" } } } }
-      : {}),
+      : /kimi-k2\.[56]/i.test(llmOptions.model)
+        ? {
+            providerOptions: { moonshotai: { thinking: { type: "disabled" } } },
+          }
+        : {}),
   };
   const model = new MoonshotModel({
     provider: provider(llmOptions.model),

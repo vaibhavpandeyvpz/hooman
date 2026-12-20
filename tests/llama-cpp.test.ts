@@ -58,10 +58,14 @@ test("llama.cpp model options override provider defaults, including zero and fal
     context: 32768,
   });
   const config = create(provider, options).getConfig();
+  assert.equal(config.effort, undefined);
   assert.equal(config.gpuLayers, 0);
   assert.equal(config.flashAttention, false);
   assert.equal(config.context, 32768);
   assert.throws(() => LlamaCppProviderOptionsSchema.parse({ gpuLayers: -1 }));
+  assert.throws(() =>
+    LlamaCppProviderOptionsSchema.parse({ contextSize: 8192 }),
+  );
   assert.throws(() =>
     LlmOptionsSchema.parse({ ...options, flashAttention: "on" }),
   );
@@ -85,8 +89,9 @@ test("llama.cpp reuses the allocated window and releases it when settings change
   });
   t.after(() => hooks.deregister());
   const model = create(
-    { gpuLayers: 99, flashAttention: true, reasoning: { effort: "medium" } },
+    { gpuLayers: 99, flashAttention: true },
     { model: file, context: 262144 },
+    "medium",
   );
   // Stop at the first event, after initialization and before generation.
   async function start() {
@@ -126,7 +131,7 @@ test("llama.cpp reuses the allocated window and releases it when settings change
       maxTokens: 64,
     },
   ]);
-  assert.equal(model.getConfig().thoughtBudgetTokens, 4096);
+  assert.equal(model.getConfig().effort, "medium");
   await start();
   assert.equal(binding.allocations.length, 2);
   const turn = async () => {

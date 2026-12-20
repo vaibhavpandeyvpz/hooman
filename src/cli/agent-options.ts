@@ -1,11 +1,9 @@
 import { type Command, Option } from "commander";
 import { formatModeNames, getModeIds } from "../core/modes/index.js";
 import {
-  activeProviderName,
   parseReasoningEffortArg,
   REASONING_EFFORT_LEVELS,
   REASONING_EFFORT_OFF,
-  withReasoningEffort,
 } from "../core/utils/reasoning-effort.js";
 import type { SessionConfig } from "../core/session-config.js";
 import { latestCliSession } from "../core/sessions/list-cli-sessions.js";
@@ -33,7 +31,7 @@ function cliSessionModeOption(): Option {
 function cliEffortOption(): Option {
   return new Option(
     "--effort <level>",
-    "Reasoning effort for the active model provider.",
+    "Reasoning effort for this run only (default: off).",
   ).choices([...REASONING_EFFORT_LEVELS, REASONING_EFFORT_OFF]);
 }
 
@@ -89,11 +87,7 @@ export async function resolveCliSessionId(
   return undefined;
 }
 
-/**
- * Apply `--model` / `--effort` to a session config before bootstrap. Model is
- * applied first so effort targets the selected provider. Matches chat `/model`
- * and `/effort` persistence rules (base-config entries only).
- */
+/** Model selection may persist. Effort belongs only to this run. */
 export function applyCliModelAndEffort(
   config: SessionConfig,
   options: Pick<CliAgentBootstrapFlags, "model" | "effort">,
@@ -134,32 +128,5 @@ export function applyCliModelAndEffort(
       `Unknown reasoning effort "${options.effort}". Use off, minimal, low, medium, or high.`,
     );
   }
-  const providerName = activeProviderName(config);
-  if (!providerName) {
-    throw new Error("No active model provider to set reasoning effort on.");
-  }
-  config.update({
-    providers: config.providers.map((entry) =>
-      entry.name === providerName
-        ? {
-            ...entry,
-            options: withReasoningEffort(entry.options, parsed.value),
-          }
-        : entry,
-    ) as typeof config.providers,
-  });
-  config.persistToDisk((base) =>
-    base.providers.some((entry) => entry.name === providerName)
-      ? {
-          providers: base.providers.map((entry) =>
-            entry.name === providerName
-              ? {
-                  ...entry,
-                  options: withReasoningEffort(entry.options, parsed.value),
-                }
-              : entry,
-          ) as typeof base.providers,
-        }
-      : null,
-  );
+  config.sessionEffort = parsed.value;
 }

@@ -1,3 +1,4 @@
+import type { ReasoningEffort } from "../core/models/types.js";
 import { resolveCredentials } from "../core/secrets/config.js";
 import { VoiceController } from "../core/voice/controller.js";
 import type { VoiceEvent } from "../core/voice/types.js";
@@ -110,11 +111,7 @@ import {
   CONFIG_ID_MODEL,
   CONFIG_ID_YOLO,
 } from "./session-config.js";
-import {
-  activeProviderName,
-  parseReasoningEffortArg,
-  withReasoningEffort,
-} from "../core/utils/reasoning-effort.js";
+import { parseReasoningEffortArg } from "../core/utils/reasoning-effort.js";
 import {
   ACP_RESERVED_COMMAND_NAMES,
   acpSlashCommands,
@@ -279,8 +276,7 @@ type SessionRecord = {
   pendingModelRebuild: boolean;
   /** Persist this default model to shared config after a deferred rebuild. */
   pendingPersistModel: string | null;
-  /** Persist this provider's effort to shared config after a deferred rebuild. */
-  pendingPersistEffort: { provider: string; effort: string | undefined } | null;
+
   /**
    * Current turn's token usage (additive shape), mirroring the CLI TUI's
    * `StatusBar` meter: input/cached-input are the latest request's values,
@@ -1362,76 +1358,23 @@ export class HoomanAcpAgent {
     );
   }
 
-  /**
-   * Persist a provider's reasoning effort to the shared on-disk config
-   * (recomputed against the base provider so its other reasoning keys stay
-   * intact). Skips providers that only exist in a project overlay.
-   */
-  #persistProviderEffort(
-    rec: SessionRecord,
-    providerName: string,
-    effort: string | undefined,
-  ): void {
-    rec.config.persistToDisk((base) =>
-      base.providers.some((entry) => entry.name === providerName)
-        ? {
-            providers: base.providers.map((entry) =>
-              entry.name === providerName
-                ? {
-                    ...entry,
-                    options: withReasoningEffort(entry.options, effort),
-                  }
-                : entry,
-            ) as typeof base.providers,
-          }
-        : null,
-    );
-  }
-
-  /**
-   * Set the reasoning effort for the session's active model provider. Flips the
-   * in-memory (ephemeral) provider option immediately, then rebuilds the live
-   * model — deferring the rebuild to the next turn boundary during a turn — and
-   * persists the change to the shared config (mirrors the chat TUI).
-   */
   async #applyEffortChange(
     rec: SessionRecord,
-    effort: string | undefined,
+    effort: ReasoningEffort | undefined,
   ): Promise<void> {
-    const providerName = activeProviderName(rec.config);
-    if (!providerName) {
-      throw RequestError.invalidParams({
-        message: "No active model provider to set reasoning effort on.",
-      });
-    }
-    const providerEntry = rec.config.providers.find(
-      (entry) => entry.name === providerName,
-    );
-    if (!providerEntry) {
-      throw RequestError.invalidParams({
-        message: `Provider "${providerName}" is not configured.`,
-      });
-    }
-    const previousProviders = rec.config.providers;
-    rec.config.update({
-      providers: rec.config.providers.map((entry) =>
-        entry.name === providerName
-          ? { ...entry, options: withReasoningEffort(entry.options, effort) }
-          : entry,
-      ) as typeof rec.config.providers,
-    });
+    const previous = rec.config.sessionEffort;
+    if (previous === effort) return;
+    rec.config.sessionEffort = effort;
     if (this.#isTurnActive(rec)) {
       rec.pendingModelRebuild = true;
-      rec.pendingPersistEffort = { provider: providerName, effort };
       return;
     }
     try {
       await this.#rebuildModel(rec);
     } catch (error) {
-      rec.config.update({ providers: previousProviders });
+      rec.config.sessionEffort = previous;
       throw error;
     }
-    this.#persistProviderEffort(rec, providerName, effort);
   }
 
   /** Rebuild the Strands model from current config, rolling back on failure. */
@@ -1443,6 +1386,7 @@ export class HoomanAcpAgent {
       rec.agent.model = await provider.create(
         await resolveCredentials(resolved.providerOptions),
         await resolveEffectiveLlmOptions(resolved),
+        rec.config.sessionEffort,
       );
       await releaseModelContext(previousModel);
       rec.metadata = await resolveLlmMetadata(
@@ -1490,9 +1434,7 @@ export class HoomanAcpAgent {
     if (rec.pendingModelRebuild) {
       rec.pendingModelRebuild = false;
       const persistModel = rec.pendingPersistModel;
-      const persistEffort = rec.pendingPersistEffort;
       rec.pendingPersistModel = null;
-      rec.pendingPersistEffort = null;
       const rebuilt = await this.#rebuildModel(rec).then(
         () => true,
         () => false,
@@ -1500,13 +1442,6 @@ export class HoomanAcpAgent {
       if (rebuilt) {
         if (persistModel) {
           this.#persistDefaultModel(rec, persistModel);
-        }
-        if (persistEffort) {
-          this.#persistProviderEffort(
-            rec,
-            persistEffort.provider,
-            persistEffort.effort,
-          );
         }
         // The rebuild re-resolved metadata; rescale the client's context gauge
         // against the new model's window (the turn's earlier `usage_update`
@@ -2341,7 +2276,7 @@ export class HoomanAcpAgent {
       pendingModeTransitions: [],
       pendingModelRebuild: false,
       pendingPersistModel: null,
-      pendingPersistEffort: null,
+
       lastTurnUsage: createEmptyUsage(),
       metadata,
       cumulativeCostUsd: 0,

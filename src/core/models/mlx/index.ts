@@ -1,7 +1,10 @@
 import { StrandsMlxModel } from "./strands-mlx.js";
-import { REASONING_BUDGET_TOKENS } from "../types.js";
 import { markTotalInclusiveInputUsage } from "../../utils/usage.js";
-import type { MlxProviderOptions, LlmOptions } from "../types.js";
+import type {
+  MlxProviderOptions,
+  LlmOptions,
+  ReasoningEffort,
+} from "../types.js";
 
 /**
  * Strands {@link Model} backed by in-process Apple MLX via `mlex.js`
@@ -16,12 +19,8 @@ import type { MlxProviderOptions, LlmOptions } from "../types.js";
 export function create(
   providerOptions: MlxProviderOptions,
   llmOptions: LlmOptions,
+  effort?: ReasoningEffort,
 ): StrandsMlxModel {
-  // Shared `reasoning` semantics: presence enables thinking (`effort`
-  // capping the reasoning span via mlex's reasoningBudgetTokens); omitting
-  // it renders the chat template with thinking off.
-  const reasoning = providerOptions.reasoning;
-  const effort = reasoning?.effort;
   // `undefined`/`null`/`false` all disable caching; an object (even `{}`)
   // enables it. Normalize `null` away since the internal model config only
   // distinguishes `MlxPromptCacheConfig | false`.
@@ -32,12 +31,7 @@ export function create(
     ...(promptCache !== undefined
       ? { promptCache: promptCache === null ? false : promptCache }
       : {}),
-    ...(reasoning !== undefined
-      ? {
-          reasoning: { ...(effort !== undefined ? { effort } : {}) },
-          thoughtBudgetTokens: REASONING_BUDGET_TOKENS[effort ?? "medium"],
-        }
-      : {}),
+    effort,
     ...(llmOptions.temperature !== undefined
       ? { temperature: llmOptions.temperature }
       : {}),
