@@ -578,7 +578,7 @@ export function createShellTools() {
     tool({
       name: SHELL_TOOL_NAME,
       description:
-        "Execute shell commands on the local machine. Supports single commands, multiple commands, per-command options, sequential or parallel execution, working directories, stdin, and timeouts. For long-running processes (servers, watchers, monitors), set run_in_background with a description to get a job_id, then use shell_output / shell_stop. Use notify_on_output or ready to wait until the process is useful before returning.",
+        "Run a new command on this machine. For a quick check, supply only command. The result includes the output and exit status. Supports multiple commands, working directories, stdin and timeouts. For a long-running server or watcher, set run_in_background and description to get a job_id. Use notify_on_output or ready to wait for startup.",
       inputSchema,
       callback: async (input, context?: ToolContext) => {
         if (wantsBackground(input)) {
@@ -621,9 +621,14 @@ export function createShellTools() {
     tool({
       name: SHELL_OUTPUT_TOOL_NAME,
       description:
-        "Read output from a background shell job started with shell (run_in_background / notify_on_output / ready). By default blocks until the job exits. Set block=false for a snapshot, or pass pattern to wait for a new regex match. Prefer waiting with a reasonable timeout over tight polling loops.",
+        "Only for an existing background job. Requires a job_id from a previous shell result. This cannot run commands. Use shell to run a command and read its output. By default blocks until the job exits. Set block=false for a snapshot, or pass pattern to wait for a new regex match. Prefer waiting with a reasonable timeout over tight polling loops.",
       inputSchema: z.object({
-        job_id: z.string().min(1).describe("Background job id from shell."),
+        job_id: z
+          .string()
+          .min(1)
+          .describe(
+            "Copy the job_id returned by shell in this session (job- followed by 8 hexadecimal digits). Never invent one.",
+          ),
         block: z
           .boolean()
           .optional()
@@ -678,7 +683,12 @@ export function createShellTools() {
       description:
         "Stop a background shell job started with shell (run_in_background / notify_on_output / ready). Sends a process-group kill and returns the final status.",
       inputSchema: z.object({
-        job_id: z.string().min(1).describe("Background job id from shell."),
+        job_id: z
+          .string()
+          .min(1)
+          .describe(
+            "Copy the job_id returned by shell in this session (job- followed by 8 hexadecimal digits). Never invent one.",
+          ),
       }),
       callback: async (input, context?: ToolContext) => {
         if (!context?.agent) {

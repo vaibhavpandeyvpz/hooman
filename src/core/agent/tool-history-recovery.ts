@@ -1,9 +1,11 @@
+import { isDeepStrictEqual } from "node:util";
 import {
   InvokeModelStage,
   Message,
   TextBlock,
   ToolResultBlock,
   type Plugin,
+  type ToolUseBlock,
 } from "@strands-agents/sdk";
 
 export function createToolHistoryRecoveryPlugin(): Plugin {
@@ -28,10 +30,62 @@ export function createToolHistoryRecoveryPlugin(): Plugin {
             `The model ended its response with a pending tool call (stop reason: ${stopReason}). The tool was not run. Send another message to continue.`,
           );
         }
+        if (stopReason === "toolUse") {
+          const repeated = repeatedFailure(agent.messages, message);
+          if (repeated) {
+            throw new Error(
+              `Stopped a repeated tool call. "${repeated}" already failed twice with the same arguments and error. The repeated call was not run.`,
+            );
+          }
+        }
         return output;
       });
     },
   };
+}
+
+// Compare completed rounds, not streamed prose or call IDs. A new user
+// message, a successful result (including polling), or changed arguments
+// must allow the agent to make progress. Parallel calls count as one round.
+function repeatedFailure(
+  history: readonly Message[],
+  next: Message,
+): string | undefined {
+  const calls = next.content.filter((block) => block.type === "toolUseBlock");
+  if (!calls.length) return;
+  const previous = failedRound(history.at(-2), history.at(-1));
+  if (!previous) return;
+  const earlier = failedRound(history.at(-4), history.at(-3));
+  if (!earlier) return;
+  const repeated = calls.every((call) => {
+    const matches = (other: ToolUseBlock) =>
+      call.name === other.name && isDeepStrictEqual(call.input, other.input);
+    const last = previous.find((item) => matches(item.call));
+    return (
+      last &&
+      earlier.some(
+        (item) =>
+          matches(item.call) && isDeepStrictEqual(item.error, last.error),
+      )
+    );
+  });
+  return repeated ? calls[0]?.name : undefined;
+}
+
+function failedRound(request?: Message, response?: Message) {
+  if (request?.role !== "assistant" || response?.role !== "user") return;
+  const calls = request.content.filter(
+    (block) => block.type === "toolUseBlock",
+  );
+  if (!calls.length || calls.length !== response.content.length) return;
+  const failures = [];
+  for (const block of response.content) {
+    if (block.type !== "toolResultBlock" || block.status !== "error") return;
+    const call = calls.find((item) => item.toolUseId === block.toolUseId);
+    if (!call) return;
+    failures.push({ call, error: block.content });
+  }
+  return failures;
 }
 
 export function recoverToolHistory(

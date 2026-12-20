@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { extractingMemory } from "../../memory/runtime.js";
 import { contextPool, type ContextPool } from "./context-pool.js";
 import { KvCache } from "./kv-cache.js";
@@ -176,6 +177,7 @@ function strandsMessagesToHistory(
   };
 
   for (const msg of messages) {
+    let firstResult = true;
     for (const block of msg.content) {
       if (msg.role === "assistant") {
         if (block.type === "toolUseBlock") {
@@ -204,13 +206,11 @@ function strandsMessagesToHistory(
           params: use?.input ?? {},
           result: toolResultToText(b),
         };
-        const model = lastModelResponse();
-        if (
-          model.response.filter((item) => typeof item !== "string").length === 0
-        ) {
-          call.startsNewChunk = true;
-        }
-        model.response.push(call);
+        // Calls in the same reply are parallel. A later reply must see the
+        // previous results before it issues another call, even without text.
+        if (firstResult) call.startsNewChunk = true;
+        firstResult = false;
+        lastModelResponse().response.push(call);
         continue;
       }
       const text = contentBlockToText(block);
@@ -701,12 +701,9 @@ export class StrandsLlamaCppModel extends Model<LlamaCppModelConfig> {
         closeOpenBlocks();
 
         const functionCalls = res.functionCalls ?? [];
-        let toolIndex = 0;
         for (const call of functionCalls) {
           const name = call.functionName;
-          const toolUseId =
-            functionCalls.length > 1 ? `${name}_${toolIndex}` : name;
-          toolIndex += 1;
+          const toolUseId = randomUUID();
           // Drop the `null` markers the GBNF grammar uses for optional keys
           // (see gbnf-schema.ts) so tools receive clean params.
           const params = pruneOptionalNulls(

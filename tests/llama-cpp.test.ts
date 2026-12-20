@@ -4,7 +4,12 @@ import { test } from "node:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
-import { Message, TextBlock } from "@strands-agents/sdk";
+import {
+  Message,
+  TextBlock,
+  ToolResultBlock,
+  ToolUseBlock,
+} from "@strands-agents/sdk";
 import { toAdditiveUsage } from "../src/core/utils/usage.js";
 import {
   modelContextWindow,
@@ -209,4 +214,85 @@ test("llama.cpp reuses the allocated window and releases it when settings change
   assert.equal(modelContextWindow(model, 262144), 16384);
   await releaseModelContext(model);
   assert.equal(binding.liveContexts, 0);
+});
+
+test("llama.cpp assigns distinct call IDs and separates sequential tool results from parallel ones", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "hooman-llama-tools-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const file = join(dir, "tools.gguf");
+  await writeFile(file, "");
+  const hooks = registerHooks({
+    resolve(specifier, context, next) {
+      if (specifier === "node-llama-cpp")
+        return {
+          shortCircuit: true,
+          url: new URL("./fixtures/llama-cpp.ts", import.meta.url).href,
+        };
+      return next(specifier, context);
+    },
+  });
+  t.after(() => hooks.deregister());
+  const model = create({}, { model: file, context: 16384 });
+  t.after(() => releaseModelContext(model));
+  const generate = t.mock.method(
+    binding.LlamaChat.prototype,
+    "generateResponse",
+    async () => ({
+      functionCalls: [
+        { functionName: "shell", params: { command: "node -v" } },
+      ],
+      response: "",
+      metadata: { stopReason: "functionCalls" },
+    }),
+  );
+  const history = [
+    new Message({ role: "user", content: [new TextBlock("Check Node")] }),
+  ];
+  const ids: string[] = [];
+  for (const batch of [["a", "b"], ["c"], []]) {
+    for await (const event of model.stream(history)) {
+      if (
+        event.type === "modelContentBlockStartEvent" &&
+        event.start?.type === "toolUseStart"
+      )
+        ids.push(event.start.toolUseId);
+    }
+    if (batch.length)
+      history.push(
+        new Message({
+          role: "assistant",
+          content: batch.map(
+            (toolUseId) =>
+              new ToolUseBlock({
+                toolUseId,
+                name: "shell",
+                input: { command: toolUseId },
+              }),
+          ),
+        }),
+        new Message({
+          role: "user",
+          content: batch.map(
+            (toolUseId) =>
+              new ToolResultBlock({
+                toolUseId,
+                status: "success",
+                content: [new TextBlock(toolUseId)],
+              }),
+          ),
+        }),
+      );
+  }
+  assert.equal(new Set(ids).size, 3);
+  const input = generate.mock.calls[2]!.arguments[0] as {
+    response?: { startsNewChunk?: boolean; result: string }[];
+  }[];
+  assert.deepEqual(
+    input.at(-1)?.response?.map((call) => [call.result, !!call.startsNewChunk]),
+    [
+      ["a", true],
+      ["b", false],
+      ["c", true],
+    ],
+  );
 });
