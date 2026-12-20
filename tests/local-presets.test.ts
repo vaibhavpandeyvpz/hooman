@@ -9,7 +9,7 @@ import { completeOnboardingConfig } from "../src/core/utils/onboarding-config.js
 test("fresh configs and local setup offer both 128K presets per provider", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "hooman-presets-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
-  const defaults = new Config(join(dir, "defaults.json")).llms;
+  const defaults = new Config(join(dir, "defaults.json"));
   const expected = {
     "llama-cpp": [
       "unsloth/gemma-4-E2B-it-GGUF:Q4_K_M",
@@ -27,14 +27,21 @@ test("fresh configs and local setup offer both 128K presets per provider", async
       undefined,
       path,
     );
-    const models = new Config(path).llms;
+    const setup = new Config(path);
+    const models = setup.llms;
+    for (const config of [defaults, setup]) {
+      const entry = config.providers.find((p) => p.provider === provider);
+      assert.deepEqual(entry?.options, {
+        promptCache: provider === "mlx" ? {} : true,
+      });
+    }
     const options = expected[provider].map((model) => ({
       model,
       context: 131072,
     }));
     const name = provider === "mlx" ? "mlx" : "llama.cpp";
     assert.deepEqual(
-      defaults.filter((m) => m.provider === name).map((m) => m.options),
+      defaults.llms.filter((m) => m.provider === name).map((m) => m.options),
       options,
     );
     assert.deepEqual(

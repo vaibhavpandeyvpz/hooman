@@ -60,7 +60,7 @@ Run `hooman` after installation. On first launch, choose an inference provider a
 ## Why Hooman
 
 - **Full-stack, not single-surface** — CLI, VS Code, ACP, daemon channels, and Design mode share one runtime and one local config.
-- **Local-first by default** — first-run setup offers llama.cpp (GGUF) and Apple Silicon MLX; weights download on demand; no API key required to start.
+- **Local-first by default** — first-run setup offers llama.cpp (GGUF) and Apple Silicon MLX; weights download on demand; no API key required to start. Setup enables [llama.cpp prompt caching](https://vaibhavpandey.com/hooman/guides/configuration/models/llama-cpp/#sessions-and-prompt-caching) with `"promptCache": true` in provider options. Omitting the field disables prompt reuse in memory and on disk.
 - **Enterprise-friendly** — MIT license, BYOK, OpenAI-compatible custom base URLs, no telemetry, data residency under your control.
 - **Most-featured agent toolkit** — Agent / Plan / Ask / Design modes, MCP + OAuth, skills, subagents, approvals, background shell jobs, context & cost tracking.
 

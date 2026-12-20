@@ -59,9 +59,8 @@ export interface LlamaCppModelConfig
   /** Context size in tokens (default: adapted to the model and free VRAM/RAM). */
   context?: number;
   /**
-   * Whether turns may reuse the context sequence's KV state evaluated by a
-   * previous turn (default `true`). `false` clears the sequence before each
-   * generation, re-prefilling the full conversation from scratch.
+   * Only `true` enables live KV reuse and project-local snapshots. When
+   * omitted or false, each turn prefills the full conversation.
    */
   promptCache?: boolean;
   /** Runtime selection for this session. Omission disables thinking. */
@@ -534,7 +533,8 @@ export class StrandsLlamaCppModel extends Model<LlamaCppModelConfig> {
     }
 
     signal.throwIfAborted();
-    if (this.config.promptCache === false) {
+    const cacheEnabled = this.config.promptCache === true;
+    if (!cacheEnabled) {
       // Drop the sequence's evaluated KV state so this turn prefills the
       // full conversation from scratch instead of reusing the prior
       // turn's prefix.
@@ -598,7 +598,7 @@ export class StrandsLlamaCppModel extends Model<LlamaCppModelConfig> {
       userTurn &&
       !extractingMemory.getStore() &&
       history.length > 2 &&
-      this.config.promptCache !== false &&
+      cacheEnabled &&
       (this.kv || chat.sequence.needsCheckpoints)
     ) {
       try {

@@ -459,8 +459,8 @@ const PROVIDER_FIELD_DEFINITIONS: Record<
       key: "promptCache",
       label: "Prompt cache",
       kind: "optionalBoolean",
-      placeholder: "true",
-      note: "Reuse live prompts and save project-local KV snapshots on disk. Defaults to true. Set false to disable both.",
+      placeholder: "false",
+      note: "Set true to reuse prompts in memory and save project-local KV snapshots on disk. Leave blank or set false to disable both.",
     },
   ],
   [LlmProvider.Minimax]: [

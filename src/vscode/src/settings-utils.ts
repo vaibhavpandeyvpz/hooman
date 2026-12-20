@@ -194,7 +194,11 @@ const DEFAULT_SEARCH = {
 const DEFAULT_HOME_CONFIG: ConfigJson = {
   name: "Hooman",
   providers: [
-    { name: "llama.cpp", provider: "llama-cpp", options: {} },
+    {
+      name: "llama.cpp",
+      provider: "llama-cpp",
+      options: { promptCache: true },
+    },
     { name: "mlx", provider: "mlx", options: { promptCache: {} } },
   ],
   llms: defaultLocalLlms(),

@@ -27,6 +27,8 @@ A non-empty display name for the agent. It's the only required scalar field — 
 
 ## Minimal example
 
+This example follows setup by enabling [llama.cpp prompt caching](/hooman/guides/configuration/models/llama-cpp/#sessions-and-prompt-caching) for both models. Omit `promptCache` or set it to `false` to disable live reuse and local snapshots.
+
 A minimal valid `config.json` needs `name`, `providers`, and a non-empty `llms` array; every other section (`search`, `prompts`, `tools`, `compaction`, `reasoning`, `daemon`) is optional and filled in with defaults on load:
 
 ```json
@@ -36,7 +38,7 @@ A minimal valid `config.json` needs `name`, `providers`, and a non-empty `llms` 
     {
       "name": "llama.cpp",
       "provider": "llama-cpp",
-      "options": {}
+      "options": { "promptCache": true }
     }
   ],
   "llms": [

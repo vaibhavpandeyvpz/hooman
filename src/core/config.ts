@@ -279,7 +279,7 @@ const defaultConfigData = (): ConfigData => ({
     {
       name: "llama.cpp",
       provider: LlmProvider.LlamaCpp,
-      options: {},
+      options: { promptCache: true },
     },
     {
       name: "mlx",

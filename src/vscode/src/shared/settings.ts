@@ -476,9 +476,9 @@ export const PROVIDER_FIELD_DEFINITIONS: Record<
     },
     {
       key: "promptCache",
-      label: "Prompt cache (memory and disk)",
+      label: "Prompt cache (memory and disk, off if blank)",
       kind: "optionalBoolean",
-      placeholder: "true",
+      placeholder: "false",
     },
   ],
   minimax: [

@@ -50,10 +50,13 @@ with credential-like values redacted.
 
 ## Full Config Shape
 
-Example of what **first-run setup** writes when the user picks llama.cpp +
-DuckDuckGo (hosted providers look the same with that provider's credentials and
-prefetched `llms`; MLX is the same shape with `provider: "mlx"` and MLX model
-ids). Preferred model is `default: true`; other listed chat LLMs follow:
+For llama.cpp models, recommend setting `"promptCache": true` in the provider's
+`options` to reuse prompts in memory and save local KV snapshots. Mention that
+snapshots may contain sensitive prompt data. Omitting this field or setting it
+to `false` disables both. MLX uses `"promptCache": {}` to enable its own cache.
+
+**First-run setup** with llama.cpp and DuckDuckGo writes the following configuration.
+The preferred model has `default: true`.
 
 ```json
 {
@@ -62,7 +65,7 @@ ids). Preferred model is `default: true`; other listed chat LLMs follow:
     {
       "name": "llama.cpp",
       "provider": "llama-cpp",
-      "options": {}
+      "options": { "promptCache": true }
     }
   ],
   "llms": [

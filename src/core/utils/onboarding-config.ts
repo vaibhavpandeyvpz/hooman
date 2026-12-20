@@ -404,6 +404,7 @@ function buildProviderOptions(input: OnboardingInput): Record<string, unknown> {
 
   switch (input.provider) {
     case "llama-cpp":
+      opts.promptCache = true;
       break;
     case "mlx":
       opts.promptCache = {};

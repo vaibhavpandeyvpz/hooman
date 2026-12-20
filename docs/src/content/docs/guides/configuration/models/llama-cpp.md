@@ -14,7 +14,7 @@ Runtime provider id: `llama-cpp`. Runs GGUF models in-process via [node-llama-cp
 | `hfToken`     | string            | Optional. Hugging Face access token for gated/private repos. Falls back to the `HF_TOKEN` env var.                                                                               |
 | `gpu`         | string or `false` | Optional. `"auto"` (the default when unset), `"metal"`, `"cuda"`, `"vulkan"`, or `false` for CPU-only inference.                                                                 |
 | `context`     | number            | Optional. Context size in tokens. A per-LLM `options.context` overrides it; when both are absent, node-llama-cpp adapts it to the model's training context and available memory. |
-| `promptCache` | boolean           | Optional, default `true`. Reuse live KV state and [local snapshots](#sessions-and-prompt-caching) on disk. Set `false` to disable both.                                          |
+| `promptCache` | boolean           | Optional. Omit or set `false` to disable caching. Setup sets `true` for [live KV reuse and local snapshots](#sessions-and-prompt-caching).                                       |
 
 ## Local runtime settings
 
@@ -26,7 +26,11 @@ For example, to request GPU offload and flash attention with a 128K window (131,
     {
       "name": "llama.cpp",
       "provider": "llama-cpp",
-      "options": { "gpuLayers": 99, "flashAttention": true }
+      "options": {
+        "gpuLayers": 99,
+        "flashAttention": true,
+        "promptCache": true
+      }
     }
   ],
   "llms": [
@@ -56,9 +60,11 @@ Chats in the same Hooman process share loaded weights when the GGUF path, backen
 
 Hooman releases idle contexts after five minutes. Before allocating another context, it also releases the least recently used idle contexts if free VRAM drops below the runtime reserve plus 10% of total VRAM. Active generations stay in memory. The next prompt recreates any released context using the allocation rules above.
 
+CLI and VS Code setup set `"promptCache": true` in the llama.cpp provider’s `options` for both bundled models. We recommend this for faster follow-ups and session restores. If you omit the field or set it to `false`, Hooman processes the full prompt on each turn and skips disk snapshots. Loaded weights can still be shared.
+
 With `promptCache` enabled, Hooman can reuse matching system instructions and tool definitions across chats in the same project. Conversation history is cached separately for each session. Hooman saves stable prefixes before the newest user message, so resuming may still require processing recent turns. A change in the model, runtime, tools, instructions or chat history can invalidate a saved prefix.
 
-KV files can contain sensitive prompt data. Hooman stores them locally under `~/.hooman/projects/<project-id>/llama-kv/`. The cache targets 2 GiB per project and prunes entries unused for 24 hours on subsequent writes. Deleting a session removes its private cache. To stop reading and writing snapshots, set `promptCache` to `false`. You can remove the cache directory while Hooman is stopped without losing conversation transcripts.
+KV files can contain sensitive prompt data. Hooman stores them locally under `~/.hooman/projects/<project-id>/llama-kv/`. The cache targets 2 GiB per project and prunes entries unused for 24 hours on subsequent writes. Deleting a session removes its private cache. Disabling caching leaves existing files on disk. You can remove the cache directory while Hooman is stopped without losing conversation transcripts.
 
 ### NVIDIA CUDA on Windows and Linux (x64)
 
@@ -109,7 +115,7 @@ Bundled presets from the Hub (matches a llama.cpp first-run setup):
 {
   "name": "llama.cpp",
   "provider": "llama-cpp",
-  "options": {}
+  "options": { "promptCache": true }
 }
 ```
 
@@ -142,7 +148,7 @@ Both presets set `options.context` to 128K (131,072 tokens). The per-LLM `contex
 Google's official `google/gemma-4-E2B-it-qat-q4_0-gguf` GGUF currently ships a malformed metadata entry (an empty key) that llama.cpp's parser rejects (`GGML_ASSERT(!key.empty())`), crashing the process on load — use the unsloth conversion above instead.
 :::
 
-Gated repo with a pinned quant file and CPU-only inference:
+This CPU-only example pins a file from a gated repository. It omits `promptCache`, so each turn processes the full prompt and Hooman reads and writes no KV snapshots.
 
 ```json
 {

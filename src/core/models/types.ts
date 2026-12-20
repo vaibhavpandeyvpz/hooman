@@ -142,7 +142,7 @@ export type LlamaCppProviderOptions = LlamaCppRuntimeOptions & {
   context?: number;
   /**
    * Reuse live KV state and project-local prefix and session snapshots on disk.
-   * Defaults to `true`. Set `false` to prefill each turn from scratch.
+   * Disabled when omitted or false. Setup explicitly sets this to `true`.
    */
   promptCache?: boolean;
 };

@@ -33,6 +33,8 @@ In the terminal or a local VS Code window, try [voice chat](/hooman/guides/voice
 
 By default Hooman's first-run **setup** wizard offers local [llama.cpp](/hooman/guides/configuration/models/llama-cpp/) presets for [Gemma 4 E2B](https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF) and [Qwen3.5 2B](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF) on `Q4_K_M`, plus — on Apple Silicon — local [MLX](/hooman/guides/configuration/models/mlx/) presets for [Gemma 4 E2B](https://huggingface.co/mlx-community/gemma-4-e2b-it-OptiQ-4bit) and [Qwen3.5 2B](https://huggingface.co/mlx-community/Qwen3.5-2B-OptiQ-4bit). All four presets use a 128K context window (131,072 tokens). You can finish setup with no API keys; the first local model you use downloads from the Hugging Face Hub on demand with live progress (percent, size, speed, ETA) shown in every surface. Swap in a hosted provider during setup or later via `hooman config` / Settings whenever you're ready.
 
+For llama.cpp, setup enables [prompt caching](/hooman/guides/configuration/models/llama-cpp/#sessions-and-prompt-caching) with `"promptCache": true` in the provider’s `options`. Omit the field or set it to `false` to disable reuse in memory and on disk.
+
 ## Explore by task
 
 | I want to…                            | Start here                                                         |

@@ -146,6 +146,12 @@ test("llama.cpp reuses the allocated window and releases it when settings change
     }
     assert.fail("Missing usage");
   };
+  // Omission and explicit false both disable reuse, even on a warm context.
+  await turn();
+  assert.equal((await turn())?.cacheReadInputTokens, undefined);
+  assert.equal(binding.preloads.length, 0);
+  assert.equal(binding.checkpoints, 0);
+  model.updateConfig({ promptCache: true });
   assert.equal((await turn())?.inputTokens, 110);
   const warm = await turn();
   assert.ok(warm);
