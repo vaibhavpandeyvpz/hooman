@@ -20,7 +20,7 @@ import {
 import { createSessionConfig } from "../core/session-config.js";
 import { getModeState, type SessionMode } from "../core/state/session-mode.js";
 import { isYoloEnabled } from "../core/state/yolo.js";
-import { flushAgentMemory } from "../core/memory/index.js";
+import { closeAgentSession } from "../core/memory/index.js";
 import { quietChatLogs } from "../core/utils/logging.js";
 import {
   addCliAgentBootstrapOptions,
@@ -118,9 +118,7 @@ export function registerChat(program: Command) {
           }
           break;
         } finally {
-          try {
-            await flushAgentMemory(agent);
-          } catch {}
+          await closeAgentSession(agent);
           try {
             await manager.disconnect();
           } catch {}

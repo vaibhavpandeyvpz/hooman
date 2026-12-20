@@ -9,12 +9,12 @@ Runtime provider id: `llama-cpp`. Runs GGUF models in-process via [node-llama-cp
 
 ## Provider options
 
-| Field         | Type              | Notes                                                                                                                                                                                                         |
-| ------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `hfToken`     | string            | Optional. Hugging Face access token for gated/private repos. Falls back to the `HF_TOKEN` env var.                                                                                                            |
-| `gpu`         | string or `false` | Optional. `"auto"` (the default when unset), `"metal"`, `"cuda"`, `"vulkan"`, or `false` for CPU-only inference.                                                                                              |
-| `context`     | number            | Optional. Context size in tokens. A per-LLM `options.context` overrides it; when both are absent, node-llama-cpp adapts it to the model's training context and available memory.                              |
-| `promptCache` | boolean           | Optional, default `true`. Reuse KV state evaluated by previous turns (prompt caching), so continuing a conversation only prefills the new tokens. Set `false` to re-prefill the full conversation every turn. |
+| Field         | Type              | Notes                                                                                                                                                                            |
+| ------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hfToken`     | string            | Optional. Hugging Face access token for gated/private repos. Falls back to the `HF_TOKEN` env var.                                                                               |
+| `gpu`         | string or `false` | Optional. `"auto"` (the default when unset), `"metal"`, `"cuda"`, `"vulkan"`, or `false` for CPU-only inference.                                                                 |
+| `context`     | number            | Optional. Context size in tokens. A per-LLM `options.context` overrides it; when both are absent, node-llama-cpp adapts it to the model's training context and available memory. |
+| `promptCache` | boolean           | Optional, default `true`. Reuse live KV state and [local snapshots](#sessions-and-prompt-caching) on disk. Set `false` to disable both.                                          |
 
 ## Local runtime settings
 
@@ -49,6 +49,16 @@ Model options override provider defaults for all three settings.
 - `context` (`-c`) sets the requested window in tokens. Hooman tries the configured size first. If memory is insufficient or context creation fails, it asks node-llama-cpp to estimate a window up to the requested size with a batch of 128. It tries that estimate once. If you omit `context`, Hooman uses the runtime estimate from the start. A failed estimate or allocation returns an error. The usage gauge and compaction limit reflect the actual allocation.
 
 Hooman uses one sequence per context. The in-process provider does not accept raw server arguments. To use speculative decoding with `--spec-type draft-mtp` and `--spec-draft-n-max`, run a compatible `llama-server` with MTP weights and connect through the [OpenAI provider](/hooman/guides/configuration/models/openai/) with `api: "chat"` and the server's `/v1` base URL.
+
+### Sessions and prompt caching
+
+Chats in the same Hooman process share loaded weights when the GGUF path, backend and GPU layer settings match. Each chat gets its own context on first use. Switching between open VS Code tabs keeps warm contexts available. Separate processes load their own weights.
+
+Hooman releases idle contexts after five minutes. Before allocating another context, it also releases the least recently used idle contexts if free VRAM drops below the runtime reserve plus 10% of total VRAM. Active generations stay in memory. The next prompt recreates any released context using the allocation rules above.
+
+With `promptCache` enabled, Hooman can reuse matching system instructions and tool definitions across chats in the same project. Conversation history is cached separately for each session. Hooman saves stable prefixes before the newest user message, so resuming may still require processing recent turns. A change in the model, runtime, tools, instructions or chat history can invalidate a saved prefix.
+
+KV files can contain sensitive prompt data. Hooman stores them locally under `~/.hooman/projects/<project-id>/llama-kv/`. The cache targets 2 GiB per project and prunes entries unused for 24 hours on subsequent writes. Deleting a session removes its private cache. To stop reading and writing snapshots, set `promptCache` to `false`. You can remove the cache directory while Hooman is stopped without losing conversation transcripts.
 
 ### NVIDIA CUDA on Windows and Linux (x64)
 

@@ -1,6 +1,9 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { Agent } from "@strands-agents/sdk";
 
+export const extractingMemory = new AsyncLocalStorage<boolean>();
+export const closingSignal = new AsyncLocalStorage<AbortSignal>();
+
 const DEFAULT_MEMORY_SCOPE = "default";
 const UNSAFE_SCOPE_CHARS = /[^a-z0-9_-]+/g;
 

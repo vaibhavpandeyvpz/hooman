@@ -21,7 +21,11 @@ import {
 import type { LlmOptions } from "../models/types.js";
 import { FileMemoryStore } from "../memory/index.js";
 import { ToolBasedModelExtractor } from "../memory/model-extractor.js";
-import { modelProviders, type ModelProvider } from "../models/index.js";
+import {
+  modelProviders,
+  type ModelProvider,
+  type ModelSession,
+} from "../models/index.js";
 import { HoomanDefaultModelRetryStrategy } from "./default-retry-strategy.js";
 import { loadCommandHooks } from "./hook-config.js";
 import { createCommandHooks } from "./command-hooks.js";
@@ -249,7 +253,7 @@ export async function create(
     return resolved;
   }
 
-  async function createLiveModel(name?: string) {
+  async function createLiveModel(name?: string, session?: ModelSession) {
     const current = resolveLiveLlm(name);
     const provider = providerCache.get(current.provider);
     if (!provider) {
@@ -262,6 +266,7 @@ export async function create(
       (effectiveName ? effectiveOptions.get(effectiveName) : undefined) ??
         current.llmOptions,
       config.sessionEffort,
+      session,
     );
   }
 
@@ -296,7 +301,10 @@ export async function create(
   } = ctx;
   const skillsPlugin = createAgentSkillsPlugin();
   const fixedMode = meta.fixedMode ?? false;
-  const sessionModePlugin = createSessionModePromptPlugin(fixedMode);
+  const sessionModePlugin = createSessionModePromptPlugin(
+    fixedMode,
+    () => system.turnTimestamp,
+  );
   // Insert prompt-cache breakpoints for providers that require them (Anthropic,
   // Bedrock). `config.llm` is read per call so runtime model switches apply.
   const promptCachePlugin = createPromptCachePlugin({
@@ -320,7 +328,10 @@ export async function create(
   }
 
   const systemPrompt = await buildBaseSystemPrompt();
-  const model = await createLiveModel();
+  const model = await createLiveModel(
+    undefined,
+    sessionId ? { sessionId, sessionsRoot } : undefined,
+  );
 
   const { tools, catalog } = createTools({
     config,

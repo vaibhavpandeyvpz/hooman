@@ -460,7 +460,7 @@ const PROVIDER_FIELD_DEFINITIONS: Record<
       label: "Prompt cache",
       kind: "optionalBoolean",
       placeholder: "true",
-      note: "Reuse KV state evaluated by previous turns (prompt caching). Defaults to true; set false to re-prefill the full conversation every turn.",
+      note: "Reuse live prompts and save project-local KV snapshots on disk. Defaults to true. Set false to disable both.",
     },
   ],
   [LlmProvider.Minimax]: [

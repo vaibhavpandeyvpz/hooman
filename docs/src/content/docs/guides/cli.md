@@ -132,6 +132,8 @@ See the [Modes overview](/hooman/guides/modes/). In `chat`, `/mode` switches bet
 
 List and inspect saved CLI sessions for the current project.
 
+Switching or leaving a CLI chat releases its llama.cpp context. On close, Hooman gives memory extraction up to 2.5 seconds to finish. Conversation history is saved independently. Reopening a session can reuse [local KV snapshots](/hooman/guides/configuration/models/llama-cpp/#sessions-and-prompt-caching).
+
 ```bash
 hooman sessions list
 ```

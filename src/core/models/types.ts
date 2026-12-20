@@ -141,9 +141,8 @@ export type LlamaCppProviderOptions = LlamaCppRuntimeOptions & {
    */
   context?: number;
   /**
-   * Whether turns may reuse KV state already evaluated by a previous turn
-   * (llama.cpp context-sequence state reuse). Defaults to `true`; set
-   * `false` to re-prefill the full conversation from scratch every turn.
+   * Reuse live KV state and project-local prefix and session snapshots on disk.
+   * Defaults to `true`. Set `false` to prefill each turn from scratch.
    */
   promptCache?: boolean;
 };

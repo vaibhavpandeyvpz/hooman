@@ -1,3 +1,4 @@
+import { deleteSessionKv } from "../models/llama-cpp/kv-cache.js";
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { TITLE_STATE_KEY } from "../state/session-title.js";
@@ -121,6 +122,7 @@ export class FlatFileStorage implements SnapshotStorage {
   }
 
   async deleteSession(params: { sessionId: string }): Promise<void> {
+    await deleteSessionKv(this.baseDir, params.sessionId);
     await rm(this.sessionDir(params.sessionId), {
       recursive: true,
       force: true,

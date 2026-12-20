@@ -13,6 +13,7 @@ hooman acp
 
 - ACP session metadata is indexed in the active project's `sessions/acp/sessions.jsonl` — an append-only JSONL patch log (last record wins per session id, deletes are tombstones) holding only protocol-facing metadata: `cwd`, title, client user id, session-scoped MCP servers, vscode flag, yolo/mode/model.
 - Conversation history is **not** duplicated there: the Strands `SessionManager` snapshot (`sessions/<session-id>/snapshot_latest.json`) is the single source of truth for messages, restored during `agent.initialize()` on `session/load`/`resume` and saved on every turn.
+- Closing a session releases its llama.cpp context. Hooman allows up to 2.5 seconds for memory extraction. Idle sessions can also release their context under GPU memory pressure. See [sessions and prompt caching](/hooman/guides/configuration/models/llama-cpp/#sessions-and-prompt-caching).
 - ACP loads MCP servers passed on `session/new` and `session/load`, and skips the local `mcp.json` by default — unless the ACP process was started by the official VS Code extension with `HOOMAN_X_VSCODE=true`, in which case the local MCP config (home + repo overlays) loads as usual on top of any session-scoped servers.
 - `session/new` and `session/load` support `_meta.userId`.
 - Session mode is advertised as a session config option (`mode`: `agent`, `plan`, `ask`, or `design`) — see [Session mode](/hooman/guides/cli/#session-mode). Yolo is a separate boolean option, not a mode value.

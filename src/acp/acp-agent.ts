@@ -122,7 +122,7 @@ import { listSkillCommands, skillCommandPrompt } from "../core/skills/index.js";
 import { SWITCH_MODE_TOOL } from "../core/state/tool-approvals.js";
 import { runWithCwd } from "../core/utils/cwd-context.js";
 import {
-  flushAgentMemory,
+  closeAgentSession,
   runWithAgentMemoryScope,
 } from "../core/memory/index.js";
 import {
@@ -231,6 +231,7 @@ export interface StopShellJobResponse {
 
 /** In-memory state for one active session. */
 type SessionRecord = {
+  sessionId: string;
   cwd: string;
   agent: StrandsAgent;
   config: SessionConfig;
@@ -1017,8 +1018,7 @@ export class HoomanAcpAgent {
       record.turnAbort?.abort();
       record.subagentUsageUnsub?.();
       await this.#teardownShellJobs(params.sessionId, record);
-      await flushAgentMemory(record.agent).catch(() => undefined);
-      await releaseModelContext(record.agent.model);
+      await closeAgentSession(record.agent);
       await record.mcpDisconnect();
     }
     return {};
@@ -1387,6 +1387,7 @@ export class HoomanAcpAgent {
         await resolveCredentials(resolved.providerOptions),
         await resolveEffectiveLlmOptions(resolved),
         rec.config.sessionEffort,
+        { sessionId: rec.sessionId, sessionsRoot: this.#snapshotsRoot },
       );
       await releaseModelContext(previousModel);
       rec.metadata = await resolveLlmMetadata(
@@ -2257,6 +2258,7 @@ export class HoomanAcpAgent {
     setLlmModality(agent, metadata?.modality);
 
     return {
+      sessionId,
       cwd,
       agent,
       config: config as SessionConfig,
@@ -2669,8 +2671,7 @@ export class HoomanAcpAgent {
     for (const [sessionId, record] of entries) {
       record.turnAbort?.abort();
       await this.#teardownShellJobs(sessionId, record);
-      await flushAgentMemory(record.agent).catch(() => undefined);
-      await releaseModelContext(record.agent.model);
+      await closeAgentSession(record.agent);
       await record.mcpDisconnect();
     }
   }

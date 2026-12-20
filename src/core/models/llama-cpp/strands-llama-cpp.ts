@@ -1,3 +1,7 @@
+import { extractingMemory } from "../../memory/runtime.js";
+import { contextPool, type ContextPool } from "./context-pool.js";
+import { KvCache } from "./kv-cache.js";
+import type { ModelSession } from "../index.js";
 import {
   ContextWindowOverflowError,
   Model,
@@ -252,7 +256,15 @@ export class StrandsLlamaCppModel extends Model<LlamaCppModelConfig> {
   private releasing = Promise.resolve();
   private allocatedTokens?: number;
 
-  constructor(config: LlamaCppModelConfig) {
+  private pool?: ContextPool;
+  private users = 0;
+  private kv?: KvCache;
+  private lifetime = new AbortController();
+
+  constructor(
+    config: LlamaCppModelConfig,
+    private readonly session?: ModelSession,
+  ) {
     super();
     this.config = { ...config };
     markTotalInclusiveInputUsage(this);
@@ -289,10 +301,29 @@ export class StrandsLlamaCppModel extends Model<LlamaCppModelConfig> {
     return config;
   }
 
+  get hasContext(): boolean {
+    return this.chatPromise !== undefined;
+  }
+
+  private pin() {
+    this.users++;
+    this.pool?.remove(this);
+    return this.lifetime.signal;
+  }
+
+  private unpin() {
+    if (--this.users === 0 && this.allocatedTokens !== undefined)
+      this.pool?.park(this);
+  }
+
   /** Free the sequence and native buffers while leaving shared weights loaded. */
   releaseContext(): Promise<void> {
     const pending = this.chatPromise;
     if (!pending) return this.releasing;
+    this.pool?.remove(this);
+    this.lifetime.abort();
+    this.lifetime = new AbortController();
+    this.kv = undefined;
     this.chatPromise = undefined;
     this.allocatedTokens = undefined;
     this.releasing = pending
@@ -323,36 +354,42 @@ export class StrandsLlamaCppModel extends Model<LlamaCppModelConfig> {
     prompt: string,
     timeoutMs: number,
   ): Promise<string> {
-    const chat = await this.getChat("title");
-    const { LlamaChat, resolveChatWrapper } = await import("node-llama-cpp");
-    // A separate wrapper lets us disable thinking without changing the chat's
-    // template or allocating another context. The sequence belongs to the chat.
-    const title = new LlamaChat({
-      contextSequence: chat.sequence,
-      chatWrapper: resolveChatWrapper(chat.model, {
-        customWrapperSettings: {
-          qwen: { thoughts: "discourage" },
-          gemma4: { reasoning: false },
-          harmony: { reasoningEffort: "low" },
-        },
-      }),
-    });
+    const lifetime = this.pin();
     try {
-      const result = await title.generateResponse(
-        [
-          { type: "system", text: system },
-          { type: "user", text: prompt },
-          { type: "model", response: [] },
-        ],
-        {
-          signal: AbortSignal.timeout(timeoutMs),
-          budgets: { thoughtTokens: 0 },
-          maxTokens: Math.min(64, this.config.maxTokens ?? 64),
-        },
-      );
-      return result.response;
+      const chat = await this.getChat("title");
+      lifetime.throwIfAborted();
+      const { LlamaChat, resolveChatWrapper } = await import("node-llama-cpp");
+      // A separate wrapper lets us disable thinking without changing the chat's
+      // template or allocating another context. The sequence belongs to the chat.
+      const title = new LlamaChat({
+        contextSequence: chat.sequence,
+        chatWrapper: resolveChatWrapper(chat.model, {
+          customWrapperSettings: {
+            qwen: { thoughts: "discourage" },
+            gemma4: { reasoning: false },
+            harmony: { reasoningEffort: "low" },
+          },
+        }),
+      });
+      try {
+        const result = await title.generateResponse(
+          [
+            { type: "system", text: system },
+            { type: "user", text: prompt },
+            { type: "model", response: [] },
+          ],
+          {
+            signal: AbortSignal.any([lifetime, AbortSignal.timeout(timeoutMs)]),
+            budgets: { thoughtTokens: 0 },
+            maxTokens: Math.min(64, this.config.maxTokens ?? 64),
+          },
+        );
+        return result.response;
+      } finally {
+        title.dispose({ disposeSequence: false });
+      }
     } finally {
-      title.dispose({ disposeSequence: false });
+      this.unpin();
     }
   }
 
@@ -413,32 +450,40 @@ export class StrandsLlamaCppModel extends Model<LlamaCppModelConfig> {
       flashAttention,
       failedCreationRemedy: false,
     } as const;
-    let context: LlamaContext;
-    try {
-      context = await model.createContext({
-        ...contextOptions,
-        contextSize: requested,
-      });
-    } catch (error) {
-      // An unconfigured window already used the runtime estimate.
-      if (
-        requested === undefined ||
-        !(
-          error instanceof InsufficientMemoryError ||
-          (error instanceof Error &&
-            error.message === "Failed to create context")
-        )
-      ) {
-        throw error;
-      }
-      // Let the runtime estimate once with a smaller working batch. If
-      // allocation still fails, propagate the error without shrinking again.
-      context = await model.createContext({
-        ...contextOptions,
-        contextSize: { max: requested },
-        batchSize: 128,
-      });
-    }
+    this.pool = contextPool(llama);
+    const context = await this.pool.allocate(
+      llama,
+      async (): Promise<LlamaContext> => {
+        try {
+          return await model.createContext({
+            ...contextOptions,
+            contextSize: requested,
+          });
+        } catch (error) {
+          // An unconfigured window already used the runtime estimate.
+          if (
+            requested === undefined ||
+            !(
+              error instanceof InsufficientMemoryError ||
+              (error instanceof Error &&
+                error.message === "Failed to create context")
+            )
+          ) {
+            throw error;
+          }
+          // Let the runtime estimate once with a smaller working batch. If
+          // allocation still fails, propagate the error without shrinking again.
+          return model.createContext({
+            ...contextOptions,
+            contextSize: { max: requested },
+            batchSize: 128,
+          });
+        }
+      },
+    );
+    this.kv = this.session
+      ? new KvCache(this.session, modelPath, config.effort)
+      : undefined;
     try {
       return new LlamaChat({
         contextSequence: context.getSequence(),
@@ -454,6 +499,27 @@ export class StrandsLlamaCppModel extends Model<LlamaCppModelConfig> {
     messages: Message[],
     options?: StreamOptions,
   ): AsyncIterable<ModelStreamEvent> {
+    options?.cancelSignal?.throwIfAborted();
+    const lifetime = this.pin();
+    const stop = new AbortController();
+    const signal = AbortSignal.any([
+      lifetime,
+      stop.signal,
+      ...(options?.cancelSignal ? [options.cancelSignal] : []),
+    ]);
+    try {
+      yield* this.streamChat(messages, options, signal, stop);
+    } finally {
+      this.unpin();
+    }
+  }
+
+  private async *streamChat(
+    messages: Message[],
+    options: StreamOptions | undefined,
+    signal: AbortSignal,
+    stop: AbortController,
+  ): AsyncIterable<ModelStreamEvent> {
     let chat: LlamaChat;
     try {
       chat = await this.getChat("chat");
@@ -467,6 +533,7 @@ export class StrandsLlamaCppModel extends Model<LlamaCppModelConfig> {
       });
     }
 
+    signal.throwIfAborted();
     if (this.config.promptCache === false) {
       // Drop the sequence's evaluated KV state so this turn prefills the
       // full conversation from scratch instead of reusing the prior
@@ -529,27 +596,33 @@ export class StrandsLlamaCppModel extends Model<LlamaCppModelConfig> {
     // Preload through the previous turn with the same tool definitions.
     if (
       userTurn &&
+      !extractingMemory.getStore() &&
       history.length > 2 &&
       this.config.promptCache !== false &&
-      chat.sequence.needsCheckpoints
+      (this.kv || chat.sequence.needsCheckpoints)
     ) {
       try {
-        await chat.loadChatAndCompleteUserMessage(history.slice(0, -2), {
-          functions,
-          maxTokens: 0,
-          signal: options?.cancelSignal,
-        });
-        await chat.sequence.takeCheckpoint();
+        if (this.kv)
+          await this.kv.preload(chat, history.slice(0, -2), functions, signal);
+        else {
+          await chat.loadChatAndCompleteUserMessage(history.slice(0, -2), {
+            functions,
+            maxTokens: 0,
+            signal,
+          });
+          await chat.sequence.takeCheckpoint();
+        }
       } catch {
         // Some templates cannot render an unfinished user message. The
         // regular generation path can still render the complete conversation.
-        options?.cancelSignal?.throwIfAborted();
+        signal.throwIfAborted();
       }
     }
 
     // Budget 0 closes any thought segment as soon as it opens, covering models
     // whose template ignores the wrapper's discourage setting (e.g. DeepSeek
     // R1 distills that always think).
+    signal.throwIfAborted();
     const thoughtBudget = this.config.effort
       ? REASONING_BUDGET_TOKENS[this.config.effort]
       : 0;
@@ -558,6 +631,7 @@ export class StrandsLlamaCppModel extends Model<LlamaCppModelConfig> {
     let failure: unknown;
     const generation = chat
       .generateResponse(history, {
+        signal,
         ...(functions ? { functions } : {}),
         ...(this.config.maxTokens !== undefined
           ? { maxTokens: this.config.maxTokens }
@@ -705,17 +779,21 @@ export class StrandsLlamaCppModel extends Model<LlamaCppModelConfig> {
         wake?.();
       });
 
-    while (!done || queue.length > 0) {
-      if (queue.length > 0) {
-        yield queue.shift()!;
-        continue;
+    try {
+      while (!done || queue.length > 0) {
+        if (queue.length > 0) {
+          yield queue.shift()!;
+          continue;
+        }
+        await new Promise<void>((resolve) => {
+          wake = resolve;
+        });
+        wake = undefined;
       }
-      await new Promise<void>((resolve) => {
-        wake = resolve;
-      });
-      wake = undefined;
+    } finally {
+      if (!done) stop.abort();
+      await generation;
     }
-    await generation;
 
     if (failure !== undefined) {
       const msg = failure instanceof Error ? failure.message : String(failure);

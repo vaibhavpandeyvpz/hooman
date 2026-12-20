@@ -7,6 +7,7 @@ import type {
 } from "@strands-agents/sdk";
 import { Agent, tool } from "@strands-agents/sdk";
 import type { Model } from "@strands-agents/sdk";
+import { closingSignal, extractingMemory } from "./runtime.js";
 import { z } from "zod";
 import { readBundledPrompt } from "../prompts/bundled.js";
 
@@ -33,6 +34,8 @@ export class ToolBasedModelExtractor implements Extractor {
     messages: MessageData[],
     context?: ExtractorContext,
   ): Promise<ExtractionResult[]> {
+    const cancelSignal = closingSignal.getStore();
+    if (cancelSignal?.aborted) return [];
     const model = this.getModel() ?? context?.defaultModel;
     if (!model) {
       throw new Error(
@@ -76,14 +79,17 @@ export class ToolBasedModelExtractor implements Extractor {
       printer: false,
     });
 
-    await extractor.invoke(
-      `Extract durable facts from this transcript.\n\n${transcript}`,
-      {
-        limits: {
-          turns: 4,
-          outputTokens: 512,
+    await extractingMemory.run(true, () =>
+      extractor.invoke(
+        `Extract durable facts from this transcript.\n\n${transcript}`,
+        {
+          cancelSignal,
+          limits: {
+            turns: 4,
+            outputTokens: 512,
+          },
         },
-      },
+      ),
     );
 
     return [...remembered.values()];

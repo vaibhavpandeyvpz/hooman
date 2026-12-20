@@ -16,11 +16,14 @@ export function modelContextWindow(
     : declared;
 }
 
+export type ModelSession = { sessionsRoot: string; sessionId: string };
+
 export type ModelProvider = {
   create(
     providerOptions: ProviderOptions,
     llmOptions: LlmOptions,
     effort?: ReasoningEffort,
+    session?: ModelSession,
   ): Model<BaseModelConfig> | Promise<Model<BaseModelConfig>>;
 };
 

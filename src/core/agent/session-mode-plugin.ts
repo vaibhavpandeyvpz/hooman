@@ -80,6 +80,7 @@ export function renderSessionModePrompt(
 
 export function createSessionModePromptPlugin(
   fixedMode = false,
+  getTimestamp?: () => string | undefined,
 ): ContextInjector {
   return new ContextInjector({
     name: "hooman:session-mode-prompt",
@@ -87,7 +88,11 @@ export function createSessionModePromptPlugin(
     renderContent: async ({ agent }) => {
       const mode = getModeState(agent).mode;
       const sessionModeState = snapshotAppStateForSessionModePrompt(agent);
-      return renderSessionModePrompt(mode, sessionModeState, fixedMode);
+      const prompt = renderSessionModePrompt(mode, sessionModeState, fixedMode);
+      const timestamp = getTimestamp?.();
+      return timestamp
+        ? `${prompt}\n\nDate & time at session start: ${timestamp}`
+        : prompt;
     },
   });
 }

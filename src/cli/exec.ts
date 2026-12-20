@@ -12,7 +12,7 @@ import {
   createExecAskUserBackend,
 } from "../exec/questions.js";
 import {
-  flushAgentMemory,
+  closeAgentSession,
   runWithAgentMemoryScope,
 } from "../core/memory/index.js";
 import { createSessionConfig } from "../core/session-config.js";
@@ -89,9 +89,7 @@ export function registerExec(program: Command) {
       } finally {
         progress.stop();
         stopDownloadProgress();
-        try {
-          await flushAgentMemory(agent);
-        } catch {}
+        await closeAgentSession(agent);
         try {
           await manager.disconnect();
         } catch {}

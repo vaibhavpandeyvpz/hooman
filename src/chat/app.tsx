@@ -1,3 +1,4 @@
+import { sessionsPath } from "../core/utils/paths.js";
 import type { ReasoningEffort } from "../core/models/types.js";
 import { commandText, initPrompt } from "../core/prompts/commands.js";
 import {
@@ -1016,6 +1017,7 @@ export function ChatApp({
           await resolveCredentials(resolved.providerOptions),
           await resolveEffectiveLlmOptions(resolved),
           config.sessionEffort,
+          { sessionId, sessionsRoot: sessionsPath() },
         );
         await releaseModelContext(previousModel);
         // Persist the default-model choice to the shared config so it survives
@@ -1048,7 +1050,7 @@ export function ChatApp({
         });
       }
     },
-    [agent, appendLine, config, refreshMetadata],
+    [agent, appendLine, config, refreshMetadata, sessionId],
   );
 
   const applyReasoningEffort = useCallback(
@@ -1063,6 +1065,7 @@ export function ChatApp({
           await resolveCredentials(resolved.providerOptions),
           await resolveEffectiveLlmOptions(resolved),
           config.sessionEffort,
+          { sessionId, sessionsRoot: sessionsPath() },
         );
         await releaseModelContext(previousModel);
         bumpSessionChrome();
@@ -1078,7 +1081,7 @@ export function ChatApp({
         });
       }
     },
-    [agent, appendLine, bumpSessionChrome, config],
+    [agent, appendLine, bumpSessionChrome, config, sessionId],
   );
 
   const cycleReasoningEffort = useCallback(

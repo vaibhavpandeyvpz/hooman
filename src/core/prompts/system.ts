@@ -6,7 +6,10 @@ import {
   hasBundledPrompt,
   readBundledPrompt,
 } from "./bundled.js";
-import { getEnvironmentPromptContext } from "./environment.js";
+import {
+  formatPromptDateTime,
+  getEnvironmentPromptContext,
+} from "./environment.js";
 import {
   candidateDesignSystemPaths,
   readDesignSystemInstructions,
@@ -202,12 +205,20 @@ export class System {
     return this.data;
   }
 
+  /** Keep the clock outside the shared llama.cpp prefix, even across restarts. */
+  get turnTimestamp(): string | undefined {
+    return this.config.llm.provider === "llama-cpp"
+      ? formatPromptDateTime(this.builtAt)
+      : undefined;
+  }
+
   /** Plain object for Handlebars (`{{name}}`, `{{llm.model}}`, …). */
   private context(): Record<string, unknown> {
     return {
       name: this.config.name,
       llm: this.config.llm,
       environment: getEnvironmentPromptContext(this.builtAt),
+      sessionTimeInTurn: this.turnTimestamp !== undefined,
       compaction: this.config.compaction,
       mode: this.mode,
     };
