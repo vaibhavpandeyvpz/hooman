@@ -257,6 +257,30 @@ function convertAdditionalProperties(
   return fallback;
 }
 
+// Zod can nest unions, e.g. shell accepts (string | command object)
+// or an array of those entries. Look through every union level before
+// deciding which properties were optional in the original tool schema.
+function containerVariant(
+  variants: unknown[],
+  array: boolean,
+): JsonSchema | undefined {
+  for (const variant of variants) {
+    if (!isObject(variant)) continue;
+    const nested = variant.anyOf ?? variant.oneOf;
+    if (Array.isArray(nested)) {
+      const match = containerVariant(nested, array);
+      if (match) return match;
+    } else if (
+      array
+        ? variant.type === "array" || variant.items !== undefined
+        : variant.type === "object" || variant.properties !== undefined
+    ) {
+      return variant;
+    }
+  }
+  return undefined;
+}
+
 /**
  * Remove `null` values that only exist because {@link jsonSchemaToGbnf}
  * encodes optional properties as `oneOf: [<schema>, null]`. Walks the value
@@ -275,14 +299,10 @@ export function pruneOptionalNulls(value: unknown, schema: unknown): unknown {
       ? s.oneOf
       : undefined;
   if (variants !== undefined) {
-    const branch = variants.find((v) =>
-      isObject(v)
-        ? Array.isArray(value)
-          ? v.type === "array" || v.items !== undefined
-          : v.type === "object" || v.properties !== undefined
-        : false,
+    return pruneOptionalNulls(
+      value,
+      containerVariant(variants, Array.isArray(value)),
     );
-    return pruneOptionalNulls(value, branch);
   }
 
   if (Array.isArray(value)) {
