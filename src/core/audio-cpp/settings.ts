@@ -71,16 +71,16 @@ export function voiceFilePath(pattern: string, voice: string) {
     throw Error("Enter a voice ID for the voice file.");
   return checkRelative(pattern.replaceAll("{voice}", () => voice));
 }
-export function validateRecognition(o: Record<string, string>) {
-  parseAudioModel(o.model ?? "");
-  if (!devices.some((d) => d === o.device))
+export function validateRecognition(options: Record<string, string>) {
+  parseAudioModel(options.model ?? "");
+  if (!devices.some((d) => d === options.device))
     throw Error("Choose best, cpu, cuda or metal.");
-  if (!/^(?:[1-9]|[1-5]\d|6[0-4])$/.test(o.threads ?? ""))
+  if (!/^(?:[1-9]|[1-5]\d|6[0-4])$/.test(options.threads ?? ""))
     throw Error("Choose 1–64 CPU threads.");
   if (
-    o.chunkSeconds &&
-    (!Number.isSafeInteger(Number(o.chunkSeconds)) ||
-      Number(o.chunkSeconds) < 1)
+    options.chunkSeconds &&
+    (!Number.isSafeInteger(Number(options.chunkSeconds)) ||
+      Number(options.chunkSeconds) < 1)
   )
     throw Error("Enter a positive whole number of seconds.");
 }
