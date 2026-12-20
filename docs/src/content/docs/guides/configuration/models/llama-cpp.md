@@ -47,9 +47,15 @@ Model options override provider defaults for all three settings.
 
 - `gpuLayers` (`-ngl`) requests a nonnegative number of layers to offload. Use `0` for CPU layers or omit it for automatic placement.
 - `flashAttention` (`-fa`) accepts `true` or `false`. Omit it for automatic selection. Support depends on the model and backend.
-- `context` (`-c`) sets the requested window in tokens. If a window above 8,192 tokens fails to allocate, Hooman retries with a smaller window down to 8,192. The usage gauge and compaction limit reflect the smaller allocation. Agent mode needs room for the system prompt and tool definitions, which can exceed 8,192 tokens before you send a message.
+- `context` (`-c`) sets the requested window in tokens. If a window above 8,192 tokens fails to allocate, Hooman retries with a smaller batch. The runtime can then reduce the window down to 8,192 tokens if necessary. The usage gauge and compaction limit reflect the actual allocation. Agent mode needs room for the system prompt and tool definitions, which can exceed 8,192 tokens before you send a message.
 
 Hooman uses one sequence per context. The in-process provider does not accept raw server arguments. To use speculative decoding with `--spec-type draft-mtp` and `--spec-draft-n-max`, run a compatible `llama-server` with MTP weights and connect through the [OpenAI provider](/hooman/guides/configuration/models/openai/) with `api: "chat"` and the server's `/v1` base URL.
+
+### CUDA on Windows x64
+
+Leave the provider's `gpu` option on `"auto"` to allow fallback to Vulkan or CPU. To require CUDA, set `"gpu": "cuda"` in the provider options.
+
+Install a compatible NVIDIA driver and follow the [node-llama-cpp CUDA guide](https://node-llama-cpp.withcat.ai/guide/CUDA). Hooman checks `%CUDA_PATH%\bin\x64` and `%CUDA_PATH%\bin` for the CUDA 13 runtime. For a Hooman-only installation, place NVIDIA's `cudart64_13.dll`, `cublas64_13.dll`, and `cublasLt64_13.dll` together in `~/.hooman/bin/cuda/` (or `%HOOMAN_HOME%\bin\cuda`). Hooman adds the first complete directory to its process PATH. Restart the CLI or reload the VS Code window after installation.
 
 ## Model spec
 

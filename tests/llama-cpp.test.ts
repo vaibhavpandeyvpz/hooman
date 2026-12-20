@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import { test } from "node:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { Message, TextBlock } from "@strands-agents/sdk";
 import { toAdditiveUsage } from "../src/core/utils/usage.js";
 import {
@@ -11,12 +11,39 @@ import {
   releaseModelContext,
 } from "../src/core/models/index.js";
 import { create } from "../src/core/models/llama-cpp/index.js";
+import { addWindowsCudaRuntime } from "../src/core/models/llama-cpp/windows-cuda.js";
 import { generateSessionTitle } from "../src/core/sessions/generate-title.js";
 import {
   LlamaCppProviderOptionsSchema,
   LlmOptionsSchema,
 } from "../src/core/models/types.js";
 import * as binding from "./fixtures/llama-cpp.js";
+
+test("Windows CUDA discovery requires a complete runtime and preserves PATH order", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "hooman-cuda-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const toolkit = join(dir, "bin", "x64");
+  const env = { PATH: "existing", CUDA_PATH: dir };
+  await writeFile(join(dir, "cudart64_13.dll"), "");
+  addWindowsCudaRuntime(env, dir);
+  assert.equal(env.PATH, "existing");
+  await writeFile(join(dir, "cublas64_13.dll"), "");
+  await writeFile(join(dir, "cublasLt64_13.dll"), "");
+  addWindowsCudaRuntime(env, dir);
+  addWindowsCudaRuntime(env, dir);
+  assert.equal(env.PATH, ["existing", dir].join(delimiter));
+  await mkdir(toolkit, { recursive: true });
+  for (const dll of [
+    "cudart64_13.dll",
+    "cublas64_13.dll",
+    "cublasLt64_13.dll",
+  ]) {
+    await writeFile(join(toolkit, dll), "");
+  }
+  env.PATH = "existing";
+  addWindowsCudaRuntime(env, dir);
+  assert.equal(env.PATH, ["existing", toolkit].join(delimiter));
+});
 
 test("llama.cpp model options override provider defaults, including zero and false", () => {
   const provider = LlamaCppProviderOptionsSchema.parse({
@@ -79,7 +106,7 @@ test("llama.cpp reuses the allocated window and releases it when settings change
     flashAttention: true,
   });
   assert.deepEqual(binding.allocations[1], {
-    contextSize: { min: 8192, max: 131072 },
+    contextSize: { min: 8192, max: 262144 },
     batchSize: 128,
     failedCreationRemedy: { autoContextSizeShrink: 0.5 },
     flashAttention: true,

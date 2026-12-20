@@ -33,6 +33,7 @@ import type {
 } from "node-llama-cpp";
 import { jsonSchemaToGbnf, pruneOptionalNulls } from "./gbnf-schema.js";
 import { resolveModelFile } from "./resolve-model.js";
+import { addWindowsCudaRuntime } from "./windows-cuda.js";
 import type { LlamaCppRuntimeOptions } from "../types.js";
 import { markTotalInclusiveInputUsage } from "../../utils/usage.js";
 
@@ -371,6 +372,13 @@ export class StrandsLlamaCppModel extends Model<LlamaCppModelConfig> {
     if (!modelId) {
       throw new ModelError("llama.cpp model is not configured");
     }
+    if (
+      process.platform === "win32" &&
+      process.arch === "x64" &&
+      (gpu === "auto" || gpu === "cuda")
+    ) {
+      addWindowsCudaRuntime();
+    }
     const {
       getLlama,
       LlamaChat,
@@ -427,9 +435,9 @@ export class StrandsLlamaCppModel extends Model<LlamaCppModelConfig> {
         throw error;
       }
       context = await model.createContext({
-        contextSize: { min, max: Math.max(min, Math.floor(requested / 2)) },
-        // Reduce scratch space too. Vulkan may run out of compute buffers
-        // even when the smaller KV cache fits.
+        // A smaller batch can free enough scratch space for the full window.
+        // Let the binding shrink it only if it still cannot fit.
+        contextSize: { min, max: requested },
         batchSize: 128,
         failedCreationRemedy: { autoContextSizeShrink: 0.5 },
         flashAttention,
