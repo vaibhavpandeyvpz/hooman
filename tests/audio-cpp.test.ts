@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import childProcess from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { setImmediate as tick } from "node:timers/promises";
 import {
   parseAudioModel,
@@ -132,26 +134,110 @@ test("voice waits for speech preparation, cancels on stop and skips it in test o
   assert.equal(captures, 3);
 });
 
+test("audio.cpp recovers from native CUDA aborts without losing or repeating audio", async (t) => {
+  const model = fileURLToPath(
+    new URL("./fixtures/audio-crash.cjs", import.meta.url),
+  );
+  const library = process.env.AUDIOCPP_LIBRARY;
+  process.env.AUDIOCPP_LIBRARY = model;
+  t.after(() => {
+    if (library === undefined) delete process.env.AUDIOCPP_LIBRARY;
+    else process.env.AUDIOCPP_LIBRARY = library;
+  });
+  const { fork } = childProcess;
+  let mode = "";
+  let attempts = 0;
+  t.mock.method(
+    childProcess,
+    "fork",
+    (_path: URL, _args: string[], options: childProcess.ForkOptions) => {
+      attempts++;
+      assert.ok(attempts <= 3, "unbounded CUDA retry");
+      return fork(model, [mode], { ...options, execArgv: [] });
+    },
+  );
+  const signal = new AbortController().signal;
+  const statuses: string[] = [];
+  for (mode of ["load", "append", "commit"]) {
+    attempts = 0;
+    const config = newTranscription("audio-cpp");
+    config.options.model = model;
+    const session = await createTranscription(config, {
+      signal,
+      emit: (_, text) => statuses.push(text),
+      fail: assert.fail,
+    });
+    try {
+      session.send(Int16Array.of(1, 2));
+      session.send(Int16Array.of(3, 4));
+      assert.equal(await session.commit(), "1,2,3,4");
+      assert.equal(session.device, "cpu");
+      session.send(Int16Array.of(5));
+      assert.equal(await session.commit(), "5");
+      assert.equal(attempts, 3);
+    } finally {
+      session.stop();
+    }
+  }
+  assert.equal(statuses.filter((s) => s.includes("Switching")).length, 3);
+  for (const [scenario, device, count] of [
+    ["oom", "best", 2],
+    ["partial", "best", 1],
+    ["unknown", "best", 1],
+    ["explicit", "cuda", 2],
+  ] as const) {
+    mode = scenario;
+    attempts = 0;
+    const speak = synthesizer(
+      { ...defaultTts(), model, device, voiceFile: undefined },
+      [],
+    );
+    const chunks: number[] = [];
+    const play = async () => {
+      for await (const chunk of speak("test", signal)) chunks.push(...chunk);
+    };
+    if (mode === "oom") await play();
+    else
+      await assert.rejects(
+        play(),
+        mode === "unknown" ? /process stopped/ : /CUDA memory/,
+      );
+    assert.deepEqual(
+      chunks,
+      mode === "partial" ? [1] : mode === "oom" ? [2] : [],
+    );
+    assert.equal(attempts, count);
+  }
+});
+
 test(
   "audio.cpp synthesizes and recognizes two turns from cache without opening audio devices",
-  { skip: process.env.HOOMAN_AUDIO_CPP_TEST !== "1", timeout: 300000 },
+  {
+    skip: !["1", "cuda"].includes(process.env.HOOMAN_AUDIO_CPP_TEST ?? ""),
+    timeout: 300000,
+  },
   async (t) => {
     const controller = new AbortController();
     const signal = controller.signal;
-    const run = synthesizer(defaultTts(), []);
+    const tts = defaultTts();
+    const input = newTranscription("audio-cpp");
+    const cuda = process.env.HOOMAN_AUDIO_CPP_TEST === "cuda";
+    if (cuda) tts.device = input.options.device = "cuda";
+    const run = synthesizer(tts, []);
     t.after(async () => {
       controller.abort();
       await run.close?.();
     });
     await run.prepare!(signal, () => {});
     const open = () =>
-      createTranscription(newTranscription("audio-cpp"), {
+      createTranscription(input, {
         signal,
         emit: () => {},
         fail: (error) => controller.abort(error),
       });
     const stt = await open();
     t.after(() => stt.stop());
+    if (cuda) assert.equal(stt.device, "cuda");
     // Breaking a streaming reply must leave the next utterance usable.
     for await (const chunk of run(
       "Stop this sentence before it finishes.",

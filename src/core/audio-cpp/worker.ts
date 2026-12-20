@@ -1,8 +1,15 @@
-import { loadModel, type AudioModel } from "audio-cpp-node";
+import {
+  loadModel,
+  type AudioModel,
+  type RealtimeTranscription,
+} from "audio-cpp-node";
 
 export type Request =
   | {
       type: "load";
+      task: "asr" | "tts";
+      language?: string;
+      chunkSeconds?: number;
       path: string;
       family?: string;
       device: string;
@@ -16,10 +23,19 @@ export type Request =
       language?: string;
       speed?: number;
     }
+  | { type: "append"; samples: Int16Array }
+  | { type: "commit" | "reset" }
   | { type: "cancel"; id: number };
-export type Response = { id: number; data?: Uint8Array; error?: string };
+export type Response = {
+  id: number;
+  data?: Uint8Array;
+  result?: string;
+  error?: string;
+};
 
 let model: AudioModel | undefined;
+let recognition: Extract<Request, { type: "load" }> | undefined;
+let turn: RealtimeTranscription | undefined;
 let released = Promise.resolve();
 let active: { id: number; controller: AbortController } | undefined;
 function send(message: Response) {
@@ -30,7 +46,8 @@ process.on("disconnect", () => {
   void released.then(() => model?.close()).finally(() => process.exit());
 });
 process.on("message", async (request: Request) => {
-  const id = request.type === "load" ? 0 : request.id;
+  const id = "id" in request ? request.id : 0;
+  let result: string | undefined;
   let release: (() => void) | undefined;
   try {
     if (request.type === "load") {
@@ -40,11 +57,30 @@ process.on("message", async (request: Request) => {
         threads: request.threads,
       });
       if (!process.connected) return await model.close();
-      await model.backend("tts", true);
+      result = (await model.backend(request.task, true)).backend;
+      if (request.task === "asr") recognition = request;
+    } else if (request.type === "append") {
+      if (!model || !recognition)
+        throw Error("Transcription model is not ready.");
+      turn ??= await model.realtime({
+        sampleRate: 16000,
+        language: recognition.language,
+        ...(recognition.chunkSeconds
+          ? { options: { audio_chunk_duration_sec: recognition.chunkSeconds } }
+          : {}),
+      });
+      result = await turn.append(request.samples);
+    } else if (request.type === "commit" || request.type === "reset") {
+      const current = turn;
+      turn = undefined;
+      if (current) {
+        if (request.type === "reset") await current.clear();
+        else result = (await current.commit()).text;
+      }
     } else if (request.type === "cancel") {
       if (active?.id === id) active.controller.abort();
       return;
-    } else {
+    } else if (request.type === "speak") {
       if (!model) throw Error("Speech model is not ready.");
       const { text, voice, language, speed } = request;
       const controller = new AbortController();
@@ -73,7 +109,7 @@ process.on("message", async (request: Request) => {
         send({ id, data: chunk.data });
       }
     }
-    send({ id });
+    send({ id, result });
   } catch (error) {
     send({
       id,

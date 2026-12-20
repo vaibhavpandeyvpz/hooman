@@ -56,18 +56,18 @@ export class VoiceSession {
         this.engine.stop();
         return;
       }
-      const { device } = this.engine;
-      const listening = [
-        "Listening",
-        modelLabel(this.model),
-        device?.toUpperCase(),
-        this.model.options.transport === "file" && "captions after speech",
-      ]
-        .filter(Boolean)
-        .join(" · ");
+      const listening = () =>
+        [
+          "Listening",
+          modelLabel(this.model),
+          this.engine?.device?.toUpperCase(),
+          this.model.options.transport === "file" && "captions after speech",
+        ]
+          .filter(Boolean)
+          .join(" · ");
       const ready = () => {
         if (!capture.signal.aborted)
-          this.output({ type: "status", text: listening, listening: true });
+          this.output({ type: "status", text: listening(), listening: true });
       };
       const endpoint = (this.endpoint = new Endpoint(
         this.engine,

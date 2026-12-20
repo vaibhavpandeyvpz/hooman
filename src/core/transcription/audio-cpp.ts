@@ -1,4 +1,4 @@
-import { loadModel, type RealtimeTranscription } from "audio-cpp-node";
+import { AudioProcess } from "../audio-cpp/process.js";
 
 import { prepareAudioModel } from "../audio-cpp/runtime.js";
 import type { TranscriptionProvider } from "./types.js";
@@ -13,46 +13,77 @@ export const create: TranscriptionProvider["create"] = async (
     signal,
     (text) => emit("status", text),
   );
-  const model = await loadModel(path, {
-    backend: options.device,
-    family: options.family,
-    threads: Number(options.threads),
-  });
-  let device: string;
+  const model = new AudioProcess(
+    {
+      type: "load",
+      task: "asr",
+      path,
+      device: options.device!,
+      family: options.family,
+      threads: Number(options.threads),
+      language: options.language || undefined,
+      chunkSeconds: options.chunkSeconds
+        ? Number(options.chunkSeconds)
+        : undefined,
+    },
+    (text) => emit("status", text),
+  );
   try {
-    device = (await model.backend("asr", true)).backend;
+    await model.open(signal);
     signal.throwIfAborted();
   } catch (error) {
-    await model.close();
+    model.close();
     throw error;
   }
-  let turn: RealtimeTranscription | undefined;
   let caption = "";
   let stopped = false;
   let queue = Promise.resolve();
-  // The endpoint bounds segments to 28 seconds and waits for commit before
-  // sending another. Serialize async appends on that same turn.
+  // The endpoint bounds each unconfirmed segment to 28 seconds. Retain
+  // only that PCM until commit so a failed decoder can replay it locally.
+  const frames: Int16Array[] = [];
+  async function decode(
+    command: { type: "append"; samples: Int16Array } | { type: "commit" },
+  ): Promise<string> {
+    let replay = false;
+    while (!stopped) {
+      try {
+        if (replay) {
+          const samples = new Int16Array(
+            frames.reduce((n, frame) => n + frame.length, 0),
+          );
+          let offset = 0;
+          for (const frame of frames) {
+            samples.set(frame, offset);
+            offset += frame.length;
+          }
+          const delta = await model.current.ask(
+            { type: "append", samples },
+            signal,
+          );
+          if (command.type === "append") return delta;
+        }
+        return await model.current.ask(command, signal);
+      } catch (error) {
+        if (stopped) return "";
+        await model.recover(error, signal);
+        caption = "";
+        replay = true;
+      }
+    }
+    return "";
+  }
   return {
-    device,
+    get device() {
+      return model.device;
+    },
     commitTimeoutMs: 15000,
     send(frame) {
       const samples = frame.slice();
       queue = queue
         .then(async () => {
           if (stopped) return;
-          turn ??= await model.realtime({
-            sampleRate: 16000,
-            language: options.language || undefined,
-            signal,
-            ...(options.chunkSeconds
-              ? {
-                  options: {
-                    audio_chunk_duration_sec: Number(options.chunkSeconds),
-                  },
-                }
-              : {}),
-          });
-          const delta = await turn.append(samples);
+          frames.push(samples);
+          const delta = await decode({ type: "append", samples });
           if (delta && !stopped) emit("partial", (caption += delta));
         })
         .catch((error) => {
@@ -66,22 +97,26 @@ export const create: TranscriptionProvider["create"] = async (
     },
     async commit() {
       await queue;
-      if (!turn || stopped) return "";
-      const current = turn;
-      turn = undefined;
-      caption = "";
-      return (await current.commit()).text;
+      if (!frames.length || stopped) return "";
+      try {
+        return await decode({ type: "commit" });
+      } finally {
+        frames.length = 0;
+        caption = "";
+      }
     },
     async reset() {
       await queue;
-      await turn?.clear();
-      turn = undefined;
+      if (frames.length && !stopped)
+        await model.current.ask({ type: "reset" }, signal);
+      frames.length = 0;
       caption = "";
     },
     stop() {
       if (stopped) return;
       stopped = true;
-      void model.close().catch(() => {});
+      frames.length = 0;
+      model.close();
     },
   };
 };
