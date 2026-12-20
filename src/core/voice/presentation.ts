@@ -1,3 +1,4 @@
+import { modelName, modelHint, starterOutput } from "../audio-cpp/settings.js";
 import { usesProvider, type Transcription } from "../transcription/config.js";
 import { playbackMode, type VoiceSettings } from "./types.js";
 import { resolveTts, speechTransport, type Tts } from "../tts/settings.js";
@@ -18,7 +19,15 @@ export function speechLabel(settings?: Tts) {
   const speech = resolveTts(settings);
   const name =
     speech.connection ??
-    (speech.provider === "native" ? "System" : "ElevenLabs");
+    (speech.provider === "audio-cpp"
+      ? "audio.cpp · " +
+        (speech.model === starterOutput.id
+          ? starterOutput.displayName
+          : modelName(speech.model)) +
+        (speech.voice ? " · " + speech.voice : "")
+      : speech.provider === "native"
+        ? "System"
+        : "ElevenLabs");
   return speech.transport ? name + " · " + speechTransport(speech).label : name;
 }
 
@@ -86,6 +95,13 @@ export const streamingHint =
   "Play audio as it arrives or wait for a complete line. This keeps the selected transport.";
 
 export function speechFieldHint(speech: Tts, key: string) {
+  if (speech.provider === "audio-cpp") {
+    if (key === "model") return modelHint;
+    if (key === "voice") return "Use a voice ID supported by this model.";
+    if (key === "voiceFile")
+      return "Optional file relative to the model, e.g. embeddings/{voice}.safetensors. Clear for built-in voices.";
+    if (key === "speed") return "Only set a speed if supported by the model.";
+  }
   if (key === "model" && speech.transport === "realtime") {
     if (!speech.model)
       return "The Speech API default is still selected. Enter a live model or deployment alias.";
@@ -124,6 +140,8 @@ export function transcriptionTransportHint(transport: string | undefined) {
 
 export function speechHint(speech: Tts) {
   switch (speech.provider) {
+    case "audio-cpp":
+      return "Runs on device. Hooman downloads missing files on first use.";
     case "native":
       return "Uses installed system voices. Clear the voice name to use the system default.";
     case "elevenlabs":

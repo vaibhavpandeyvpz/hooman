@@ -36,6 +36,7 @@ export type Screen =
   | { kind: "config-prompts" }
   | {
       kind: "config-voice";
+      speechField?: string;
       page?: import("../core/voice/presentation.js").VoiceSection;
     }
   | { kind: "config-search" }

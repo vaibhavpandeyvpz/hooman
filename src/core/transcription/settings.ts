@@ -1,21 +1,21 @@
 import {
-  catalog,
-  localChoices,
-  selectLocal,
-  localModel,
-  localDefaults,
-  defaultLocalModel,
-} from "./local/catalog.js";
+  deviceChoices,
+  starterInput,
+  recognitionDefaults,
+  validateRecognition,
+  modelName,
+} from "../audio-cpp/settings.js";
 
 // Also used by the settings webview. No Node or SDK imports here.
 export const presets = {
-  local: {
-    defaults: localDefaults,
-    label: "Local",
+  "audio-cpp": {
+    defaults: recognitionDefaults,
+    label: "audio.cpp",
     fields: {
       model: "Model",
       language: "Language",
-      modelDir: "Custom streaming transducer folder",
+      family: "Model family (optional)",
+      chunkSeconds: "Audio window in seconds (optional)",
       device: "Device",
       threads: "CPU threads (1–64)",
     },
@@ -87,7 +87,7 @@ export const presets = {
 } as const;
 export type Kind = keyof typeof presets;
 export const builtins = [
-  "local",
+  "audio-cpp",
   "google-cloud",
   "deepgram",
   "openai",
@@ -100,8 +100,8 @@ export type ResolvedTranscription = {
 };
 export function newTranscription(
   provider: Kind,
-  name: string = provider === "local"
-    ? defaultLocalModel.name
+  name: string = provider === "audio-cpp"
+    ? starterInput.displayName
     : presets[provider].label,
 ): ResolvedTranscription {
   return {
@@ -116,16 +116,26 @@ export function selectOption(
   key: string,
   value: string,
 ): ResolvedTranscription {
-  if (model.kind !== "local")
-    return { ...model, options: { ...model.options, [key]: value } };
-  const options = selectLocal(model.options, key, value);
-  const label = (o: ResolvedTranscription["options"]) =>
-    o.model === "custom"
-      ? "Custom"
-      : (catalog.find((m) => m.id === o.model)?.name ?? presets.local.label);
+  const options = { ...model.options, [key]: value };
+  if (
+    model.kind !== "audio-cpp" ||
+    key !== "model" ||
+    value === model.options.model
+  )
+    return { ...model, options };
+  const label = (id: string) =>
+    id === starterInput.id ? starterInput.displayName : modelName(id);
   const automatic =
-    model.name === presets.local.label || model.name === label(model.options);
-  return { ...model, options, name: automatic ? label(options) : model.name };
+    model.name === label(model.options.model ?? "") ||
+    model.name === presets["audio-cpp"].label;
+  if (model.options.model === starterInput.id) delete options.language;
+  delete options.family;
+  delete options.chunkSeconds;
+  if (value === starterInput.id) {
+    options.language = recognitionDefaults.language;
+    options.chunkSeconds = recognitionDefaults.chunkSeconds;
+  }
+  return { ...model, options, name: automatic ? label(value) : model.name };
 }
 export function modelLabel(model: ResolvedTranscription) {
   const label =
@@ -141,7 +151,7 @@ export function validateModel(model: ResolvedTranscription) {
       throw Error("Unsupported transcription option.");
   }
   const o = model.options;
-  if (model.kind === "local") localModel(o);
+  if (model.kind === "audio-cpp") validateRecognition(o);
   if (model.kind === "deepgram" && (!o.model?.trim() || !o.language?.trim()))
     throw Error("Choose a Deepgram streaming model and language.");
   if (model.kind === "bedrock" && !o.model?.trim())
@@ -165,7 +175,7 @@ export function validateModel(model: ResolvedTranscription) {
 }
 
 export function optionChoices(model: ResolvedTranscription, key: string) {
-  if (model.kind === "local") return localChoices(key);
+  if (model.kind === "audio-cpp" && key === "device") return deviceChoices;
   if (model.kind === "litellm" && key === "transport")
     return [
       ["live", "Live captions"],

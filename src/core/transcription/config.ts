@@ -1,5 +1,5 @@
 import { supportsOpenAiVoice } from "../voice/provider.js";
-import { localModel } from "./local/catalog.js";
+import { starterInput } from "../audio-cpp/settings.js";
 import {
   builtins,
   newTranscription,
@@ -53,13 +53,9 @@ export function forProvider(provider: Provider): ResolvedTranscription {
 }
 
 export function modelFields(provider: ResolvedTranscription) {
-  return Object.entries(presets[provider.kind].fields).filter(([key]) => {
-    if (key === "apiKey") return Object.hasOwn(provider.options, key);
-    if (provider.kind !== "local") return true;
-    return key === "modelDir"
-      ? provider.options.model === "custom"
-      : key !== "language" || provider.options.model !== "custom";
-  });
+  return Object.entries(presets[provider.kind].fields).filter(
+    ([key]) => key !== "apiKey" || Object.hasOwn(provider.options, key),
+  );
 }
 
 export function resolveTranscription(
@@ -84,15 +80,22 @@ export function resolveTranscription(
       throw Error("Unsupported transcription option: " + key);
     if (
       typeof value !== "string" &&
-      !(kind === "local" && key === "threads" && Number.isInteger(value))
+      !(
+        kind === "audio-cpp" &&
+        ["threads", "chunkSeconds"].includes(key) &&
+        Number.isInteger(value)
+      )
     )
       throw Error("Invalid transcription option: " + key);
     options[key] = String(value);
   }
-  if (resolved.kind === "local") {
-    const entry = localModel(options);
-    options.model = entry?.id ?? "custom";
-    options.language = entry?.language ?? "";
+  if (
+    resolved.kind === "audio-cpp" &&
+    options.model !== undefined &&
+    options.model !== starterInput.id
+  ) {
+    delete resolved.options.chunkSeconds;
+    delete resolved.options.language;
   }
   if (resolved.kind === "litellm" && (!options.model || !options.transport))
     throw Error("Set the transcription deployment and transport.");
@@ -141,7 +144,9 @@ export function saveTranscription(
     const value = draft.options[key];
     if (value)
       options[key] =
-        kind === "local" && key === "threads" ? Number(value) : value;
+        kind === "audio-cpp" && ["threads", "chunkSeconds"].includes(key)
+          ? Number(value)
+          : value;
   }
   const entry = { name, provider, options, default: makeDefault };
   const next = models.map((m) =>
@@ -151,7 +156,7 @@ export function saveTranscription(
   return next;
 }
 export function defaultTranscriptions() {
-  return saveTranscription([], newTranscription("local"));
+  return saveTranscription([], newTranscription("audio-cpp"));
 }
 export function removeTranscription(models: Transcription[], name: string) {
   const remaining = models.filter((m) => m.name !== name);

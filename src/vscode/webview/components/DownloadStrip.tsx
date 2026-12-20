@@ -4,8 +4,8 @@ import { formatBytes, formatEtaSeconds } from "../lib/format";
 import { sessionState } from "../store";
 
 /**
- * Transient strip shown while model weights are being downloaded (llama.cpp
- * GGUF fetched from the Hugging Face Hub on first use): file name, progress
+ * Transient strip shown while model weights are being downloaded (chat and voice
+ * files fetched from the Hugging Face Hub on first use): file name, progress
  * bar, percent, transferred vs total size, speed, and ETA. Fed by the agent's
  * custom `_hoomanjs/model_download` ACP notification; cleared when the
  * download finishes (or the turn ends).

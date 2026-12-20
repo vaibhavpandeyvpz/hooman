@@ -398,7 +398,7 @@ test("settings headings do not take focus and summaries remain searchable", asyn
   const items = ["General", "Instructions", "Models", "Voice"].map(
     (label, i) => ({
       label,
-      summary: i === 3 ? "Zipformer" : "Default",
+      summary: i === 3 ? "Cohere" : "Default",
       section: i < 2 ? "Preferences" : "AI and voice",
       value: () => {
         choice = label;
@@ -409,8 +409,8 @@ test("settings headings do not take focus and summaries remain searchable", asyn
   const full = await frame(menu, 86, 26, ["\x1b[B", "\x1b[B", "\r"]);
   assert.match(full, /Preferences/);
   assert.equal(choice, "Models");
-  const filtered = await frame(menu, 44, 12, ["/", "z", "i", "p", "\r"]);
-  assert.match(filtered, /Zipformer/);
+  const filtered = await frame(menu, 44, 12, ["/", "c", "o", "h", "\r"]);
+  assert.match(filtered, /Cohere/);
   assert.equal(choice, "Voice");
 });
 test("compact tool headings keep durations visible and avoid repeated hints", async () => {
@@ -438,6 +438,7 @@ test("voice settings show active options at terminal widths", async () => {
   const view = (
     page?: import("../src/core/voice/presentation.js").VoiceSection,
     voice: VoiceOptions = {},
+    speechField?: string,
   ) =>
     h(VoiceSettings, {
       config: {
@@ -448,6 +449,7 @@ test("voice settings show active options at terminal widths", async () => {
       } as unknown as Config,
       page,
       openPage: noop,
+      speechField,
       voiceDraft: null,
       setVoiceDraft: noop,
       setPrompt: noop,
@@ -466,9 +468,17 @@ test("voice settings show active options at terminal widths", async () => {
     assert.match(compact, /Esc Back/);
   }
   const overview = await frame(view(), 80, 24);
-  assert.match(overview, /Zipformer Multilingual/);
-  assert.match(overview, /Final only · System/);
-  const native = await frame(view("playback"), 80, 24);
+  assert.match(overview, /Cohere Transcribe 2.0 Nano/);
+  assert.match(overview, /Final only · audio.cpp/);
+  assert.match(await frame(view("playback", {}, "device"), 60, 15), /CUDA/);
+  const audio = await frame(view("playback"), 100, 32);
+  assert.match(audio, /PocketTTS-GGUF|pocket-tts-english/);
+  assert.match(audio, /alba/);
+  const native = await frame(
+    view("playback", { tts: { provider: "native", streaming: true } }),
+    80,
+    24,
+  );
   assert.doesNotMatch(native, /Stream speech audio/);
   assert.match(native, /Speed/);
   assert.doesNotMatch(

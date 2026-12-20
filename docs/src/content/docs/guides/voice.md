@@ -15,7 +15,7 @@ Typed chat needs no voice configuration. Starting voice without a transcription 
 
 ## Try it first
 
-1. Open `hooman chat` or the Hooman chat panel in VS Code. Type **`/voice test`** to transcribe one utterance without submitting a task. The first local test downloads about 259 MB. If you selected a cloud provider, the test sends audio to that service.
+1. Open `hooman chat` or the Hooman chat panel in VS Code. Type **`/voice test`** to transcribe one utterance without submitting a task. The first local test downloads Cohere Transcribe 2.0 Nano (about 544 MB) and the runtime. If you selected a cloud provider, the test sends audio to that service.
 2. Wait for **Listening**, say “Testing my microphone,” and check the transcript.
 3. Enter **`/voice on`** or click the microphone between Attach and Send in VS Code. Wait for **Listening** again. Say “Summarize the changes in this project” and pause. Hooman submits the completed utterance automatically.
 4. While Hooman is working, say “Focus on the tests.” This updates the running task. Partial captions do not submit instructions.
@@ -39,7 +39,7 @@ Both editors group the global settings into four sections. Each service can use 
 | -------------------- | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
 | Transcription models | `transcriptions` selects the recognizer that receives microphone audio.                    | Voice chat and `/voice test`. Defaults to local recognition.                                                                     |
 | Voice decisions      | `voice.decision` routes confirmed transcripts for quick actions.                           | Off until you choose a saved provider and model.                                                                                 |
-| Spoken replies       | `voice.readback`, `voice.speechMode` and `voice.tts` control which text is spoken and how. | Final replies use the system voice by default. Turning speech off retains the provider settings.                                 |
+| Spoken replies       | `voice.readback`, `voice.speechMode` and `voice.tts` control which text is spoken and how. | Final replies use Pocket TTS with Alba by default. Turning speech off retains the provider settings.                             |
 | Window sharing       | `voice.foreground`, `voice.controls` and `voice.screenshot` control context sharing.       | Window details and screenshots start enabled. Control labels are opt-in and require both foreground sharing and voice decisions. |
 
 In **Models**, each provider lists the features that use it. To delete a provider, first switch or remove all references, including saved speech settings when playback is off.
@@ -55,15 +55,28 @@ Stop and restart voice after changing settings. The chat model can stay the same
 
 ### Local recognition
 
-The default Sherpa-ONNX **Zipformer Multilingual** model recognizes Arabic, English, Indonesian, Japanese, Russian, Thai, Vietnamese and Chinese. It runs on CPU with two threads. Hooman downloads and verifies the model on first use. You can also select English, compact English 20M or a compatible custom streaming transducer.
+Setup selects `audio-cpp` for both directions. **Cohere Transcribe 2.0 Nano** recognizes English by default. **Pocket TTS** speaks English with **Alba**. Choose transcription and speech providers independently. No voice API key is required for audio.cpp. If your configuration still uses the retired `local` transcription provider, replace that entry with the `audio-cpp` example on this page.
 
-For a custom model, select **Custom folder** and set `modelDir` to an absolute directory containing `encoder.onnx`, `decoder.onnx`, `joiner.onnx` and `tokens.txt`. Set `model` to `custom` and omit `language`. For bundled models, choose a matching language. CPU thread counts range from 1 to 64.
+Browse [audio.cpp models on Hugging Face](https://huggingface.co/audio-cpp/audio.cpp-gguf). The starter models are examples. You can use any compatible file from that collection, another repository or your own disk. Check model and voice licenses before use.
 
-| Device | Behavior                                                                                                                                                   |
-| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `cpu`  | Default on Windows, macOS and Linux.                                                                                                                       |
-| `auto` | Use an installed CUDA runtime when detected, otherwise CPU. No GPU download.                                                                               |
-| `cuda` | On Windows or Linux x64 with a compatible NVIDIA driver, download the verified runtime on first use. Allow about 2 GB of downloads and 6 GB of free space. |
+- **Model** — In either editor, paste a Hugging Face file URL or enter `owner/repo/path/to/file.gguf`. Use `owner/repo@commit/path/to/file.gguf` with a full commit hash to pin a revision. Hooman remembers the first downloaded revision for offline reuse. For local files enter an absolute path or `~/models/file.gguf`. Use a trusted checkpoint that supports the requested task.
+- **Transcription** — Set `transcriptions[].options.model` and, if needed, `language` and `family`. For example, use `audio-cpp/audio.cpp-gguf/Nemotron-3.5-ASR-Streaming-0.6B-GGUF/nemotron-3.5-asr-streaming-0.6b-q8_0.gguf` with `en-US`. The Nano preset uses `chunkSeconds: 5` for earlier captions. Omit this option for models that do their own streaming.
+- **Spoken replies** — Set `voice.tts.model` and enter any voice ID the model supports. Set `language`, `family` or `speed` only when appropriate. The optional `voiceFile` is relative to the model file. For Pocket TTS, `embeddings/{voice}.safetensors` downloads the selected embedding, such as `embeddings/alba.safetensors`. For a local checkpoint, place that file beside the model in the same relative location.
+- **Changing models** — Clear settings specific to the previous model. For example, `audio-cpp/audio.cpp-gguf/Kokoro-82M-GGUF/kokoro-82m-q8_0.gguf` uses built-in voices. Omit `voiceFile` and use `zf_xiaobei` with `zh` or `af_heart` with `en-us`. English Kokoro requires eSpeak NG. Set `AUDIOCPP_ESPEAK_LIBRARY` and `AUDIOCPP_ESPEAK_DATA` if discovery fails.
+- **Device** — Set `device` and `threads` separately under transcription `options` and `voice.tts`. Threads default to 4 (1–64). The default `best` prefers an installed CUDA build and otherwise lets audio.cpp select CPU or Metal. Choose `cpu`, `metal` on Apple Silicon, or `cuda` on supported Windows/Linux x64 machines with an NVIDIA driver. Choosing CUDA installs the matching runtime on first use. For low GPU memory, try CPU for spoken replies.
+- **First use** — Hooman prepares the [audio-cpp-node](https://www.npmjs.com/package/audio-cpp-node) runtime under `~/.cache/audio-cpp-node` and downloads missing [model files](https://huggingface.co/audio-cpp/audio.cpp-gguf) to `~/.hooman/cache/huggingface` (or `$HOOMAN_HOME/cache/huggingface`). The CLI and VS Code show file progress. Allow about 544 MB for Nano, 128 MB for Pocket TTS and 6 MB for Alba, plus the runtime. `/voice test` and muted playback skip speech output downloads. Cached files work offline. Setup and typed chat do not download voice models.
+
+![Spoken replies in VS Code with audio.cpp, Pocket TTS, Alba and automatic device selection](/hooman/screenshots/audio-cpp-settings.png)
+
+For the system voice, select **Native** or use this global configuration fragment.
+
+```json
+{
+  "voice": {
+    "tts": { "provider": "native", "model": "system", "streaming": true }
+  }
+}
+```
 
 ### Cloud recognition
 
@@ -86,13 +99,14 @@ Merge the following fields into your [global config](/hooman/guides/configuratio
 {
   "transcriptions": [
     {
-      "name": "Zipformer Multilingual",
-      "provider": "local",
+      "name": "Cohere Transcribe 2.0 Nano",
+      "provider": "audio-cpp",
       "options": {
-        "model": "sherpa-onnx-streaming-zipformer-ar_en_id_ja_ru_th_vi_zh-2025-02-10",
-        "language": "multi",
-        "device": "cpu",
-        "threads": 2
+        "model": "audio-cpp/audio.cpp-gguf/Cohere-Transcribe-2-GGUF/cohere-transcribe-2.0-nano-q8_0.gguf",
+        "chunkSeconds": 5,
+        "language": "en",
+        "device": "best",
+        "threads": 4
       },
       "default": true
     }
@@ -100,7 +114,15 @@ Merge the following fields into your [global config](/hooman/guides/configuratio
   "voice": {
     "readback": true,
     "speechMode": "final",
-    "tts": { "provider": "native", "model": "system", "streaming": true },
+    "tts": {
+      "provider": "audio-cpp",
+      "model": "audio-cpp/audio.cpp-gguf/PocketTTS-GGUF/english/pocket-tts-english-q8_0.gguf",
+      "voice": "alba",
+      "voiceFile": "embeddings/{voice}.safetensors",
+      "device": "best",
+      "threads": 4,
+      "streaming": true
+    },
     "controls": false,
     "foreground": true,
     "screenshot": true
@@ -112,11 +134,11 @@ Omit `transcriptions` to use the local default. If present, the array must conta
 
 ### How provider names work
 
-| Setting                     | What to enter                                                                                       | Default when omitted                                            |
-| --------------------------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| `transcriptions[].provider` | A built-in recognizer or the exact saved provider name. Put the model in `options.model`.           | Omitting the entire array selects local Zipformer Multilingual. |
-| `voice.decision.provider`   | A saved Google or OpenAI provider name. Set `voice.decision.model` alongside it.                    | Omitting `decision` sends requests to chat.                     |
-| `voice.tts.provider`        | The engine ID, such as `gemini`. For saved providers, put the exact name in `voice.tts.connection`. | Native system voice, final replies only.                        |
+| Setting                     | What to enter                                                                                       | Default when omitted                                                |
+| --------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `transcriptions[].provider` | A built-in recognizer or the exact saved provider name. Put the model in `options.model`.           | Omitting the entire array selects local Cohere Transcribe 2.0 Nano. |
+| `voice.decision.provider`   | A saved Google or OpenAI provider name. Set `voice.decision.model` alongside it.                    | Omitting `decision` sends requests to chat.                         |
+| `voice.tts.provider`        | The engine ID, such as `gemini`. For saved providers, put the exact name in `voice.tts.connection`. | Pocket TTS with Alba, final replies only.                           |
 
 These settings are independent. A single saved provider can serve several roles. For LiteLLM, use a saved OpenAI provider with an HTTPS or loopback HTTP URL. Choose a deployment for each endpoint separately. A working chat or decision alias does not establish that the endpoint serves transcription or speech synthesis.
 
@@ -175,12 +197,13 @@ Use the mic button or `/voice off` to stop listening independently of the model.
 
 ## Text to speech
 
-Choose **Voice → Spoken replies** in the terminal or VS Code. Restart voice after saving. The global `voice.tts` setting is independent of transcription, decisions and the chat model. Omit it to use the system voice. Changing providers resets the model, voice and transport while preserving the streaming flag. In JSON, replace `tts` when switching engines and preserve other `voice` fields. Cloud synthesis sends the text read aloud, including progress updates and local spoken answers, to the selected provider. Each line can incur a charge. A failure leaves the reply on screen and never sends it to another provider.
+Choose **Voice → Spoken replies** in the terminal or VS Code. Restart voice after saving. The global `voice.tts` setting is independent of transcription, decisions and the chat model. Omit it to use Pocket TTS with Alba. Changing providers resets the model, voice and transport while preserving the streaming flag. In JSON, replace `tts` when switching engines and preserve other `voice` fields. Cloud synthesis sends the text read aloud, including progress updates and local spoken answers, to the selected provider. Each line can incur a charge. A failure leaves the reply on screen and never sends it to another provider.
 
-Set `streaming` to `true` (default) to play cloud audio as it arrives. Set it to `false` to wait for the complete audio for each line. Both modes speak completed assistant text. Native engines play directly. For Google Cloud voices that reject streaming, Hooman can request a complete line before playback. Omit `voice.tts.voice` for the operating system default. A speed of `1` means normal pace. Omit unsupported options, including `instructions` for `tts-1` and `tts-1-hd`. Speaking interrupts playback in either mode.
+Set `streaming` to `true` (default) to play audio as it arrives. Set it to `false` to wait for the complete audio for each line. Both modes speak completed assistant text. Native engines play directly. For Google Cloud voices that reject streaming, Hooman can request a complete line before playback. With `native`, omit `voice.tts.voice` for the operating system default. A speed of `1` means normal pace. Omit unsupported options, including `instructions` for `tts-1` and `tts-1-hd`. Speaking interrupts playback in either mode.
 
 | `provider`   | `connection`                     | Default model and voice                                                     | Other options                                                                                                                                       |
 | ------------ | -------------------------------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `audio-cpp`  | Omit                             | Pocket TTS, `alba`                                                          | Use a compatible speech model file and its voice ID.                                                                                                |
 | `native`     | Omit                             | `system` and OS default                                                     | Optional installed SAPI description, macOS voice name or eSpeak voice code. Approximate speed 0.5–2.                                                |
 | `openai`     | Saved OpenAI name                | `gpt-4o-mini-tts`, `alloy`                                                  | Speed 0.25–4. Use `instructions` on models that support them.                                                                                       |
 | `litellm`    | Saved custom endpoint name       | Set `model` to the speech deployment alias and `voice` to a supported voice | Requires OpenAI-compatible PCM output. Speed and instructions depend on the deployment.                                                             |
@@ -274,7 +297,7 @@ To use Gemini instead, replace the entire `tts` object. Either a saved Google AD
 
 ![Spoken replies in the VS Code settings editor with LiteLLM, Auto transport and streaming enabled](/hooman/screenshots/voice-settings.png)
 
-In **Voice → Spoken replies**, choose OpenAI, LiteLLM or Gemini. These engines default to `auto` when `transport` is omitted. Omit `transport` for native, ElevenLabs and Google Cloud Text-to-Speech. Both the CLI and VS Code offer **Speech transport**. Enter the exact model or deployment alias. Names do not determine which API handles the request.
+In **Voice → Spoken replies**, choose OpenAI, LiteLLM or Gemini. These engines default to `auto` when `transport` is omitted. Omit `transport` for audio.cpp, native, ElevenLabs and Google Cloud Text-to-Speech. Both the CLI and VS Code offer **Speech transport**. Enter the exact model or deployment alias. Names do not determine which API handles the request.
 
 | Selection      | `voice.tts.transport` | Behavior                                                                                                                                                             |
 | -------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -328,7 +351,7 @@ For Speech API, use a deployment that returns 24 kHz mono PCM16 from `/v1/audio/
 
 Local recognition keeps microphone audio on your device. Submitted transcripts enter chat history and go to the configured chat model, which may be remote. All three options below are enabled by default during voice chat. Set any option to `false` to disable it.
 
-- **Spoken replies** defaults to native playback through Windows SAPI, macOS `say`, or Linux `espeak-ng` or `espeak`. Under **Spoken replies**, enable playback to configure the voice, speed and supported streaming options or choose OpenAI, LiteLLM, Google Cloud, Gemini or ElevenLabs. Cloud providers receive the spoken text. Choose **Off**, **Final replies only** (default), or **Progress and final replies**. Set `voice.readback` to `false` for silence. With readback on, set `voice.speechMode` to `"progress"` for brief updates during voice tasks or `"final"` for final replies only. Restart voice after saving. Speak to interrupt playback. Headphones help reduce echo and keep replies private.
+- **Spoken replies** uses Pocket TTS with Alba by default. Native uses Windows SAPI, macOS `say`, or Linux `espeak-ng` or `espeak`. Under **Spoken replies**, enable playback to configure the voice, speed and supported streaming options or choose OpenAI, LiteLLM, Google Cloud, Gemini or ElevenLabs. Cloud providers receive the spoken text. Choose **Off**, **Final replies only** (default), or **Progress and final replies**. Set `voice.readback` to `false` for silence. With readback on, set `voice.speechMode` to `"progress"` for brief updates during voice tasks or `"final"` for final replies only. Restart voice after saving. Speak to interrupt playback. Headphones help reduce echo and keep replies private.
 - **Share foreground window details** (`foreground`) lets the chat model receive app names and window titles. This option alone captures no images.
 - **Share screenshots** (`screenshot`) continuously samples the focused window and can send a recent image to an image-capable chat model. When a usable image is unavailable, the request continues as text.
 
@@ -347,5 +370,5 @@ Stopping voice closes the microphone. The local recognizer can stay loaded for u
 
 - **No microphone input** — Check the default input device and microphone permission for the local CLI process. Try `/voice test` again.
 - **Voice unavailable in VS Code** — Use a local desktop window. Remote and web windows cannot start capture. If you configured a custom ACP CLI, check that it supports voice. Switching chat tabs or hiding the chat view stops listening.
-- **Model installation fails** — Check free space and access to the download. Local archives need `tar` with bzip2 support. On Linux, CUDA installation also needs `unzip`.
+- **Model installation fails** — Check free space and access to the download. Allow GitHub release and Hugging Face downloads. The verified runtime installer needs system `tar`. Prebuilt engines support Windows x64, Apple Silicon and Linux x64 with glibc 2.38+, libstdc++ and libgomp.
 - **Listening stopped** — Hooman stops after five minutes of inactivity. Long speech is transcribed in segments while you keep talking. Hooman joins them into one request and submits it after you pause for about 680 ms. If a segment remains unconfirmed after a retry, Hooman reports the failure and withholds the incomplete request.

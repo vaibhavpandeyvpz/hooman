@@ -1,4 +1,9 @@
 import {
+  modelHint,
+  modelName,
+  starterInput,
+} from "../../../core/audio-cpp/settings";
+import {
   supportsStreaming,
   supportsTransport,
   speechTransports,
@@ -114,7 +119,7 @@ export function VoiceSettingsPanel(props: {
         <div class="grid gap-2">
           <Field
             label="Add a model"
-            note="Saved Google, Bedrock and OpenAI connections reuse their credentials. Direct OpenAI and Deepgram models need an API key or secret reference."
+            note="audio.cpp downloads missing models on first use and runs locally. Saved Google, Bedrock and OpenAI connections reuse their credentials. Direct OpenAI and Deepgram models need an API key or secret reference."
           >
             <select
               aria-label="Add a model"
@@ -163,10 +168,8 @@ export function VoiceSettingsPanel(props: {
                   title={model.name}
                   subtitle={[
                     transcriptionLabel(model),
-                    model.kind === "local"
-                      ? optionChoices(model, "model").find(
-                          ([id]) => id === model.options.model,
-                        )?.[1]
+                    model.kind === "audio-cpp"
+                      ? modelName(model.options.model ?? "")
                       : model.options.model,
                   ]
                     .filter(Boolean)
@@ -381,38 +384,68 @@ export function VoiceSettingsPanel(props: {
                       label={field().label}
                       note={speechFieldHint(tts(), key)}
                     >
-                      <input
-                        aria-label={field().label}
-                        class={inputClass}
-                        value={field().value}
-                        placeholder="Default"
-                        type={field().numeric ? "number" : "text"}
-                        min={field().min}
-                        max={field().max}
-                        step={field().numeric ? "any" : undefined}
-                        onChange={(e) => {
-                          try {
-                            if (e.currentTarget.validity.badInput)
-                              throw Error("Invalid number");
-                            const next = editTts(
-                              tts(),
-                              field(),
-                              e.currentTarget.value,
-                            );
-                            e.currentTarget.value =
-                              ttsFields(next).find((f) => f.key === field().key)
-                                ?.value ?? "";
-                            saveTts(next);
-                          } catch {
-                            setTtsError(
-                              "Check " +
-                                field().label +
-                                ". Clear to restore the default.",
-                            );
-                            e.currentTarget.value = field().value;
-                          }
-                        }}
-                      />
+                      <Show
+                        when={field().choices}
+                        fallback={
+                          <input
+                            aria-label={field().label}
+                            class={inputClass}
+                            value={field().value}
+                            placeholder="Default"
+                            type={field().numeric ? "number" : "text"}
+                            min={field().min}
+                            max={field().max}
+                            step={field().numeric ? "any" : undefined}
+                            onChange={(e) => {
+                              try {
+                                if (e.currentTarget.validity.badInput)
+                                  throw Error("Invalid number");
+                                const next = editTts(
+                                  tts(),
+                                  field(),
+                                  e.currentTarget.value,
+                                );
+                                e.currentTarget.value =
+                                  ttsFields(next).find(
+                                    (f) => f.key === field().key,
+                                  )?.value ?? "";
+                                saveTts(next);
+                              } catch {
+                                setTtsError(
+                                  "Check " +
+                                    field().label +
+                                    ". Clear to restore the default.",
+                                );
+                                e.currentTarget.value = field().value;
+                              }
+                            }}
+                          />
+                        }
+                      >
+                        {(choices) => (
+                          <select
+                            class={inputClass}
+                            aria-label={field().label}
+                            value={field().value}
+                            onChange={(e) =>
+                              saveTts(
+                                editTts(tts(), field(), e.currentTarget.value),
+                              )
+                            }
+                          >
+                            <For each={choices()}>
+                              {([id, label]) => (
+                                <option
+                                  value={id}
+                                  selected={field().value === id}
+                                >
+                                  {label}
+                                </option>
+                              )}
+                            </For>
+                          </select>
+                        )}
+                      </Show>
                     </Field>
                   )}
                 </Show>
@@ -481,11 +514,13 @@ export function VoiceSettingsPanel(props: {
                 {(key) => (
                   <Field
                     note={
-                      key === "apiKey"
-                        ? "Use ${secret:service:name} or a literal API key."
-                        : key === "transport"
-                          ? transcriptionTransportHint(d().options.transport)
-                          : undefined
+                      d().kind === "audio-cpp" && key === "model"
+                        ? modelHint
+                        : key === "apiKey"
+                          ? "Use ${secret:service:name} or a literal API key."
+                          : key === "transport"
+                            ? transcriptionTransportHint(d().options.transport)
+                            : undefined
                     }
                     label={
                       (presets[d().kind].fields as Record<string, string>)[key]
@@ -496,6 +531,11 @@ export function VoiceSettingsPanel(props: {
                       fallback={
                         <input
                           class={inputClass}
+                          aria-label={
+                            (
+                              presets[d().kind].fields as Record<string, string>
+                            )[key]
+                          }
                           type={key === "apiKey" ? "password" : "text"}
                           value={d().options[key] ?? ""}
                           onInput={(e) =>
@@ -562,7 +602,7 @@ export function VoiceSettingsPanel(props: {
                     <span class="w-full [overflow-wrap:anywhere]">
                       Remove “{original()}”?{" "}
                       {props.models.length === 1
-                        ? "The default local model will be restored."
+                        ? starterInput.displayName + " will be restored."
                         : ""}
                     </span>
                     <button

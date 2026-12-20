@@ -24,6 +24,7 @@ interface VoiceStart {
 export class VoiceController {
   private current?: {
     owner: string;
+    lifetime: AbortController;
     interaction?: VoiceInteraction;
     steering: ChatTurnSteeringController;
   };
@@ -110,15 +111,16 @@ export class VoiceController {
       if (event.type === "partial" || event.type === "empty") captioned = true;
       notify(event);
     };
-    const interaction = test
+    const player = test
+      ? undefined
+      : createPlayer(config.voice.tts, config.providers, (pcm) =>
+          this.audio.reference?.(pcm),
+        );
+    const interaction = !player
       ? undefined
       : new VoiceInteraction(config.voice, dispatch, {
           images,
-          speech: new SpeechOutput(
-            createPlayer(config.voice.tts, config.providers, (pcm) =>
-              this.audio.reference?.(pcm),
-            ),
-          ),
+          speech: new SpeechOutput(player),
           scan: async (w, signal) => {
             if (options.running() || !options.canObserveControls?.()) return [];
             return readControls(w, signal);
@@ -127,17 +129,42 @@ export class VoiceController {
             ? this.decider(config.voice.decision, config.providers)
             : undefined,
         });
-    const current = { owner, interaction, steering };
+    const current = {
+      owner,
+      interaction,
+      steering,
+      lifetime: new AbortController(),
+    };
     this.current = current;
     steering.listening = !test;
     try {
       notify({ type: "status", text: "Starting…" });
       if (this.current !== current) return;
-      this.audio.start(model, (event) => {
+      const start = () => {
         if (this.current !== current) return;
-        if (interaction) interaction.event(event);
-        else if (event.type !== "quiet") dispatch(event);
-      });
+        this.audio.start(model, (event) => {
+          if (this.current !== current) return;
+          if (interaction) interaction.event(event);
+          else if (event.type !== "quiet") dispatch(event);
+        });
+      };
+      if (player?.prepare && config.voice.readback !== false) {
+        void player
+          .prepare(current.lifetime.signal, (text) => {
+            if (this.current === current) dispatch({ type: "status", text });
+          })
+          .then(start)
+          .catch((error) => {
+            if (this.current === current)
+              dispatch({
+                type: "error",
+                text:
+                  error instanceof Error
+                    ? error.message
+                    : "Could not prepare spoken replies.",
+              });
+          });
+      } else start();
     } catch (error) {
       this.dispose();
       throw error;
@@ -146,10 +173,11 @@ export class VoiceController {
   stop() {
     clearTimeout(this.idle);
     clearTimeout(this.deadline);
+    this.current?.lifetime.abort();
     this.current?.steering.endVoice();
     this.current?.interaction?.stop();
-    this.current = undefined;
     this.audio.pause();
+    this.current = undefined;
   }
   dispose() {
     this.audio.dispose();

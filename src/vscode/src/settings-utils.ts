@@ -1,6 +1,6 @@
 import { defaultLocalLlms } from "../../core/models/local-presets";
 import { providerUses } from "../../core/voice/presentation";
-import { validateTts } from "../../core/tts/settings";
+import { defaultTts, validateTts } from "../../core/tts/settings";
 import { decisionProvider } from "../../core/decisions/settings";
 import {
   BedrockProviderOptionsSchema,
@@ -192,6 +192,8 @@ const DEFAULT_SEARCH = {
 };
 
 const DEFAULT_HOME_CONFIG: ConfigJson = {
+  voice: { tts: defaultTts() },
+  transcriptions: defaultTranscriptions(),
   name: "Hooman",
   providers: [
     {

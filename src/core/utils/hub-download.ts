@@ -30,6 +30,7 @@ function createProgressReporter(
     ModelDownloadProgress,
     "status" | "receivedBytes" | "totalBytes" | "bytesPerSecond" | "etaSeconds"
   >,
+  signal?: AbortSignal,
 ): ProgressReporter {
   let started = false;
   let received = 0;
@@ -69,14 +70,24 @@ function createProgressReporter(
   };
 
   const countingFetch: typeof fetch = async (input, init) => {
-    const response = await fetch(input, init);
+    const original =
+      init?.signal ?? (input instanceof Request ? input.signal : undefined);
+    const response = await fetch(
+      input,
+      signal
+        ? {
+            ...init,
+            signal: original ? AbortSignal.any([signal, original]) : signal,
+          }
+        : init,
+    );
     const method = (
       init?.method ?? (input instanceof Request ? input.method : "GET")
     ).toUpperCase();
     const requestHeaders = new Headers(
       init?.headers ?? (input instanceof Request ? input.headers : undefined),
     );
-    const contentLength = Number(response.headers.get("content-length"));
+    const contentLength = Number(response.headers.get("content-length") ?? NaN);
     const isBlobDownload =
       method === "GET" &&
       !requestHeaders.has("Range") &&
@@ -87,6 +98,7 @@ function createProgressReporter(
     if (!isBlobDownload) {
       return response;
     }
+    signal?.throwIfAborted();
     started = true;
     received = 0;
     samples = [];
@@ -99,6 +111,7 @@ function createProgressReporter(
     const counted = response.body!.pipeThrough(
       new TransformStream<Uint8Array, Uint8Array>({
         transform: (chunk, controller) => {
+          signal?.throwIfAborted();
           received += chunk.byteLength;
           const now = Date.now();
           if (now - lastEmitAt >= PROGRESS_EMIT_INTERVAL_MS) {
@@ -125,6 +138,7 @@ function createProgressReporter(
     },
     error: (message: string) => {
       if (started) {
+        started = false;
         emitModelDownloadProgress({ ...snapshot("error"), error: message });
       }
     },
@@ -152,13 +166,22 @@ export async function downloadFileWithProgress(options: {
    * so un-pinned multi-file downloads scatter across snapshot dirs).
    */
   revision?: string;
+  source?: ModelDownloadProgress["source"];
+  signal?: AbortSignal;
 }): Promise<string> {
-  const reporter = createProgressReporter({
-    model: options.model,
-    file: basename(options.filePath),
-    ...(options.shard ? { shard: options.shard } : {}),
-  });
+  const reporter = createProgressReporter(
+    {
+      ...(options.source ? { source: options.source } : {}),
+      model: options.model,
+      file: basename(options.filePath),
+      ...(options.shard ? { shard: options.shard } : {}),
+    },
+    options.signal,
+  );
+  const cancel = () => reporter.error("Download cancelled.");
+  options.signal?.addEventListener("abort", cancel, { once: true });
   try {
+    options.signal?.throwIfAborted();
     const params = {
       repo: options.repo,
       path: options.filePath,
@@ -176,5 +199,7 @@ export async function downloadFileWithProgress(options: {
   } catch (e) {
     reporter.error(e instanceof Error ? e.message : String(e));
     throw e;
+  } finally {
+    options.signal?.removeEventListener("abort", cancel);
   }
 }

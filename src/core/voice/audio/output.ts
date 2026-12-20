@@ -1,4 +1,4 @@
-import { NativePlayer } from "../../tts/playback/native.js";
+import { createPlayer } from "../../tts/index.js";
 import type { Player } from "../../tts/types.js";
 
 // Never pipe model output into a shell, SAPI markup, or command arguments.
@@ -40,7 +40,7 @@ export class SpeechOutput {
   private recent = "";
   private until = 0;
   private active = false;
-  constructor(private player: Player = new NativePlayer()) {}
+  constructor(private player: Player = createPlayer(undefined, [])) {}
   warm() {
     this.player.warm?.();
   }

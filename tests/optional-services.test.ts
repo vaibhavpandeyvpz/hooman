@@ -1,8 +1,8 @@
+import { speechProviders } from "../src/core/tts/index.js";
 import { VoiceController } from "../src/core/voice/controller.js";
 import { ChatTurnSteeringController } from "../src/core/agent/turn-steering.js";
 import { VoiceSession } from "../src/core/voice/session.js";
-import { NativePlayer } from "../src/core/tts/playback/native.js";
-import { CloudPlayer } from "../src/core/tts/playback/cloud.js";
+import { PcmPlayer } from "../src/core/tts/playback/player.js";
 import type { VoiceEvent } from "../src/core/voice/types.js";
 import type { AgentResultEvent } from "@strands-agents/sdk";
 
@@ -205,9 +205,14 @@ test("local setup uses installed models, supports skipping search and needs no e
   const config = new Config(file);
   assert.equal(config.llm.llmOptions.model, "fixture:latest");
   assert.equal(config.search.enabled, false);
-  assert.equal(config.defaultTranscription.provider, "local");
+  assert.equal(config.defaultTranscription.provider, "audio-cpp");
   assert.equal(config.voice.decision, undefined);
-  assert.equal(config.voice.tts, undefined);
+  assert.equal(config.voice.tts?.provider, "audio-cpp");
+  assert.equal(
+    config.voice.tts?.model,
+    "audio-cpp/audio.cpp-gguf/PocketTTS-GGUF/english/pocket-tts-english-q8_0.gguf",
+  );
+  assert.equal(config.voice.tts?.voice, "alba");
   assert.deepEqual(outbound, []);
   assert.deepEqual(requests, ["/api/tags"]);
 });
@@ -231,21 +236,16 @@ test(
   async (t) => {
     const { file, baseURL, config, requests } = await isolated(t);
     const played: string[] = [];
-    // No real microphone, window capture or speakers. Use the SDK with the
-    // loopback gateway and inject only the local recognizer and audio sinks.
-    t.mock.method(NativePlayer.prototype, "warm", () => {});
-    for (const [player, name] of [
-      [NativePlayer, "native"],
-      [CloudPlayer, "cloud"],
-    ] as const) {
-      t.mock.method(
-        player.prototype,
-        "play",
-        (text: string, done: (ok: boolean) => void) => {
-          played.push(name + ":" + text);
+    // Exercise dispatch without opening a microphone, speaker or network TTS connection.
+    for (const provider of ["native", "audio-cpp", "litellm"] as const) {
+      t.mock.method(speechProviders[provider], "create", () => ({
+        play(text: string, done: (ok: boolean) => void) {
+          played.push(provider + ":" + text);
           done(true);
         },
-      );
+        interrupt() {},
+        stop() {},
+      }));
     }
     const external: string[] = [];
     const fetch = globalThis.fetch;
@@ -287,7 +287,7 @@ test(
               transcription === "omitted"
                 ? undefined
                 : transcription === "explicit local"
-                  ? [{ name: "local", provider: "local", options: {} }]
+                  ? [{ name: "Cohere", provider: "audio-cpp", options: {} }]
                   : [
                       {
                         name: "file",
@@ -322,12 +322,12 @@ test(
             start(model, emit) {
               assert.equal(
                 model.kind,
-                transcription === "gateway" ? "litellm" : "local",
+                transcription === "gateway" ? "litellm" : "audio-cpp",
               );
               session = new VoiceSession(
                 model,
                 emit,
-                model.kind === "local"
+                model.kind === "audio-cpp"
                   ? async () => ({
                       send() {},
                       async commit() {
@@ -372,7 +372,13 @@ test(
             const expected =
               tts === "muted"
                 ? []
-                : [(tts === "cloud" ? "cloud" : "native") + ":Bonjour aussi."];
+                : [
+                    (tts === "omitted"
+                      ? "audio-cpp"
+                      : tts === "cloud"
+                        ? "litellm"
+                        : tts) + ":Bonjour aussi.",
+                  ];
             assert.deepEqual(played.splice(0), expected);
             assert.deepEqual(requests.splice(0), [
               ...(transcription === "gateway"
@@ -426,7 +432,7 @@ test("microphone tests bypass routing and playback, failed routing returns to ch
     running: () => false,
     cancel: assert.fail,
   };
-  const spoken = t.mock.method(CloudPlayer.prototype, "play", () =>
+  const spoken = t.mock.method(PcmPlayer.prototype, "play", () =>
     assert.fail("No spoken response requested"),
   );
   for (const test of [true, false]) {
@@ -472,7 +478,7 @@ test("offline setup accepts both built-in inference providers without keys", asy
     const cfg = new Config(file);
     assert.equal(cfg.llm.provider, provider);
     assert.equal(cfg.search.enabled, false);
-    assert.equal(cfg.defaultTranscription.provider, "local");
+    assert.equal(cfg.defaultTranscription.provider, "audio-cpp");
   }
   assert.equal(network.mock.callCount(), 0);
 });

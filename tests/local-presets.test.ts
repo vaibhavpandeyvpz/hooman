@@ -30,6 +30,17 @@ test("fresh configs and local setup offer both 128K presets per provider", async
     const setup = new Config(path);
     const models = setup.llms;
     for (const config of [defaults, setup]) {
+      assert.equal(config.defaultTranscription.provider, "audio-cpp");
+      assert.equal(
+        config.defaultTranscription.options.model,
+        "audio-cpp/audio.cpp-gguf/Cohere-Transcribe-2-GGUF/cohere-transcribe-2.0-nano-q8_0.gguf",
+      );
+      assert.equal(config.voice.tts?.provider, "audio-cpp");
+      assert.equal(
+        config.voice.tts?.model,
+        "audio-cpp/audio.cpp-gguf/PocketTTS-GGUF/english/pocket-tts-english-q8_0.gguf",
+      );
+      assert.equal(config.voice.tts?.voice, "alba");
       const entry = config.providers.find((p) => p.provider === provider);
       assert.deepEqual(entry?.options, {
         promptCache: provider === "mlx" ? {} : true,

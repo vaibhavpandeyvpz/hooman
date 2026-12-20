@@ -12,7 +12,7 @@ import { configJsonPath } from "../src/core/utils/paths.js";
 import { NamedProviderConfigSchema } from "../src/core/models/types.js";
 import { VoiceOptionsSchema } from "../src/core/voice/types.js";
 import { SpeechOutput } from "../src/core/voice/audio/output.js";
-import { CloudPlayer, audioFrames } from "../src/core/tts/playback/cloud.js";
+import { PcmPlayer, audioFrames } from "../src/core/tts/playback/player.js";
 import { NativePlayer } from "../src/core/tts/playback/native.js";
 import { createPlayer, synthesizer } from "../src/core/tts/index.js";
 import {
@@ -32,14 +32,21 @@ async function collect(source: AsyncIterable<Uint8Array>) {
   return chunks;
 }
 
-test("existing voice settings stay local, new configurations stream by default", () => {
+test("audio.cpp streams Pocket TTS by default and native remains selectable", () => {
   const legacy = VoiceOptionsSchema.parse({ speechMode: "progress" });
-  assert.ok(createPlayer(legacy.tts, []) instanceof NativePlayer);
+  assert.ok(createPlayer(legacy.tts, []) instanceof PcmPlayer);
+  assert.ok(
+    createPlayer(TtsSchema.parse({ provider: "native" }), []) instanceof
+      NativePlayer,
+  );
   assert.deepEqual(TtsSchema.parse({}), {
-    provider: "native",
+    provider: "audio-cpp",
     streaming: true,
   });
-  assert.equal(resolveTts().model, "system");
+  assert.equal(
+    resolveTts().model,
+    "audio-cpp/audio.cpp-gguf/PocketTTS-GGUF/english/pocket-tts-english-q8_0.gguf",
+  );
   const eleven = TtsSchema.parse({
     provider: "elevenlabs",
     speed: 1.1,
@@ -92,7 +99,16 @@ test("only compatible saved connections can receive speech", () => {
   ];
   assert.deepEqual(
     ttsChoices(providers).map((c) => c.provider),
-    ["native", "elevenlabs", "litellm", "openai", "google", "gemini", "gemini"],
+    [
+      "audio-cpp",
+      "native",
+      "elevenlabs",
+      "litellm",
+      "openai",
+      "google",
+      "gemini",
+      "gemini",
+    ],
   );
   for (const [provider, connection] of [
     ["google", "studio"],
@@ -135,7 +151,7 @@ test("interruption aborts synthesis and ignores late playback completion", async
   let signal: AbortSignal | undefined;
   const played: string[] = [];
   const resume = Promise.withResolvers<void>();
-  const player = new CloudPlayer(
+  const player = new PcmPlayer(
     async function* (_text, s) {
       signal = s;
       yield Buffer.alloc(2);

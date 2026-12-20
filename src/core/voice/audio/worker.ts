@@ -1,8 +1,12 @@
+import { subscribeModelDownloadProgress } from "../../utils/download-progress.js";
 import type { MicProcessor } from "./processing.js";
 import { VoiceSession } from "../session.js";
 import type { ResolvedTranscription } from "../../transcription/settings.js";
 import { microphone } from "./input.js";
 
+subscribeModelDownloadProgress((progress) => {
+  if (process.connected) process.send?.({ type: "download", progress });
+});
 let processor: MicProcessor | undefined;
 let session: VoiceSession | undefined;
 function stop() {

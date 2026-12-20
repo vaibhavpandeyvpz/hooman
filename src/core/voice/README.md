@@ -27,7 +27,7 @@ the usual skills, approval, steering and session plugins.
    prompt or queue a correction through [turn steering](../agent/turn-steering.ts).
    Queue the correction before releasing the speech hold. The [speech coordinator](speech/coordinator.ts) accepts completed assistant text from `beforeToolsEvent` in progress mode and final replies from `agentResultEvent`. It skips deltas, reasoning, tool arguments and tool results. Progress uses a seven-second interval and at most one waiting update. Final replies replace waiting updates. Interruption invalidates callbacks and stops the [selected player](../tts/index.ts). Windows reuses one SAPI process until interrupted or stopped. Native speech also uses the PCM speaker while listening. SAPI renders in memory, eSpeak writes WAV to stdout and macOS say uses a temporary WAV removed after synthesis.
 
-5. [TTS settings](../tts/settings.ts) supply the schema and fields for both editors. [Native playback](../tts/playback/native.ts) selects SAPI, say or eSpeak. The [transport selector](../tts/transport.ts) routes by configuration and endpoint responses. [Provider adapters](../tts/providers/) and [realtime sessions](../tts/realtime/) yield mono 24 kHz PCM16. [Cloud playback](../tts/playback/cloud.ts) applies buffering and cancellation before a separate Picovoice speaker process drains the device.
+5. [TTS settings](../tts/settings.ts) supply the schema and fields for both editors. [Native playback](../tts/playback/native.ts) selects SAPI, say or eSpeak. The [transport selector](../tts/transport.ts) routes by configuration and endpoint responses. [Provider adapters](../tts/providers/) and [realtime sessions](../tts/realtime/) yield mono 24 kHz PCM16. [PCM playback](../tts/playback/player.ts) applies buffering and cancellation before a separate Picovoice speaker process drains the device.
 
 ## Changing a provider
 
@@ -42,6 +42,9 @@ The agent SDK requires OpenAI 6 and Google Gen AI 2. The npm aliases `openai-voi
   16 kHz mono PCM16 in `send`, emit status or partial text, and return confirmed
   text from `commit`. Implement `reset` only when a connection can safely be reused.
 
+- Register a [SpeechProvider](../tts/index.ts) for spoken replies. PCM adapters return 24 kHz mono PCM16 through `Synthesize`. The shared player handles buffering, interruption, playback reference and cleanup. Providers can prepare resources before capture and release them on stop. Native speech can supply its own player.
+- [audio.cpp](../audio-cpp/runtime.ts) resolves model files and the binding runtime on first use. [Local presets](../models/local-presets.ts) supply starter settings. The adapters accept local paths or exact Hub files and pass family, language and voice IDs to the binding. Hub models and optional companion files share a cached revision. [Transcription](../transcription/audio-cpp.ts) runs in the recorder process and [synthesis](../tts/providers/audio-cpp.ts) in a separate child to isolate native backends from each other and chat. Both report downloads through the shared progress feed.
+
 ## Focused tests
 
 Run from the repository root with Node 24.
@@ -54,6 +57,8 @@ Start with [session and steering tests](../../../tests/voice.test.ts).
 [Context and playback](../../../tests/voice-context.test.ts),
 [model configuration](../../../tests/transcription-config.test.ts) and
 [provider protocols](../../../tests/transcription.test.ts) have separate suites.
+
+Set `HOOMAN_AUDIO_CPP_TEST=1` and run `node --import tsx --test tests/audio-cpp.test.ts` to check real Pocket TTS and Cohere Nano across two turns and a cached restart. This can download the models and runtime. Audio stays in memory and the test opens no microphone or speaker.
 
 To run the opt-in live decision test, set `HOOMAN_DECISION_TEST_PROVIDER` to a saved global provider name and optionally `HOOMAN_DECISION_TEST_MODEL` to its deployment alias. Run `node --import tsx --test tests/decisions.test.ts`. This sends synthetic transcripts to that provider and exercises no desktop tools.
 

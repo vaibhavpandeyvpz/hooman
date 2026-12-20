@@ -288,7 +288,7 @@ export class HoomanChatViewProvider
       ),
       this.client.onModelDownload((notification) => {
         const state = this.#sessions.get(notification.sessionId);
-        if (state) {
+        if (state && notification.source !== "voice") {
           state.busy = state.busy || notification.status === "downloading";
         }
         const { sessionId, ...download } = notification;

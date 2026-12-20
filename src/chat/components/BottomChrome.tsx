@@ -50,7 +50,7 @@ type BottomChromeProps = {
   contextUsage?: { used: number; size: number };
   /** Cumulative session cost in USD; only set when pricing was resolved. */
   costUsd?: number;
-  /** In-flight model weights download (llama.cpp GGUF fetch), if any. */
+  /** In-flight chat or voice model download, if any. */
   downloadProgress: ModelDownloadProgress | null;
   todoState: TodoViewState;
   shellJobs: readonly ShellJobInfo[];

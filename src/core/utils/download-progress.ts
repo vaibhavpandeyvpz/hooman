@@ -1,6 +1,5 @@
 /**
- * Process-wide progress feed for model weight downloads (currently the
- * llama-cpp provider fetching GGUF files from the Hugging Face Hub).
+ * Process-wide progress feed for model weight downloads from the Hugging Face Hub.
  *
  * The provider emits {@link ModelDownloadProgress} events while a file is
  * actually being downloaded (nothing is emitted for cache hits); frontends
@@ -10,6 +9,7 @@
  */
 
 export type ModelDownloadProgress = {
+  source?: "voice";
   status: "downloading" | "done" | "error";
   /** Configured model spec, e.g. `unsloth/gemma-4-E2B-it-GGUF:Q4_K_M`. */
   model: string;

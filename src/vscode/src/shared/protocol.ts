@@ -68,11 +68,12 @@ export interface CostInfo {
 }
 
 /**
- * Live model-weights download progress (llama.cpp GGUF fetched from the
+ * Live model and voice download progress (files fetched from the
  * Hugging Face Hub on first use), forwarded by the agent as a custom
- * `_hoomanjs/model_download` notification during a prompt turn.
+ * `_hoomanjs/model_download` notification during a prompt turn or voice startup.
  */
 export interface ModelDownloadInfo {
+  source?: "voice";
   status: "downloading" | "done" | "error";
   /** Configured model spec, e.g. `unsloth/gemma-4-E2B-it-GGUF:Q4_K_M`. */
   model: string;

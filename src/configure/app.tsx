@@ -1044,6 +1044,8 @@ export function ConfigureApp({
             original: voiceDraft.original,
           });
         else if (voiceDraft) setVoiceDraft(null);
+        else if (screen.speechField)
+          setScreen({ kind: "config-voice", page: "playback" });
         else if (screen.page) setScreen({ kind: "config-voice" });
         else setScreen({ kind: "home" });
         return;
@@ -4151,7 +4153,10 @@ export function ConfigureApp({
           <VoiceSettings
             config={config}
             page={screen.page}
-            openPage={(page) => setScreen({ kind: "config-voice", page })}
+            speechField={screen.speechField}
+            openPage={(page, speechField) =>
+              setScreen({ kind: "config-voice", page, speechField })
+            }
             voiceDraft={voiceDraft}
             setVoiceDraft={setVoiceDraft}
             setPrompt={setPrompt}

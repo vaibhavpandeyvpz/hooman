@@ -49,7 +49,7 @@ test("webview messages support structured cloning", async (t) => {
       const models = [
         {
           name: "Local",
-          provider: "local",
+          provider: "audio-cpp",
           options: { threads: 2 },
           default: true,
         },
@@ -164,8 +164,20 @@ test("MLX cache settings round-trip as nested provider options", async (t) => {
     },
   });
   t.after(() => hook.deregister());
-  const { loadConfigState, saveConfigProvider } =
+  const { loadConfigState, saveConfigProvider, defaultConfigScaffold } =
     await import("../src/vscode/src/settings-utils.js");
+  const home = JSON.parse(defaultConfigScaffold(true));
+  assert.equal(home.transcriptions[0].provider, "audio-cpp");
+  assert.equal(
+    home.transcriptions[0].options.model,
+    "audio-cpp/audio.cpp-gguf/Cohere-Transcribe-2-GGUF/cohere-transcribe-2.0-nano-q8_0.gguf",
+  );
+  assert.equal(
+    home.voice.tts.model,
+    "audio-cpp/audio.cpp-gguf/PocketTTS-GGUF/english/pocket-tts-english-q8_0.gguf",
+  );
+  assert.equal(home.voice.tts.voice, "alba");
+  assert.deepEqual(JSON.parse(defaultConfigScaffold(false)), {});
   const text = saveConfigProvider('{"providers":[]}', undefined, "mlx", {
     name: "Apple",
     promptCache: "yes",

@@ -2,6 +2,10 @@
 
 All notable changes to the Hooman VS Code extension are documented in this file.
 
+## Unreleased
+
+- Voice now uses audio.cpp with Cohere Transcribe 2.0 Nano and Pocket TTS with Alba. The chat panel shows download progress on first use. Replace transcription entries using `local` with `audio-cpp` and select a supported model.
+
 ## [1.72.1]
 
 - Long voice requests are transcribed in segments and sent together after you pause. If a segment still fails after a retry, Hooman reports the problem and holds back the incomplete request.

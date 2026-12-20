@@ -9,7 +9,7 @@ Use [credential references](/hooman/guides/credentials/#use-secrets-in-configura
 
 ## First-run setup
 
-When `~/.hooman/config.json` is missing, the CLI (`hooman` / `hooman setup`) and the VS Code chat panel open a shared **setup** wizard. Choose an inference provider, then select **Skip web search** or configure a search provider. The wizard saves your models and search preference. Use `hooman config`, chat `/config`, or VS Code **Open Settings…** afterward for advanced edits (MCP, skills, prompts, tools, extra models).
+When `~/.hooman/config.json` is missing, the CLI (`hooman` / `hooman setup`) and the VS Code chat panel open a shared **setup** wizard. Choose an inference provider, then select **Skip web search** or configure a search provider. The wizard saves your models and search preference. Choose any compatible voice files from [audio.cpp models on Hugging Face](https://huggingface.co/audio-cpp/audio.cpp-gguf) or a local path. Setup configures audio.cpp with Cohere Transcribe 2.0 Nano for transcription and Pocket TTS with Alba for spoken replies. The CLI and VS Code show download progress when you first use voice. Use `hooman config`, chat `/config`, or VS Code **Open Settings…** afterward for advanced edits (MCP, skills, prompts, tools, extra models).
 
 **Skip web search** writes `search.enabled: false`. A hand-written config that omits `search` keeps the DuckDuckGo default. Typed chat requires only `name`, `providers` and `llms`. Leave `voice` and `transcriptions` out unless you want to change their defaults.
 
@@ -25,11 +25,11 @@ A non-empty display name for the agent. It's the only required scalar field — 
 }
 ```
 
-## Minimal example
+## Example with local models
 
 This example follows setup by enabling [llama.cpp prompt caching](/hooman/guides/configuration/models/llama-cpp/#sessions-and-prompt-caching) for both models. Omit `promptCache` or set it to `false` to disable live reuse and local snapshots.
 
-A minimal valid `config.json` needs `name`, `providers`, and a non-empty `llms` array; every other section (`search`, `prompts`, `tools`, `compaction`, `reasoning`, `daemon`) is optional and filled in with defaults on load:
+A minimal `config.json` needs `name`, `providers`, and a non-empty `llms` array. This example also shows the optional voice defaults.
 
 ```json
 {
@@ -60,7 +60,32 @@ A minimal valid `config.json` needs `name`, `providers`, and a non-empty `llms` 
       },
       "default": false
     }
-  ]
+  ],
+  "transcriptions": [
+    {
+      "name": "Cohere Transcribe 2.0 Nano",
+      "provider": "audio-cpp",
+      "options": {
+        "model": "audio-cpp/audio.cpp-gguf/Cohere-Transcribe-2-GGUF/cohere-transcribe-2.0-nano-q8_0.gguf",
+        "chunkSeconds": 5,
+        "language": "en",
+        "device": "best",
+        "threads": 4
+      },
+      "default": true
+    }
+  ],
+  "voice": {
+    "tts": {
+      "provider": "audio-cpp",
+      "model": "audio-cpp/audio.cpp-gguf/PocketTTS-GGUF/english/pocket-tts-english-q8_0.gguf",
+      "voice": "alba",
+      "voiceFile": "embeddings/{voice}.safetensors",
+      "device": "best",
+      "threads": 4,
+      "streaming": true
+    }
+  }
 }
 ```
 

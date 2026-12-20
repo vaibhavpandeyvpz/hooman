@@ -85,7 +85,7 @@ export class VoiceSession {
         touch();
         deadline = setTimeout(
           () => this.stop(Error("Transcription timed out. Please repeat.")),
-          endpoint.long ? 30000 : this.engine?.loading ? 15000 : 4500,
+          endpoint.long ? 30000 : (this.engine?.commitTimeoutMs ?? 4500),
         );
         try {
           await commit;

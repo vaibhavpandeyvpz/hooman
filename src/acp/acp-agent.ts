@@ -569,7 +569,7 @@ export class HoomanAcpAgent {
     // Model weights download progress (llama.cpp GGUF fetched on first use,
     // which happens lazily inside a prompt turn's model init): forward to the
     // client as a custom `_hoomanjs/model_download` notification, attributed
-    // to whichever session(s) have an active turn. Clients that don't know
+    // to sessions with an active turn or microphone. Clients that don't know
     // the method ignore it per JSON-RPC; the VS Code extension renders it as
     // a progress strip. Lives for the process, like the agent itself.
     subscribeModelDownloadProgress((progress) => {
@@ -578,7 +578,11 @@ export class HoomanAcpAgent {
         return;
       }
       for (const [sessionId, rec] of this.#sessions) {
-        if (!this.#isTurnActive(rec)) {
+        if (
+          progress.source === "voice"
+            ? !this.#voice.owns(sessionId)
+            : !this.#isTurnActive(rec)
+        ) {
           continue;
         }
         void client

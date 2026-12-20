@@ -9,7 +9,7 @@ export function runtimeModel(
 ) {
   const resolved = resolveTranscription(model, providers);
   if (
-    resolved.kind === "local" ||
+    resolved.kind === "audio-cpp" ||
     resolved.kind === "google-cloud" ||
     resolved.options.apiKey
   )

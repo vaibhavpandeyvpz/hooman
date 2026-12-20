@@ -1,24 +1,24 @@
 import { fork, type ChildProcess } from "node:child_process";
-import { configureCudaEnv } from "../../transcription/local/device.js";
+import {
+  emitModelDownloadProgress,
+  type ModelDownloadProgress,
+} from "../../utils/download-progress.js";
 import type { VoiceEvent } from "../types.js";
 import type { ResolvedTranscription } from "../../transcription/settings.js";
 
-type WorkerEvent = VoiceEvent | { type: "parked" } | { type: "reusable" };
+type WorkerEvent =
+  | { type: "download"; progress: ModelDownloadProgress }
+  | VoiceEvent
+  | { type: "parked" }
+  | { type: "reusable" };
 type Listener = (e: VoiceEvent) => void;
 
-function spawnAudio(model: ResolvedTranscription) {
+function spawnAudio() {
   const dev = import.meta.url.endsWith(".ts");
-  const env = { ...process.env };
-  if (
-    model.kind === "local" &&
-    ["auto", "cuda"].includes(model.options.device ?? "")
-  )
-    configureCudaEnv(env);
   return fork(
     new URL(dev ? "./worker.ts" : "./worker.js", import.meta.url),
     [],
     {
-      env,
       stdio: ["ignore", "ignore", "ignore", "ipc"],
       execArgv: dev ? ["--import", import.meta.resolve("tsx")] : [],
       serialization: "advanced",
@@ -30,6 +30,7 @@ function spawnAudio(model: ResolvedTranscription) {
 // Keep the process only after it confirms that capture stopped and the
 // recognizer reset. A replacement never inherits an in-flight utterance.
 export class AudioWorker {
+  private download?: ModelDownloadProgress;
   private child?: ChildProcess;
   private listener?: Listener;
   private timer?: NodeJS.Timeout;
@@ -39,11 +40,10 @@ export class AudioWorker {
   private key?: string;
 
   start(model: ResolvedTranscription, listener: Listener) {
-    const key = model.kind === "local" ? JSON.stringify(model) : undefined;
+    const key = JSON.stringify(model);
     // A rapid toggle can arrive while the native recorder is still closing.
     // Leave the old listener detached until the worker confirms a clean reset.
     if (
-      key &&
       key === this.key &&
       this.child?.connected &&
       !this.listener &&
@@ -60,14 +60,14 @@ export class AudioWorker {
       };
       return;
     }
-    if (!key || this.key !== key || !this.parked || !this.child?.connected)
+    if (this.key !== key || !this.parked || !this.child?.connected)
       this.dispose();
     clearTimeout(this.timer);
     this.parked = this.reusable = false;
     this.key = key;
     this.listener = listener;
     if (!this.child) {
-      const child = (this.child = spawnAudio(model));
+      const child = (this.child = spawnAudio());
       const failed = () => {
         if (child !== this.child) return;
         const notify = this.listener;
@@ -82,7 +82,11 @@ export class AudioWorker {
       child.once("exit", failed).on("error", failed);
       child.on("message", (e: WorkerEvent) => {
         if (child !== this.child) return;
-        if (e.type === "reusable") this.reusable = true;
+        if (e.type === "download") {
+          this.download =
+            e.progress.status === "downloading" ? e.progress : undefined;
+          emitModelDownloadProgress(e.progress);
+        } else if (e.type === "reusable") this.reusable = true;
         else if (e.type === "parked") {
           if (this.listener) return;
           clearTimeout(this.timer);
@@ -114,7 +118,16 @@ export class AudioWorker {
     this.child.send("park");
   }
   dispose() {
+    if (this.download) {
+      emitModelDownloadProgress({
+        ...this.download,
+        status: "error",
+        error: "Download cancelled.",
+      });
+      this.download = undefined;
+    }
     this.restart = undefined;
+    this.key = undefined;
     clearTimeout(this.timer);
     const child = this.child;
     this.child = undefined;

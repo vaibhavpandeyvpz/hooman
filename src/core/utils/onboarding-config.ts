@@ -4,6 +4,8 @@
  * webview onboarding.
  */
 
+import { defaultTts } from "../tts/settings.js";
+import { defaultTranscriptions } from "../transcription/config.js";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import {
@@ -354,6 +356,8 @@ function buildHomeConfig(
       },
     ],
     llms,
+    transcriptions: defaultTranscriptions(),
+    voice: { tts: defaultTts() },
     search,
     prompts: {
       behaviour: true,

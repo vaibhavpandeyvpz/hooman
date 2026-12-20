@@ -18,7 +18,7 @@ function fixture(commit: (n: number) => Promise<string>, partials = false) {
     batches: number[][] = [];
   let current: number[] = [];
   const session = new VoiceSession(
-    newTranscription("local"),
+    newTranscription("audio-cpp"),
     (event) => events.push(event),
     async (_, { emit }) =>
       ({

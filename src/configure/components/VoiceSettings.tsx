@@ -1,3 +1,4 @@
+import { modelHint, starterInput } from "../../core/audio-cpp/settings.js";
 import {
   supportsStreaming,
   supportsTransport,
@@ -63,7 +64,8 @@ export type VoiceDraft = {
 };
 type Props = {
   page?: VoiceSection;
-  openPage(page?: VoiceSection): void;
+  speechField?: string;
+  openPage(page?: VoiceSection, speechField?: string): void;
   config: Config;
   voiceDraft: VoiceDraft | null;
   setVoiceDraft(value: VoiceDraft | null): void;
@@ -76,6 +78,7 @@ export function VoiceSettings({
   config,
   page,
   openPage,
+  speechField,
   voiceDraft,
   setVoiceDraft,
   setPrompt,
@@ -89,7 +92,7 @@ export function VoiceSettings({
   const descriptions: Record<VoiceSection, string> = {
     decisions: decisionHint + " " + connectionHint,
     transcription:
-      "Choose a model to edit or add a new one. Cloud services receive microphone audio.",
+      "audio.cpp downloads missing models on first use. Cloud services receive microphone audio.",
     playback: settings.readback
       ? "Cloud voices receive spoken text. Google Cloud TTS requires ADC. " +
         connectionHint
@@ -107,7 +110,7 @@ export function VoiceSettings({
           title="Remove transcription model?"
           description={
             models.length === 1
-              ? "Removing this model restores the default local model."
+              ? "Removing this model restores " + starterInput.displayName + "."
               : original
           }
           cancelLabel="Keep model"
@@ -158,6 +161,8 @@ export function VoiceSettings({
           label +
           " • " +
           (value ? (key === "apiKey" ? "[REDACTED]" : value) : "(unset)"),
+        detail:
+          model.kind === "audio-cpp" && key === "model" ? modelHint : undefined,
         value: () =>
           setPrompt({
             title: model.name,
@@ -171,7 +176,7 @@ export function VoiceSettings({
                 model:
                   key === "name"
                     ? { ...model, name: val }
-                    : { ...model, options: { ...model.options, [key]: val } },
+                    : selectOption(model, key, val),
               });
               setPrompt(null);
             },
@@ -264,7 +269,7 @@ export function VoiceSettings({
         items.push({
           section: "Add a model",
           label: "Add · " + presets[k].label,
-          summary: k === "local" ? "On device" : "Direct connection",
+          summary: k === "audio-cpp" ? "On device" : "Direct connection",
           value: () => setVoiceDraft({ model: newTranscription(k) }),
         });
     } else if (page === "decisions") {
@@ -355,7 +360,7 @@ export function VoiceSettings({
               : "Changing providers resets model, voice and transport. Streaming stays as selected.",
             summary: connection
               ? undefined
-              : provider === "native"
+              : provider === "native" || provider === "audio-cpp"
                 ? "On device"
                 : "Cloud",
             value: () => {
@@ -395,29 +400,55 @@ export function VoiceSettings({
             },
           });
         for (const field of ttsFields(tts)) {
+          if (field.key === speechField && field.choices) {
+            return (
+              <MenuScreen
+                key={field.key}
+                title={field.label}
+                description={speechHint(tts)}
+                initialIndex={Math.max(
+                  0,
+                  field.choices.findIndex(([id]) => id === field.value),
+                )}
+                items={field.choices.map(([id, label]) => ({
+                  key: id,
+                  label,
+                  choice: true,
+                  checked: id === field.value,
+                  value: () => {
+                    if (saveTts(editTts(tts, field, id))) openPage("playback");
+                  },
+                }))}
+              />
+            );
+          }
           items.push({
             key: "tts-field:" + field.key,
             section: "Voice options",
             label: field.label,
-            summary: field.value || "Default",
+            summary:
+              field.choices?.find(([id]) => id === field.value)?.[1] ??
+              (field.value || "Default"),
             detail: speechFieldHint(tts, field.key) ?? speechHint(tts),
             value: () =>
-              setPrompt({
-                title: "Text to speech · " + tts.provider,
-                label: field.label,
-                initialValue: field.value,
-                onSubmit: async (raw) => {
-                  try {
-                    if (saveTts(editTts(tts, field, raw))) setPrompt(null);
-                  } catch {
-                    setError(
-                      "Check " +
-                        field.label +
-                        ". Clear to restore the default.",
-                    );
-                  }
-                },
-              }),
+              field.choices
+                ? openPage("playback", field.key)
+                : setPrompt({
+                    title: "Text to speech · " + tts.provider,
+                    label: field.label,
+                    initialValue: field.value,
+                    onSubmit: async (raw) => {
+                      try {
+                        if (saveTts(editTts(tts, field, raw))) setPrompt(null);
+                      } catch {
+                        setError(
+                          "Check " +
+                            field.label +
+                            ". Clear to restore the default.",
+                        );
+                      }
+                    },
+                  }),
           });
         }
       }
@@ -461,7 +492,7 @@ export function VoiceSettings({
       description={
         voiceDraft
           ? transcriptionLabel(voiceDraft.model) +
-            (voiceDraft.model.kind === "local"
+            (voiceDraft.model.kind === "audio-cpp"
               ? " · On device"
               : " · Sends microphone audio to this service")
           : page

@@ -7,7 +7,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { once } from "node:events";
-import { CloudPlayer } from "./cloud.js";
+import { PcmPlayer } from "./player.js";
 import type { Player, Reference } from "../types.js";
 
 // One SAPI instance for a listening session. The parent sends one line at a
@@ -176,7 +176,7 @@ export function nativeWithReference(
       audio = pcm;
     },
   );
-  const player = new CloudPlayer(
+  const player = new PcmPlayer(
     async function* (text, signal) {
       if (process.platform !== "win32") {
         yield await renderWave(settings, text, signal);

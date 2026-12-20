@@ -1,6 +1,6 @@
 ---
 name: hooman-config
-description: Read and update Hooman's own ~/.hooman/config.json and instructions.md. Use when the user asks about Hooman's config, custom instructions, agent name, model providers, LLMs/models, voice settings, microphone input, speech recognition, transcription models, voice decisions, text to speech (TTS), ElevenLabs, voice selection, speech speed, speech transport, realtime synthesis, streaming playback, Sherpa-ONNX, API keys, session reasoning effort, CLI thought display, web search settings, tool or prompt toggles, compaction, `hooman daemon` session/mcproxy limits, or first-run setup (`hooman setup`). Not for MCP servers (use hooman-mcp), channel integrations (hooman-channels), or installed skills (hooman-skills).
+description: Read and update Hooman's own ~/.hooman/config.json and instructions.md. Use when the user asks about Hooman's config, custom instructions, agent name, model providers, LLMs/models, voice settings, microphone input, speech recognition, transcription models, voice decisions, text to speech (TTS), ElevenLabs, voice selection, speech speed, speech transport, realtime synthesis, streaming playback, audio-cpp, Cohere Nano, Pocket TTS, API keys, session reasoning effort, CLI thought display, web search settings, tool or prompt toggles, compaction, `hooman daemon` session/mcproxy limits, or first-run setup (`hooman setup`). Not for MCP servers (use hooman-mcp), channel integrations (hooman-channels), or installed skills (hooman-skills).
 ---
 
 # Hooman Config
@@ -28,9 +28,9 @@ Read these files (next to this SKILL.md) only when the task needs the details th
 
 When `~/.hooman/config.json` is missing, the CLI (`hooman` / `hooman setup`) and
 the VS Code chat panel run a first-run **setup** wizard. Choose inference and either **Skip web search** or a search provider.
-Skipping writes `search.enabled: false`. No voice provider is required.
+Skipping writes `search.enabled: false`. Setup configures audio.cpp with Cohere Transcribe 2.0 Nano for transcription and Pocket TTS with Alba for spoken replies. The CLI and VS Code show download progress when you first use voice.
 Do not invent a dual llama.cpp+MLX file as "what setup wrote" — setup writes
-only the chosen provider and search preference.
+the chosen inference provider, search preference and local voice defaults.
 
 Use `hooman config` to open the interactive configuration UI (same as chat
 `/config`). Pass `hooman config --debug` (or `-d`) to dump the merged runtime
@@ -93,6 +93,31 @@ The preferred model has `default: true`.
       "default": false
     }
   ],
+  "transcriptions": [
+    {
+      "name": "Cohere Transcribe 2.0 Nano",
+      "provider": "audio-cpp",
+      "options": {
+        "model": "audio-cpp/audio.cpp-gguf/Cohere-Transcribe-2-GGUF/cohere-transcribe-2.0-nano-q8_0.gguf",
+        "chunkSeconds": 5,
+        "language": "en",
+        "device": "best",
+        "threads": 4
+      },
+      "default": true
+    }
+  ],
+  "voice": {
+    "tts": {
+      "provider": "audio-cpp",
+      "model": "audio-cpp/audio.cpp-gguf/PocketTTS-GGUF/english/pocket-tts-english-q8_0.gguf",
+      "voice": "alba",
+      "voiceFile": "embeddings/{voice}.safetensors",
+      "device": "best",
+      "threads": 4,
+      "streaming": true
+    }
+  },
   "search": {
     "enabled": true,
     "provider": "duckduckgo",
@@ -144,8 +169,8 @@ A minimal config needs `name`, `providers` and `llms`. Voice and transcription d
 - `name`: non-empty display name for the agent.
 - `providers`: required reusable provider definitions. Each entry has `name`, runtime `provider`, and provider-specific `options`. Supported runtime providers: `anthropic`, `azure`, `bedrock`, `google`, `groq`, `llama-cpp`, `minimax`, `mlx`, `moonshot`, `ollama`, `openai`, `openrouter`, `xai` — details in `providers.md`.
 - `llms`: required non-empty list of named LLM configs. Each entry has `name`, provider reference `provider`, model `options` (`model`, optional `temperature`, optional `topP`, optional `maxTokens`, optional `context` — local llama-cpp/mlx providers only), optional `metadata`, and `default` (mark exactly one entry `true`). Details in `providers.md`.
-- `transcriptions` selects speech recognition separately from chat LLMs. The default is local Sherpa-ONNX Zipformer Multilingual on CPU with two threads.
-- `voice` controls spoken replies (`readback`, `speechMode`, `tts`), app and title sharing (`foreground`), focused-window images (`screenshot`) and voice decisions (`decision`). Readback, foreground and screenshot default to `true`. `speechMode` defaults to `final`. `tts` defaults to `native` with `streaming: true`. For OpenAI, LiteLLM and Gemini, `voice.tts.transport` defaults to `auto`. Use `speech` for HTTP or `realtime` for WebSockets. Keep streaming independent of transport. Never infer capabilities from model names. Decision routing and control label sharing (`controls`) are off by default. Keep both voice sections in the global config. Project overlays reject them. See [voice.md](voice.md) for options and examples.
+- `transcriptions` selects speech recognition separately from chat LLMs. The default is `audio-cpp` with the Cohere Transcribe 2.0 Nano GGUF, language `en`, device `best` and four threads.
+- `voice` controls spoken replies (`readback`, `speechMode`, `tts`), app and title sharing (`foreground`), focused-window images (`screenshot`) and voice decisions (`decision`). Readback, foreground and screenshot default to `true`. `speechMode` defaults to `final`. `tts` defaults to `audio-cpp` with the Pocket TTS GGUF, voice `alba` and `streaming: true`. For OpenAI, LiteLLM and Gemini, `voice.tts.transport` defaults to `auto`. Use `speech` for HTTP or `realtime` for WebSockets. Keep streaming independent of transport. Never infer capabilities from model names. Decision routing and control label sharing (`controls`) are off by default. Keep both voice sections in the global config. Project overlays reject them. Use any compatible file from [audio.cpp models on Hugging Face](https://huggingface.co/audio-cpp/audio.cpp-gguf) or a local path. Preserve user-selected models and voices. See [voice.md](voice.md) for options and examples.
 - `search`: optional web search config; defaults to enabled DuckDuckGo (no API key). Details in `search.md`.
 - `prompts`: optional built-in static prompt toggles; omitted fields default to `true`. Custom user instructions live in `~/.hooman/instructions.md`.
 - `tools`: optional tool toggles and tool-specific settings.

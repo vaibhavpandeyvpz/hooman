@@ -1,5 +1,5 @@
 import { defaultLocalLlms } from "./models/local-presets.js";
-import { validateTts } from "./tts/settings.js";
+import { defaultTts, validateTts } from "./tts/settings.js";
 import { decisionProvider } from "./decisions/settings.js";
 import { resolveVoiceSettings, VoiceOptionsSchema } from "./voice/types.js";
 import { TranscriptionSchema } from "./transcription/types.js";
@@ -272,8 +272,8 @@ export type ConfigOptions = {
 };
 
 const defaultConfigData = (): ConfigData => ({
-  voice: undefined,
-  transcriptions: undefined,
+  voice: { tts: defaultTts() },
+  transcriptions: defaultTranscriptions(),
   name: "Hooman",
   providers: [
     {

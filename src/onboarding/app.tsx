@@ -1,3 +1,4 @@
+import { LOCAL_VOICE_PRESETS } from "../core/models/local-presets.js";
 import React, { useEffect, useMemo, useState } from "react";
 import { Box, Text, useApp, useInput, useWindowSize } from "ink";
 import { MenuScreen } from "../configure/components/MenuScreen.js";
@@ -365,11 +366,18 @@ export function OnboardingApp(props: {
           <Text color={theme.muted}>
             Inference: {ONBOARDING_PROVIDER_LABELS[provider]}
           </Text>
+          <Text color={theme.muted}>
+            Local voice ·{" "}
+            {LOCAL_VOICE_PRESETS["audio-cpp"].transcription.displayName} +{" "}
+            {LOCAL_VOICE_PRESETS["audio-cpp"].speech.displayName} (
+            {LOCAL_VOICE_PRESETS["audio-cpp"].speech.voice}) · Downloads on
+            first use
+          </Text>
           <MenuScreen
             filterable
             chat
             title="Web search (optional)"
-            maxRows={limit - 2}
+            maxRows={Math.max(2, limit - (columns < 95 ? 4 : 3))}
             items={searchItems.map((item) => ({
               label: item.label,
               value: () => beginSearch(item.value),

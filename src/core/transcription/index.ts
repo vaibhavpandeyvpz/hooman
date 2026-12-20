@@ -8,7 +8,7 @@ export const transcriptionProviders: Record<
 > = {
   bedrock: () => import("./bedrock.js"),
   deepgram: () => import("./deepgram.js"),
-  local: () => import("./local/index.js"),
+  "audio-cpp": () => import("./audio-cpp.js"),
   "google-cloud": () => import("./google.js"),
   gemini: () => import("./gemini.js"),
   openai: () => import("./openai.js"),

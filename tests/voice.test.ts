@@ -108,7 +108,7 @@ test("a parked session resets once per capture and only publishes distinct parti
     closed = 0;
   const events: string[] = [];
   const session = new VoiceSession(
-    newTranscription("local"),
+    newTranscription("audio-cpp"),
     (e) => events.push(e.type),
     async (_, { emit }) => {
       opened++;
@@ -150,7 +150,7 @@ test("cancellation during commit drops late final text and releases input", asyn
   const events: string[] = [];
   let released = false;
   const session = new VoiceSession(
-    newTranscription("local"),
+    newTranscription("audio-cpp"),
     (e) => events.push(e.type),
     async () => ({
       send() {},
@@ -287,17 +287,17 @@ test("the delivery deadline applies only to the outstanding correction", async (
   mic.voice.dispose();
 });
 
-test("only cold decoder commits get extra startup time", async (t) => {
+test("transcription adapters can request more time to commit", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  for (const loading of [true, false]) {
+  for (const extended of [true, false]) {
     const pending = Promise.withResolvers<string>(),
       started = Promise.withResolvers<void>();
     const events: VoiceEvent[] = [];
     const session = new VoiceSession(
-      newTranscription("local"),
+      newTranscription("audio-cpp"),
       (e) => events.push(e),
       async () => ({
-        loading,
+        commitTimeoutMs: extended ? 15000 : undefined,
         send() {},
         commit() {
           started.resolve();
@@ -313,16 +313,16 @@ test("only cold decoder commits get extra startup time", async (t) => {
     });
     await started.promise;
     t.mock.timers.tick(5500);
-    assert.equal(session.stopped, !loading);
+    assert.equal(session.stopped, !extended);
     pending.resolve("短い");
     await run;
     assert.equal(
       events.some((e) => e.type === "final"),
-      loading,
+      extended,
     );
     assert.equal(
       events.some((e) => e.type === "error"),
-      !loading,
+      !extended,
     );
     session.stop();
   }

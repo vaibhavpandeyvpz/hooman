@@ -46,7 +46,7 @@ Setup defaults to local [llama.cpp](/hooman/guides/configuration/models/llama-cp
 
 ## Try the built-in features
 
-- In a local desktop window, try `/voice test` before starting [voice chat](/hooman/guides/voice/) with the microphone button. The default speech model downloads about 259 MB on first use.
+- In a local desktop window, try `/voice test` before starting [voice chat](/hooman/guides/voice/) with the microphone button. Setup configures audio.cpp with Cohere Transcribe 2.0 Nano for transcription and Pocket TTS with Alba for spoken replies. The CLI and VS Code show download progress when you first use voice. The microphone test downloads Nano (about 544 MB) and the runtime only.
 - Open the gear menu to manage [skills](/hooman/guides/skills/) or [passwords and secrets](/hooman/guides/credentials/).
 - In Agent mode, ask Hooman to inspect a [web page](/hooman/guides/browser/) or a [desktop app](/hooman/guides/computer/).
 - See the [VS Code guide](/hooman/guides/vscode/#work-in-the-editor) for tabs, pickers and plan files.

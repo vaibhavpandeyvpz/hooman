@@ -52,14 +52,17 @@ async function playPcm(
   }
 }
 
-export class CloudPlayer implements Player {
+export class PcmPlayer implements Player {
   private current?: AbortController;
+  readonly prepare?: Player["prepare"];
   constructor(
     private synthesize: Synthesize,
     private streaming: boolean,
     private playAudio = playPcm,
     private reference?: Reference,
-  ) {}
+  ) {
+    this.prepare = synthesize.prepare;
+  }
   play(text: string, done: (ok: boolean) => void) {
     this.interrupt();
     const request = (this.current = new AbortController());
@@ -86,5 +89,6 @@ export class CloudPlayer implements Player {
   }
   stop() {
     this.interrupt();
+    void this.synthesize.close?.().catch(() => {});
   }
 }

@@ -15,20 +15,8 @@ import {
 } from "../src/core/tts/settings.js";
 import { decisionModel } from "../src/core/decisions/settings.js";
 import { LlmProvider } from "../src/core/models/types.js";
-import {
-  catalog,
-  selectLocal,
-  localModel,
-} from "../src/core/transcription/local/catalog.js";
-import { unpack } from "../src/core/transcription/local/archive.js";
-import { createHash } from "node:crypto";
-import { execFileSync } from "node:child_process";
+import { validateRecognition } from "../src/core/audio-cpp/settings.js";
 import { createRequire } from "node:module";
-import {
-  resolveDevice,
-  configureCudaEnv,
-  cudaTarget,
-} from "../src/core/transcription/local/device.js";
 import { runtimeModel } from "../src/core/transcription/credentials.js";
 import {
   newTranscription,
@@ -47,39 +35,9 @@ import { mkdtemp, rm, writeFile, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-test("Speech packages verify integrity before extracting selected files", async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), "voice package "));
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  await writeFile(join(dir, "source.txt"), "voice");
-  const bytes = execFileSync("tar", ["-cf", "-", "-C", dir, "source.txt"], {
-    windowsHide: true,
-  });
-  const asset = {
-    url: "data:application/octet-stream;base64," + bytes.toString("base64"),
-    size: bytes.length,
-    sha: "wrong",
-    name: "fixture",
-    files: ["source.txt"],
-  };
-  const extract = () =>
-    unpack(
-      asset,
-      dir,
-      join(dir, "archive"),
-      () => {},
-      new AbortController().signal,
-    );
-  await rm(join(dir, "source.txt"));
-  await assert.rejects(extract(), /checksum/);
-  await assert.rejects(readFile(join(dir, "source.txt")), { code: "ENOENT" });
-  asset.sha = createHash("sha256").update(bytes).digest("hex");
-  await extract();
-  assert.equal(await readFile(join(dir, "source.txt"), "utf8"), "voice");
-});
-
 test("Desktop voice bindings load without opening a microphone", async () => {
   const require = createRequire(import.meta.url);
-  assert.equal(typeof require("sherpa-onnx-node").OnlineRecognizer, "function");
+  assert.equal(typeof (await import("audio-cpp-node")).loadModel, "function");
   assert.equal(
     typeof require("@picovoice/pvrecorder-node").PvRecorder,
     "function",
@@ -97,53 +55,28 @@ test("Desktop voice bindings load without opening a microphone", async () => {
   }
 });
 
-test("Auto stays on CPU without a cached runtime and CUDA paths stay private", async (t) => {
-  const home = await mkdtemp(join(tmpdir(), "voice-device-"));
-  const original = process.env.HOOMAN_HOME;
-  t.after(async () => {
-    if (original === undefined) delete process.env.HOOMAN_HOME;
-    else process.env.HOOMAN_HOME = original;
-    await rm(home, { recursive: true, force: true });
-  });
-  process.env.HOOMAN_HOME = home;
-  assert.equal(resolveDevice("auto"), "cpu");
-  const env = { Path: "windows", LD_LIBRARY_PATH: "linux" };
-  configureCudaEnv(env);
-  if (!cudaTarget) {
-    assert.throws(() => resolveDevice("cuda"), /NVIDIA/);
-    assert.deepEqual(env, { Path: "windows", LD_LIBRARY_PATH: "linux" });
-  } else if (process.platform === "win32")
-    assert.ok(env.Path.endsWith(";windows"));
-  else assert.ok(env.LD_LIBRARY_PATH.endsWith(":linux"));
-});
-
-test("Local model names track model choices and preserve custom names", () => {
-  const p = newTranscription("local");
-  assert.equal(p.name, "Zipformer Multilingual");
-  assert.equal(localModel({})?.id, p.options.model);
-  assert.equal(p.options.language, "multi");
-  const selected = selectOption(p, "language", "en");
-  assert.equal(selected.name, "Zipformer English");
-  assert.equal(localModel({ model: selected.options.model! })?.language, "en");
+test("audio.cpp model selection updates language, preserves custom names and round-trips device and thread count", () => {
+  const initial = newTranscription("audio-cpp");
+  assert.equal(initial.name, "Cohere Transcribe 2.0 Nano");
+  assert.equal(initial.options.language, "en");
+  const p = selectOption(initial, "model", "demo/voice/any-new-model.gguf");
+  assert.equal(p.name, "any-new-model");
+  assert.equal(p.options.language, undefined);
+  assert.equal(p.options.chunkSeconds, undefined);
+  p.options.language = "fr";
   assert.equal(
-    selectOption({ ...selected, name: "My captions" }, "model", catalog[1]!.id)
-      .name,
+    selectOption(
+      { ...p, name: "My captions" },
+      "model",
+      "demo/another/asr.gguf",
+    ).name,
     "My captions",
   );
-});
-
-test("Local selections round-trip a pinned model, device and numeric threads", () => {
-  const p = newTranscription("local");
-  p.options = selectLocal(p.options, "language", "multi");
-  assert.equal(localModel(p.options)?.language, "multi");
-  p.options = selectLocal(p.options, "model", catalog[1]!.id);
-  assert.equal(p.options.language, "en");
   p.options.device = "cuda";
-  p.options.threads = "4";
+  p.options.threads = "6";
   const [m] = saveTranscription([], p);
-  assert.equal(m!.options.threads, 4);
+  assert.equal(m!.options.threads, 6);
   assert.deepEqual(resolveTranscription(m!, []), p);
-  assert.equal(resolveDevice("cpu"), "cpu");
   const invalid: Record<string, string>[] = [
     { threads: "0" },
     { threads: "65" },
@@ -151,11 +84,11 @@ test("Local selections round-trip a pinned model, device and numeric threads", (
     { model: "../bad" },
     { device: "gpu" },
     { device: "" },
-    { language: "multi" },
+    { chunkSeconds: "-1" },
     { model: "custom" },
   ];
   for (const bad of invalid)
-    assert.throws(() => localModel({ ...p.options, ...bad }));
+    assert.throws(() => validateRecognition({ ...p.options, ...bad }));
 });
 
 test("saved transcription models resolve to named provider references without copying credentials or endpoints", async (t) => {
@@ -191,18 +124,7 @@ test("saved transcription models resolve to named provider references without co
   const disk = JSON.parse(await readFile(path, "utf8"));
   assert.deepEqual(disk.voice, voice);
   assert.deepEqual(disk.transcriptions, [
-    {
-      name: "Zipformer Multilingual",
-      provider: "local",
-      default: false,
-      options: {
-        model:
-          "sherpa-onnx-streaming-zipformer-ar_en_id_ja_ru_th_vi_zh-2025-02-10",
-        device: "cpu",
-        language: "multi",
-        threads: 2,
-      },
-    },
+    { ...defaultTranscriptions()[0], default: false },
     {
       name: p.name,
       provider: saved.name,
@@ -248,10 +170,18 @@ test("saved transcription models resolve to named provider references without co
 });
 
 test("custom models and provider destinations are validated before starting capture", () => {
-  const draft = selectOption(newTranscription("local"), "model", "custom");
-  draft.options.modelDir = tmpdir();
+  const draft = selectOption(
+    newTranscription("audio-cpp"),
+    "model",
+    "relative.gguf",
+  );
+  assert.throws(() => saveTranscription([], draft));
+  draft.options.model = join(tmpdir(), "model.gguf");
   const models = saveTranscription([], draft);
-  assert.equal(resolveTranscription(models[0]!, []).options.modelDir, tmpdir());
+  assert.equal(
+    resolveTranscription(models[0]!, []).options.model,
+    draft.options.model,
+  );
   assert.throws(() => saveTranscription(models, draft));
   for (const baseURL of [
     "http://example.org",
@@ -321,17 +251,13 @@ test("voice configuration examples match the defaults and parse in global config
   assert.equal(guide.length, skill.length);
   assert.deepEqual(new Set(guide), new Set(skill));
   const voice = config.voice;
-  const native = resolveTts(voice.tts);
+  assert.equal(resolveTts(voice.tts).voice, "alba");
   assert.deepEqual(skill[0].transcriptions, config.transcriptions);
   assert.deepEqual(skill[0].voice, {
     ...voice,
     controls: voice.controls ?? false,
     speechMode: playbackMode(voice),
-    tts: {
-      provider: native.provider,
-      model: native.model,
-      streaming: native.streaming,
-    },
+    tts: voice.tts,
   });
   assert.equal(voice.decision, undefined);
   const disabled = { readback: false, foreground: false, screenshot: false };

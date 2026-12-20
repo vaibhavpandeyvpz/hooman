@@ -1,3 +1,4 @@
+import { LOCAL_VOICE_PRESETS } from "../../../core/models/local-presets";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import {
   PROVIDER_DISPLAY_NAMES,
@@ -483,6 +484,13 @@ export default function OnboardingView() {
         </Show>
 
         <Show when={step() === 2}>
+          <p class="mx-auto mb-3 max-w-lg text-xs leading-5 text-muted">
+            Setup adds local voice through audio.cpp.{" "}
+            {LOCAL_VOICE_PRESETS["audio-cpp"].transcription.displayName} and{" "}
+            {LOCAL_VOICE_PRESETS["audio-cpp"].speech.displayName} with{" "}
+            {LOCAL_VOICE_PRESETS["audio-cpp"].speech.voice} download when you
+            first use voice.
+          </p>
           <div
             class="mx-auto grid justify-center gap-2"
             role="radiogroup"
