@@ -51,11 +51,31 @@ Model options override provider defaults for all three settings.
 
 Hooman uses one sequence per context. The in-process provider does not accept raw server arguments. To use speculative decoding with `--spec-type draft-mtp` and `--spec-draft-n-max`, run a compatible `llama-server` with MTP weights and connect through the [OpenAI provider](/hooman/guides/configuration/models/openai/) with `api: "chat"` and the server's `/v1` base URL.
 
-### CUDA on Windows x64
+### NVIDIA CUDA on Windows and Linux (x64)
 
-Leave the provider's `gpu` option on `"auto"` to allow fallback to Vulkan or CPU. To require CUDA, set `"gpu": "cuda"` in the provider options.
+Hooman uses the CUDA libraries installed on your system. If CUDA already works with [node-llama-cpp](https://node-llama-cpp.withcat.ai/guide/CUDA), skip to [Check CUDA in Hooman](#check-cuda-in-hooman). Otherwise, start with a compatible [NVIDIA driver](https://www.nvidia.com/drivers) and install the CUDA runtime and cuBLAS using NVIDIA's packages. The examples below use [CUDA 13.1 Update 1](https://developer.nvidia.com/cuda-13-1-1-download-archive).
 
-Install a compatible NVIDIA driver and follow the [node-llama-cpp CUDA guide](https://node-llama-cpp.withcat.ai/guide/CUDA). Hooman checks `%CUDA_PATH%\bin\x64` and `%CUDA_PATH%\bin` for the CUDA 13 runtime. For a Hooman-only installation, place NVIDIA's `cudart64_13.dll`, `cublas64_13.dll`, and `cublasLt64_13.dll` together in `~/.hooman/bin/cuda/` (or `%HOOMAN_HOME%\bin\cuda`). Hooman adds the first complete directory to its process PATH. Restart the CLI or reload the VS Code window after installation.
+#### Windows
+
+1. In [NVIDIA's CUDA Toolkit downloads](https://developer.nvidia.com/cuda-downloads), select Windows, x86_64, your Windows version, and the network installer.
+2. Run the installer. For a minimal installation, select the CUDA Runtime and cuBLAS runtime components. NVIDIA lists these as `cudart_13.1` and `cublas_13.1` in the [Windows installation guide](https://docs.nvidia.com/cuda/archive/13.1.1/cuda-installation-guide-microsoft-windows/index.html). The suffix varies by release.
+
+Hooman checks `%CUDA_PATH%\bin\x64` and `%CUDA_PATH%\bin` for the CUDA 13 libraries. If discovery fails, check that `CUDA_PATH` points to the toolkit directory and that one of those folders contains `cudart64_13.dll`, `cublas64_13.dll`, and `cublasLt64_13.dll`. Hooman also checks `~/.hooman/bin/cuda/` (or `%HOOMAN_HOME%\bin\cuda`) for a private installation.
+
+#### Linux
+
+Follow the [NVIDIA Linux installation guide](https://docs.nvidia.com/cuda/cuda-installation-guide-linux/index.html) to enable the CUDA package repository for your distribution. For example, on [Ubuntu 24.04 x86_64](https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/), install just the two runtime packages after enabling the repository.
+
+```sh
+sudo apt update
+sudo apt install cuda-cudart-13-1 libcublas-13-1
+```
+
+For a custom installation, make sure the process that starts Hooman can find the CUDA shared libraries. Follow NVIDIA's post-installation instructions for `LD_LIBRARY_PATH` if needed.
+
+#### Check CUDA in Hooman
+
+Restart the terminal or fully restart VS Code so it picks up the new environment. Set `"gpu": "cuda"` in the `llama-cpp` provider's `options` and send a prompt to a local GGUF model. This requires the CUDA backend and exposes a loading error if CUDA is unavailable. Leave `gpuLayers` unset for automatic offload. To allow fallback to Vulkan or CPU, restore `"gpu": "auto"` (the default).
 
 ## Model spec
 
