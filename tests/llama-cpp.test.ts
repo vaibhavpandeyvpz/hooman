@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
@@ -23,6 +23,21 @@ import {
   LlmOptionsSchema,
 } from "../src/core/models/types.js";
 import * as binding from "./fixtures/llama-cpp.js";
+
+function mockLlama(t: TestContext) {
+  const hooks = registerHooks({
+    resolve(specifier, context, next) {
+      if (specifier === "node-llama-cpp") {
+        return {
+          shortCircuit: true,
+          url: new URL("./fixtures/llama-cpp.ts", import.meta.url).href,
+        };
+      }
+      return next(specifier, context);
+    },
+  });
+  t.after(() => hooks.deregister());
+}
 
 test("Windows CUDA discovery requires a complete runtime and preserves PATH order", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "hooman-cuda-"));
@@ -81,18 +96,7 @@ test("llama.cpp reuses the allocated window and releases it when settings change
   t.after(() => rm(dir, { recursive: true, force: true }));
   const file = join(dir, "test.gguf");
   await writeFile(file, "");
-  const hooks = registerHooks({
-    resolve(specifier, context, next) {
-      if (specifier === "node-llama-cpp") {
-        return {
-          shortCircuit: true,
-          url: new URL("./fixtures/llama-cpp.ts", import.meta.url).href,
-        };
-      }
-      return next(specifier, context);
-    },
-  });
-  t.after(() => hooks.deregister());
+  mockLlama(t);
   const model = create(
     { gpuLayers: 99, flashAttention: true },
     { model: file, context: 262144 },
@@ -221,17 +225,7 @@ test("llama.cpp assigns distinct call IDs and separates sequential tool results 
   t.after(() => rm(dir, { recursive: true, force: true }));
   const file = join(dir, "tools.gguf");
   await writeFile(file, "");
-  const hooks = registerHooks({
-    resolve(specifier, context, next) {
-      if (specifier === "node-llama-cpp")
-        return {
-          shortCircuit: true,
-          url: new URL("./fixtures/llama-cpp.ts", import.meta.url).href,
-        };
-      return next(specifier, context);
-    },
-  });
-  t.after(() => hooks.deregister());
+  mockLlama(t);
   const model = create({}, { model: file, context: 16384 });
   t.after(() => releaseModelContext(model));
   const generate = t.mock.method(
@@ -295,4 +289,66 @@ test("llama.cpp assigns distinct call IDs and separates sequential tool results 
       ["c", true],
     ],
   );
+});
+
+test("llama.cpp checkpoints long user text before transient instructions on hybrid models", async (t) => {
+  mockLlama(t);
+  const dir = await mkdtemp(join(tmpdir(), "hooman-llama-prefix-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const file = join(dir, "hybrid.gguf");
+  await writeFile(file, "");
+  const model = create(
+    { promptCache: true },
+    { model: file, context: 16384 },
+    "medium",
+  );
+  t.after(() => releaseModelContext(model));
+  const preload = t.mock.method(
+    binding.LlamaChat.prototype,
+    "loadChatAndCompleteUserMessage",
+  );
+  const generate = t.mock.method(
+    binding.LlamaChat.prototype,
+    "generateResponse",
+  );
+  const text = "row\n".repeat(1024);
+  const messages = [
+    new Message({
+      role: "user",
+      content: [text, "Find row 4", "Session mode", "Current time"].map(
+        (s) => new TextBlock(s),
+      ),
+    }),
+  ];
+  const turn = async () => {
+    for await (const event of model.stream(messages, {
+      systemPrompt: "System",
+      dynamicTrailingBlocks: 2,
+    })) {
+      if (event.type === "modelMetadataEvent") return;
+    }
+    assert.fail("Missing metadata");
+  };
+  const before = binding.checkpoints;
+  await turn();
+  assert.equal(binding.checkpoints - before, 2);
+  const [history, options] = preload.mock.calls[1]!.arguments;
+  assert.deepEqual(history, [{ type: "system", text: "System" }]);
+  assert.equal(options.maxTokens, 0);
+  assert.equal(options.initialUserPrompt, text + "\nFind row 4");
+  assert.deepEqual(generate.mock.calls[0]!.arguments[0], [
+    ...history,
+    { type: "user", text: text + "\nFind row 4\nSession mode\nCurrent time" },
+    { type: "model", response: [] },
+  ]);
+
+  model.updateConfig({ promptCache: false });
+  await turn();
+  assert.equal(preload.mock.calls.length, 2);
+  model.updateConfig({ promptCache: true });
+  const chat = generate.mock.calls[0]!.this;
+  assert.ok(chat instanceof binding.LlamaChat);
+  chat.sequence.needsCheckpoints = false;
+  await turn();
+  assert.equal(preload.mock.calls.length, 2);
 });

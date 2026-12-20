@@ -68,7 +68,7 @@ export class LlamaChat {
 
   async loadChatAndCompleteUserMessage(
     history: unknown[],
-    options: { maxTokens: number },
+    options: { maxTokens: number; initialUserPrompt?: string },
   ) {
     preloads.push([history, options.maxTokens]);
     if (!this.sequence.nextTokenIndex)

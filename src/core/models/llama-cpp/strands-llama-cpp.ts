@@ -150,7 +150,9 @@ function toolResultToText(block: ToolResultBlock): string {
 function strandsMessagesToHistory(
   messages: Message[],
   systemText: string | undefined,
-): ChatHistoryItem[] {
+  dynamicTrailingBlocks = 0,
+) {
+  let stableUserText = "";
   const history: ChatHistoryItem[] = [];
   if (systemText) {
     history.push({ type: "system", text: systemText });
@@ -171,14 +173,15 @@ function strandsMessagesToHistory(
     const last = history.at(-1);
     if (last?.type === "user") {
       last.text = last.text.length > 0 ? `${last.text}\n${text}` : text;
-    } else {
-      history.push({ type: "user", text });
+      return last.text;
     }
+    history.push({ type: "user", text });
+    return text;
   };
 
   for (const msg of messages) {
     let firstResult = true;
-    for (const block of msg.content) {
+    for (const [index, block] of msg.content.entries()) {
       if (msg.role === "assistant") {
         if (block.type === "toolUseBlock") {
           const b = block as ToolUseBlock;
@@ -215,11 +218,17 @@ function strandsMessagesToHistory(
       }
       const text = contentBlockToText(block);
       if (text !== undefined && text.length > 0) {
-        pushUserText(text);
+        const userText = pushUserText(text);
+        if (
+          msg === messages.at(-1) &&
+          index < msg.content.length - dynamicTrailingBlocks
+        ) {
+          stableUserText = userText;
+        }
       }
     }
   }
-  return history;
+  return { history, stableUserText };
 }
 
 /**
@@ -542,7 +551,11 @@ export class StrandsLlamaCppModel extends Model<LlamaCppModelConfig> {
     }
 
     const systemText = extractSystemText(options?.systemPrompt);
-    const history = strandsMessagesToHistory(messages, systemText);
+    const { history, stableUserText } = strandsMessagesToHistory(
+      messages,
+      systemText,
+      options?.dynamicTrailingBlocks,
+    );
     const userTurn = history.at(-1)?.type === "user";
     if (userTurn) {
       history.push({ type: "model", response: [] });
@@ -590,28 +603,37 @@ export class StrandsLlamaCppModel extends Model<LlamaCppModelConfig> {
       output: chat.sequence.tokenMeter.usedOutputTokens,
     };
 
-    // Hybrid models cannot rewind to an arbitrary token. The SDK moves its
-    // injected instructions to the newest user message on every turn, so the
-    // wrapper's checkpoint *after* that message is too late for prefix reuse.
-    // Preload through the previous turn with the same tool definitions.
+    // Keep the shared system and per-session disk snapshots independent
+    // of the pending user message.
     if (
       userTurn &&
       !extractingMemory.getStore() &&
-      history.length > 2 &&
       cacheEnabled &&
       (this.kv || chat.sequence.needsCheckpoints)
     ) {
       try {
-        if (this.kv)
-          await this.kv.preload(chat, history.slice(0, -2), functions, signal);
-        else {
-          await chat.loadChatAndCompleteUserMessage(history.slice(0, -2), {
+        const previous = history.slice(0, -2);
+        const checkpoint = async (initialUserPrompt = "") => {
+          await chat.loadChatAndCompleteUserMessage(previous, {
             functions,
             maxTokens: 0,
+            initialUserPrompt,
             signal,
           });
           await chat.sequence.takeCheckpoint();
+        };
+        if (previous.length) {
+          if (this.kv) await this.kv.preload(chat, previous, functions, signal);
+          else await checkpoint();
         }
+
+        // Hybrid models can only rewind to checkpoints. On the next turn
+        // Strands drops injected text and Qwen drops its thought markers,
+        // invalidating the wrapper's post-prompt checkpoint. Save the stable
+        // user text in memory too, avoiding a second prefill for long inputs.
+        // Short messages cost less to replay than another template render.
+        if (chat.sequence.needsCheckpoints && stableUserText.length >= 512)
+          await checkpoint(stableUserText);
       } catch {
         // Some templates cannot render an unfinished user message. The
         // regular generation path can still render the complete conversation.
