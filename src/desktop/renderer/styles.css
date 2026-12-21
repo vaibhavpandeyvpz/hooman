@@ -183,8 +183,12 @@
   display: none;
 }
 .folded .brand,
-.folded .nav {
+.folded .nav:not(.folder-menu .nav) {
+  padding-inline: 0;
   justify-content: center;
+}
+.folded .brand button {
+  margin-inline: 0;
 }
 .setup {
   margin: auto;

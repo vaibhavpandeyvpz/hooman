@@ -84,6 +84,7 @@ function Sidebar() {
     localStorage.getItem("collapsed") === "true",
   );
   const [folders, setFolders] = createSignal(false);
+  let projectButton!: HTMLButtonElement;
   const actions = createSessionActions("list");
   const toggle = () => {
     setFolded(!folded());
@@ -145,24 +146,35 @@ function Sidebar() {
           <PanelLeft size={16} />
         </button>
       </div>
-      <div class="relative">
+      <div
+        class="relative"
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && folders()) {
+            setFolders(false);
+            projectButton.focus();
+            e.stopPropagation();
+          }
+        }}
+      >
         <button
+          ref={projectButton}
           class="nav folder"
+          aria-label="Switch project"
+          aria-expanded={folders()}
           title={project()?.cwd ?? "Projects"}
           onClick={() => setFolders(!folders())}
         >
           <FolderOpen size={16} />
-          <span class="truncate">{basename(project()?.cwd ?? "Projects")}</span>
-          <ChevronDown size={13} class="ml-auto" />
+          <Show when={!folded()}>
+            <span class="truncate">
+              {basename(project()?.cwd ?? "Projects")}
+            </span>
+            <ChevronDown size={13} class="ml-auto" />
+          </Show>
         </button>
         <Show when={folders()}>
           <div class="fixed inset-0 z-30" onClick={() => setFolders(false)} />
-          <div
-            class="folder-menu"
-            onKeyDown={(e) => {
-              if (e.key === "Escape") setFolders(false);
-            }}
-          >
+          <div class="folder-menu">
             <For each={projects()}>
               {(p) => (
                 <div class="flex items-center">

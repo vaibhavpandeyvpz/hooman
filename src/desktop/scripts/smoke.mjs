@@ -181,7 +181,20 @@ try {
       await click("Back to chat");
       await page.getByTitle("Toggle sidebar (Ctrl+B)").click();
       await page.setViewportSize({ width: 760, height: 560 });
+      const folder = page.getByRole("button", { name: "Switch project" });
+      assert.equal(await folder.locator("svg").count(), 1);
+      const offset = await folder.evaluate((button) => {
+        const box = button.getBoundingClientRect();
+        const icon = button.querySelector("svg").getBoundingClientRect();
+        return Math.abs(icon.x + icon.width / 2 - box.x - box.width / 2);
+      });
+      assert.ok(offset < 1, "Collapsed project icon should be centered");
       await shot("compact");
+      await folder.click();
+      await page.getByRole("button", { name: "Open folder…" }).waitFor();
+      await page.keyboard.press("Escape");
+      assert.equal(await folder.getAttribute("aria-expanded"), "false");
+
       assert.ok(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,
