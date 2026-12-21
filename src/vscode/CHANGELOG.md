@@ -2,6 +2,11 @@
 
 All notable changes to the Hooman VS Code extension are documented in this file.
 
+## [1.75.1]
+
+- Fixed chat tabs cutting off the bottoms of letters such as “g” and “y” in VS Code and desktop.
+- Fixed a Windows taskbar conflict that could show Electron’s icon for an installed copy of Hooman after running a development build.
+
 ## [1.75.0]
 
 - The VS Code extension, desktop app and platform CLI archives now share a bundled runtime with fewer files to extract.
