@@ -29,7 +29,8 @@ const server = createServer(async (req, res) => {
   if (req.url === "/api/chat") {
     await gate;
     res.setHeader("Content-Type", "application/x-ndjson");
-    for (const [content, done] of [
+    for (const [content, done, thinking] of [
+      ["", false, "Test provider summary"],
       ["Smoke ", false],
       ["passed", false],
       ["", true],
@@ -38,7 +39,7 @@ const server = createServer(async (req, res) => {
         JSON.stringify({
           model,
           created_at: new Date().toISOString(),
-          message: { role: "assistant", content },
+          message: { role: "assistant", content, thinking },
           done,
           ...(done
             ? { done_reason: "stop", prompt_eval_count: 8, eval_count: 2 }
@@ -125,6 +126,13 @@ try {
         .last()
         .waitFor();
       await composer.waitFor();
+      const thought = page.getByRole("button", { name: /Thought for/ }).first();
+      await thought.waitFor({ timeout: 12000 });
+      await thought.click();
+      await page
+        .getByText("Test provider summary", { exact: true })
+        .first()
+        .waitFor({ timeout: 12000 });
       await shot(firstRun ? "answer" : "dark");
       assert.equal(
         await page
