@@ -1,0 +1,90 @@
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { test } from "node:test";
+import { chromium } from "playwright";
+
+// Run after compiling the extension. Exercise the webview without the desktop
+// shell, which has its own layout and can mask document-level overflow.
+test("wheeling through a long chat keeps tabs and composer in the panel", async (t) => {
+  const browser = await chromium.launch({ channel: "chrome" });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 545, height: 766 } });
+  await page.route("http://localhost/**", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<!doctype html><html><head>
+        <style>html { --vscode-font-size: 13px; font-size: 13px } body { padding: 0 20px }</style>
+        </head><body data-route="/chat" class="vscode-light"><div id="root"></div></body></html>`,
+    }),
+  );
+  await page.goto("http://localhost/");
+  const media = join(import.meta.dirname, "../media");
+  await page.addStyleTag({ path: join(media, "chat.css") });
+  await page.addScriptTag({ path: join(media, "chat.js") });
+  await page.evaluate(() => {
+    const sessionId = "test";
+    const send = (data) =>
+      window.dispatchEvent(
+        new MessageEvent("message", { data: { sessionId, ...data } }),
+      );
+    send({
+      type: "tabs",
+      tabs: [{ sessionId, title: "Long session", busy: false }],
+      activeSessionId: sessionId,
+    });
+    for (let i = 0; i < 24; i++) {
+      for (const [sessionUpdate, text] of [
+        ["user_message_chunk", "Review commit " + i],
+        ["agent_message_chunk", "- More details\n".repeat(15)],
+      ]) {
+        send({
+          type: "update",
+          update: {
+            sessionUpdate,
+            messageId: sessionUpdate + i,
+            content: { type: "text", text },
+          },
+        });
+      }
+    }
+    send({ type: "promptEnd" });
+  });
+
+  const atBottom = () => {
+    const feed = document.querySelector(".chat-transcript");
+    return (
+      feed?.scrollTop > 0 &&
+      feed.scrollHeight - feed.scrollTop - feed.clientHeight < 2
+    );
+  };
+  const checkLayout = async () => {
+    const layout = await page.evaluate(() => ({
+      overflow: document.scrollingElement.scrollHeight - innerHeight,
+      top: document.querySelector(".extension-tabs").getBoundingClientRect()
+        .top,
+      bottom:
+        innerHeight -
+        document.querySelector(".chat-composer").getBoundingClientRect().bottom,
+    }));
+    assert.deepEqual(layout, { overflow: 0, top: 0, bottom: 0 });
+  };
+  await page.waitForFunction(atBottom);
+  await checkLayout();
+  await page.locator(".chat-transcript").hover();
+  await page.mouse.wheel(0, -670);
+  await page.waitForFunction(() => {
+    const feed = document.querySelector(".chat-transcript");
+    return feed.scrollHeight - feed.scrollTop - feed.clientHeight > 100;
+  });
+  await checkLayout();
+  await page.mouse.wheel(0, 3500);
+  await page.waitForFunction(atBottom);
+  await page.mouse.wheel(0, 1200);
+  await page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      ),
+  );
+  await checkLayout();
+});

@@ -549,6 +549,9 @@ try {
             await settled();
           };
           const checkBottom = (event) => {
+            const outer = document.scrollingElement;
+            if (outer.scrollHeight > outer.clientHeight || window.scrollY !== 0)
+              throw Error("Transcript extended the outer page after " + event);
             if (feed.scrollHeight - feed.clientHeight - feed.scrollTop > 2)
               throw Error(
                 "Did not follow " +
@@ -609,6 +612,17 @@ try {
           await dispatch({ type: "promptEnd" });
           checkBottom("turn completion");
         }, sessionId);
+        const feed = page.locator(".chat-transcript");
+        const composerBefore = await composer.boundingBox();
+        await feed.hover();
+        await page.mouse.wheel(0, 1200);
+        await page.evaluate(
+          () =>
+            new Promise((resolve) =>
+              requestAnimationFrame(() => requestAnimationFrame(resolve)),
+            ),
+        );
+        assert.deepEqual(await composer.boundingBox(), composerBefore);
         console.log(
           "Transcript follows prompts, questions and turn endings while preserving manual scrollback",
         );

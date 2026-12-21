@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { join } from "node:path";
 import { BrowserWindow } from "electron";
 
 // Design artifacts run in their own temporary Chromium session, without
@@ -26,6 +27,7 @@ export async function showPreview(
   closePreview(key);
   const preview = new BrowserWindow({
     parent,
+    icon: join(import.meta.dirname, "icon.png"),
     title: "Design preview",
     autoHideMenuBar: true,
     width: 1080,

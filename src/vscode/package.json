@@ -230,7 +230,7 @@
     "typecheck": "tsc --noEmit -p ./ && tsc --noEmit -p tsconfig.webview.json",
     "lint": "npm --prefix ../.. run lint",
     "stage:cli": "node scripts/stage-cli.mjs",
-    "package": "vsce package --no-dependencies"
+    "package": "npm --prefix ../.. run build && npm run stage:cli && vsce package --no-dependencies"
   },
   "devDependencies": {
     "@agentclientprotocol/sdk": "^1.9.0",

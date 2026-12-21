@@ -2,7 +2,7 @@
 // Stage the host Node binary and the CLI with its platform-specific native dependencies.
 
 import { createHash } from "node:crypto";
-import { execFileSync } from "node:child_process";
+import { bundleCli } from "../../../scripts/bundle-cli.mjs";
 import {
   cpSync,
   mkdirSync,
@@ -47,43 +47,21 @@ console.log(
 rmSync(OUT_DIR, { recursive: true, force: true });
 mkdirSync(OUT_DIR, { recursive: true });
 const appDir = path.join(OUT_DIR, "app");
-mkdirSync(appDir, { recursive: true });
-
-// Compiled application code + copied runtime assets.
-cpSync(path.join(REPO_ROOT, "dist"), path.join(appDir, "dist"), {
-  recursive: true,
-});
-
-// Keep transitive optional packages (notably libSQL and keyring native bindings).
-for (const file of ["package.json", "package-lock.json"]) {
-  cpSync(path.join(REPO_ROOT, file), path.join(appDir, file));
+// Tagged builds use the same verified payload for the tarball, VSIX and Electron.
+if (process.env.HOOMAN_REUSE_CLI_BUNDLE === "1") {
+  const staged = path.join(REPO_ROOT, "src/vscode/runtime");
+  const pkg = JSON.parse(
+    readFileSync(path.join(staged, "package.json"), "utf8"),
+  );
+  if (pkg.version !== rootPackageJson.version)
+    throw new Error("Staged CLI does not match this desktop build.");
+  cpSync(staged, appDir, { recursive: true });
+} else {
+  await bundleCli(appDir);
 }
+
 if (!process.env.npm_execpath)
   throw new Error("Run via npm run desktop:stage-runtime");
-execFileSync(
-  process.execPath,
-  [
-    process.env.npm_execpath,
-    "ci",
-    "--omit=dev",
-    "--no-audit",
-    "--no-fund",
-    "--allow-remote=all",
-  ],
-  {
-    cwd: appDir,
-    stdio: "inherit",
-    env: { ...process.env, PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1" },
-  },
-);
-const modules = path.join(appDir, "node_modules");
-if (process.platform !== "darwin" || process.arch !== "arm64") {
-  rmSync(path.join(modules, "mlex.js"), { recursive: true, force: true });
-}
-// The offline llama.cpp source archive is only used for rebuilding from source.
-rmSync(path.join(modules, "node-llama-cpp", "llama", "gitRelease.bundle"), {
-  force: true,
-});
 
 // Copy the exact running Node binary rather than depending on a system install.
 const nodeDest = path.join(

@@ -1,6 +1,5 @@
 appId: com.vaibhavpandey.hooman.desktop
 productName: Hooman
-icon: ../vscode/media/icon.png
 directories:
   output: release
 files:
@@ -20,9 +19,15 @@ mac:
   category: public.app-category.developer-tools
   hardenedRuntime: true
 win:
+  icon: build/icon.ico
   target:
     - nsis
+nsis:
+  installerIcon: build/icon.ico
+  installerHeaderIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
 linux:
+  icon: ../vscode/media/icon.png
   target:
     - AppImage
     - deb

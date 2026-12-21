@@ -24,6 +24,7 @@ import {
   shell,
   clipboard,
   Menu,
+  nativeImage,
 } from "electron";
 import type { AcpLaunchSpec } from "../acp-client/index.js";
 import { closePreview, showPreview } from "./design-preview.js";
@@ -210,7 +211,11 @@ function subscribeIfNeeded(projectId: string, sessionId: string): void {
 }
 
 function createWindow(): void {
+  const icon = nativeImage.createFromPath(path.join(__dirname, "icon.png"));
+  // Packaged macOS apps use the high-resolution ICNS in the application bundle.
+  if (!app.isPackaged) app.dock?.setIcon(icon);
   mainWindow = new BrowserWindow({
+    icon,
     width: 1200,
     height: 800,
     minWidth: 740,

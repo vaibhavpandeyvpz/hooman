@@ -57,6 +57,9 @@ jobs:
         working-directory: src/vscode
         run: npm run compile
 
+      - name: Test scrolling in the compiled VS Code webview
+        run: node --test src/vscode/scripts/chat-scroll.test.mjs
+
   desktop:
     name: Desktop
     runs-on: ubuntu-latest
