@@ -2,6 +2,12 @@
 
 All notable changes to the Hooman VS Code extension are documented in this file.
 
+## [1.75.0]
+
+- The VS Code extension, desktop app and platform CLI archives now share a bundled runtime with fewer files to extract.
+- Scrolling past the last message in a long chat keeps the tabs and message box in place in VS Code and desktop.
+- Restored the Hooman icon for desktop windows and the Windows installer.
+
 ## [1.74.0]
 
 - Hooman is now available as a standalone desktop app for Windows, macOS and Linux. It shares chat, settings, skills, MCP servers and the vault with the VS Code extension.
