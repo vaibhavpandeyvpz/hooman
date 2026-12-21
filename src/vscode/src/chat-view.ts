@@ -44,6 +44,7 @@ import type {
  * between them with tabs.
  */
 type SessionHostState = {
+  unused?: boolean;
   title: string;
   cwd: string;
   loadState: "idle" | "loading" | "ready" | { error: string };
@@ -557,6 +558,7 @@ export class HoomanChatViewProvider
         title: state?.title ?? sessionId,
         cwd: state?.cwd,
         pending: this.#isPendingSessionId(sessionId),
+        unused: state?.unused,
         busy: state?.busy ?? false,
         loading: state?.loadState === "loading",
         loadError:
@@ -733,6 +735,7 @@ export class HoomanChatViewProvider
     this.#sessions.set(
       sessionId,
       this.#createSessionState({
+        unused: true,
         title: this.#sessionTitle,
         cwd: this.#cwd,
       }),
@@ -1176,9 +1179,17 @@ export class HoomanChatViewProvider
       case "activateTab":
         this.#activateTab(message.sessionId);
         return;
-      case "closeTab":
-        await this.#closeTab(message.sessionId);
+      case "closeTab": {
+        const id =
+          this.#adoptedSessionIds.get(message.sessionId) ?? message.sessionId;
+        if (
+          message.ifUnused &&
+          (id === this.#sessionId || !this.#sessions.get(id)?.unused)
+        )
+          return;
+        await this.#closeTab(id);
         return;
+      }
       case "deleteSession": {
         const deleted = await this.deleteSession(
           message.sessionId,
@@ -1466,9 +1477,11 @@ export class HoomanChatViewProvider
         mcpServers: [],
       });
       if (!this.#sessions.has(sessionId)) {
-        await agent.request(methods.agent.session.close, {
+        // The placeholder was closed while session/new was in flight.
+        await agent.request(methods.agent.session.delete, {
           sessionId: response.sessionId,
         });
+        this.#scheduleSessionsRefresh();
         return null;
       }
       this.#adoptSession(
@@ -1591,6 +1604,7 @@ export class HoomanChatViewProvider
       return false;
     }
     promptState.busy = true;
+    promptState.unused = false;
     if (this.#sessionId === promptSessionId) {
       this.#busy = true;
     }
@@ -1703,15 +1717,15 @@ export class HoomanChatViewProvider
     }
   }
 
-  /**
-   * Free the agent's in-memory state for a session we're navigating away
-   * from (`session/close`). Persisted data stays on disk, so it can still be
-   * reopened later via `session/load`.
-   */
-  async #closeSession(sessionId: string): Promise<void> {
+  /** Delete unused new chats. Saved conversations stay available for session/load. */
+  async #closeSession(sessionId: string, unused: boolean): Promise<void> {
     try {
       const agent = await this.client.ensureStarted();
-      await agent.request(methods.agent.session.close, { sessionId });
+      if (unused) {
+        await agent.request(methods.agent.session.delete, { sessionId });
+        this.#scheduleSessionsRefresh();
+        this.#onDidChangeSessionState.fire();
+      } else await agent.request(methods.agent.session.close, { sessionId });
     } catch (error) {
       this.outputChannel.warn(
         `[chat-view] closing session ${sessionId} failed: ${describe(error)}`,
@@ -1745,6 +1759,9 @@ export class HoomanChatViewProvider
     }
     state.liveTerminals.clear();
     this.editTracker.clearTurns(sessionId);
+    this.#pendingComposerAttachments.delete(sessionId);
+    for (const [placeholder, actual] of this.#adoptedSessionIds)
+      if (actual === sessionId) this.#adoptedSessionIds.delete(placeholder);
     this.#sessions.delete(sessionId);
     this.#tabs = this.#tabs.filter((id) => id !== sessionId);
     const closedActive = this.#sessionId === sessionId;
@@ -1769,12 +1786,13 @@ export class HoomanChatViewProvider
       this.#syncStatus();
     }
     if (!alreadyDeleted)
-      void this.#teardownClosedSession(sessionId, state.busy);
+      void this.#teardownClosedSession(sessionId, state.busy, !!state.unused);
   }
 
   async #teardownClosedSession(
     sessionId: string,
     wasBusy: boolean,
+    unused: boolean,
   ): Promise<void> {
     if (!this.#isPendingSessionId(sessionId) && wasBusy) {
       try {
@@ -1789,7 +1807,7 @@ export class HoomanChatViewProvider
     if (this.#isPendingSessionId(sessionId)) {
       return;
     }
-    await this.#closeSession(sessionId);
+    await this.#closeSession(sessionId, unused);
   }
 
   /**

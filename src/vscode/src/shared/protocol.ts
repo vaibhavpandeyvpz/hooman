@@ -155,6 +155,8 @@ export interface SessionRowInfo {
 /** One open chat tab in the webview. */
 export interface TabInfo {
   cwd?: string;
+  /** Created in this window and has never submitted a prompt. */
+  unused?: boolean;
   pending: boolean;
   sessionId: string;
   title: string;
@@ -249,7 +251,7 @@ export type InboundMessage =
   | { type: "openSession"; sessionId: string; cwd: string; title: string }
   | { type: "retrySession"; sessionId: string }
   | { type: "activateTab"; sessionId: string }
-  | { type: "closeTab"; sessionId: string }
+  | { type: "closeTab"; sessionId: string; ifUnused?: boolean }
   | {
       type: "updateSession";
       sessionId: string;

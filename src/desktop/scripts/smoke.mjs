@@ -1,5 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import {
+  mkdtemp,
+  mkdir,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { tmpdir } from "node:os";
@@ -101,11 +108,47 @@ try {
           page.keyboard.press(
             (process.platform === "darwin" ? "Meta+" : "Control+") + key,
           );
+        // Switching from a blank chat must delete the old session and its tab,
+        // even if changing modes created a snapshot before the first prompt.
+        await composer.fill("/mode ask");
+        await composer.press("Enter");
+        await page
+          .locator("main button")
+          .filter({ hasText: /^Ask$/ })
+          .waitFor();
+        await shortcut("i");
+        const oldId = await page.locator(".inspector dd").last().innerText();
+        await page.keyboard.press("Escape");
+        await shortcut("n");
+        await page
+          .locator("main button")
+          .filter({ hasText: /^Agent$/ })
+          .waitFor();
+        const tabs = page.locator(".chat-header button[aria-pressed]");
+        assert.equal(await tabs.count(), 1);
+        const files = await readdir(home, { recursive: true });
+        const index = files.find((file) => file.endsWith("sessions.jsonl"));
+        assert.ok(index);
+        const records = (await readFile(path.join(home, index), "utf8"))
+          .trim()
+          .split("\n")
+          .map((line) => JSON.parse(line));
+        assert.ok(
+          records.some((entry) => entry.sessionId === oldId && entry.deleted),
+        );
+        assert.ok(!files.some((file) => file.includes(oldId)));
+        await page.locator(".recent").first().waitFor();
+        assert.equal(await page.locator(".recent").count(), 1);
         await click("Explore project");
         assert.match(await composer.inputValue(), /structure of this project/);
         assert.ok(
           await composer.evaluate((el) => el === document.activeElement),
         );
+        await shortcut("n");
+        await tabs.nth(1).waitFor();
+        await shortcut("1");
+        await tabs.nth(1).waitFor({ state: "detached" });
+        assert.match(await composer.inputValue(), /structure of this project/);
         await shortcut("k");
         const search = page.getByRole("combobox", {
           name: "Search chats, projects and commands",

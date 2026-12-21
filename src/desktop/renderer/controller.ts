@@ -93,6 +93,7 @@ function sync(id = state.activeSessionId) {
       ({
         sessionId,
         title,
+        unused,
         busy,
         pending,
         loading,
@@ -103,6 +104,7 @@ function sync(id = state.activeSessionId) {
       }) => ({
         sessionId,
         title,
+        unused,
         busy,
         pending,
         loading,
@@ -171,6 +173,7 @@ async function open(
       ...p,
       sessionId,
       title,
+      unused: !id,
       busy: false,
       pending: false,
       loading: !!id,
@@ -243,6 +246,8 @@ export async function closeProject(folder: Project) {
   )
     return;
   if (voice?.chat.projectId === folder.projectId) stopVoice();
+  for (const chat of chats)
+    if (chat.unused) await api.deleteSession(folder.projectId, chat.sessionId);
   await api.closeProject(folder.projectId);
   for (const chat of chats) forget(chat.sessionId);
   setProjects((old) => old.filter((o) => o !== folder));
@@ -287,7 +292,7 @@ async function close(id: string, remove = false) {
       return;
   }
   if (voice?.chat === chat) stopVoice();
-  if (remove) await api.deleteSession(p.projectId, id);
+  if (remove || chat?.unused) await api.deleteSession(p.projectId, id);
   else await api.closeSession(p.projectId, id);
   forget(id);
   if (state.activeSessionId === id) {
@@ -366,6 +371,7 @@ async function prompt(chat: Chat, item: QueuedPromptInfo, echo = false) {
     return;
   }
   chat.busy = true;
+  chat.unused = false;
   chat.echo = echo;
   send({ type: "promptStart", sessionId });
   sync();
@@ -885,6 +891,14 @@ async function handle(m: InboundMessage) {
     case "activateTab":
       return activate(chat);
     case "closeTab":
+      if (m.ifUnused) {
+        if (!chat.unused || chat === active()) return;
+        // Remove the tab before awaiting IPC so it cannot be reactivated.
+        forget(sessionId);
+        sync();
+        await api.deleteSession(projectId, sessionId);
+        return history();
+      }
       return close(sessionId);
     case "closeOtherTabs":
       activate(chat);

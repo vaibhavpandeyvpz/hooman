@@ -832,9 +832,29 @@ onHostMessage((msg) => {
         }),
       );
       break;
-    case "tabs":
+    case "tabs": {
+      const previous = state.activeSessionId;
+      const left = msg.tabs.find((tab) => tab.sessionId === previous);
+      const discarded = state.tabs
+        .filter(
+          (tab) =>
+            tab.unused &&
+            !msg.tabs.some((next) => next.sessionId === tab.sessionId),
+        )
+        .map((tab) => tab.sessionId);
       setState("tabs", reconcile(msg.tabs, { key: "sessionId" }));
       setState("activeSessionId", msg.activeSessionId);
+      for (const id of discarded) {
+        runtimes.delete(id);
+        for (const [placeholder, actual] of adoptedSessionIds)
+          if (actual === id) adoptedSessionIds.delete(placeholder);
+        setState(
+          "sessions",
+          produce((sessions) => {
+            delete sessions[id];
+          }),
+        );
+      }
       for (const tab of msg.tabs) {
         ensureSession(tab.sessionId);
         setState(
@@ -851,7 +871,25 @@ onHostMessage((msg) => {
           }),
         );
       }
+      // Keep unsent work available when switching tabs. A blank new chat
+      // can use the normal close path, which also removes its history row.
+      if (
+        left?.unused &&
+        previous &&
+        msg.activeSessionId &&
+        previous !== msg.activeSessionId
+      ) {
+        const session = state.sessions[previous];
+        if (
+          !session.composerText &&
+          !session.attachments.length &&
+          !session.busy
+        ) {
+          post({ type: "closeTab", sessionId: previous, ifUnused: true });
+        }
+      }
       break;
+    }
     case "sessionAdopted": {
       const previous = state.sessions[msg.previousSessionId];
       const runtime = runtimes.get(msg.previousSessionId);
