@@ -35,8 +35,13 @@ export default function Transcript(props: {
   let containerRef!: HTMLDivElement;
   let contentRef!: HTMLDivElement;
   const [scrolled, setScrolled] = createSignal(false);
+  let lastFollowedTop: number | undefined;
 
   function measurePosition() {
+    // A scroll event from followLatest can run after a chunk grows the feed
+    // but before ResizeObserver. Only a change in position can unpin it.
+    if (containerRef.scrollTop === lastFollowedTop) return;
+    lastFollowedTop = undefined;
     const remaining =
       containerRef.scrollHeight -
       containerRef.clientHeight -
@@ -48,6 +53,7 @@ export default function Transcript(props: {
     // A notification may have focused an earlier request during a tab switch.
     if (containerRef.querySelector("[data-request-id]:focus")) return;
     containerRef.scrollTop = containerRef.scrollHeight;
+    lastFollowedTop = containerRef.scrollTop;
     setScrolled(false);
   }
 

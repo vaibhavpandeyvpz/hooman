@@ -11,6 +11,7 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { _electron as electron } from "playwright";
 
 // Exercise the real app and both CLI children, without using a user's config or a real model.
@@ -175,7 +176,17 @@ try {
           .waitFor();
         const tabs = page.locator(".chat-header button[aria-pressed]");
         assert.equal(await tabs.count(), 1);
-        const files = await readdir(home, { recursive: true });
+        // The tab closes immediately. IPC deletes the index entry and then
+        // removes its snapshot, which can finish after the next chat renders.
+        const deadline = Date.now() + 5000;
+        let files = await readdir(home, { recursive: true });
+        while (
+          files.some((file) => file.includes(oldId)) &&
+          Date.now() < deadline
+        ) {
+          await delay(50);
+          files = await readdir(home, { recursive: true });
+        }
         const index = files.find((file) => file.endsWith("sessions.jsonl"));
         assert.ok(index);
         const records = (await readFile(path.join(home, index), "utf8"))
@@ -569,7 +580,11 @@ try {
             },
           };
           if (window.scrollY !== 0) throw Error("Jump moved outer page");
-          await dispatch(chunk);
+          const streaming = dispatch(chunk);
+          // The jump's queued scroll event can arrive after the next chunk
+          // changes the layout but before ResizeObserver runs.
+          feed.dispatchEvent(new Event("scroll"));
+          await streaming;
           checkBottom("streaming content");
           await scrollUp();
           await dispatch(chunk);
