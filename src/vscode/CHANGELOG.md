@@ -2,6 +2,14 @@
 
 All notable changes to the Hooman VS Code extension are documented in this file.
 
+## [1.74.0]
+
+- Hooman is now available as a standalone desktop app for Windows, macOS and Linux. It shares chat, settings, skills, MCP servers and the vault with the VS Code extension.
+- Search chat messages, jump between prompts and copy code or tool output from the conversation.
+- Leaving an unused chat now closes its tab and removes the empty session from history.
+- Chat follows new prompts, questions and completed turns. Scrolling up while a reply streams keeps your reading position.
+- Azure OpenAI deployments with custom names now receive the selected reasoning effort and can return reasoning summaries.
+
 ## [1.73.3]
 
 - Fixed an MLX issue where successive tool calls could overwrite the same card in chat. Each call now keeps its own status and result.
