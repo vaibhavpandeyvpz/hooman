@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import {
   mkdtemp,
   rm,
@@ -11,7 +11,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Agent, Message, TextBlock } from "@strands-agents/sdk";
+import { Agent, Message, TextBlock, tool } from "@strands-agents/sdk";
 import { calls, loads, MlexModel } from "./fixtures/mlx.js";
 import { closingSignal, extractingMemory } from "../src/core/memory/runtime.js";
 import {
@@ -21,7 +21,7 @@ import {
 import { MlxProviderOptionsSchema } from "../src/core/models/types.js";
 import { FlatFileStorage } from "../src/core/sessions/flat-file-storage.js";
 
-test("MLX uses separate session controls with shared weights", async (t) => {
+async function setupMlx(t: TestContext) {
   const dir = await mkdtemp(join(tmpdir(), "hooman-mlx-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   await writeFile(join(dir, "config.json"), "{}");
@@ -46,6 +46,11 @@ test("MLX uses separate session controls with shared weights", async (t) => {
   });
   t.after(() => hooks.deregister());
   const { create } = await import("../src/core/models/mlx/index.js");
+  return { create, dir };
+}
+
+test("MLX uses separate session controls with shared weights", async (t) => {
+  const { create, dir } = await setupMlx(t);
   const { releaseModelContext } = await import("../src/core/models/index.js");
   const session = { sessionsRoot: join(dir, "sessions"), sessionId: "one" };
   const promptCache = {
@@ -190,4 +195,90 @@ test("MLX snapshots expire, remain isolated, and are removed on session deletion
       false,
     );
   }
+});
+
+test("MLX maps repeated native IDs to distinct calls and replays each result with its own ID", async (t) => {
+  const { create, dir } = await setupMlx(t);
+  const model = create({}, { model: dir });
+  t.after(() => model.releaseContext());
+  const steps = [
+    ["directory_tree", "/workspace"],
+    ["list_directory", "/workspace"],
+    ["list_directory", "."],
+  ] as const;
+  const { createToolHistoryRecoveryPlugin } =
+    await import("../src/core/agent/tool-history-recovery.js");
+  const agent = new Agent({
+    model,
+    printer: false,
+    plugins: [createToolHistoryRecoveryPlugin()],
+    tools: ["directory_tree", "list_directory"].map((name) =>
+      tool({
+        name,
+        description: name,
+        inputSchema: {
+          type: "object",
+          properties: { path: { type: "string" } },
+          required: ["path"],
+        },
+        callback: async (input) => {
+          if ((input as { path: string }).path !== ".")
+            throw Error("No such path");
+          return "README.md";
+        },
+      }),
+    ),
+  });
+  let round = 0;
+  const native = t.mock.method(
+    MlexModel.prototype,
+    "generate",
+    async (...args: Parameters<import("mlex.js").MlexModel["generate"]>) => {
+      const step = steps[round++];
+      if (!step)
+        args[2]!(null, {
+          id: 1,
+          finished: false,
+          kind: "text",
+          text: "Found README.md",
+        });
+      return {
+        text: step ? "" : "Found README.md",
+        finishReason: step ? "toolCalls" : "stop",
+        toolCalls: step
+          ? [
+              {
+                id: "call_0",
+                name: step[0],
+                argumentsJson: JSON.stringify({ path: step[1] }),
+              },
+            ]
+          : [],
+        usage: { promptTokens: 10, cachedTokens: 0, completionTokens: 2 },
+      };
+    },
+  );
+  await agent.invoke("List the files");
+  assert.equal(round, 4);
+  const history = native.mock.calls[3]!
+    .arguments[0] as import("mlex.js").JsChatMessage[];
+  const calls = history.flatMap((m) => m.toolCalls ?? []);
+  const results = history.filter((m) => m.role === "tool");
+  assert.equal(new Set(calls.map((c) => c.id)).size, 3);
+  assert.deepEqual(
+    calls.map((c) => [c.name, JSON.parse(c.argumentsJson).path]),
+    steps,
+  );
+  for (const [index, invocation] of native.mock.calls.entries()) {
+    const messages = invocation
+      .arguments[0] as import("mlex.js").JsChatMessage[];
+    assert.deepEqual(
+      messages.filter((m) => m.role === "tool").map((m) => m.toolCallId),
+      calls.slice(0, index).map((c) => c.id),
+    );
+  }
+  assert.match(results[0]!.content, /No such path/);
+  assert.match(results[1]!.content, /No such path/);
+  assert.match(results[2]!.content, /README.md/);
+  assert.match(JSON.stringify(agent.messages.at(-1)), /Found README.md/);
 });

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Model, ModelError } from "@strands-agents/sdk";
 import type {
   BaseModelConfig,
@@ -567,7 +568,9 @@ export class StrandsMlxModel extends Model<MlxModelConfig> {
           start: {
             type: "toolUseStart",
             name: call.name,
-            toolUseId: call.id,
+            // mlex restarts at call_0 each generation. ACP and session
+            // history need a distinct ID for every invocation.
+            toolUseId: randomUUID(),
           },
         });
         yield new ModelContentBlockDeltaEvent({
