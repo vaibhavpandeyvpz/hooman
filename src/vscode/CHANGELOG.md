@@ -2,6 +2,12 @@
 
 All notable changes to the Hooman VS Code extension are documented in this file.
 
+## [1.73.1]
+
+- With `promptCache` enabled, llama.cpp can reuse long user prompts on hybrid models such as Qwen3.5 even when session instructions change between turns.
+- Hooman stops a tool call after two identical failures in a row. Shell errors now explain how to run a new command or find a valid background job ID.
+- Fixed tool call ID collisions in llama.cpp and Ollama. llama.cpp also preserves the order of sequential tool results and handles optional arguments in nested shell commands.
+
 ## [1.73.0]
 
 - Local voice now uses audio.cpp. Setup selects Cohere Transcribe 2.0 Nano and Pocket TTS with Alba. Choose another supported checkpoint or voice in settings. The chat panel shows download progress on first use.
