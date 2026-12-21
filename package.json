@@ -50,6 +50,7 @@
   "scripts": {
     "lint": "eslint .",
     "build": "tsc -p tsconfig.json && node scripts/copy-bundled-assets.mjs",
+    "bundle:cli": "npm run build && node scripts/bundle-cli.mjs",
     "clean": "rm -rf dist",
     "dev": "tsx src/cli.ts",
     "prepack": "npm run build",
@@ -78,7 +79,9 @@
     "@types/serve-handler": "^6.1.4",
     "@types/turndown": "^5.0.6",
     "@types/ws": "^8.18.2",
+    "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
+    "punycode": "^2.3.1",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.76.0"

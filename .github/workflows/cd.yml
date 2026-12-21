@@ -98,62 +98,18 @@ jobs:
           npm run typecheck
           npm run compile
 
-      - name: Install production CLI dependencies
-        run: |
-          # VSCE runs the TypeScript build again in vscode:prepublish.
-          mv node_modules .git/build-node-modules
-          npm ci --omit=dev --no-audit --no-fund --allow-remote=all
-
-      - name: Prune MLX outside Apple Silicon
-        if: matrix.target != 'darwin-arm64'
-        run: rm -rf node_modules/mlex.js
-
-      - name: Stage CLI in extension
+      - name: Bundle the shared platform CLI
         working-directory: src/vscode
         run: |
           npm run stage:cli
-          test -f runtime/dist/cli.js
-          test -f runtime/package.json
-
-      - name: Trim build sources and duplicate binaries from x64 extensions
-        if: matrix.target == 'linux-x64' || matrix.target == 'win32-x64'
-        working-directory: src/vscode/runtime/node_modules
-        run: |
-          # Keep prebuilt llama.cpp backends, omit the offline source build archive.
-          rm -f node-llama-cpp/llama/gitRelease.bundle
-          # The browser installer copies the platform executable into agent-browser/bin.
-          for binary in @agent-browser/cli-*/bin/agent-browser{,.exe}; do
-            [[ -f "$binary" ]] || continue
-            for installed in agent-browser/bin/agent-browser-*; do
-              if cmp -s "$binary" "$installed"; then
-                rm -f "$binary"
-                break
-              fi
-            done
-          done
-          if [[ "$RUNNER_OS" == Windows ]]; then
-            rm -rf @node-llama-cpp/win-arm64
-            rm -f agent-desktop/bin/*-{darwin-*,linux-*,win32-arm64*}
-          fi
-
-      - name: Exclude foreign binaries from the Linux x64 extension
-        if: matrix.target == 'linux-x64'
-        working-directory: src/vscode/runtime/node_modules
-        run: |
-          rm -rf @node-llama-cpp/linux-{arm64,armv7l,riscv64}
-          rm -f agent-desktop/bin/*-{darwin-*,win32-*,linux-arm64*}
+          node runtime/dist/cli.js --help > /dev/null
+          test "$(node runtime/dist/cli.js --version)" = "${RELEASE_TAG#v}"
 
       - name: Package CLI tarball
         run: |
-          VERSION="$(node -p "require('./package.json').version")"
           mkdir -p dist-bundles
-          tar -czf "dist-bundles/hoomanjs-cli-${VERSION}-${{ matrix.target }}.tar.gz" \
-            dist node_modules package.json
-
-      - name: Restore build dependencies for VSCE
-        run: |
-          rm -rf node_modules
-          mv .git/build-node-modules node_modules
+          tar -czf "dist-bundles/hoomanjs-cli-${RELEASE_TAG#v}-${{ matrix.target }}.tar.gz" \
+            -C src/vscode/runtime dist node_modules package.json LICENSE
 
       - name: Package platform-specific VSIX
         working-directory: src/vscode
@@ -175,7 +131,9 @@ jobs:
           grep -q 'extension/runtime/dist/cli.js' dist-vsix/contents.txt
           grep -q 'extension/runtime/package.json' dist-vsix/contents.txt
           grep -q 'extension/runtime/node_modules/node-llama-cpp/' dist-vsix/contents.txt
-          node runtime/dist/cli.js --help > /dev/null
+          # Keep both counts below VSCE's excessive file thresholds.
+          test "$(wc -l < dist-vsix/contents.txt)" -le 5000
+          test "$(grep -ic '\.js$' dist-vsix/contents.txt)" -le 100
 
       - name: Upload CLI bundle artifact
         uses: actions/upload-artifact@v4
@@ -193,9 +151,9 @@ jobs:
 
       - name: Package desktop app with the native CLI runtime
         working-directory: src/desktop
+        env:
+          HOOMAN_REUSE_CLI_BUNDLE: "1"
         run: |
-          # Free the staged extension runtime before staging another copy for Electron.
-          rm -rf ../vscode/runtime
           npm ci --allow-remote=all
           npm run typecheck
           npm run package -- --publish never \

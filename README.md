@@ -91,6 +91,7 @@ npm run dev -- --help    # run the CLI with tsx
 npm run lint             # ESLint for TypeScript, including the VS Code extension
 npm run typecheck        # tsc --noEmit
 npm run build            # tsc + copy bundled assets to dist/
+npm run bundle:cli       # native CLI release runtime in dist-bundles/runtime/
 ```
 
 After making any code change, run both `npm run typecheck` and `npm run build`. See [`AGENTS.md`](AGENTS.md) for the full repository layout and contributor notes, and [Development](https://vaibhavpandey.com/hooman/development/) in the docs for the release workflow.

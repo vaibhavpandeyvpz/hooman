@@ -612,6 +612,13 @@ summary {
 .extension-tabs .chat-action {
   margin-inline: 4px;
 }
+/* Keep absolutely positioned screen-reader labels inside the scrollable
+   transcript. Otherwise long chats also extend the outer webview. */
+.chat-transcript {
+  position: relative;
+  min-height: 0;
+  overscroll-behavior-y: contain;
+}
 .user-turn {
   scroll-margin-top: 12px;
 }
