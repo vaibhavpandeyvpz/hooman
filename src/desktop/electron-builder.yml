@@ -13,6 +13,7 @@ extraResources:
       - runtime/**/*
 afterPack: scripts/after-pack.cjs
 mac:
+  icon: ../../docs/src/assets/logo.svg
   target:
     - dmg
     - zip

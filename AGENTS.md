@@ -200,7 +200,7 @@ Component rules:
 
 - Do not commit secrets. The repo contains configuration paths that may reference local credentials, but secrets belong in user-local config under `~/.hooman/` or environment variables, not source files.
 - Publishing is tag-driven (only docs and CI run on push to `main`):
-  - npm, VS Code Marketplace, and CLI release bundles publish from `v*` tags via `.github/workflows/cd.yml`
+  - npm, VS Code Marketplace, CLI bundles, and desktop packages publish from `v*` tags via `.github/workflows/cd.yml`
 - Docs deploy from `main` when `docs/**` changes via `.github/workflows/docs.yml`
 
 ## Practical guidance for agents

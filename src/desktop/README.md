@@ -48,6 +48,10 @@ npm run desktop:smoke
 
 The smoke test uses Playwright, a temporary profile and a local Ollama stub. It opens two consecutive app windows to check setup, streaming, queue editing, fork, history, settings and conversation replay in both light and dark themes. Use `xvfb-run -a npm run desktop:smoke` on headless Linux. To check a packaged build, pass the absolute executable path after `npm run desktop:smoke --`.
 
+## Download a release
+
+Each `v*` release includes standalone desktop packages on [GitHub Releases](https://github.com/vaibhavpandeyvpz/hooman/releases). Choose `darwin-arm64` or `darwin-x64` for macOS (DMG or ZIP), `linux-arm64` or `linux-x64` for Linux (AppImage or deb), or `win32-x64` for Windows (EXE). Each package has a matching SHA-256 checksum file.
+
 ## Package for this machine
 
 ```sh
