@@ -19,7 +19,11 @@ A new profile prompts for a provider. Choose a search provider or skip search an
 
 ## Desktop controls
 
-Use Ctrl+O to open a folder, Ctrl+N for a chat, Ctrl+H for history, Ctrl+W to close a tab, Ctrl+B to toggle the sidebar and Ctrl+, for settings. On macOS use Command. Right-click a tab or history row to rename, pin, archive or delete a session. The fork button above recent chats creates an independent copy of the active conversation. Type `/` to browse commands or `/help` for composer shortcuts. Use `/status`, `/tools` and `/tasks` for session details, tool activity and running jobs. Commands such as `/mode ask` and `/model <name>` apply to the current tab.
+Use Ctrl+K to search chat titles, open projects and commands. Navigate results with the arrow keys and press Enter to open a result. Use Ctrl+F to find visible text within the current chat. Enter and Shift+Enter step through matches. Ctrl+L focuses the composer. Prompt suggestions fill in a draft you can edit before sending.
+
+Use Ctrl+O to open a folder, Ctrl+N for a chat, Ctrl+H for history, Ctrl+W to close a tab, Ctrl+B to toggle the sidebar and Ctrl+, for settings. Ctrl+1 through Ctrl+9 select a tab. On macOS use Command. Ctrl+Tab and Ctrl+Shift+Tab cycle through tabs. Ctrl+/ shows shortcuts. Resize the sidebar by dragging its edge or focusing the divider and pressing an arrow key. Double-click to reset its width. The sidebar remembers its width and appearance preferences locally.
+
+Right-click a tab or history row to rename, pin, archive or delete a session. The fork button in the chat toolbar creates an independent copy of the active conversation. Ctrl+I toggles the activity panel with session details, file changes, tool calls and background jobs. On narrow windows, Escape returns to the conversation. Type `/` to browse commands or `/help` for composer shortcuts. Use `/status`, `/tools` and `/tasks` to open a panel directly. Commands such as `/mode ask` and `/model <name>` apply to the current tab.
 
 Settings and MCP support both the global profile and the active project's .hooman directory. Start a new chat to pick up configuration changes. The vault uses the bundled CLI and the system clipboard. Turn revert is available for turns run since opening the chat. It restores tracked edits when the files still match and cannot undo shell commands or external actions.
 

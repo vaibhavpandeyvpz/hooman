@@ -1,59 +1,18 @@
-import {
-  createSignal,
-  For,
-  Show,
-  onCleanup,
-  onMount,
-  type JSX,
-} from "solid-js";
-import { Dynamic } from "solid-js/web";
+import { For, Show, onCleanup, onMount, type JSX } from "solid-js";
 import { diffLines } from "diff";
-import {
-  ArrowLeft,
-  ChevronDown,
-  Ellipsis,
-  FolderOpen,
-  FolderPlus,
-  GitFork,
-  History,
-  KeyRound,
-  LoaderCircle,
-  MessageSquare,
-  PanelLeft,
-  Pin,
-  Plug,
-  Settings2,
-  Sparkles,
-  SquarePen,
-  X,
-} from "lucide-solid";
-import ToolCard from "../../vscode/webview/components/ToolCard";
-import UsageFooter from "../../vscode/webview/components/UsageFooter";
-import BackgroundJobsBar from "../../vscode/webview/components/BackgroundJobsBar";
+import { LoaderCircle, X } from "lucide-solid";
 import type { HostCommand } from "../../vscode/webview/components/Composer";
 import ChatApp from "../../vscode/webview/App";
-import HoomanLogo from "../../vscode/webview/components/HoomanLogo";
-import {
-  createSessionActions,
-  SessionRename,
-} from "../../vscode/webview/components/SessionActions";
 import {
   state,
   openLink,
-  openSessionRow,
   openSessionsPanel,
   sessionState,
-  closeTab,
-  forkChatFromPanel,
   setConfigOption,
 } from "../../vscode/webview/store";
 import { flattenSelectOptions } from "../../vscode/webview/lib/config-options";
 import {
-  basename,
   project,
-  projects,
-  switchProject,
-  closeProject,
   pending,
   error,
   setError,
@@ -71,274 +30,18 @@ import {
   setPicker,
   start,
 } from "./controller";
+import Sidebar from "./Sidebar";
+import Palette from "./Palette";
+import Chat from "./Chat";
+import {
+  actions,
+  modifier,
+  palette,
+  setInspector,
+  shortcuts,
+  setShortcuts,
+} from "./workspace";
 
-const destinations = [
-  ["Skills", "/skills", Sparkles],
-  ["MCP servers", "/mcp/global", Plug],
-  ["Vault", "/vault", KeyRound],
-  ["Settings", "/config/global", Settings2],
-] as const;
-
-function Sidebar() {
-  const [folded, setFolded] = createSignal(
-    localStorage.getItem("collapsed") === "true",
-  );
-  const [folders, setFolders] = createSignal(false);
-  let projectButton!: HTMLButtonElement;
-  const actions = createSessionActions("list");
-  const toggle = () => {
-    setFolded(!folded());
-    localStorage.setItem("collapsed", String(folded()));
-  };
-  function history() {
-    run(navigate("/chat"));
-    openSessionsPanel();
-  }
-  function keys(e: KeyboardEvent) {
-    if (
-      (!e.ctrlKey && !e.metaKey) ||
-      e.altKey ||
-      document.querySelector("dialog[open]")
-    )
-      return;
-    switch (e.key.toLowerCase()) {
-      case "n":
-        newChat();
-        break;
-      case "b":
-        toggle();
-        break;
-      case "h":
-        history();
-        break;
-      case "o":
-        run(chooseProject());
-        break;
-      case ",":
-        run(navigate("/config/global"));
-        break;
-      case "w":
-        if (state.activeSessionId && state.route === "/chat")
-          closeTab(state.activeSessionId);
-        else run(navigate("/chat"));
-        break;
-      default:
-        return;
-    }
-    e.preventDefault();
-  }
-  onMount(() => window.addEventListener("keydown", keys));
-  onCleanup(() => window.removeEventListener("keydown", keys));
-  const chats = () =>
-    state.persistedSessions.filter(
-      (r) => !r.archived && r.cwd === project()?.cwd,
-    );
-  return (
-    <aside class="sidebar" classList={{ folded: folded() }}>
-      <div class="brand">
-        <HoomanLogo class="text-accent h-6 w-6" />
-        <strong>Hooman</strong>
-        <button
-          title="Toggle sidebar (Ctrl+B)"
-          class="icon ml-auto"
-          onClick={toggle}
-        >
-          <PanelLeft size={16} />
-        </button>
-      </div>
-      <div
-        class="relative"
-        onKeyDown={(e) => {
-          if (e.key === "Escape" && folders()) {
-            setFolders(false);
-            projectButton.focus();
-            e.stopPropagation();
-          }
-        }}
-      >
-        <button
-          ref={projectButton}
-          class="nav folder"
-          aria-label="Switch project"
-          aria-expanded={folders()}
-          title={project()?.cwd ?? "Projects"}
-          onClick={() => setFolders(!folders())}
-        >
-          <FolderOpen size={16} />
-          <Show when={!folded()}>
-            <span class="truncate">
-              {basename(project()?.cwd ?? "Projects")}
-            </span>
-            <ChevronDown size={13} class="ml-auto" />
-          </Show>
-        </button>
-        <Show when={folders()}>
-          <div class="fixed inset-0 z-30" onClick={() => setFolders(false)} />
-          <div class="folder-menu">
-            <For each={projects()}>
-              {(p) => (
-                <div class="flex items-center">
-                  <button
-                    class="nav min-w-0 flex-1"
-                    title={p.cwd}
-                    onClick={() => {
-                      setFolders(false);
-                      run(switchProject(p.cwd));
-                    }}
-                  >
-                    <FolderOpen size={15} />
-                    <span class="truncate">{p.cwd}</span>
-                  </button>
-                  <Show when={projects().length > 1}>
-                    <button
-                      class="icon"
-                      title="Close project"
-                      onClick={() => {
-                        setFolders(false);
-                        run(closeProject(p));
-                      }}
-                    >
-                      <X size={13} />
-                    </button>
-                  </Show>
-                </div>
-              )}
-            </For>
-            <button
-              class="nav text-accent"
-              onClick={() => {
-                setFolders(false);
-                run(chooseProject());
-              }}
-            >
-              <FolderPlus size={15} />
-              Open folder…
-            </button>
-          </div>
-        </Show>
-      </div>
-      <button
-        class="nav new"
-        title="New chat (Ctrl+N)"
-        aria-label="New chat"
-        onClick={newChat}
-      >
-        <SquarePen size={16} />
-        <span>New chat</span>
-        <kbd>Ctrl N</kbd>
-      </button>
-      <button
-        class="nav"
-        title="History (Ctrl+H)"
-        aria-label="History"
-        onClick={history}
-      >
-        <History size={16} />
-        <span>History</span>
-        <kbd>Ctrl H</kbd>
-      </button>
-      <Show when={state.route !== "/chat" || state.sessionsOpen}>
-        <button
-          class="nav"
-          title="Back to chat"
-          onClick={() => run(navigate("/chat"))}
-        >
-          <ArrowLeft size={16} />
-          <span>Back to chat</span>
-        </button>
-      </Show>
-      <div class="flex min-h-0 flex-1 flex-col">
-        <Show when={!folded()}>
-          <div class="recent-heading">
-            Recent chats
-            <button
-              title="Fork active chat"
-              class="icon"
-              disabled={!state.activeSessionId || sessionState().busy}
-              onClick={() => {
-                run(navigate("/chat"));
-                forkChatFromPanel();
-              }}
-            >
-              <GitFork size={14} />
-            </button>
-          </div>
-          <div class="scroll-thin min-h-0 overflow-y-auto">
-            <actions.Menu />
-            <For each={chats()}>
-              {(row) => (
-                <div
-                  class="recent group"
-                  classList={{
-                    selected:
-                      row.sessionId === state.activeSessionId &&
-                      state.route === "/chat",
-                  }}
-                  onContextMenu={(e) => actions.open(e, row)}
-                >
-                  <Dynamic
-                    component={
-                      row.busy ? LoaderCircle : row.pinned ? Pin : MessageSquare
-                    }
-                    size={13}
-                    class={row.busy ? "animate-spin text-accent" : "text-muted"}
-                  />
-                  <Show
-                    when={actions.editing() === row.sessionId}
-                    fallback={
-                      <>
-                        <button
-                          class="truncate flex-1 text-left"
-                          title={row.title}
-                          onClick={() => {
-                            run(navigate("/chat"));
-                            openSessionRow(row);
-                          }}
-                        >
-                          {row.title}
-                        </button>
-                        <button
-                          title="Chat actions"
-                          class="opacity-0 group-hover:opacity-100 focus:opacity-100"
-                          onClick={(e) => actions.open(e, row)}
-                        >
-                          <Ellipsis size={15} />
-                        </button>
-                      </>
-                    }
-                  >
-                    <SessionRename
-                      target={row}
-                      done={() => actions.rename(undefined)}
-                    />
-                  </Show>
-                </div>
-              )}
-            </For>
-          </div>
-        </Show>
-      </div>
-      <div class="border-t border-border pt-2">
-        <For each={destinations}>
-          {([label, path, icon]) => (
-            <button
-              class="nav"
-              classList={{
-                selected: state.route.startsWith(path.replace("/global", "")),
-              }}
-              aria-label={label}
-              title={label}
-              onClick={() => run(navigate(path))}
-            >
-              <Dynamic component={icon} size={16} />
-              <span>{label}</span>
-            </button>
-          )}
-        </For>
-      </div>
-    </aside>
-  );
-}
 function Modal(props: {
   title: string;
   close: () => void;
@@ -347,9 +50,11 @@ function Modal(props: {
 }) {
   let dialog!: HTMLDialogElement;
   onMount(() => dialog.showModal());
+  onCleanup(() => dialog.close());
   return (
     <dialog
       ref={dialog}
+      aria-label={props.title}
       classList={{ wide: props.wide }}
       onCancel={props.close}
     >
@@ -365,7 +70,6 @@ function Modal(props: {
     </dialog>
   );
 }
-const [inspector, setInspector] = createSignal<"status" | "tasks" | "tools">();
 function configure(id: string, arg: string) {
   const option = sessionState().configOptions.find((o) => o.id === id);
   if (!option) {
@@ -487,64 +191,48 @@ function Dialogs() {
           </Modal>
         )}
       </Show>
-      <Show when={inspector()} keyed>
-        {(kind) => (
-          <Modal
-            wide
-            title={
-              kind === "tasks"
-                ? "Background jobs"
-                : kind === "tools"
-                  ? "Tool activity"
-                  : "Session details"
-            }
-            close={() => setInspector(undefined)}
-          >
-            <Show when={kind === "tasks"}>
-              <Show
-                when={sessionState().shellJobs.length}
-                fallback="No running jobs."
-              >
-                <BackgroundJobsBar />
-              </Show>
-            </Show>
-            <Show when={kind === "tools"}>
-              <div class="flex flex-col gap-2">
-                <For
-                  each={sessionState()
-                    .items.filter((i) => i.kind === "tool")
-                    .reverse()}
-                  fallback="No tool calls yet."
-                >
-                  {(item) => <ToolCard item={item} />}
-                </For>
-              </div>
-            </Show>
-            <Show when={kind === "status"}>
-              <dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-xs mb-4">
-                <dt class="text-muted">Project</dt>
-                <dd>{project()?.cwd}</dd>
-                <dt class="text-muted">Session</dt>
-                <dd>{state.activeSessionId}</dd>
-                <For each={sessionState().configOptions}>
-                  {(o) => (
-                    <>
-                      <dt class="text-muted">{o.name}</dt>
-                      <dd>{String(o.currentValue)}</dd>
-                    </>
-                  )}
-                </For>
-                <dt class="text-muted">Tool calls</dt>
-                <dd>
-                  {sessionState().items.filter((i) => i.kind === "tool").length}
-                </dd>
-                <dt class="text-muted">Pending edits</dt>
-                <dd>{sessionState().edits.length}</dd>
-              </dl>
-              <UsageFooter />
-            </Show>
-          </Modal>
-        )}
+      <Show when={palette()}>
+        <Palette />
+      </Show>
+      <Show when={shortcuts()}>
+        <Modal title="Keyboard shortcuts" close={() => setShortcuts(false)}>
+          <dl class="key-guide">
+            <For
+              each={actions().filter((a) => a.key && a.detail !== "Open tab")}
+            >
+              {(a) => (
+                <>
+                  <dt>{a.label}</dt>
+                  <dd>
+                    <kbd>
+                      {modifier} {a.key}
+                    </kbd>
+                  </dd>
+                </>
+              )}
+            </For>
+            <dt>Next or previous tab</dt>
+            <dd>
+              <kbd>Ctrl (Shift) Tab</kbd>
+            </dd>
+            <dt>Switch tabs</dt>
+            <dd>
+              <kbd>{modifier} 1–9</kbd>
+            </dd>
+            <dt>Find in chat</dt>
+            <dd>
+              <kbd>{modifier} F</kbd>
+            </dd>
+            <dt>Browse commands</dt>
+            <dd>
+              <kbd>/</kbd>
+            </dd>
+            <dt>New line</dt>
+            <dd>
+              <kbd>Shift Enter</kbd>
+            </dd>
+          </dl>
+        </Modal>
       </Show>
       <Show when={picker()}>
         <Modal title={"Choose " + picker()} close={() => setPicker(undefined)}>
@@ -617,13 +305,14 @@ function Dialogs() {
 }
 export default function App() {
   return (
-    <div class="flex h-full min-h-0">
+    <div class="desktop flex h-full min-h-0">
       <Show when={state.route !== "/" && project()}>
         <Sidebar />
       </Show>
       <main
         class="min-w-0 flex-1 h-full flex flex-col"
         classList={{
+          manage: state.route !== "/" && state.route !== "/chat",
           chat: state.route === "/chat",
           setup: state.route === "/",
         }}
@@ -651,11 +340,12 @@ export default function App() {
           }
         >
           <Show when={state.route.startsWith("/config/")}>
-            <div class="flex items-center gap-1 px-4 py-2 border-b border-border">
+            <div class="scope">
               <For each={["global", "project"] as const}>
                 {(scope) => (
                   <button
                     class="btn h-7"
+                    aria-pressed={state.route.endsWith(scope)}
                     classList={{
                       "btn-secondary": state.route.endsWith(scope),
                       "btn-ghost": !state.route.endsWith(scope),
@@ -677,7 +367,9 @@ export default function App() {
               </button>
             </div>
           </Show>
-          <ChatApp commands={commands} />
+          <Show when={state.route === "/chat"} fallback={<ChatApp />}>
+            <Chat commands={commands} />
+          </Show>
         </Show>
       </main>
       <Show when={pending()}>

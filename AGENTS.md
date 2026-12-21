@@ -205,6 +205,7 @@ Component rules:
 
 ## Practical guidance for agents
 
+- Before every commit, run Prettier (`npx prettier . --check`) and ESLint (`npm run lint`) from the repository root. Fix issues and rerun both checks before committing. On Windows with Git CRLF conversion enabled, use `npx prettier . --check --end-of-line auto` to avoid rewriting unrelated files.
 - After making any code changes, you MUST rebuild the affected package(s) before considering the task done:
   - Root package (`src/**` outside `src/vscode/` and `docs/`): run `npm run build` in the project root. The VS Code extension runs the compiled `dist/cli.js` (via `hooman.acp.command`), so `src/` edits are not picked up until `dist/` is rebuilt.
   - VS Code extension (`src/vscode/**`): run `npm run compile` from `src/vscode/`.

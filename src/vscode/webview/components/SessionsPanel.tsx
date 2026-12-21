@@ -48,7 +48,11 @@ export default function SessionsPanel() {
   });
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === "Escape" && state.sessionsOpen) {
+    if (
+      event.key === "Escape" &&
+      state.sessionsOpen &&
+      !document.querySelector("dialog[open]")
+    ) {
       event.preventDefault();
       closeSessionsPanel();
     }
@@ -181,12 +185,13 @@ export default function SessionsPanel() {
                         <Show
                           when={actions.editing() === row.sessionId}
                           fallback={
-                            <span
-                              class="min-w-0 flex-1 truncate"
+                            <button
+                              type="button"
+                              class="min-w-0 flex-1 truncate text-left"
                               title={row.title}
                             >
                               {row.title}
-                            </span>
+                            </button>
                           }
                         >
                           <SessionRename

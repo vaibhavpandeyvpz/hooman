@@ -80,6 +80,7 @@ try {
     const shot = async (name) => {
       if (process.env.HOOMAN_SCREENSHOTS)
         await page.screenshot({
+          animations: "disabled",
           path: path.join(process.env.HOOMAN_SCREENSHOTS, name + ".png"),
         });
     };
@@ -96,6 +97,54 @@ try {
       await shot(firstRun ? "chat" : "replay");
       assert.ok((await page.getByTitle(cwd, { exact: true }).count()) > 0);
       if (firstRun) {
+        const shortcut = (key) =>
+          page.keyboard.press(
+            (process.platform === "darwin" ? "Meta+" : "Control+") + key,
+          );
+        await click("Explore project");
+        assert.match(await composer.inputValue(), /structure of this project/);
+        assert.ok(
+          await composer.evaluate((el) => el === document.activeElement),
+        );
+        await shortcut("k");
+        const search = page.getByRole("combobox", {
+          name: "Search chats, projects and commands",
+        });
+        await search.fill("dark theme");
+        await search.press("Enter");
+        await page.locator("body.vscode-dark").waitFor();
+        await composer.fill("");
+        await shot("dark-home");
+        await shortcut("k");
+        await search.fill("unmatched command xyz");
+        await page
+          .getByText("No matching chats, projects or commands")
+          .waitFor();
+        await search.fill("theme");
+        await search.press("ArrowDown");
+        assert.equal(
+          await search.getAttribute("aria-activedescendant"),
+          "match-1",
+        );
+        await search.press("Escape");
+        await search.waitFor({ state: "hidden" });
+        await shortcut("k");
+        await shot("search");
+        await page.keyboard.press("Escape");
+        await click("System theme");
+        await shortcut("/");
+        await page
+          .getByRole("dialog", { name: "Keyboard shortcuts" })
+          .waitFor();
+        await page.keyboard.press("Escape");
+        const resize = page.getByRole("separator", { name: "Resize sidebar" });
+        await resize.press("ArrowRight");
+        assert.equal(await resize.getAttribute("aria-valuenow"), "262");
+        await resize.press("ArrowLeft");
+        await shortcut("l");
+        assert.ok(
+          await composer.evaluate((el) => el === document.activeElement),
+        );
         await composer.fill("/init");
         await page.getByTitle("init", { exact: true }).waitFor();
         await composer.fill("/mode ask");
@@ -142,6 +191,27 @@ try {
         1,
       );
       if (firstRun) {
+        await page.keyboard.press("Control+f");
+        const find = page.getByRole("searchbox", { name: "Find in chat" });
+        await find.fill("smoke");
+        await page
+          .getByText("1 of 2", { exact: true })
+          .waitFor({ timeout: 5000 });
+        await find.press("Enter");
+        await page
+          .getByText("2 of 2", { exact: true })
+          .waitFor({ timeout: 5000 });
+        await find.press("Escape");
+        await page.keyboard.press("Control+i");
+        await page.getByText("Session details", { exact: true }).waitFor();
+        await shot("details");
+        await click("Changes");
+        await page.getByText("No pending changes").waitFor();
+        await click("Tools");
+        await page.getByText("No tool calls yet").waitFor();
+        await click("Jobs");
+        await page.getByText("No running jobs").waitFor();
+        await page.keyboard.press("Escape");
         await page.getByTitle("Fork active chat").click();
         await page
           .locator('main button[aria-pressed="true"]')
@@ -161,6 +231,16 @@ try {
         await page.locator("aside").getByText("Second conversation").waitFor();
         await page.getByTitle("Close (Esc)").click();
         await shot("fork");
+        await page.keyboard.press("Control+Tab");
+        await page
+          .locator('.chat-header [aria-pressed="true"]')
+          .filter({ hasText: "Smoke passed" })
+          .waitFor();
+        await page.keyboard.press("Control+2");
+        await page
+          .locator('.chat-header [aria-pressed="true"]')
+          .filter({ hasText: "Second conversation" })
+          .waitFor();
       }
       await page.getByRole("button", { name: "Settings", exact: true }).click();
       await page.getByRole("button", { name: "Models", exact: true }).click();
@@ -187,7 +267,7 @@ try {
       await click("Skills");
       await page.getByText("Hooman skills", { exact: true }).waitFor();
       await click("Back to chat");
-      await page.getByTitle("Toggle sidebar (Ctrl+B)").click();
+      await page.getByTitle(/Toggle sidebar/).click();
       await page.setViewportSize({ width: 760, height: 560 });
       const folder = page.getByRole("button", { name: "Switch project" });
       assert.equal(await folder.locator("svg").count(), 1);
@@ -198,6 +278,19 @@ try {
       });
       assert.ok(offset < 1, "Collapsed project icon should be centered");
       await shot("compact");
+      await page.keyboard.press("Control+i");
+      await page.locator(".inspector").waitFor();
+      await shot("compact-inspector");
+      assert.equal(await composer.isVisible(), false);
+      await page.keyboard.press("Control+l");
+      await composer.waitFor();
+      await page.keyboard.press("Control+k");
+      const quick = page.getByRole("combobox", {
+        name: "Search chats, projects and commands",
+      });
+      await quick.fill("Second conversation");
+      await quick.press("Enter");
+      await quick.waitFor({ state: "hidden" });
       await folder.click();
       await page.getByRole("button", { name: "Open folder…" }).waitFor();
       await page.keyboard.press("Escape");
@@ -209,6 +302,7 @@ try {
         ),
       );
       await page.keyboard.press("Control+b");
+      await page.emulateMedia({ reducedMotion: "reduce" });
       await composer.waitFor();
       assert.deepEqual(errors, []);
       assert.equal(await page.locator('[role="alert"]').count(), 0);

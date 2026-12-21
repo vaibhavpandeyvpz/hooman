@@ -245,6 +245,7 @@ export default function Composer(props: { commands?: readonly HostCommand[] }) {
     help.showModal();
   }
   function onKeyDown(event: KeyboardEvent) {
+    if (event.isComposing) return;
     if (event.key === "Escape" && state.voice.active) {
       event.preventDefault();
       toggleVoice(false);
@@ -449,6 +450,7 @@ export default function Composer(props: { commands?: readonly HostCommand[] }) {
         </Show>
         <textarea
           ref={textareaRef}
+          aria-label={sessionState().busy ? "Queue a follow-up" : "Ask Hooman"}
           rows={1}
           placeholder={
             loading()
