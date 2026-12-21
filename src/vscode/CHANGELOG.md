@@ -2,6 +2,10 @@
 
 All notable changes to the Hooman VS Code extension are documented in this file.
 
+## [1.73.3]
+
+- Fixed an MLX issue where successive tool calls could overwrite the same card in chat. Each call now keeps its own status and result.
+
 ## [1.73.2]
 
 - Fixed a first-message failure on MLX where chat and session titles could start downloading the same model. Both now share one model load. Titles run with reasoning off and leave the chat prompt cache untouched.
