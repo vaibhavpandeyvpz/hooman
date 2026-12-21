@@ -25,6 +25,7 @@ export default function ThoughtBlock(props: {
     <div class="self-stretch border-l-2 border-muted/40 pl-2.5 text-[12.5px] text-muted">
       <button
         type="button"
+        aria-expanded={expanded()}
         class="flex w-full items-center gap-1.5 py-0.5 text-left hover:text-foreground"
         onClick={() => setExpanded((v) => !v)}
       >

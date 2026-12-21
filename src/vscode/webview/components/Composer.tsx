@@ -11,6 +11,7 @@ import {
   Mic,
   MicOff,
   ScreenShare,
+  SquareSlash,
   Square,
   ToggleLeft,
   ToggleRight,
@@ -79,7 +80,18 @@ function fileUrisFromDrop(dataTransfer: DataTransfer): string[] {
     );
 }
 
-export default function Composer() {
+export type HostCommand = {
+  name: string;
+  description: string;
+  run: (args: string) => void;
+};
+
+export default function Composer(props: {
+  commands?: readonly HostCommand[];
+  attachFolders?: () => void;
+  droppedFileUri?: (file: File) => string | undefined;
+}) {
+  const commands = props.commands ?? [];
   const [slashIndex, setSlashIndex] = createSignal(0);
   const [dragging, setDragging] = createSignal(false);
   let help!: HTMLDialogElement;
@@ -97,8 +109,12 @@ export default function Composer() {
     return [
       { name: "help", description: "Show keyboard shortcuts" },
       { name: "voice", description: "Toggle mic · /voice on, off, or test" },
+      ...commands,
       ...sessionState().commands.filter(
-        (c) => c.name !== "voice" && c.name !== "help",
+        (c) =>
+          c.name !== "voice" &&
+          c.name !== "help" &&
+          !commands.some((command) => command.name === c.name),
       ),
     ].filter((cmd) => cmd.name.toLowerCase().startsWith(needle));
   });
@@ -124,8 +140,7 @@ export default function Composer() {
     textareaRef.style.height = `${Math.min(textareaRef.scrollHeight, 160)}px`;
   }
 
-  // A queued item picked for editing lands here; load it into the composer
-  // for the user to tweak and resubmit (it was already removed from the queue).
+  // Queued edits, starter prompts and reused messages all land here.
   createEffect(() => {
     const draft = sessionState().editDraft;
     if (draft === null) {
@@ -148,6 +163,15 @@ export default function Composer() {
     }
     if (text().trim().toLowerCase() === "/help") {
       showHelp();
+      return;
+    }
+    const match = /^\/(\w+)(?:\s+(.+))?$/.exec(text().trim());
+    const command = commands.find(
+      (item) => item.name === match?.[1]?.toLowerCase(),
+    );
+    if (command && !sessionState().attachments.length) {
+      setComposerText("");
+      command.run(match?.[2] ?? "");
       return;
     }
     // While busy this queues instead of starting a new turn immediately.
@@ -175,8 +199,11 @@ export default function Composer() {
       return;
     }
     for (const file of Array.from(dataTransfer.files)) {
-      void stageFileObject(sessionId, file);
+      const uri = props.droppedFileUri?.(file);
+      if (uri) uris.push(uri);
+      else void stageFileObject(sessionId, file);
     }
+    if (uris.length) resolveDropped(sessionId, uris);
   }
 
   function onPaste(event: ClipboardEvent) {
@@ -210,6 +237,12 @@ export default function Composer() {
       toggleVoice();
       return;
     }
+    const command = commands.find((item) => item.name === name);
+    if (command && !sessionState().attachments.length) {
+      setComposerText("");
+      command.run("");
+      return;
+    }
     setComposerText(`/${name} `);
     textareaRef?.focus();
   }
@@ -219,6 +252,7 @@ export default function Composer() {
     help.showModal();
   }
   function onKeyDown(event: KeyboardEvent) {
+    if (event.isComposing) return;
     if (event.key === "Escape" && state.voice.active) {
       event.preventDefault();
       toggleVoice(false);
@@ -245,6 +279,7 @@ export default function Composer() {
         return;
       }
       if (event.key === "Escape") {
+        event.preventDefault();
         setComposerText("");
         return;
       }
@@ -256,7 +291,7 @@ export default function Composer() {
   }
 
   return (
-    <div class="relative shrink-0 border-t border-border bg-background p-2.5 pt-2">
+    <div class="chat-composer relative shrink-0 border-t border-border bg-background p-2.5 pt-2">
       <dialog
         ref={help}
         aria-label="Keyboard shortcuts"
@@ -284,6 +319,7 @@ export default function Composer() {
               ["Tab", "Select a command"],
               ["Esc", "Close shortcuts or dismiss commands"],
               ["/voice", "Toggle the microphone"],
+              ...commands.map((c) => ["/" + c.name, c.description]),
             ]}
           >
             {(row) => (
@@ -368,10 +404,15 @@ export default function Composer() {
           slashIndex(),
           Math.max(0, matchingCommands().length - 1),
         )}
+        onKeyDown={(event) => {
+          if (event.key === "Tab") return;
+          if (event.key === "Escape") textareaRef?.focus();
+          onKeyDown(event);
+        }}
         onSelect={(cmd) => applySlashCommand(cmd.name)}
       />
       <div
-        class={`flex flex-col gap-2 rounded-lg border bg-input px-3 py-2 focus-within:border-focus ${
+        class={`composer-box flex flex-col gap-2 rounded-lg border bg-input px-3 py-2 focus-within:border-focus ${
           dragging() ? "border-focus" : "border-input-border"
         }`}
         onDragOver={(event) => {
@@ -422,7 +463,18 @@ export default function Composer() {
         </Show>
         <textarea
           ref={textareaRef}
+          aria-label={sessionState().busy ? "Queue a follow-up" : "Ask Hooman"}
+          aria-autocomplete="list"
+          aria-controls={
+            matchingCommands().length ? "slash-commands" : undefined
+          }
+          aria-activedescendant={
+            matchingCommands().length
+              ? "slash-" + Math.min(slashIndex(), matchingCommands().length - 1)
+              : undefined
+          }
           rows={1}
+          aria-description="Enter to send, Shift+Enter for a new line. Type / for commands."
           placeholder={
             loading()
               ? "Starting session…"
@@ -567,6 +619,32 @@ export default function Composer() {
               </For>
             </Show>
           </div>
+          <Show when={!text() || text() === "/"}>
+            <button
+              class="browse-commands btn-icon h-7 w-7 shrink-0"
+              title="Browse commands (/)"
+              aria-expanded={text() === "/"}
+              disabled={loading()}
+              onClick={() => {
+                setSlashIndex(0);
+                setComposerText(text() ? "" : "/");
+                textareaRef?.focus();
+              }}
+            >
+              <SquareSlash size={15} />
+            </button>
+          </Show>
+          <Show when={props.attachFolders}>
+            <button
+              type="button"
+              class="btn-icon h-7 w-7 shrink-0"
+              title="Attach folders"
+              disabled={loading()}
+              onClick={() => props.attachFolders?.()}
+            >
+              <Folder size={14} />
+            </button>
+          </Show>
           <button
             type="button"
             class="btn-icon h-7 w-7 shrink-0"

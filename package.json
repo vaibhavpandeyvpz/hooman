@@ -58,7 +58,14 @@
     "generate": "prisma generate --config src/core/database/prisma/prisma.config.mjs",
     "prebuild": "npm run generate",
     "pretypecheck": "npm run generate",
-    "predev": "npm run generate"
+    "predev": "npm run generate",
+    "desktop:typecheck": "npm --prefix src/desktop run typecheck --",
+    "desktop:build": "npm --prefix src/desktop run build --",
+    "desktop:smoke": "npm --prefix src/desktop run smoke --",
+    "desktop:dev": "npm --prefix src/desktop run dev --",
+    "desktop:stage-runtime": "npm --prefix src/desktop run stage-runtime --",
+    "desktop:verify-runtime": "npm --prefix src/desktop run verify-runtime --",
+    "desktop:package": "npm --prefix src/desktop run package --"
   },
   "devDependencies": {
     "@stylistic/eslint-plugin": "^5.10.0",

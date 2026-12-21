@@ -1,0 +1,846 @@
+import assert from "node:assert/strict";
+import {
+  mkdtemp,
+  mkdir,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { _electron as electron } from "playwright";
+
+// Exercise the real app and both CLI children, without using a user's config or a real model.
+const root = await mkdtemp(path.join(tmpdir(), "hooman desktop "));
+const profile = path.join(root, "profile");
+const cwd = path.join(root, "project");
+const home = path.join(root, ".hooman");
+await mkdir(profile);
+await mkdir(cwd);
+await writeFile(
+  path.join(profile, "last-project.json"),
+  JSON.stringify({ cwd }),
+);
+const model = "desktop-smoke";
+let release;
+const gate = new Promise((resolve) => {
+  release = resolve;
+});
+let nextTool;
+const server = createServer(async (req, res) => {
+  req.resume();
+  if (req.url === "/api/tags")
+    return res.end(JSON.stringify({ models: [{ name: model, model }] }));
+  if (req.url === "/api/chat") {
+    await gate;
+    res.setHeader("Content-Type", "application/x-ndjson");
+    if (nextTool) {
+      const pending = nextTool;
+      nextTool = undefined;
+      const tool = await pending;
+      const message = {
+        role: "assistant",
+        content: "",
+        tool_calls: [{ function: tool }],
+      };
+      res.write(JSON.stringify({ model, message, done: false }) + "\n");
+      return res.end(
+        JSON.stringify({
+          model,
+          message: { role: "assistant", content: "" },
+          done: true,
+          done_reason: "stop",
+        }) + "\n",
+      );
+    }
+    for (const [content, done, thinking] of [
+      ["", false, "Test provider summary"],
+      ["Smoke ", false],
+      ["passed", false],
+      ["", true],
+    ])
+      res.write(
+        JSON.stringify({
+          model,
+          created_at: new Date().toISOString(),
+          message: { role: "assistant", content, thinking },
+          done,
+          ...(done
+            ? { done_reason: "stop", prompt_eval_count: 8, eval_count: 2 }
+            : {}),
+        }) + "\n",
+      );
+    return res.end();
+  }
+  res.end("{}");
+});
+server.listen(0, "127.0.0.1");
+await once(server, "listening");
+const endpoint = "http://127.0.0.1:" + server.address().port;
+const executablePath = process.argv[2] || (await import("electron")).default;
+const args = [
+  "--user-data-dir=" + profile,
+  ...(process.argv[2] ? [] : [path.resolve(import.meta.dirname, "..")]),
+];
+try {
+  for (const firstRun of [true, false]) {
+    const app = await electron.launch({
+      executablePath,
+      args,
+      env: {
+        ...process.env,
+        HOOMAN_HOME: home,
+        HOOMAN_DESKTOP_NODE: process.execPath,
+      },
+      timeout: 60000,
+    });
+    const page = await app.firstWindow();
+    // Exercise Electron's click handler without displaying system alerts in CI.
+    await app.evaluate(({ Notification }) => {
+      globalThis.alerts = [];
+      Notification.isSupported = () => true;
+      Notification.prototype.show = function () {
+        globalThis.alerts.push(this);
+      };
+    });
+    const clickAlert = async (expected) => {
+      const deadline = Date.now() + 15000;
+      while (
+        Date.now() < deadline &&
+        !(await app.evaluate(() => globalThis.alerts.length))
+      ) {
+        await page.waitForTimeout(100);
+      }
+      assert.deepEqual(
+        await app.evaluate(() => globalThis.alerts.map((n) => n.body)),
+        [expected],
+      );
+      await app.evaluate(() => {
+        globalThis.alerts.shift().emit("click");
+      });
+      assert.ok(
+        await app.evaluate(({ BrowserWindow }) =>
+          BrowserWindow.getAllWindows()[0].isVisible(),
+        ),
+      );
+    };
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    page.setDefaultTimeout(120000);
+    const click = (name) =>
+      page.getByRole("button", { name, exact: true }).click();
+    await page.emulateMedia({ colorScheme: firstRun ? "light" : "dark" });
+    const shot = async (name) => {
+      if (process.env.HOOMAN_SCREENSHOTS)
+        await page.screenshot({
+          animations: "disabled",
+          path: path.join(process.env.HOOMAN_SCREENSHOTS, name + ".png"),
+        });
+    };
+    try {
+      if (firstRun) {
+        await page.getByRole("radio", { name: "Ollama" }).click();
+        await shot("onboarding");
+        await page.getByPlaceholder("http://127.0.0.1:11434").fill(endpoint);
+        await page.getByRole("button", { name: "Continue" }).click();
+        await page.getByRole("button", { name: "Skip web search" }).click();
+      }
+      const composer = page.getByPlaceholder("Ask Hooman…");
+      await composer.waitFor();
+      await shot(firstRun ? "chat" : "replay");
+      assert.ok((await page.getByTitle(cwd, { exact: true }).count()) > 0);
+      if (firstRun) {
+        const shortcut = (key) =>
+          page.keyboard.press(
+            (process.platform === "darwin" ? "Meta+" : "Control+") + key,
+          );
+        // Switching from a blank chat must delete the old session and its tab,
+        // even if changing modes created a snapshot before the first prompt.
+        await composer.fill("/mode ask");
+        await composer.press("Enter");
+        await page
+          .locator("main button")
+          .filter({ hasText: /^Ask$/ })
+          .waitFor();
+        await shortcut("i");
+        const oldId = await page.locator(".inspector dd").last().innerText();
+        await page.keyboard.press("Escape");
+        await shortcut("n");
+        await page
+          .locator("main button")
+          .filter({ hasText: /^Agent$/ })
+          .waitFor();
+        const tabs = page.locator(".chat-header button[aria-pressed]");
+        assert.equal(await tabs.count(), 1);
+        // The tab closes immediately. IPC deletes the index entry and then
+        // removes its snapshot, which can finish after the next chat renders.
+        const deadline = Date.now() + 5000;
+        let files = await readdir(home, { recursive: true });
+        while (
+          files.some((file) => file.includes(oldId)) &&
+          Date.now() < deadline
+        ) {
+          await delay(50);
+          files = await readdir(home, { recursive: true });
+        }
+        const index = files.find((file) => file.endsWith("sessions.jsonl"));
+        assert.ok(index);
+        const records = (await readFile(path.join(home, index), "utf8"))
+          .trim()
+          .split("\n")
+          .map((line) => JSON.parse(line));
+        assert.ok(
+          records.some((entry) => entry.sessionId === oldId && entry.deleted),
+        );
+        assert.ok(!files.some((file) => file.includes(oldId)));
+        await page.locator(".recent").first().waitFor();
+        assert.equal(await page.locator(".recent").count(), 1);
+        await page.getByRole("button", { name: /^Explore project/ }).click();
+        assert.match(await composer.inputValue(), /structure of this project/);
+        assert.ok(
+          await composer.evaluate((el) => el === document.activeElement),
+        );
+        await shortcut("n");
+        await tabs.nth(1).waitFor();
+        await shortcut("1");
+        await tabs.nth(1).waitFor({ state: "detached" });
+        assert.match(await composer.inputValue(), /structure of this project/);
+        await shortcut("k");
+        const search = page.getByRole("combobox", {
+          name: "Search chats, projects and commands",
+        });
+        await search.fill("dark theme");
+        await search.press("Enter");
+        await page.locator("body.vscode-dark").waitFor();
+        await composer.fill("");
+        await shot("dark-home");
+        await shortcut("k");
+        await search.fill("unmatched command xyz");
+        await page
+          .getByText("No matching chats, projects or commands")
+          .waitFor();
+        await search.fill("theme");
+        await search.press("ArrowDown");
+        assert.equal(
+          await search.getAttribute("aria-activedescendant"),
+          "match-1",
+        );
+        await search.press("Escape");
+        await search.waitFor({ state: "hidden" });
+        await shortcut("k");
+        await shot("search");
+        await page.keyboard.press("Escape");
+        await click("System theme");
+        await shortcut("/");
+        await page
+          .getByRole("dialog", { name: "Keyboard shortcuts" })
+          .waitFor();
+        await page.keyboard.press("Escape");
+        const resize = page.getByRole("separator", { name: "Resize sidebar" });
+        await resize.press("ArrowRight");
+        assert.equal(await resize.getAttribute("aria-valuenow"), "262");
+        await resize.press("ArrowLeft");
+        await shortcut("l");
+        assert.ok(
+          await composer.evaluate((el) => el === document.activeElement),
+        );
+        // Stub only the operating system picker, using real paths inside the
+        // temporary project. Desktop keeps native drops path-backed.
+        const sample = path.join(cwd, "sample #1.txt");
+        await writeFile(sample, "attachment");
+        await app.evaluate(
+          ({ dialog }, { cwd, sample }) => {
+            const original = dialog.showOpenDialog;
+            let count = 0;
+            dialog.showOpenDialog = async (_window, options) => {
+              if (++count === 2) dialog.showOpenDialog = original;
+              return {
+                canceled: false,
+                filePaths: [
+                  options.properties.includes("openDirectory") ? cwd : sample,
+                ],
+              };
+            };
+          },
+          { cwd, sample },
+        );
+        for (const [label, file] of [
+          ["Attach files", sample],
+          ["Attach folders", cwd],
+        ]) {
+          await click(label);
+          await page
+            .getByTitle("Open " + file, { exact: true })
+            .waitFor({ timeout: 5000 });
+          await click("Remove attachment");
+        }
+        await page.evaluate(() => {
+          const field = document.createElement("input");
+          field.type = "file";
+          document.body.append(field);
+        });
+        await page.locator("body > input[type=file]").setInputFiles(sample);
+        await page.evaluate(() => {
+          const field = document.querySelector("body > input[type=file]");
+          const dataTransfer = new DataTransfer();
+          dataTransfer.items.add(field.files[0]);
+          document
+            .querySelector(".composer-box")
+            .dispatchEvent(
+              new DragEvent("drop", { bubbles: true, dataTransfer }),
+            );
+          field.remove();
+        });
+        await page
+          .getByTitle("Open " + sample, { exact: true })
+          .waitFor({ timeout: 5000 });
+        await click("Remove attachment");
+        await click("Browse commands (/)");
+        await page
+          .getByRole("listbox", { name: "Slash commands" })
+          .waitFor({ timeout: 5000 });
+        await composer.press("ArrowDown");
+        assert.equal(
+          await composer.getAttribute("aria-activedescendant"),
+          "slash-1",
+        );
+        await composer.press("Escape");
+        assert.equal(await composer.inputValue(), "");
+        await composer.fill("/init");
+        await page.getByTitle("init", { exact: true }).waitFor();
+        await composer.fill("/mode ask");
+        await composer.press("Enter");
+        await page
+          .locator("main button")
+          .filter({ hasText: /^Ask$/ })
+          .waitFor();
+        await composer.fill("/status");
+        await composer.press("Enter");
+        await page.getByText("Session details", { exact: true }).waitFor();
+        await page.keyboard.press("Escape");
+        await composer.fill("Describe the smoke test");
+        await composer.press("Enter");
+        const queue = page.getByPlaceholder("Queue a follow-up…");
+        await queue.fill("Check the next step");
+        await queue.press("Enter");
+        await page.getByTitle("Check the next step").waitFor();
+        await shot("queue");
+        await page.getByTitle("Edit", { exact: true }).click();
+        assert.equal(await queue.inputValue(), "Check the next step");
+        await queue.fill("");
+        await shortcut("n");
+        await tabs.nth(1).waitFor();
+        await composer.waitFor();
+        await app.evaluate(({ BrowserWindow }) =>
+          BrowserWindow.getAllWindows()[0].hide(),
+        );
+        release();
+        await clickAlert("Hooman has finished your turn.");
+        await tabs.nth(1).waitFor({ state: "detached", timeout: 5000 });
+        console.log("Background completion restored the originating chat");
+      }
+      await page
+        .locator("main .scroll-thin.flex-1")
+        .getByText("Smoke passed", { exact: true })
+        .last()
+        .waitFor();
+      await composer.waitFor();
+      const thought = page.getByRole("button", { name: /Thought for/ }).first();
+      await thought.waitFor({ timeout: 12000 });
+      await thought.click();
+      await page
+        .getByText("Test provider summary", { exact: true })
+        .first()
+        .waitFor({ timeout: 12000 });
+      await shot(firstRun ? "answer" : "dark");
+      assert.equal(
+        await page
+          .locator("main")
+          .getByText("Describe the smoke test", { exact: true })
+          .count(),
+        1,
+      );
+      if (firstRun) {
+        await page.keyboard.press("Control+f");
+        const find = page.getByRole("searchbox", { name: "Find in chat" });
+        await find.fill("smoke");
+        await page
+          .getByText("1 of 2", { exact: true })
+          .waitFor({ timeout: 5000 });
+        await find.press("Enter");
+        await page
+          .getByText("2 of 2", { exact: true })
+          .waitFor({ timeout: 5000 });
+        await find.press("Escape");
+        await page.keyboard.press("Control+i");
+        await page.getByText("Session details", { exact: true }).waitFor();
+        await shot("details");
+        await click("Changes");
+        await page.getByText("No pending changes").waitFor();
+        await click("Tools");
+        await page.getByText("No tool calls yet").waitFor();
+        await click("Jobs");
+        await page.getByText("No running jobs").waitFor();
+        await page.keyboard.press("Escape");
+        await page.getByTitle("Fork active chat").click();
+        await page
+          .locator('main button[aria-pressed="true"]')
+          .filter({ hasText: "(fork)" })
+          .waitFor();
+        await page.getByPlaceholder("Ask Hooman…").waitFor();
+        await page
+          .locator("main")
+          .getByText("Describe the smoke test", { exact: true })
+          .waitFor();
+        await click("History");
+        await page.getByLabel("Search sessions").fill("(fork)");
+        await page.getByTitle("Session actions", { exact: true }).click();
+        await page.getByRole("menuitem", { name: "Rename" }).click();
+        await page.getByLabel("Session title").fill("Second conversation");
+        await page.getByLabel("Session title").press("Enter");
+        await page.locator("aside").getByText("Second conversation").waitFor();
+        await page.getByTitle("Close (Esc)").click();
+        await shot("fork");
+        await page.keyboard.press("Control+Tab");
+        await page
+          .locator('.chat-header [aria-pressed="true"]')
+          .filter({ hasText: "Smoke passed" })
+          .waitFor();
+        await page.keyboard.press("Control+2");
+        await page
+          .locator('.chat-header [aria-pressed="true"]')
+          .filter({ hasText: "Second conversation" })
+          .waitFor();
+      }
+      if (!firstRun) {
+        // Feed the renderer representative ACP events without running a shell command.
+        await page.keyboard.press("Control+i");
+        const sessionId = await page
+          .locator(".inspector dd")
+          .last()
+          .innerText();
+        await page.keyboard.press("Escape");
+        const snippet = "const labels = projects.map(project => project.name);";
+        await page.evaluate(
+          ({ sessionId, snippet }) => {
+            Object.defineProperty(navigator, "clipboard", {
+              value: {
+                writeText: async (text) => {
+                  window.copied = text;
+                },
+              },
+            });
+            const send = (update) =>
+              window.dispatchEvent(
+                new MessageEvent("message", {
+                  data: { type: "update", sessionId, update },
+                }),
+              );
+            send({
+              sessionUpdate: "user_message_chunk",
+              messageId: "prompt-2",
+              content: { type: "text", text: "How do I list project names?" },
+            });
+            send({
+              sessionUpdate: "tool_call",
+              toolCallId: "shell-1",
+              title: "shell",
+              kind: "execute",
+              status: "completed",
+              rawInput: { command: "npm run typecheck" },
+              content: [
+                {
+                  type: "content",
+                  content: { type: "text", text: "x".repeat(4050) + "Done" },
+                },
+              ],
+            });
+            send({
+              sessionUpdate: "agent_message_chunk",
+              messageId: "answer-2",
+              content: {
+                type: "text",
+                text:
+                  "Use `map` to get the names in project order.\n\n```ts\n" +
+                  snippet +
+                  "\n```",
+              },
+            });
+          },
+          { sessionId, snippet },
+        );
+        const code = page.locator(".code-block pre");
+        await code.waitFor({ timeout: 5000 });
+        assert.equal(await code.innerText(), snippet);
+        assert.equal(
+          await page.locator(".markdown-body p code").last().innerText(),
+          "map",
+        );
+        await click("Wrap lines");
+        assert.equal(
+          await code.evaluate((el) => getComputedStyle(el).whiteSpace),
+          "pre-wrap",
+        );
+        await click("Copy code");
+        await page.waitForFunction((text) => window.copied === text, snippet, {
+          timeout: 5000,
+        });
+        await shot("code");
+        const tool = page.getByTitle("npm run typecheck");
+        await tool.click();
+        await click("Show all");
+        await page
+          .locator(".tool-card pre")
+          .filter({ hasText: "Done" })
+          .waitFor({ timeout: 5000 });
+        await click("Copy output");
+        await page.waitForFunction(
+          () => window.copied.endsWith("Done"),
+          undefined,
+          { timeout: 5000 },
+        );
+        await tool.click();
+        await composer.fill("Existing draft");
+        await page.getByTitle("Add prompt text to composer").last().click();
+        assert.equal(
+          await composer.inputValue(),
+          "Existing draft\n\nHow do I list project names?",
+        );
+        await composer.fill("");
+        await page.setViewportSize({ width: 900, height: 540 });
+        await page.getByTitle("Jump to prompt").click();
+        const filter = page.getByRole("searchbox", { name: "Filter prompts" });
+        await shot("outline");
+        await filter.fill("Describe");
+        await filter.press("Enter");
+        assert.ok(
+          await page
+            .locator(".user-turn")
+            .first()
+            .evaluate((el) => el === document.activeElement),
+        );
+        await page
+          .getByTitle("Jump to latest message")
+          .click({ timeout: 5000 });
+        await page.waitForFunction(
+          () => {
+            const feed = document.querySelector(".chat-transcript");
+            return feed.scrollHeight - feed.clientHeight - feed.scrollTop < 2;
+          },
+          undefined,
+          { timeout: 5000 },
+        );
+        await page.evaluate(async (sessionId) => {
+          const feed = document.querySelector(".chat-transcript");
+          const settled = () =>
+            new Promise((resolve) =>
+              requestAnimationFrame(() =>
+                requestAnimationFrame(() => requestAnimationFrame(resolve)),
+              ),
+            );
+          const dispatch = async (data) => {
+            window.dispatchEvent(
+              new MessageEvent("message", { data: { sessionId, ...data } }),
+            );
+            await settled();
+          };
+          const checkBottom = (event) => {
+            if (feed.scrollHeight - feed.clientHeight - feed.scrollTop > 2)
+              throw Error(
+                "Did not follow " +
+                  event +
+                  " " +
+                  [
+                    feed.scrollTop,
+                    feed.scrollHeight,
+                    feed.clientHeight,
+                    window.scrollY,
+                  ],
+              );
+          };
+          const scrollUp = async () => {
+            feed.scrollTop = 0;
+            await settled();
+            if (feed.scrollHeight <= feed.clientHeight || feed.scrollTop > 1)
+              throw Error("Cannot scroll through history");
+          };
+          const chunk = {
+            type: "update",
+            update: {
+              sessionUpdate: "agent_message_chunk",
+              messageId: "answer-2",
+              content: {
+                type: "text",
+                text: "\n\n" + "Streaming a longer reply.\n".repeat(24),
+              },
+            },
+          };
+          if (window.scrollY !== 0) throw Error("Jump moved outer page");
+          const streaming = dispatch(chunk);
+          // The jump's queued scroll event can arrive after the next chunk
+          // changes the layout but before ResizeObserver runs.
+          feed.dispatchEvent(new Event("scroll"));
+          await streaming;
+          checkBottom("streaming content");
+          await scrollUp();
+          await dispatch(chunk);
+          await dispatch({ type: "promptEnd", sessionId: "background" });
+          if (feed.scrollTop > 1)
+            throw Error(
+              "Lost manual scroll position during streaming or a background turn",
+            );
+          await dispatch({ type: "promptStart" });
+          checkBottom("a new prompt");
+          await scrollUp();
+          await dispatch({
+            type: "permission",
+            question: true,
+            requestId: "pending",
+            title: "Choose a file",
+            options: [{ name: "Skip", optionId: "skip", kind: "reject_once" }],
+          });
+          checkBottom("a question");
+          await dispatch({ type: "permissionResolved", requestId: "pending" });
+          await scrollUp();
+          await dispatch({ type: "promptEnd" });
+          checkBottom("turn completion");
+        }, sessionId);
+        console.log(
+          "Transcript follows prompts, questions and turn endings while preserving manual scrollback",
+        );
+        await page.setViewportSize({ width: 1184, height: 761 });
+      }
+      await page.getByRole("button", { name: "Settings", exact: true }).click();
+      await page.getByRole("button", { name: "Models", exact: true }).click();
+      await page.getByText("Providers", { exact: true }).first().waitFor();
+      await shot("settings");
+      await page
+        .getByText(/ollama/i)
+        .filter({ visible: true })
+        .first()
+        .waitFor();
+      await click("Voice");
+      await shot("voice");
+      await click("Project");
+      await page
+        .getByTitle(path.join(cwd, ".hooman", "config.json"), { exact: true })
+        .waitFor();
+      await click("Global");
+      await page
+        .getByTitle(path.join(home, "config.json"), { exact: true })
+        .waitFor();
+      await click("MCP servers");
+      await page.getByText("Hooman MCP", { exact: true }).waitFor();
+      await page.getByText("No servers yet.", { exact: false }).waitFor();
+      await click("Skills");
+      await page.getByText("Hooman skills", { exact: true }).waitFor();
+      await click("Back to chat");
+      await page.getByTitle(/Toggle sidebar/).click();
+      await page.setViewportSize({ width: 760, height: 560 });
+      const folder = page.getByRole("button", { name: "Switch project" });
+      assert.equal(await folder.locator("svg").count(), 1);
+      const offset = await folder.evaluate((button) => {
+        const box = button.getBoundingClientRect();
+        const icon = button.querySelector("svg").getBoundingClientRect();
+        return Math.abs(icon.x + icon.width / 2 - box.x - box.width / 2);
+      });
+      assert.ok(offset < 1, "Collapsed project icon should be centered");
+      await shot("compact");
+      await page.keyboard.press("Control+i");
+      await page.locator(".inspector").waitFor();
+      await shot("compact-inspector");
+      assert.equal(await composer.isVisible(), false);
+      await page.keyboard.press("Control+l");
+      await composer.waitFor();
+      await page.keyboard.press("Control+k");
+      const quick = page.getByRole("combobox", {
+        name: "Search chats, projects and commands",
+      });
+      await quick.fill("Second conversation");
+      await quick.press("Enter");
+      await quick.waitFor({ state: "hidden" });
+      await folder.click();
+      await page.getByRole("button", { name: "Open folder…" }).waitFor();
+      await page.keyboard.press("Escape");
+      assert.equal(await folder.getAttribute("aria-expanded"), "false");
+
+      assert.ok(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+      await page.keyboard.press("Control+b");
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await composer.waitFor();
+      if (!firstRun) {
+        for (const [tool, body, choice] of [
+          [
+            {
+              name: "ask_user",
+              arguments: {
+                question: "Which output?",
+                options: ["Outline", "Report"],
+              },
+            },
+            "Hooman is waiting for your input.",
+            "Outline",
+          ],
+          [
+            {
+              name: "switch_mode",
+              arguments: { mode: "agent", reason: "Test approval" },
+            },
+            "Hooman needs your approval.",
+            "Stay in Ask mode",
+          ],
+        ]) {
+          const pending = Promise.withResolvers();
+          nextTool = pending.promise;
+          await composer.fill("Test " + tool.name);
+          await composer.press("Enter");
+          await page
+            .getByPlaceholder("Queue a follow-up…")
+            .waitFor({ timeout: 5000 });
+          await app.evaluate(({ BrowserWindow }) =>
+            BrowserWindow.getAllWindows()[0].hide(),
+          );
+          pending.resolve(tool);
+          await clickAlert(body);
+          await page
+            .locator("[data-request-id]:focus")
+            .waitFor({ timeout: 5000 });
+          assert.equal(
+            await page.evaluate(() => window.scrollY),
+            0,
+            "Revealing a request leaves the app header in view",
+          );
+          await page
+            .getByRole("button", { name: choice, exact: true })
+            .click({ timeout: 5000 });
+          await composer.waitFor({ timeout: 15000 });
+          assert.equal(
+            await app.evaluate(() => globalThis.alerts.length),
+            0,
+            "Focused completions stay silent",
+          );
+        }
+        console.log(
+          "Background questions and approvals returned to their pending cards",
+        );
+
+        // Never write to the real OS vault. Capture the masked response at the
+        // IPC boundary and pass a dismissal to the ACP process instead.
+        await app.evaluate(({ ipcMain }) => {
+          const channel = "hooman:secret-respond";
+          const [handler] = ipcMain.listeners(channel);
+          ipcMain.removeListener(channel, handler);
+          globalThis.secretReplies = [];
+          ipcMain.on(channel, (event, id, answer) => {
+            globalThis.secretReplies.push(
+              answer === "synthetic-test-input"
+                ? "submitted"
+                : answer === undefined
+                  ? "cancelled"
+                  : "unexpected",
+            );
+            handler(event, id, undefined);
+          });
+        });
+        for (const submit of [false, true]) {
+          const pending = Promise.withResolvers();
+          nextTool = pending.promise;
+          await composer.fill("Test private input");
+          await composer.press("Enter");
+          await page
+            .getByPlaceholder("Queue a follow-up…")
+            .fill("Pending draft");
+          await app.evaluate(({ BrowserWindow }) =>
+            BrowserWindow.getAllWindows()[0].hide(),
+          );
+          pending.resolve({
+            name: "ask_user",
+            arguments: {
+              secret_name: "smoke-sample",
+              question: "Enter the test value",
+            },
+          });
+          await clickAlert("Hooman is waiting for your input.");
+          const field = page.locator("input[type=password][data-request-id]");
+          await field.waitFor({ timeout: 5000 });
+          assert.equal(await page.locator(".compose textarea").count(), 0);
+          await shot("secret");
+          await field.fill("synthetic-test-input");
+          await field.press(submit ? "Enter" : "Escape");
+          await composer.waitFor({ timeout: 15000 });
+          assert.equal(await composer.inputValue(), "Pending draft");
+          assert.ok(
+            !(await page.locator("body").innerText()).includes(
+              "synthetic-test-input",
+            ),
+          );
+        }
+        assert.deepEqual(await app.evaluate(() => globalThis.secretReplies), [
+          "cancelled",
+          "submitted",
+        ]);
+        console.log(
+          "Masked requests, cancellation and draft preservation passed",
+        );
+
+        const designDir = path.join(cwd, ".hooman", "design", "smoke");
+        await mkdir(designDir, { recursive: true });
+        await writeFile(
+          path.join(designDir, "index.html"),
+          "<h1>Local preview</h1>",
+        );
+        await composer.fill("/mode design");
+        await composer.press("Enter");
+        await page
+          .locator("main button")
+          .filter({ hasText: /^Design$/ })
+          .waitFor({ timeout: 6000 });
+        nextTool = Promise.resolve({
+          name: "preview_design",
+          arguments: { path: ".hooman/design/smoke/index.html" },
+        });
+        const opened = app.waitForEvent("window", { timeout: 15000 });
+        await composer.fill("Preview the sample page");
+        await composer.press("Enter");
+        const preview = await opened;
+        await preview.getByText("Local preview").waitFor({ timeout: 5000 });
+        assert.ok(
+          await preview.evaluate(() => !window.hooman && !window.require),
+        );
+        await preview.close();
+        await composer.waitFor({ timeout: 10000 });
+        console.log("Isolated local design preview passed");
+      }
+      assert.deepEqual(errors, []);
+      assert.equal(await page.locator('[role="alert"]').count(), 0);
+      console.log(
+        firstRun
+          ? "Setup, commands, chat, queue, fork, rename and settings passed"
+          : "Restart and session replay passed",
+      );
+    } catch (error) {
+      await shot("failure");
+      console.error(errors, await page.locator("body").innerText());
+      throw error;
+    } finally {
+      await app.close();
+    }
+  }
+} finally {
+  release();
+  server.close();
+  await rm(root, {
+    recursive: true,
+    force: true,
+    maxRetries: 5,
+    retryDelay: 250,
+  });
+}

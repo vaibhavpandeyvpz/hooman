@@ -95,6 +95,17 @@ npm run build            # tsc + copy bundled assets to dist/
 
 After making any code change, run both `npm run typecheck` and `npm run build`. See [`AGENTS.md`](AGENTS.md) for the full repository layout and contributor notes, and [Development](https://vaibhavpandey.com/hooman/development/) in the docs for the release workflow.
 
+### Desktop app
+
+With Node.js 24 and the root dependencies installed, run these commands from the repository root.
+
+```sh
+npm --prefix src/desktop ci
+npm run desktop:dev
+```
+
+The Electron app shares the CLI's Hooman profile. On first launch, choose a model provider in the app. See [Desktop development](src/desktop/README.md) for verification and platform packaging.
+
 ## License
 
 MIT. See [`LICENSE`](LICENSE).

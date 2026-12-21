@@ -191,6 +191,30 @@ jobs:
           path: src/vscode/dist-vsix/*.vsix
           if-no-files-found: error
 
+      - name: Package desktop app with the native CLI runtime
+        working-directory: src/desktop
+        run: |
+          # Free the staged extension runtime before staging another copy for Electron.
+          rm -rf ../vscode/runtime
+          npm ci --allow-remote=all
+          npm run typecheck
+          npm run package -- --publish never \
+            --config.extraMetadata.version="${RELEASE_TAG#v}" \
+            --config.artifactName='hoomanjs-desktop-${version}-${{ matrix.target }}.${ext}'
+
+      - name: Upload desktop packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.target }}
+          path: |
+            src/desktop/release/hoomanjs-desktop-*.dmg
+            src/desktop/release/hoomanjs-desktop-*.zip
+            src/desktop/release/hoomanjs-desktop-*.AppImage
+            src/desktop/release/hoomanjs-desktop-*.deb
+            src/desktop/release/hoomanjs-desktop-*.exe
+          compression-level: 0
+          if-no-files-found: error
+
   vscode:
     name: Publish VS Code extensions
     needs: platform-bundles
@@ -248,10 +272,28 @@ jobs:
           pattern: cli-bundle-*
           merge-multiple: true
 
-      - name: Compute checksums
+      - name: Download all desktop packages
+        uses: actions/download-artifact@v4
+        with:
+          path: dist-bundles
+          pattern: desktop-*
+          merge-multiple: true
+
+      - name: Verify release packages and compute checksums
         run: |
           cd dist-bundles
-          for f in *.tar.gz; do
+          version="${RELEASE_TAG#v}"
+          packages=(
+            hoomanjs-cli-"$version"-{darwin-arm64,darwin-x64,linux-x64,linux-arm64,win32-x64}.tar.gz
+            hoomanjs-desktop-"$version"-darwin-{arm64,x64}.{dmg,zip}
+            hoomanjs-desktop-"$version"-linux-{arm64,x64}.{AppImage,deb}
+            hoomanjs-desktop-"$version"-win32-x64.exe
+          )
+          for f in "${packages[@]}"; do
+            if [[ ! -s "$f" ]]; then
+              echo "::error::Missing or empty release package: $f"
+              exit 1
+            fi
             sha256sum "$f" > "$f.sha256"
           done
 
@@ -275,12 +317,11 @@ jobs:
           } > RELEASE_NOTES.md
           cat RELEASE_NOTES.md
 
-      - name: Create GitHub release with bundles
+      - name: Create GitHub release with CLI and desktop packages
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release create "${RELEASE_TAG}" \
-            dist-bundles/*.tar.gz \
-            dist-bundles/*.sha256 \
+            dist-bundles/* \
             --title "${RELEASE_TAG}" \
             --notes-file RELEASE_NOTES.md

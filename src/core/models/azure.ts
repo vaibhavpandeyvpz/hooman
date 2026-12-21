@@ -29,10 +29,16 @@ export function create(
   ) as AzureOpenAIProviderSettings;
   const provider =
     Object.keys(settings).length > 0 ? createAzure(settings) : azure;
+  // Azure deployment names are arbitrary. Without forceReasoning the SDK
+  // silently drops both settings for aliases it cannot identify by prefix.
   const azureOptions = effort
-    ? { reasoningEffort: effort, reasoningSummary: "auto" }
+    ? {
+        forceReasoning: true,
+        reasoningEffort: effort,
+        reasoningSummary: "auto",
+      }
     : supportsNoEffort(llmOptions.model)
-      ? { reasoningEffort: "none" }
+      ? { forceReasoning: true, reasoningEffort: "none" }
       : undefined;
   const config: Partial<VercelModelConfig> = {
     ...(llmOptions.temperature !== undefined

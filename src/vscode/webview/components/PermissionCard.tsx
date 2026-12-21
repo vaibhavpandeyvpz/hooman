@@ -30,6 +30,10 @@ export default function PermissionCard(props: {
       }
     >
       <div
+        role="group"
+        aria-label={props.item.title}
+        data-request-id={props.item.id}
+        tabindex="-1"
         class={
           isQuestion()
             ? "self-stretch rounded-md border border-focus/50 bg-focus/10 px-3 py-2.5"

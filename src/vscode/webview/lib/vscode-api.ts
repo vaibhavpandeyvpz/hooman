@@ -13,7 +13,17 @@ interface VsCodeApi {
 
 declare function acquireVsCodeApi(): VsCodeApi;
 
-const vscode = acquireVsCodeApi();
+// The standalone Electron renderer hosts the same app in-process.
+const vscode =
+  typeof acquireVsCodeApi === "function"
+    ? acquireVsCodeApi()
+    : {
+        postMessage(message: InboundMessage) {
+          window.dispatchEvent(
+            new CustomEvent("hooman:request", { detail: message }),
+          );
+        },
+      };
 
 function isWebviewRoute(value: string | undefined): value is WebviewRoute {
   return (

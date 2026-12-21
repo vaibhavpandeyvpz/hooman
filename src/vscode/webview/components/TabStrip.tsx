@@ -16,7 +16,9 @@ export default function TabStrip() {
       if (!activeSessionId) return;
       const tab = tabRefs.get(activeSessionId);
       tab?.scrollIntoView({
-        behavior: "smooth",
+        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "instant"
+          : "smooth",
         block: "nearest",
         inline: "nearest",
       });

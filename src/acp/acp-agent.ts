@@ -2232,6 +2232,7 @@ export class HoomanAcpAgent {
           acp: {
             mcpServers: mcpServers ?? [],
             vscode,
+            desktop: process.env.HOOMAN_X_DESKTOP === "true" && !daemon,
             daemon,
             cwd,
           },

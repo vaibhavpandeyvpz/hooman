@@ -426,7 +426,13 @@ export default function OnboardingView() {
               "max-width": "32rem",
             }}
           >
-            <For each={SUPPORTED_PROVIDER_TYPES}>
+            <For
+              each={SUPPORTED_PROVIDER_TYPES.filter(
+                (kind) =>
+                  !document.body.dataset.providers ||
+                  document.body.dataset.providers.split(",").includes(kind),
+              )}
+            >
               {(kind) => (
                 <ProviderTile
                   kind={kind}

@@ -1,0 +1,29 @@
+appId: com.vaibhavpandey.hooman.desktop
+productName: Hooman
+icon: ../vscode/media/icon.png
+directories:
+  output: release
+files:
+  - dist/**
+  - package.json
+extraResources:
+  - from: resources
+    to: .
+    filter:
+      - runtime/**/*
+afterPack: scripts/after-pack.cjs
+mac:
+  icon: ../../docs/src/assets/logo.svg
+  target:
+    - dmg
+    - zip
+  category: public.app-category.developer-tools
+  hardenedRuntime: true
+win:
+  target:
+    - nsis
+linux:
+  target:
+    - AppImage
+    - deb
+  category: Development

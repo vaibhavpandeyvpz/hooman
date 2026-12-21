@@ -17,11 +17,15 @@ import {
   FileText,
   LoaderCircle,
   Wrench,
+  Terminal,
+  Search,
+  FilePenLine,
   X,
 } from "lucide-solid";
 import type { ToolCallStatusUi, TranscriptItem } from "../store";
 import { toolDetailText, toolInputText, truncate } from "../lib/tool-format";
 import { openLink } from "../store";
+import CopyButton from "./CopyButton";
 import DiffCard from "./DiffCard";
 
 const MAX_INLINE_LOCATIONS = 3;
@@ -77,6 +81,60 @@ function ToolLocationLink(props: {
   );
 }
 
+function preview(input: unknown) {
+  if (!input || typeof input !== "object") return "";
+  const args = input as Record<string, unknown>;
+  for (const key of [
+    "command",
+    "path",
+    "file_path",
+    "pattern",
+    "query",
+    "description",
+  ]) {
+    const value = args[key];
+    if (typeof value === "string" && value.trim())
+      return truncate(value.trim().split("\n", 1)[0] ?? "", 150);
+  }
+  return "";
+}
+
+function ToolText(props: { label: string; text: string; live?: boolean }) {
+  const [full, setFull] = createSignal(false);
+  let output!: HTMLPreElement;
+  createEffect(() => {
+    if (!props.live) return;
+    void props.text;
+    output.scrollTop = output.scrollHeight;
+  });
+  return (
+    <div class="mt-1 rounded-md bg-code-bg">
+      <div class="flex items-center gap-2 pl-2 pr-1 text-[11.5px] text-muted">
+        <span class="mr-auto">{props.label}</span>
+        <Show when={props.text.length > 4000 && !props.live}>
+          <button
+            class="hover:text-foreground"
+            aria-expanded={full()}
+            onClick={() => setFull(!full())}
+          >
+            {full() ? "Show less" : "Show all"}
+          </button>
+        </Show>
+        <CopyButton
+          label={"Copy " + props.label.toLowerCase()}
+          text={props.text}
+        />
+      </div>
+      <pre
+        ref={output}
+        class="scroll-thin max-h-48 overflow-auto whitespace-pre-wrap break-all px-2 pb-2 font-mono text-[11.5px]"
+      >
+        {props.live || full() ? props.text : truncate(props.text, 4000)}
+      </pre>
+    </div>
+  );
+}
+
 export default function ToolCard(props: {
   item: Extract<TranscriptItem, { kind: "tool" }>;
 }) {
@@ -92,7 +150,7 @@ export default function ToolCard(props: {
     );
     onCleanup(() => clearInterval(timer));
   });
-  const [outputOpen, setOutputOpen] = createSignal(false);
+  const [outputOpen, setOutputOpen] = createSignal<boolean>();
   const [locationsOpen, setLocationsOpen] = createSignal(false);
   const extraLocations = createMemo(
     () => props.item.locations?.slice(MAX_INLINE_LOCATIONS) ?? [],
@@ -100,44 +158,78 @@ export default function ToolCard(props: {
   const diffs = createMemo(() =>
     props.item.content.filter((c) => c.type === "diff"),
   );
-  const hasInput = createMemo(
-    () => diffs().length === 0 && toolInputText(props.item.rawInput).length > 0,
+  const input = createMemo(() =>
+    diffs().length ? "" : toolInputText(props.item.rawInput),
   );
   const detail = createMemo(() => toolDetailText(props.item.content));
-
-  // Keep the output expanded while streaming live terminal output or when
-  // the tool failed; otherwise leave collapse state to the user.
-  const forceOpen = createMemo(
-    () => props.item.live || props.item.status === "failed",
-  );
-
-  let detailRef: HTMLDivElement | undefined;
+  const hint = createMemo(() => preview(props.item.rawInput));
+  const expandable = () => Boolean(input() || detail());
+  const expanded = () => outputOpen() ?? props.item.live;
   createEffect(() => {
-    // Track dependencies before the guard so live-output growth keeps re-running this.
-    const text = detail();
-    if (props.item.live && detailRef) {
-      void text;
-      detailRef.scrollTop = detailRef.scrollHeight;
-    }
+    if (props.item.status === "failed") setOutputOpen(true);
   });
 
   return (
     <div
-      class={`@container self-stretch rounded-md border px-2.5 py-1.5 text-[12.5px] ${
+      class={`tool-card @container self-stretch rounded-lg border px-2 py-1 text-[12.5px] ${
         props.item.status === "failed" ? "border-error/40" : "border-border"
       }`}
     >
       <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-        <span class={STATUS_CLASS[props.item.status]}>
-          <StatusIcon status={props.item.status} />
-        </span>
-        <Wrench size={13} class="shrink-0 text-muted" />
-        <span class="min-w-0 flex-1 truncate">{props.item.title}</span>
-        <Show when={running()}>
-          <span class="shrink-0 text-muted tabular-nums">
-            Running · {seconds()}s
+        <button
+          class="flex min-h-7 min-w-0 flex-1 items-center gap-2 rounded px-1 text-left enabled:hover:bg-list-hover-bg disabled:cursor-default"
+          disabled={!expandable()}
+          aria-expanded={expandable() ? expanded() : undefined}
+          title={hint() || props.item.title}
+          onClick={() => setOutputOpen(!expanded())}
+        >
+          <span
+            class={STATUS_CLASS[props.item.status]}
+            role="img"
+            aria-label={props.item.status.replace("_", " ")}
+          >
+            <StatusIcon status={props.item.status} />
           </span>
-        </Show>
+          <span class="text-muted">
+            <Switch fallback={<Wrench size={14} />}>
+              <Match
+                when={
+                  props.item.toolKind === "execute" ||
+                  props.item.title === "shell"
+                }
+              >
+                <Terminal size={14} />
+              </Match>
+              <Match when={props.item.toolKind === "read"}>
+                <FileText size={14} />
+              </Match>
+              <Match when={props.item.toolKind === "edit"}>
+                <FilePenLine size={14} />
+              </Match>
+              <Match when={props.item.toolKind === "search"}>
+                <Search size={14} />
+              </Match>
+            </Switch>
+          </span>
+          <span class="truncate font-medium">{props.item.title}</span>
+          <Show when={hint() && hint() !== props.item.title}>
+            <span class="min-w-0 flex-1 truncate font-mono text-[11.5px] text-muted">
+              {hint()}
+            </span>
+          </Show>
+          <span class="ml-auto flex shrink-0 items-center gap-1 text-muted">
+            <Show when={running()}>
+              <span class="tabular-nums">{seconds()}s</span>
+            </Show>
+            <Show when={expandable()}>
+              {expanded() ? (
+                <ChevronDown size={14} />
+              ) : (
+                <ChevronRight size={14} />
+              )}
+            </Show>
+          </span>
+        </button>
         <Show when={props.item.locations?.length}>
           <div class="flex min-w-0 max-w-1/2 items-center gap-2 @max-[300px]:max-w-full @max-[300px]:basis-full">
             <div class="flex min-w-0 items-center gap-1.5">
@@ -167,12 +259,8 @@ export default function ToolCard(props: {
           </For>
         </div>
       </Show>
-      <Show
-        when={hasInput() && (props.item.status !== "completed" || outputOpen())}
-      >
-        <div class="mt-1 max-h-24 overflow-y-auto whitespace-pre-wrap break-all rounded bg-code-bg px-2 py-1 font-mono text-[11.5px] scroll-thin">
-          {truncate(toolInputText(props.item.rawInput), 600)}
-        </div>
+      <Show when={expanded() && input()}>
+        <ToolText label="Input" text={input()} />
       </Show>
       <Show when={diffs().length > 0}>
         <div class="flex flex-col gap-1.5">
@@ -189,38 +277,8 @@ export default function ToolCard(props: {
           </For>
         </div>
       </Show>
-      <Show
-        when={
-          detail().length > 0 ||
-          (hasInput() && props.item.status === "completed")
-        }
-      >
-        <div class="mt-1">
-          <button
-            type="button"
-            class="flex items-center gap-1 text-[11.5px] text-muted hover:text-foreground"
-            aria-expanded={Boolean(outputOpen() || forceOpen())}
-            disabled={Boolean(forceOpen())}
-            onClick={() => setOutputOpen((v) => !v)}
-          >
-            {outputOpen() || forceOpen() ? (
-              <ChevronDown size={12} />
-            ) : (
-              <ChevronRight size={12} />
-            )}
-            {props.item.status === "completed" && hasInput()
-              ? "Details"
-              : "Output"}
-          </button>
-          <Show when={detail().length > 0 && (outputOpen() || forceOpen())}>
-            <div
-              ref={detailRef}
-              class="mt-1 max-h-48 overflow-y-auto whitespace-pre-wrap break-words font-mono text-[11.5px] text-muted scroll-thin"
-            >
-              {truncate(detail(), 4000)}
-            </div>
-          </Show>
-        </div>
+      <Show when={expanded() && detail()}>
+        <ToolText label="Output" text={detail()} live={props.item.live} />
       </Show>
     </div>
   );

@@ -7,6 +7,9 @@ dist-bundles
 docs
 node_modules
 reference
+# Only the desktop management RPC is part of the CLI build.
+src/desktop/**
+!src/desktop/management/**
 # The CLI build bundles the VS Code icon for desktop notifications.
 src/vscode/**
 !src/vscode/media/icon.png

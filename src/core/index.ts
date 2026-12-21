@@ -49,6 +49,8 @@ export type AcpMeta = {
    * extension (`HOOMAN_X_VSCODE=true`).
    */
   vscode?: boolean;
+  /** The desktop app also manages and loads local MCP servers. */
+  desktop?: boolean;
   /**
    * Session was created by Hooman's own daemon (`HOOMAN_X_DAEMON=true`).
    * Selects the daemon system prompt/mode only — MCP tools still come
@@ -75,7 +77,8 @@ export async function bootstrap(
   // In ACP mode MCP servers are session-scoped (supplied by the client) and
   // the local mcp.json is skipped — unless the client is a trusted first-party
   // surface that asked for the regular local config to load as well.
-  const skipLocalMcpConfig = mode === "acp" && meta.acp?.vscode !== true;
+  const skipLocalMcpConfig =
+    mode === "acp" && meta.acp?.vscode !== true && meta.acp?.desktop !== true;
   const mcpManager = createMcpManager(
     mcpConfig,
     skipLocalMcpConfig,

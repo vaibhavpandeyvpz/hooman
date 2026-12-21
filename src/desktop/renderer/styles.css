@@ -1,0 +1,60 @@
+@import "../../vscode/webview/index.css";
+@import "./shell.css";
+@source "../../vscode/webview";
+@source "./";
+
+:root {
+  color-scheme: dark;
+  --vscode-font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --vscode-editor-font-family: "Cascadia Code", Consolas, monospace;
+  --vscode-font-size: 13px;
+  --vscode-foreground: #e6e9ef;
+  --vscode-sideBar-background: #181a1f;
+  --vscode-editor-background: #181a1f;
+  --vscode-editorWidget-background: #21242b;
+  --vscode-input-background: #1e2128;
+  --vscode-panel-border: #333943;
+  --vscode-textCodeBlock-background: #12151a;
+  --vscode-editorGroupHeader-tabsBackground: #111318;
+  --vscode-descriptionForeground: #9ba5a8;
+  --vscode-editor-foreground: var(--vscode-foreground);
+  --vscode-input-foreground: var(--vscode-foreground);
+  --vscode-input-border: var(--vscode-panel-border);
+  --vscode-widget-border: var(--vscode-panel-border);
+  --vscode-list-hoverBackground: color-mix(
+    in srgb,
+    var(--vscode-foreground) 7%,
+    transparent
+  );
+  --vscode-list-hoverForeground: var(--vscode-foreground);
+  --vscode-list-activeSelectionBackground: color-mix(
+    in srgb,
+    #0091cd 16%,
+    var(--vscode-editor-background)
+  );
+  --vscode-list-activeSelectionForeground: var(--vscode-foreground);
+  --vscode-scrollbarSlider-background: color-mix(
+    in srgb,
+    #9ba5a8 30%,
+    transparent
+  );
+  --vscode-scrollbarSlider-hoverBackground: color-mix(
+    in srgb,
+    #9ba5a8 60%,
+    transparent
+  );
+  --vscode-focusBorder: #0091cd;
+  overflow: hidden;
+}
+:root:has(body.vscode-light) {
+  color-scheme: light;
+  --vscode-foreground: #202731;
+  --vscode-descriptionForeground: #606e76;
+  --vscode-sideBar-background: #fff;
+  --vscode-editor-background: #fff;
+  --vscode-editorWidget-background: #f8fafc;
+  --vscode-input-background: #fff;
+  --vscode-panel-border: #dae0e6;
+  --vscode-textCodeBlock-background: #eef2f6;
+  --vscode-editorGroupHeader-tabsBackground: #f5f7fa;
+}

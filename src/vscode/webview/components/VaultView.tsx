@@ -342,7 +342,7 @@ export default function VaultView() {
                   <Show when={replace()}>
                     <p class="flex items-center gap-2 text-muted">
                       <LockKeyhole size={13} />
-                      VS Code will ask for the new {noun()} in a masked prompt.
+                      Hooman will ask for the new {noun()} in a masked prompt.
                     </p>
                   </Show>
                   <div class="flex gap-2">

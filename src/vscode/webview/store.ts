@@ -32,18 +32,15 @@ import type {
 import { initialRoute, onHostMessage, post } from "./lib/vscode-api";
 import { estimateTokens } from "./lib/format";
 
-/**
- * Bumped to ask the transcript to smooth-scroll to the bottom (prompt submit,
- * session load/resume, tab switch). Streaming stickiness is separate and only
- * follows when the user is already near the bottom.
- */
+// Explicit jumps are separate from following a live reply while the reader is at the bottom.
 const [stickToBottomRequest, setStickToBottomRequest] = createSignal(0);
 
 export function stickToBottomRequestId(): number {
   return stickToBottomRequest();
 }
 
-export function requestStickToBottom(): void {
+export function requestStickToBottom(sessionId?: string): void {
+  if (sessionId !== undefined && sessionId !== state.activeSessionId) return;
   setStickToBottomRequest((n) => n + 1);
 }
 
@@ -67,7 +64,7 @@ export type TranscriptItem =
        */
       messageId?: string;
     }
-  | { kind: "assistant"; id: string; text: string; copied?: boolean }
+  | { kind: "assistant"; id: string; text: string }
   | {
       kind: "thought";
       id: string;
@@ -688,6 +685,8 @@ function handleSessionUpdate(
       const part = userChunkToPart(update.content);
       if (part) {
         appendToUserMessage(sessionId, update.messageId ?? undefined, part);
+        if (!state.sessions[sessionId]?.loadingSession)
+          requestStickToBottom(sessionId);
       }
       break;
     }
@@ -832,9 +831,29 @@ onHostMessage((msg) => {
         }),
       );
       break;
-    case "tabs":
+    case "tabs": {
+      const previous = state.activeSessionId;
+      const left = msg.tabs.find((tab) => tab.sessionId === previous);
+      const discarded = state.tabs
+        .filter(
+          (tab) =>
+            tab.unused &&
+            !msg.tabs.some((next) => next.sessionId === tab.sessionId),
+        )
+        .map((tab) => tab.sessionId);
       setState("tabs", reconcile(msg.tabs, { key: "sessionId" }));
       setState("activeSessionId", msg.activeSessionId);
+      for (const id of discarded) {
+        runtimes.delete(id);
+        for (const [placeholder, actual] of adoptedSessionIds)
+          if (actual === id) adoptedSessionIds.delete(placeholder);
+        setState(
+          "sessions",
+          produce((sessions) => {
+            delete sessions[id];
+          }),
+        );
+      }
       for (const tab of msg.tabs) {
         ensureSession(tab.sessionId);
         setState(
@@ -851,7 +870,25 @@ onHostMessage((msg) => {
           }),
         );
       }
+      // Keep unsent work available when switching tabs. A blank new chat
+      // can use the normal close path, which also removes its history row.
+      if (
+        left?.unused &&
+        previous &&
+        msg.activeSessionId &&
+        previous !== msg.activeSessionId
+      ) {
+        const session = state.sessions[previous];
+        if (
+          !session.composerText &&
+          !session.attachments.length &&
+          !session.busy
+        ) {
+          post({ type: "closeTab", sessionId: previous, ifUnused: true });
+        }
+      }
       break;
+    }
     case "sessionAdopted": {
       const previous = state.sessions[msg.previousSessionId];
       const runtime = runtimes.get(msg.previousSessionId);
@@ -956,6 +993,7 @@ onHostMessage((msg) => {
         promptStartedAt: Date.now(),
         activity: { type: "thinking" },
       });
+      requestStickToBottom(msg.sessionId);
       break;
     case "turnStarted":
       setTurnStarted(msg.sessionId, msg.messageId);
@@ -976,6 +1014,7 @@ onHostMessage((msg) => {
         }),
       );
       upsertRetry(msg.sessionId, null);
+      requestStickToBottom(msg.sessionId);
       break;
     case "download":
       ensureSession(msg.sessionId);
@@ -986,6 +1025,7 @@ onHostMessage((msg) => {
       break;
     case "permission":
       showPermission(msg.sessionId, msg);
+      requestStickToBottom(msg.sessionId);
       break;
     case "permissionResolved":
       resolvePermission(msg.sessionId, msg.requestId, msg.note);
@@ -1068,6 +1108,7 @@ onHostMessage((msg) => {
         }),
       );
       upsertRetry(msg.sessionId, null);
+      requestStickToBottom(msg.sessionId);
       break;
     default:
       break;
@@ -1234,12 +1275,17 @@ export function setComposerText(text: string): void {
   setState("sessions", sessionId, "composerText", text);
 }
 
+/** Use the same focus and resize path as editing a queued message. */
 export function prefillComposer(text: string): void {
   const sessionId = activeSessionId();
-  if (!sessionId) {
-    return;
-  }
-  setState("sessions", sessionId, "composerText", text);
+  if (!sessionId) return;
+  const current = sessionState().composerText;
+  setState(
+    "sessions",
+    sessionId,
+    "editDraft",
+    current ? current + "\n\n" + text : text,
+  );
 }
 
 export function pickFiles(): void {
@@ -1431,28 +1477,6 @@ function applyRevert(sessionId: string, messageId: string): void {
   if (attachments.length > 0) {
     setState("sessions", sessionId, "attachments", attachments);
   }
-}
-
-export function setAssistantCopied(id: string, copied: boolean): void {
-  const sessionId = activeSessionId();
-  if (!sessionId) {
-    return;
-  }
-  const index = itemIndex(sessionId, id);
-  if (index === -1) {
-    return;
-  }
-  setState(
-    "sessions",
-    sessionId,
-    "items",
-    index,
-    produce((item) => {
-      if (item.kind === "assistant") {
-        item.copied = copied;
-      }
-    }),
-  );
 }
 
 export function latestCompletedAssistantId(

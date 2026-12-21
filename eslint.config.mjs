@@ -11,6 +11,7 @@ export default defineConfig(
   globalIgnores([
     "**/dist/**",
     "dist-bundles/**",
+    "src/desktop/{resources/runtime,release}/**",
     "src/generated/**",
     "src/vscode/{runtime,out,media}/**",
     "src/core/skills/built-in/**",
