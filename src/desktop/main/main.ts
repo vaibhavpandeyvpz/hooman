@@ -83,9 +83,12 @@ function launchSpec(subcommand: string, cwd: string): AcpLaunchSpec {
   return { command, args: [cli, subcommand], cwd, env };
 }
 
-// Match the application ID registered by the Windows installer.
-if (process.platform === "win32")
-  app.setAppUserModelId("com.vaibhavpandey.hooman.desktop");
+// Windows can create an Electron shortcut when a development build sends a
+// notification. Keep it separate from the installed Hooman taskbar group.
+const windowsAppId = app.isPackaged
+  ? "com.vaibhavpandey.hooman.desktop"
+  : "com.vaibhavpandey.hooman.desktop.dev";
+if (process.platform === "win32") app.setAppUserModelId(windowsAppId);
 
 let mainWindow: BrowserWindow | null = null;
 const pendingPermissions = new Map<string, (optionId: string) => void>();
@@ -229,6 +232,18 @@ function createWindow(): void {
       nodeIntegration: false,
     },
   });
+  if (process.platform === "win32") {
+    mainWindow.setAppDetails({
+      appId: windowsAppId,
+      appIconPath: app.isPackaged
+        ? process.execPath
+        : path.join(app.getAppPath(), "build", "icon.ico"),
+      relaunchCommand: app.isPackaged
+        ? `"${process.execPath}"`
+        : `"${process.execPath}" "${app.getAppPath()}"`,
+      relaunchDisplayName: app.isPackaged ? "Hooman" : "Hooman (development)",
+    });
+  }
   mainWindow.on("focus", () => registry.focus(true));
   mainWindow.on("blur", () => registry.focus(false));
   if (process.platform !== "darwin") Menu.setApplicationMenu(null);
