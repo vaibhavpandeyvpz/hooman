@@ -12,14 +12,14 @@ import DownloadStrip from "./components/DownloadStrip";
 import StatusStrip from "./components/StatusStrip";
 import UsageFooter from "./components/UsageFooter";
 import BackgroundJobsBar from "./components/BackgroundJobsBar";
-import Composer from "./components/Composer";
+import Composer, { type HostCommand } from "./components/Composer";
 import PlanEditorView from "./components/PlanEditorView";
 import SettingsEditorView from "./components/SettingsEditorView";
 import OnboardingView from "./components/OnboardingView";
 import SessionLoadError from "./components/SessionLoadError";
 import { activeTab, state } from "./store";
 
-export default function App() {
+export default function App(props: { commands?: readonly HostCommand[] }) {
   return (
     <Switch>
       <Match when={state.route === "/"}>
@@ -42,7 +42,7 @@ export default function App() {
                   <UsageFooter />
                   <BackgroundJobsBar />
                 </div>
-                <Composer />
+                <Composer commands={props.commands} />
                 <LoadingOverlay />
               </>
             }

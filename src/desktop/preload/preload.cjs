@@ -8,27 +8,14 @@ const { contextBridge, ipcRenderer } = require("electron");
  * again against Zod schemas on the main-process side.
  */
 contextBridge.exposeInMainWorld("hooman", {
+  action: (request) => ipcRenderer.invoke("hooman:action", request),
+  onExtra: (callback) => {
+    ipcRenderer.on("hooman:extra", (_, method, params) =>
+      callback(method, params),
+    );
+  },
   setup: (input) => ipcRenderer.invoke("hooman:setup", input),
   getSetupStatus: () => ipcRenderer.invoke("hooman:setup-status"),
-  getManagementSummary: () => ipcRenderer.invoke("hooman:management-summary"),
-  upsertMcpServer: (name, transport) =>
-    ipcRenderer.invoke("hooman:mcp-upsert", { name, transport }),
-  deleteMcpServer: (name) => ipcRenderer.invoke("hooman:mcp-delete", { name }),
-  upsertProvider: (name, provider, options) =>
-    ipcRenderer.invoke("hooman:provider-upsert", { name, provider, options }),
-  deleteProvider: (name) =>
-    ipcRenderer.invoke("hooman:provider-delete", { name }),
-  upsertLlm: (llm) => ipcRenderer.invoke("hooman:llm-upsert", llm),
-  deleteLlm: (name) => ipcRenderer.invoke("hooman:llm-delete", { name }),
-  saveGeneral: (general) => ipcRenderer.invoke("hooman:general-save", general),
-  setPromptToggle: (key, value) =>
-    ipcRenderer.invoke("hooman:prompt-toggle", { key, value }),
-  setToolToggle: (key, value) =>
-    ipcRenderer.invoke("hooman:tool-toggle", { key, value }),
-  saveSearch: (search) => ipcRenderer.invoke("hooman:search-save", search),
-  openConfigFile: () => ipcRenderer.invoke("hooman:open-config-file"),
-  openMcpFile: () => ipcRenderer.invoke("hooman:open-mcp-file"),
-  openSkillsFolder: () => ipcRenderer.invoke("hooman:open-skills-folder"),
   searchSkills: (query) =>
     ipcRenderer.invoke("hooman:skills-search", { query }),
   installSkill: (source) =>

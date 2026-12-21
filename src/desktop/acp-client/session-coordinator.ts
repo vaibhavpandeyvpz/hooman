@@ -20,6 +20,7 @@ export class SessionCoordinator {
   #supervisor: AcpProcessSupervisor;
   #queues = new Map<string, QueueEntry[]>();
   #busy = new Set<string>();
+  #initialCommands = new Map<string, SessionNotification>();
   #listeners = new Map<
     string,
     Set<(notification: SessionNotification) => void>
@@ -30,6 +31,11 @@ export class SessionCoordinator {
     supervisor.on("notification", (method: string, params: unknown) => {
       if (method !== "session/update") return;
       const notification = params as SessionNotification;
+      if (
+        notification.update.sessionUpdate === "available_commands_update" &&
+        !this.#listeners.has(notification.sessionId)
+      )
+        this.#initialCommands.set(notification.sessionId, notification);
       for (const listener of this.#listeners.get(notification.sessionId) ??
         []) {
         listener(notification);
@@ -44,6 +50,11 @@ export class SessionCoordinator {
     const set = this.#listeners.get(sessionId) ?? new Set();
     set.add(listener);
     this.#listeners.set(sessionId, set);
+    const initial = this.#initialCommands.get(sessionId);
+    if (initial) {
+      listener(initial);
+      this.#initialCommands.delete(sessionId);
+    }
     return () => set.delete(listener);
   }
 
@@ -144,7 +155,21 @@ export class SessionCoordinator {
   async listSessions(cwd: string): Promise<{
     sessions: Array<{ sessionId: string; title?: string; updatedAt: string }>;
   }> {
-    return this.#supervisor.request("session/list", { cwd });
+    const sessions: Array<{
+      sessionId: string;
+      title?: string;
+      updatedAt: string;
+    }> = [];
+    let cursor: string | undefined;
+    do {
+      const page = await this.#supervisor.request<{
+        sessions: typeof sessions;
+        nextCursor?: string;
+      }>("session/list", { cwd, cursor });
+      sessions.push(...page.sessions);
+      cursor = page.nextCursor;
+    } while (cursor);
+    return { sessions };
   }
 
   async closeSession(sessionId: string): Promise<void> {

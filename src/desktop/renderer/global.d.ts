@@ -17,21 +17,24 @@ export type HoomanPermissionRequestPayload = {
   requestId: string;
   projectId: string;
   sessionId: string;
-  toolCall: { title?: string; rawInput?: unknown };
+  toolCall: {
+    title?: string;
+    rawInput?: unknown;
+    content?: Array<{ content?: { text?: string } }>;
+  };
   _meta?: Record<string, unknown>;
-  options: Array<{ optionId: string; name: string; kind: string }>;
+  options: Array<{
+    optionId: string;
+    name: string;
+    kind: import("@agentclientprotocol/sdk").PermissionOptionKind;
+  }>;
 };
 
 export type HoomanSessionSummary = {
   sessionId: string;
   title?: string;
   updatedAt: string;
-};
-
-export type SkillInstalledEntry = {
-  name: string;
-  description?: string;
-  folder: string;
+  _meta?: { pinned: boolean; archived: boolean };
 };
 
 export type SkillSearchResult = {
@@ -41,112 +44,13 @@ export type SkillSearchResult = {
   installs: number;
 };
 
-/** Redacted-secrets shape returned by the management RPC's `config/get`. */
-export type ManagementProvider = {
-  name: string;
-  provider: string;
-  options?: Record<string, unknown>;
-};
-
-export type ManagementLlm = {
-  name: string;
-  provider: string;
-  options: {
-    model: string;
-    temperature?: number;
-    topP?: number;
-    maxTokens?: number;
-    context?: number;
-  };
-  metadata?: Record<string, unknown> | null;
-  default: boolean;
-};
-
-export type ManagementConfig = {
-  name: string;
-  providers: ManagementProvider[];
-  llms: ManagementLlm[];
-  search: {
-    enabled?: boolean;
-    provider?: string;
-    [providerName: string]: unknown;
-  };
-  prompts: {
-    behaviour?: boolean;
-    communication?: boolean;
-    execution?: boolean;
-    guardrails?: boolean;
-  };
-  tools: Record<string, { enabled?: boolean } | undefined>;
-  compaction: { ratio?: number; keep?: number };
-  reasoning?: "collapsed" | "full";
-  daemon: {
-    sessions?: { max?: number; timeout?: number };
-    mcproxy?: { port?: number };
-  };
-};
-
 export type HoomanBridge = {
+  action: <T = void>(request: Record<string, unknown>) => Promise<T>;
+  onExtra: (
+    callback: (method: string, params: import("./controller").Extra) => void,
+  ) => void;
   setup: (input: SetupRequest) => Promise<void>;
   getSetupStatus: () => Promise<SetupStatus>;
-  getManagementSummary: () => Promise<{
-    config: ManagementConfig | null;
-    mcpServers: Array<{
-      name: string;
-      transport: {
-        type?: string;
-        command?: string;
-        args?: string[];
-        url?: string;
-      };
-      sourcePath: string;
-      scope: "global" | "project";
-    }>;
-    skills: SkillInstalledEntry[];
-  }>;
-  upsertMcpServer: (
-    name: string,
-    transport: {
-      type?: "stdio" | "streamable-http" | "sse";
-      command?: string;
-      args?: string[];
-      env?: Record<string, string>;
-      url?: string;
-      headers?: Record<string, string>;
-    },
-  ) => Promise<{ ok: true }>;
-  deleteMcpServer: (name: string) => Promise<{ ok: true }>;
-  upsertProvider: (
-    name: string,
-    provider: string,
-    options?: Record<string, unknown>,
-  ) => Promise<{ ok: true }>;
-  deleteProvider: (name: string) => Promise<{ ok: true }>;
-  upsertLlm: (llm: {
-    name: string;
-    provider: string;
-    options: Record<string, unknown>;
-    metadata?: Record<string, unknown> | null;
-    default?: boolean;
-  }) => Promise<{ ok: true }>;
-  deleteLlm: (name: string) => Promise<{ ok: true }>;
-  saveGeneral: (general: {
-    name?: string;
-    reasoning?: "collapsed" | "full";
-    compaction?: { ratio?: number; keep?: number };
-  }) => Promise<{ ok: true }>;
-  setPromptToggle: (key: string, value: boolean) => Promise<{ ok: true }>;
-  setToolToggle: (key: string, value: boolean) => Promise<{ ok: true }>;
-  saveSearch: (search: {
-    enabled?: boolean;
-    provider?: string;
-    apiKey?: string;
-    baseURL?: string;
-    tool?: string;
-  }) => Promise<{ ok: true }>;
-  openConfigFile: () => Promise<string>;
-  openMcpFile: () => Promise<string>;
-  openSkillsFolder: () => Promise<string>;
   searchSkills: (query: string) => Promise<SkillSearchResult[]>;
   installSkill: (source: string) => Promise<{ ok: true }>;
   deleteSkill: (folder: string) => Promise<{ ok: true }>;
@@ -178,12 +82,7 @@ export type HoomanBridge = {
     jobId: string,
   ) => Promise<{ stopped: boolean }>;
   pickFiles: () => Promise<
-    Array<{
-      uri: string;
-      name: string;
-      kind: "file" | "directory";
-      size?: number;
-    }>
+    import("../../vscode/src/shared/protocol").AttachmentInfo[]
   >;
   resolveEdit: (
     projectId: string,

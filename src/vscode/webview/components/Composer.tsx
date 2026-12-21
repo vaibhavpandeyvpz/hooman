@@ -79,7 +79,14 @@ function fileUrisFromDrop(dataTransfer: DataTransfer): string[] {
     );
 }
 
-export default function Composer() {
+export type HostCommand = {
+  name: string;
+  description: string;
+  run: (args: string) => void;
+};
+
+export default function Composer(props: { commands?: readonly HostCommand[] }) {
+  const commands = props.commands ?? [];
   const [slashIndex, setSlashIndex] = createSignal(0);
   const [dragging, setDragging] = createSignal(false);
   let help!: HTMLDialogElement;
@@ -97,8 +104,12 @@ export default function Composer() {
     return [
       { name: "help", description: "Show keyboard shortcuts" },
       { name: "voice", description: "Toggle mic · /voice on, off, or test" },
+      ...commands,
       ...sessionState().commands.filter(
-        (c) => c.name !== "voice" && c.name !== "help",
+        (c) =>
+          c.name !== "voice" &&
+          c.name !== "help" &&
+          !commands.some((command) => command.name === c.name),
       ),
     ].filter((cmd) => cmd.name.toLowerCase().startsWith(needle));
   });
@@ -148,6 +159,15 @@ export default function Composer() {
     }
     if (text().trim().toLowerCase() === "/help") {
       showHelp();
+      return;
+    }
+    const match = /^\/(\w+)(?:\s+(.+))?$/.exec(text().trim());
+    const command = commands.find(
+      (item) => item.name === match?.[1]?.toLowerCase(),
+    );
+    if (command && !sessionState().attachments.length) {
+      setComposerText("");
+      command.run(match?.[2] ?? "");
       return;
     }
     // While busy this queues instead of starting a new turn immediately.
@@ -208,6 +228,12 @@ export default function Composer() {
     if (name === "voice" && text().trim().toLowerCase() === "/voice") {
       setComposerText("");
       toggleVoice();
+      return;
+    }
+    const command = commands.find((item) => item.name === name);
+    if (command && !sessionState().attachments.length) {
+      setComposerText("");
+      command.run("");
       return;
     }
     setComposerText(`/${name} `);
@@ -284,6 +310,7 @@ export default function Composer() {
               ["Tab", "Select a command"],
               ["Esc", "Close shortcuts or dismiss commands"],
               ["/voice", "Toggle the microphone"],
+              ...commands.map((c) => ["/" + c.name, c.description]),
             ]}
           >
             {(row) => (

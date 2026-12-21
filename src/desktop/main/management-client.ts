@@ -160,7 +160,7 @@ export class ManagementClient {
   }
 
   listSkills(): Promise<
-    Array<{ name: string; description?: string; folder: string }>
+    Array<{ name: string; description?: string; folder: string; path: string }>
   > {
     return this.#call("skills/list");
   }
@@ -173,6 +173,9 @@ export class ManagementClient {
     return this.#call("skills/search", { query });
   }
 
+  describeSkill(slug: string, source: string): Promise<string> {
+    return this.#call("skills/describe", { slug, source });
+  }
   installSkill(source: string): Promise<{ ok: true }> {
     return this.#call("skills/install", { source });
   }

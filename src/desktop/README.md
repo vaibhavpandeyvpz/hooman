@@ -1,6 +1,6 @@
 # Hooman desktop
 
-The Electron app runs one local Hooman ACP child per open project. A separate management process handles setup, global settings, MCP servers and skills. The renderer uses the sandboxed preload bridge. It has no direct Node access.
+The Electron app runs one local Hooman ACP child per open project. It shares its SolidJS views, settings editor and vault operations with the VS Code extension. The management process handles setup and skills. Settings and MCP documents are managed by Electron's main process. The renderer uses the sandboxed preload bridge. It has no direct Node access.
 
 ## Run from source
 
@@ -8,13 +8,20 @@ Use Node.js 24 and npm. Run all commands from the repository root.
 
 ```sh
 npm ci --allow-remote=all
+npm --prefix src/vscode ci --allow-remote=all
 npm --prefix src/desktop ci
 npm run desktop:dev
 ```
 
 Development builds the root CLI, the Electron main process and preload, and the Vite renderer before opening the window. Re-run the command after changes. The app shares `~/.hooman` with the CLI. Set `HOOMAN_HOME` to an absolute directory before launching to try an independent profile.
 
-A new profile prompts for a provider. Web search is optional and can be enabled in Settings. Local models may download weights on first use. The app reopens the last project, falling back to the home directory. Use the folder button to select another workspace. Opening a project loads its local MCP configuration, so choose trusted folders.
+A new profile prompts for a provider. Choose a search provider or skip search and configure it later in Settings. Local models may download weights on first use. The app reopens the last project, falling back to the home directory. Use the folder button to select another workspace. Opening a project loads its local MCP configuration, so choose trusted folders.
+
+## Desktop controls
+
+Use Ctrl+O to open a folder, Ctrl+N for a chat, Ctrl+H for history, Ctrl+W to close a tab, Ctrl+B to toggle the sidebar and Ctrl+, for settings. On macOS use Command. Right-click a tab or history row to rename, pin, archive or delete a session. The fork button above recent chats creates an independent copy of the active conversation. Type `/` to browse commands or `/help` for composer shortcuts. Use `/status`, `/tools` and `/tasks` for session details, tool activity and running jobs. Commands such as `/mode ask` and `/model <name>` apply to the current tab.
+
+Settings and MCP support both the global profile and the active project's .hooman directory. Start a new chat to pick up configuration changes. The vault uses the bundled CLI and the system clipboard. Turn revert is available for turns run since opening the chat. It restores tracked edits when the files still match and cannot undo shell commands or external actions.
 
 ## Verify
 
@@ -27,7 +34,7 @@ node --import tsx --test tests/desktop.test.ts
 npm run desktop:smoke
 ```
 
-The smoke test uses Playwright, a temporary profile and a local Ollama stub. It opens two consecutive app windows to check setup, streaming, settings and conversation replay. Use `xvfb-run -a npm run desktop:smoke` on headless Linux. To check a packaged build, pass the absolute executable path after `npm run desktop:smoke --`.
+The smoke test uses Playwright, a temporary profile and a local Ollama stub. It opens two consecutive app windows to check setup, streaming, queue editing, fork, history, settings and conversation replay in both light and dark themes. Use `xvfb-run -a npm run desktop:smoke` on headless Linux. To check a packaged build, pass the absolute executable path after `npm run desktop:smoke --`.
 
 ## Package for this machine
 

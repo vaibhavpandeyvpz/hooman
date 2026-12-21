@@ -1,4 +1,5 @@
 import {
+  validateOnboardingProvider,
   completeOnboardingConfig,
   hasOnboardingConfig,
   initialOnboardingProviderValues,
@@ -150,10 +151,14 @@ class ManagementHandlers {
       throw new ManagementError(
         "Setup is unavailable for this provider or configuration already exists.",
       );
-    await completeOnboardingConfig({
+    const options = {
       ...input,
-      azureDeployment: input.providerOptions.deployment,
-    });
+      azureDeployment:
+        input.azureDeployment ?? input.providerOptions.deployment,
+    };
+    if ((params as { validateOnly?: boolean }).validateOnly)
+      await validateOnboardingProvider(options);
+    else await completeOnboardingConfig(options);
     return { ok: true };
   }
 
@@ -405,6 +410,7 @@ class ManagementHandlers {
     return entries.map((entry) => ({
       name: entry.name,
       description: entry.description,
+      path: entry.path,
       folder: basename(dirname(entry.path)),
     }));
   }
@@ -418,6 +424,10 @@ class ManagementHandlers {
     return this.#skills.search(query ?? "");
   }
 
+  skillsDescribe(params: unknown) {
+    const { slug, source } = params as { slug: string; source: string };
+    return this.#skills.describe({ slug, source, name: slug, installs: 0 });
+  }
   async skillsInstall(params: unknown): Promise<{ ok: true }> {
     const { source } = (params as { source: string }) ?? {};
     await this.#skills.install(source ?? "");
@@ -452,6 +462,7 @@ const METHODS: Record<
   "mcp/upsert": (h, p) => h.mcpUpsert(p),
   "mcp/delete": (h, p) => h.mcpDelete(p),
   "skills/list": (h) => h.skillsList(),
+  "skills/describe": (h, p) => h.skillsDescribe(p),
   "skills/search": (h, p) => h.skillsSearch(p),
   "skills/install": (h, p) => h.skillsInstall(p),
   "skills/delete": (h, p) => h.skillsDelete(p),

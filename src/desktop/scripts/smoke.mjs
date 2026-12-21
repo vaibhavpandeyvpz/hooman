@@ -18,11 +18,16 @@ await writeFile(
   JSON.stringify({ cwd }),
 );
 const model = "desktop-smoke";
-const server = createServer((req, res) => {
+let release;
+const gate = new Promise((resolve) => {
+  release = resolve;
+});
+const server = createServer(async (req, res) => {
   req.resume();
   if (req.url === "/api/tags")
     return res.end(JSON.stringify({ models: [{ name: model, model }] }));
   if (req.url === "/api/chat") {
+    await gate;
     res.setHeader("Content-Type", "application/x-ndjson");
     for (const [content, done] of [
       ["Smoke ", false],
@@ -68,35 +73,131 @@ try {
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     page.setDefaultTimeout(120000);
+    const click = (name) =>
+      page.getByRole("button", { name, exact: true }).click();
+    await page.emulateMedia({ colorScheme: firstRun ? "light" : "dark" });
+    const shot = async (name) => {
+      if (process.env.HOOMAN_SCREENSHOTS)
+        await page.screenshot({
+          path: path.join(process.env.HOOMAN_SCREENSHOTS, name + ".png"),
+        });
+    };
     try {
       if (firstRun) {
-        await page.getByLabel("Model provider").selectOption("ollama");
-        await page.getByLabel("Base URL").fill(endpoint);
+        await page.getByRole("radio", { name: "Ollama" }).click();
+        await shot("onboarding");
+        await page.getByPlaceholder("http://127.0.0.1:11434").fill(endpoint);
         await page.getByRole("button", { name: "Continue" }).click();
+        await page.getByRole("button", { name: "Skip web search" }).click();
       }
       const composer = page.getByPlaceholder("Ask Hooman…");
       await composer.waitFor();
+      await shot(firstRun ? "chat" : "replay");
       assert.ok((await page.getByTitle(cwd, { exact: true }).count()) > 0);
       if (firstRun) {
+        await composer.fill("/init");
+        await page.getByTitle("init", { exact: true }).waitFor();
+        await composer.fill("/mode ask");
+        await composer.press("Enter");
+        await page
+          .locator("main button")
+          .filter({ hasText: /^Ask$/ })
+          .waitFor();
+        await composer.fill("/status");
+        await composer.press("Enter");
+        await page.getByText("Session details", { exact: true }).waitFor();
+        await page.keyboard.press("Escape");
         await composer.fill("Describe the smoke test");
         await composer.press("Enter");
+        const queue = page.getByPlaceholder("Queue a follow-up…");
+        await queue.fill("Check the next step");
+        await queue.press("Enter");
+        await page.getByTitle("Check the next step").waitFor();
+        await shot("queue");
+        await page.getByTitle("Edit", { exact: true }).click();
+        assert.equal(await queue.inputValue(), "Check the next step");
+        await queue.fill("");
+        release();
       }
       await page
-        .getByRole("log")
+        .locator("main .scroll-thin.flex-1")
         .getByText("Smoke passed", { exact: true })
         .last()
         .waitFor();
       await composer.waitFor();
+      await shot(firstRun ? "answer" : "dark");
+      assert.equal(
+        await page
+          .locator("main")
+          .getByText("Describe the smoke test", { exact: true })
+          .count(),
+        1,
+      );
+      if (firstRun) {
+        await page.getByTitle("Fork active chat").click();
+        await page
+          .locator('main button[aria-pressed="true"]')
+          .filter({ hasText: "(fork)" })
+          .waitFor();
+        await page.getByPlaceholder("Ask Hooman…").waitFor();
+        await page
+          .locator("main")
+          .getByText("Describe the smoke test", { exact: true })
+          .waitFor();
+        await click("History");
+        await page.getByLabel("Search sessions").fill("(fork)");
+        await page.getByTitle("Session actions", { exact: true }).click();
+        await page.getByRole("menuitem", { name: "Rename" }).click();
+        await page.getByLabel("Session title").fill("Second conversation");
+        await page.getByLabel("Session title").press("Enter");
+        await page.locator("aside").getByText("Second conversation").waitFor();
+        await page.getByTitle("Close (Esc)").click();
+        await shot("fork");
+      }
       await page.getByRole("button", { name: "Settings", exact: true }).click();
-      await page.getByRole("tab", { name: "Providers" }).click();
-      await page.getByText("Ollama", { exact: true }).first().waitFor();
+      await page.getByRole("button", { name: "Models", exact: true }).click();
+      await page.getByText("Providers", { exact: true }).first().waitFor();
+      await shot("settings");
+      await page
+        .getByText(/ollama/i)
+        .filter({ visible: true })
+        .first()
+        .waitFor();
+      await click("Voice");
+      await shot("voice");
+      await click("Project");
+      await page
+        .getByTitle(path.join(cwd, ".hooman", "config.json"), { exact: true })
+        .waitFor();
+      await click("Global");
+      await page
+        .getByTitle(path.join(home, "config.json"), { exact: true })
+        .waitFor();
+      await click("MCP servers");
+      await page.getByText("Hooman MCP", { exact: true }).waitFor();
+      await page.getByText("No servers yet.", { exact: false }).waitFor();
+      await click("Skills");
+      await page.getByText("Hooman skills", { exact: true }).waitFor();
+      await click("Back to chat");
+      await page.getByTitle("Toggle sidebar (Ctrl+B)").click();
+      await page.setViewportSize({ width: 760, height: 560 });
+      await shot("compact");
+      assert.ok(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+      await page.keyboard.press("Control+b");
+      await composer.waitFor();
       assert.deepEqual(errors, []);
+      assert.equal(await page.locator('[role="alert"]').count(), 0);
       console.log(
         firstRun
-          ? "Setup, chat and settings passed"
+          ? "Setup, commands, chat, queue, fork, rename and settings passed"
           : "Restart and session replay passed",
       );
     } catch (error) {
+      await shot("failure");
       console.error(errors, await page.locator("body").innerText());
       throw error;
     } finally {
@@ -104,6 +205,7 @@ try {
     }
   }
 } finally {
+  release();
   server.close();
   await rm(root, {
     recursive: true,

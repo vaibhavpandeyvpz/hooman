@@ -178,6 +178,11 @@ export class ProjectRegistry {
     );
   }
 
+  focus(focused: boolean) {
+    for (const { supervisor } of this.#projects.values())
+      if (supervisor.state === "ready")
+        supervisor.notify("_hoomanjs/window_focus", { focused });
+  }
   stopAll(): void {
     for (const project of this.#projects.values()) project.supervisor.stop();
     this.#projects.clear();

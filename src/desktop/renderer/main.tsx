@@ -1,13 +1,13 @@
-import { StrictMode } from "react";
-import { createRoot } from "react-dom/client";
-import { App } from "./App.js";
+import { render } from "solid-js/web";
+import App from "./App";
+import { run, start } from "./controller";
 import "./styles.css";
 
-const root = document.getElementById("root");
-if (!root) throw new Error("Missing #root element");
-
-createRoot(root).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+const theme = window.matchMedia("(prefers-color-scheme: light)");
+function applyTheme() {
+  document.body.className = theme.matches ? "vscode-light" : "vscode-dark";
+}
+theme.addEventListener("change", applyTheme);
+applyTheme();
+render(() => <App />, document.getElementById("root")!);
+run(start());

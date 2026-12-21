@@ -1,9 +1,30 @@
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
-import { stat } from "node:fs/promises";
+import { stat, readFile, realpath } from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
+import { fileURLToPath } from "node:url";
+import { z } from "zod";
+import { execFile } from "node:child_process";
+import {
+  existingFileReferences,
+  resolveMarkdownLink,
+} from "../../vscode/src/markdown-link.js";
+import { performVaultAction } from "../../vscode/src/vault-actions.js";
+import {
+  ensureTextFile,
+  homeInstructionsPath,
+} from "../../vscode/src/settings-document.js";
+import { settingsDocument } from "./settings.js";
+import { promptContentBlockSchema } from "../shared/ipc-contract.js";
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  shell,
+  clipboard,
+  Menu,
+} from "electron";
 import type { AcpLaunchSpec } from "../acp-client/index.js";
 import { PendingEdits } from "./pending-edits.js";
 import { ProjectRegistry } from "./project-registry.js";
@@ -12,25 +33,15 @@ import { getDefaultCwd, setLastProject } from "./last-project.js";
 import {
   setupRequest,
   cancelRequest,
-  generalSaveRequest,
-  llmDeleteRequest,
-  llmUpsertRequest,
-  mcpDeleteRequest,
-  mcpUpsertRequest,
   openProjectRequest,
   projectOnlyRequest,
   projectSessionRequest,
   promptRequest,
-  promptToggleRequest,
-  providerDeleteRequest,
-  providerUpsertRequest,
-  searchSaveRequest,
   setConfigOptionRequest,
   skillsDeleteRequest,
   skillsInstallRequest,
   skillsSearchRequest,
   stopShellJobRequest,
-  toolToggleRequest,
   resolveEditRequest,
 } from "../shared/ipc-contract.js";
 
@@ -38,10 +49,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "..", "..", "..", "..");
 
 // Use the compiled checkout during development, including after packaging.
-function launchSpec(
-  subcommand: "acp" | "management",
-  cwd: string,
-): AcpLaunchSpec {
+function launchSpec(subcommand: string, cwd: string): AcpLaunchSpec {
   const runtime = path.join(process.resourcesPath, "runtime");
   const command = app.isPackaged
     ? path.join(runtime, process.platform === "win32" ? "node.exe" : "node")
@@ -74,6 +82,7 @@ function launchSpec(
 
 let mainWindow: BrowserWindow | null = null;
 const pendingPermissions = new Map<string, (optionId: string) => void>();
+const activePrompts = new Set<string>();
 const pendingEdits = new Map<string, PendingEdits>();
 const sessionUnsubscribers = new Map<string, () => void>();
 
@@ -114,7 +123,15 @@ function subscribeIfNeeded(projectId: string, sessionId: string): void {
     projectId,
     sessionId,
     (notification) => {
-      edits.track(notification.update);
+      const { update } = notification;
+      if (
+        update.sessionUpdate === "user_message_chunk" &&
+        update.messageId &&
+        !update._meta?.["hoomanjs/steered"] &&
+        activePrompts.has(key)
+      )
+        edits.begin(update.messageId);
+      if (activePrompts.has(key)) edits.track(update);
       mainWindow?.webContents.send("hooman:acp-notification", {
         projectId,
         method: "session/update",
@@ -133,7 +150,10 @@ function createWindow(): void {
   mainWindow = new BrowserWindow({
     width: 1200,
     height: 800,
-    backgroundColor: "#0b1120",
+    minWidth: 740,
+    minHeight: 540,
+    autoHideMenuBar: true,
+    backgroundColor: "#16191e",
     webPreferences: {
       preload: path.join(__dirname, "..", "preload", "preload.cjs"),
       sandbox: true,
@@ -141,6 +161,9 @@ function createWindow(): void {
       nodeIntegration: false,
     },
   });
+  mainWindow.on("focus", () => registry.focus(true));
+  mainWindow.on("blur", () => registry.focus(false));
+  if (process.platform !== "darwin") Menu.setApplicationMenu(null);
   mainWindow.on("closed", () => {
     mainWindow = null;
   });
@@ -172,95 +195,16 @@ function isSafeExternalUrl(url: string): boolean {
   }
 }
 
+const connected = new WeakSet<object>();
 app.whenReady().then(() => {
   createWindow();
+  registerActions();
 
   ipcMain.handle("hooman:setup-status", () => management.setupStatus());
 
   ipcMain.handle("hooman:setup", (_event, raw) =>
     management.setup(setupRequest.parse(raw)),
   );
-
-  ipcMain.handle("hooman:management-summary", async () => ({
-    config: await management.getConfig(),
-    mcpServers: await management.listMcpServers(),
-    skills: await management.listSkills(),
-  }));
-
-  ipcMain.handle("hooman:mcp-upsert", async (_event, rawRequest) => {
-    const { name, transport } = mcpUpsertRequest.parse(rawRequest);
-    return management.upsertMcpServer(name, transport);
-  });
-
-  ipcMain.handle("hooman:mcp-delete", async (_event, rawRequest) => {
-    const { name } = mcpDeleteRequest.parse(rawRequest);
-    return management.deleteMcpServer(name);
-  });
-
-  ipcMain.handle("hooman:provider-upsert", async (_event, rawRequest) => {
-    const { name, provider, options } = providerUpsertRequest.parse(rawRequest);
-    return management.upsertProvider({ name, provider, options });
-  });
-
-  ipcMain.handle("hooman:provider-delete", async (_event, rawRequest) => {
-    const { name } = providerDeleteRequest.parse(rawRequest);
-    return management.deleteProvider(name);
-  });
-
-  ipcMain.handle("hooman:llm-upsert", async (_event, rawRequest) => {
-    const {
-      name,
-      provider,
-      options,
-      metadata,
-      default: isDefault,
-    } = llmUpsertRequest.parse(rawRequest);
-    return management.upsertLlm({
-      name,
-      provider,
-      options,
-      ...(metadata !== undefined ? { metadata } : {}),
-      ...(isDefault !== undefined ? { default: isDefault } : {}),
-    });
-  });
-
-  ipcMain.handle("hooman:llm-delete", async (_event, rawRequest) => {
-    const { name } = llmDeleteRequest.parse(rawRequest);
-    return management.deleteLlm(name);
-  });
-
-  ipcMain.handle("hooman:general-save", async (_event, rawRequest) => {
-    return management.saveGeneral(generalSaveRequest.parse(rawRequest));
-  });
-
-  ipcMain.handle("hooman:prompt-toggle", async (_event, rawRequest) => {
-    const { key, value } = promptToggleRequest.parse(rawRequest);
-    return management.setPromptToggle(key, value);
-  });
-
-  ipcMain.handle("hooman:tool-toggle", async (_event, rawRequest) => {
-    const { key, value } = toolToggleRequest.parse(rawRequest);
-    return management.setToolToggle(key, value);
-  });
-
-  ipcMain.handle("hooman:search-save", async (_event, rawRequest) => {
-    return management.saveSearch(searchSaveRequest.parse(rawRequest));
-  });
-
-  ipcMain.handle("hooman:open-config-file", async () => {
-    const paths = await management.getPaths();
-    return shell.openPath(paths.config);
-  });
-
-  ipcMain.handle("hooman:open-mcp-file", async () => {
-    const paths = await management.getPaths();
-    return shell.openPath(paths.mcp);
-  });
-
-  ipcMain.handle("hooman:open-skills-folder", async () => {
-    const paths = await management.getPaths();
-    return shell.openPath(paths.skills);
-  });
 
   ipcMain.handle("hooman:skills-search", async (_event, rawRequest) => {
     const { query } = skillsSearchRequest.parse(rawRequest);
@@ -292,6 +236,23 @@ app.whenReady().then(() => {
   ipcMain.handle("hooman:open-project", async (_event, rawRequest) => {
     const { cwd } = openProjectRequest.parse(rawRequest);
     const project = await registry.openProject(cwd);
+    if (!connected.has(project.supervisor)) {
+      connected.add(project.supervisor);
+      project.supervisor.on(
+        "notification",
+        (method: string, params: unknown) => {
+          if (
+            [
+              "_hoomanjs/voice",
+              "_hoomanjs/model_download",
+              "_hoomanjs/model_retry",
+            ].includes(method)
+          )
+            mainWindow?.webContents.send("hooman:extra", method, params);
+        },
+      );
+      registry.focus(mainWindow?.isFocused() ?? false);
+    }
     void setLastProject(project.cwd);
     return { projectId: project.id, cwd: project.cwd };
   });
@@ -346,7 +307,13 @@ app.whenReady().then(() => {
 
   ipcMain.handle("hooman:prompt", async (_event, rawRequest) => {
     const { projectId, sessionId, prompt } = promptRequest.parse(rawRequest);
-    await registry.prompt(projectId, sessionId, prompt);
+    const key = projectId + ":" + sessionId;
+    activePrompts.add(key);
+    try {
+      await registry.prompt(projectId, sessionId, prompt);
+    } finally {
+      activePrompts.delete(key);
+    }
   });
 
   ipcMain.handle("hooman:cancel", async (_event, rawRequest) => {
@@ -367,17 +334,7 @@ app.whenReady().then(() => {
       title: "Attach files to the prompt",
     });
     if (result.canceled) return [];
-    return Promise.all(
-      result.filePaths.map(async (filePath) => {
-        const info = await stat(filePath);
-        return {
-          uri: pathToFileURL(filePath).toString(),
-          name: path.basename(filePath),
-          kind: info.isDirectory() ? ("directory" as const) : ("file" as const),
-          size: info.isDirectory() ? undefined : info.size,
-        };
-      }),
-    );
+    return Promise.all(result.filePaths.map(attachment));
   });
 
   ipcMain.handle("hooman:resolve-edit", async (_event, raw) => {
@@ -418,3 +375,290 @@ app.on("before-quit", () => {
 app.on("window-all-closed", () => {
   app.quit();
 });
+
+async function attachment(file: string) {
+  const info = await stat(file);
+  const id = randomUUID(),
+    name = path.basename(file);
+  const mime = (
+    {
+      ".png": "image/png",
+      ".jpg": "image/jpeg",
+      ".jpeg": "image/jpeg",
+      ".webp": "image/webp",
+      ".gif": "image/gif",
+    } as Record<string, string>
+  )[path.extname(name).toLowerCase()];
+  if (mime && info.isFile() && info.size < 22000000)
+    return {
+      id,
+      name,
+      kind: "image",
+      data: (await readFile(file)).toString("base64"),
+      mimeType: mime,
+    };
+  return {
+    id,
+    name,
+    path: file,
+    kind: info.isDirectory() ? "directory" : "file",
+  };
+}
+
+async function confirm(message: string, detail?: string) {
+  const { response } = await dialog.showMessageBox({
+    message,
+    detail,
+    buttons: ["Cancel", "Continue"],
+    defaultId: 0,
+    cancelId: 0,
+    type: "warning",
+  });
+  return response === 1;
+}
+function runCli(args: string[], cwd: string, value?: string) {
+  const spec = launchSpec(args[0]!, cwd);
+  return new Promise<string>((resolve, reject) => {
+    const fail = () =>
+      reject(
+        Error("Hooman command failed. Check the configuration and try again."),
+      );
+    const child = execFile(
+      spec.command,
+      [...spec.args, ...args.slice(1)],
+      {
+        cwd,
+        env: spec.env,
+        windowsHide: true,
+        timeout: 120000,
+        maxBuffer: 8 * 1024 * 1024,
+        encoding: "utf8",
+      },
+      (err, out) => (err ? fail() : resolve(out)),
+    );
+    child.stdin?.on("error", fail);
+    child.stdin?.end(value);
+  });
+}
+const name = z.string().min(1),
+  store = z.enum(["passwd", "secret"]);
+const vaultAction = z.union([
+  z.object({ type: z.literal("list"), store }),
+  z.object({ type: z.enum(["copy", "reference", "delete"]), store, name }),
+  z.object({
+    type: z.enum(["create", "update"]),
+    store,
+    replace: z.boolean(),
+    entry: z.object({
+      name,
+      username: z.string().nullish(),
+      app: z.string().nullish(),
+    }),
+  }),
+]);
+function registerActions() {
+  ipcMain.handle("hooman:action", async (_, raw) => {
+    const { type } = z.object({ type: name }).parse(raw);
+    switch (type) {
+      case "vault": {
+        const { action, value } = z
+          .object({ action: vaultAction, value: name.optional() })
+          .parse(raw);
+        return performVaultAction(action, {
+          run: (args, input) => runCli(args, homedir(), input),
+          copy: async (text) => clipboard.writeText(text),
+          confirmDelete: confirm,
+          ask: async () => value,
+        });
+      }
+      case "confirm":
+        return confirm(name.parse(raw.message));
+      case "copy":
+        return clipboard.writeText(z.string().parse(raw.text));
+      case "instructions": {
+        const path = homeInstructionsPath();
+        await ensureTextFile(path, "");
+        const error = await shell.openPath(path);
+        if (error) throw Error(error);
+        return;
+      }
+      case "skills":
+        return {
+          homePath: (await management.getPaths()).skills,
+          installed: await management.listSkills(),
+        };
+      case "describeSkill":
+        return management.describeSkill(
+          name.parse(raw.slug),
+          name.parse(raw.source),
+        );
+      case "openSkill": {
+        const match = (await management.listSkills()).find(
+          (s) => s.path === raw.path,
+        );
+        if (!match) throw Error("Skill is no longer installed.");
+        return shell.showItemInFolder(match.path);
+      }
+    }
+    const { projectId } = projectOnlyRequest.parse(raw);
+    const project = registry.get(projectId);
+    if (!project) throw Error("This project is closed.");
+    const { supervisor, cwd } = project;
+    switch (type) {
+      case "settings": {
+        const { kind, local, action } = z
+          .object({
+            kind: z.enum(["config", "mcp"]),
+            local: z.boolean(),
+            action: z.looseObject({ type: name }),
+          })
+          .parse(raw);
+        if (
+          action.type.startsWith("delete") &&
+          !(await confirm("Delete “" + name.parse(action.name) + "”?"))
+        )
+          return;
+        const state = settingsDocument(kind, cwd, local, action);
+        if (action.type === "openRaw") {
+          const error = await shell.openPath(state.path);
+          if (error) throw Error(error);
+        }
+        if (
+          kind === "mcp" &&
+          (action.type === "authenticate" || action.type === "testServer")
+        ) {
+          const server = name.parse(action.name);
+          const result = await runCli(
+            action.type === "authenticate"
+              ? ["mcp", "auth", server]
+              : ["mcp", "status", "--file", state.path, "--test", server],
+            local ? cwd : homedir(),
+          );
+          if (result.trim())
+            await dialog.showMessageBox({ message: result.trim() });
+          return settingsDocument(kind, cwd, local, { type: "refresh" });
+        }
+        return state;
+      }
+      case "references":
+        return existingFileReferences(
+          z.array(name).max(500).parse(raw.hrefs),
+          cwd,
+        );
+      case "drop":
+        return Promise.all(
+          z
+            .array(name)
+            .max(50)
+            .parse(raw.uris)
+            .map((uri) => attachment(fileURLToPath(uri))),
+        );
+      case "open": {
+        const link = resolveMarkdownLink(name.parse(raw.href), cwd);
+        if (!link) return;
+        if (link.kind === "external") {
+          if (isSafeExternalUrl(link.target))
+            await shell.openExternal(link.target);
+          return;
+        }
+        const file =
+          link.kind === "fileUri" ? fileURLToPath(link.target) : link.target;
+        if (/^[\\/]{2}/.test(file))
+          throw Error("Network paths are not supported.");
+        const canonical = await realpath(file);
+        const rel = path.relative(cwd, canonical);
+        if (
+          !rel.startsWith("..") &&
+          !path.isAbsolute(rel) &&
+          canonical.endsWith(".plan.md")
+        ) {
+          if (raw.edit === true) {
+            const error = await shell.openPath(canonical);
+            if (error) throw Error(error);
+            return;
+          }
+          return {
+            path: canonical,
+            name: path.basename(canonical),
+            text: await readFile(canonical, "utf8"),
+          };
+        }
+        shell.showItemInFolder(canonical);
+        return;
+      }
+    }
+    const { sessionId } = projectSessionRequest.parse(raw);
+    const key = projectId + ":" + sessionId;
+    const edits = pendingEdits.get(key);
+    switch (type) {
+      case "update":
+        return supervisor.request(
+          "_hoomanjs/update_session",
+          z
+            .object({
+              sessionId: name,
+              title: name.optional(),
+              pinned: z.boolean().optional(),
+              archived: z.boolean().optional(),
+            })
+            .parse(raw),
+        );
+      case "fork":
+        return supervisor.request("session/fork", {
+          sessionId,
+          cwd,
+          mcpServers: [],
+        });
+      case "voice":
+        return supervisor.request(
+          "_hoomanjs/voice",
+          z
+            .object({
+              sessionId: name,
+              action: z.enum(["start", "stop"]),
+              generation: name,
+              test: z.boolean().optional(),
+            })
+            .parse(raw),
+        );
+      case "steer":
+        return supervisor.request("session/prompt", {
+          sessionId,
+          prompt: z
+            .array(promptContentBlockSchema)
+            .min(1)
+            .max(50)
+            .parse(raw.prompt),
+          _meta: { "hoomanjs/steer": true },
+        });
+      case "edits":
+        return edits?.list() ?? [];
+      case "rewind": {
+        const messageId = name.parse(raw.messageId);
+        if (!edits || activePrompts.has(key))
+          throw Error("Finish the current turn before reverting.");
+        if (
+          !(await confirm(
+            "Revert this turn and all later turns?",
+            "Hooman will also restore tracked file edits. Shell commands and external actions cannot be undone.",
+          ))
+        )
+          return false;
+        await edits.rewind(
+          cwd,
+          messageId,
+          async () =>
+            (
+              await supervisor.request<{ reverted: boolean }>(
+                "_hoomanjs/rewind_session",
+                { sessionId, messageId },
+              )
+            ).reverted,
+        );
+        return true;
+      }
+      default:
+        throw Error("Unrecognized desktop action.");
+    }
+  });
+}

@@ -9,6 +9,21 @@ import { z } from "zod";
 
 export const setupRequest = z.object({
   provider: z.string().min(1),
+  validateOnly: z.boolean().optional(),
+  azureDeployment: z.string().optional(),
+  searchProvider: z
+    .enum([
+      "disabled",
+      "brave",
+      "duckduckgo",
+      "exa",
+      "firecrawl",
+      "litellm",
+      "serper",
+      "tavily",
+    ])
+    .optional(),
+  searchOptions: z.record(z.string(), z.string()).optional(),
   providerOptions: z.record(z.string(), z.string()),
 });
 export type SetupRequest = z.infer<typeof setupRequest>;
@@ -97,58 +112,6 @@ export const setConfigOptionRequest = z.object({
 });
 export type SetConfigOptionRequest = z.infer<typeof setConfigOptionRequest>;
 
-export const mcpTransportSchema = z.object({
-  type: z.enum(["stdio", "streamable-http", "sse"]).optional(),
-  command: z.string().optional(),
-  args: z.array(z.string()).optional(),
-  env: z.record(z.string(), z.string()).optional(),
-  url: z.string().optional(),
-  headers: z.record(z.string(), z.string()).optional(),
-});
-
-export const mcpUpsertRequest = z.object({
-  name: z.string().min(1),
-  transport: mcpTransportSchema,
-});
-export type McpUpsertRequest = z.infer<typeof mcpUpsertRequest>;
-
-export const mcpDeleteRequest = z.object({ name: z.string().min(1) });
-export type McpDeleteRequest = z.infer<typeof mcpDeleteRequest>;
-
-export const providerUpsertRequest = z.object({
-  name: z.string().min(1),
-  provider: z.string().min(1),
-  options: z.record(z.string(), z.unknown()).optional(),
-});
-export type ProviderUpsertRequest = z.infer<typeof providerUpsertRequest>;
-
-export const providerDeleteRequest = z.object({ name: z.string().min(1) });
-export type ProviderDeleteRequest = z.infer<typeof providerDeleteRequest>;
-
-export const llmUpsertRequest = z.object({
-  name: z.string().min(1),
-  provider: z.string().min(1),
-  options: z.record(z.string(), z.unknown()),
-  metadata: z.record(z.string(), z.unknown()).nullish(),
-  default: z.boolean().optional(),
-});
-export type LlmUpsertRequest = z.infer<typeof llmUpsertRequest>;
-
-export const llmDeleteRequest = z.object({ name: z.string().min(1) });
-export type LlmDeleteRequest = z.infer<typeof llmDeleteRequest>;
-
-export const generalSaveRequest = z.object({
-  name: z.string().min(1).optional(),
-  reasoning: z.enum(["collapsed", "full"]).optional(),
-  compaction: z
-    .object({
-      ratio: z.number().min(0).max(1).optional(),
-      keep: z.number().int().nonnegative().optional(),
-    })
-    .optional(),
-});
-export type GeneralSaveRequest = z.infer<typeof generalSaveRequest>;
-
 export const promptToggleRequest = z.object({
   key: z.enum(["behaviour", "communication", "execution", "guardrails"]),
   value: z.boolean(),
@@ -160,25 +123,6 @@ export const toolToggleRequest = z.object({
   value: z.boolean(),
 });
 export type ToolToggleRequest = z.infer<typeof toolToggleRequest>;
-
-export const searchSaveRequest = z.object({
-  enabled: z.boolean().optional(),
-  provider: z
-    .enum([
-      "brave",
-      "duckduckgo",
-      "exa",
-      "firecrawl",
-      "litellm",
-      "serper",
-      "tavily",
-    ])
-    .optional(),
-  apiKey: z.string().optional(),
-  baseURL: z.string().optional(),
-  tool: z.string().optional(),
-});
-export type SearchSaveRequest = z.infer<typeof searchSaveRequest>;
 
 export const skillsSearchRequest = z.object({ query: z.string() });
 export type SkillsSearchRequest = z.infer<typeof skillsSearchRequest>;
