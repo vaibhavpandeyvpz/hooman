@@ -297,6 +297,32 @@ export class StrandsMlxModel extends Model<MlxModelConfig> {
     return this.modelPromise;
   }
 
+  /** Share chat's first load, but keep title generation out of its KV state. */
+  async generateTitle(
+    system: string,
+    prompt: string,
+    timeoutMs: number,
+  ): Promise<string> {
+    const lifetime = this.lifetime.signal;
+    const model = await this.getModel();
+    lifetime.throwIfAborted();
+    const signal = AbortSignal.any([lifetime, AbortSignal.timeout(timeoutMs)]);
+    const result = await model.generate(
+      [
+        { role: "system", content: system },
+        { role: "user", content: prompt },
+      ],
+      {
+        signal,
+        enableThinking: false,
+        promptCache: false,
+        maxTokens: Math.min(64, this.config.maxTokens ?? 64),
+      },
+    );
+    signal.throwIfAborted();
+    return result.finishReason === "aborted" ? "" : result.text;
+  }
+
   private async initModel(): Promise<MlexModel> {
     const modelId = this.config.modelId;
     if (!modelId) {

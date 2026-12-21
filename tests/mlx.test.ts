@@ -12,7 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Agent, Message, TextBlock } from "@strands-agents/sdk";
-import { calls, loads } from "./fixtures/mlx.js";
+import { calls, loads, MlexModel } from "./fixtures/mlx.js";
 import { closingSignal, extractingMemory } from "../src/core/memory/runtime.js";
 import {
   mlxSnapshotPath,
@@ -55,7 +55,7 @@ test("MLX uses separate session controls with shared weights", async (t) => {
     maxEntries: 3,
     persist: true,
   };
-  const a = create({ promptCache }, { model: dir }, undefined, session);
+  const a = create({ promptCache }, { model: dir }, "high", session);
   const b = create(
     { promptCache: { ...promptCache, persist: false } },
     { model: dir },
@@ -67,7 +67,24 @@ test("MLX uses separate session controls with shared weights", async (t) => {
   ];
   const run = async (model: typeof a) =>
     Array.fromAsync(model.stream(input("hi")));
+  const { generateSessionTitle } =
+    await import("../src/core/sessions/generate-title.js");
+  const generate = t.mock.method(MlexModel.prototype, "generate");
+  assert.equal(await generateSessionTitle(a, "Hi"), "done");
+  assert.ok(a.hasContext);
+  const titleCall = generate.mock.calls[0]!;
+  const [messages, options] = titleCall.arguments;
+  assert.equal(messages.length, 2);
+  assert.match(messages[0]!.content, /session title generator/);
+  assert.ok(messages[1]!.content.endsWith("Hi"));
+  assert.equal(options.enableThinking, false);
+  assert.equal(options.maxTokens, 64);
+  assert.equal(options.tools, undefined);
+  assert.equal(options.promptCache, false);
+  assert.equal(options.snapshotPath, undefined);
   const events = await run(a);
+  assert.equal(generate.mock.calls[1]!.this, titleCall.this);
+  assert.equal(calls.at(-1)?.enableThinking, true);
   assert.equal(events.at(-1)?.type, "modelMetadataEvent");
   assert.equal(calls.at(-1)?.snapshotPath, await mlxSnapshotPath(session));
   assert.ok(calls.at(-1)?.signal);
@@ -83,12 +100,7 @@ test("MLX uses separate session controls with shared weights", async (t) => {
   await run(cold);
   assert.equal(calls.at(-1)?.promptCache, false);
   assert.equal(calls.at(-1)?.snapshotPath, undefined);
-  const { generateSessionTitle } =
-    await import("../src/core/sessions/generate-title.js");
-  const title = await generateSessionTitle(a, "wait", {
-    timeoutMs: 30,
-    createTitleModel: async () => b,
-  });
+  const title = await generateSessionTitle(a, "wait", { timeoutMs: 30 });
   assert.equal(title, null);
   assert.equal(calls.at(-1)?.signal?.aborted, true);
   assert.equal(calls.at(-1)?.enableThinking, false);

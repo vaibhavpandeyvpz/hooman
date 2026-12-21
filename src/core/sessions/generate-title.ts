@@ -5,7 +5,16 @@ import {
   type Model,
 } from "@strands-agents/sdk";
 import { StrandsLlamaCppModel } from "../models/llama-cpp/strands-llama-cpp.js";
+import { StrandsMlxModel } from "../models/mlx/strands-mlx.js";
 import type { TitleModelFactory } from "./title-model.js";
+
+export function usesSharedTitleModel(
+  model: Model<BaseModelConfig>,
+): model is StrandsLlamaCppModel | StrandsMlxModel {
+  return (
+    model instanceof StrandsLlamaCppModel || model instanceof StrandsMlxModel
+  );
+}
 
 export const MAX_SESSION_TITLE_LEN = 80;
 const MAX_INPUT_CHARS = 2_000;
@@ -57,7 +66,7 @@ export async function generateSessionTitle(
     const prompt = `Generate a title for this conversation:\n\n${input}`;
     const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     // Start the local generation timeout after loading the shared weights.
-    if (model instanceof StrandsLlamaCppModel) {
+    if (usesSharedTitleModel(model)) {
       return cleanTitle(
         await model.generateTitle(TITLE_SYSTEM_PROMPT, prompt, timeoutMs),
       );
