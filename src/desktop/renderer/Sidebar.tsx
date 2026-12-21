@@ -27,6 +27,7 @@ import {
   Sun,
   X,
 } from "lucide-solid";
+import { formatRelativeTime } from "../../vscode/webview/lib/format";
 import HoomanLogo from "../../vscode/webview/components/HoomanLogo";
 import {
   createSessionActions,
@@ -172,6 +173,9 @@ function ProjectPicker() {
 }
 
 function Chats() {
+  const [now, setNow] = createSignal(Date.now());
+  const timer = setInterval(() => setNow(Date.now()), 60000);
+  onCleanup(() => clearInterval(timer));
   const actions = createSessionActions("list");
   const chats = createMemo(() =>
     state.persistedSessions.filter(
@@ -197,6 +201,9 @@ function Chats() {
               <For each={group()}>
                 {(row) => {
                   const tab = () => tabs().get(row.sessionId);
+                  const age = () =>
+                    row.updatedAt &&
+                    formatRelativeTime(row.updatedAt, now(), true);
                   const selected = () =>
                     row.sessionId === state.activeSessionId &&
                     state.route === "/chat" &&
@@ -247,14 +254,26 @@ function Chats() {
                                 }
                               />
                             </Show>
-                            <button
-                              title="Chat actions"
-                              aria-label={"Actions for " + row.title}
-                              class="icon opacity-0 group-hover:opacity-100 focus:opacity-100"
-                              onClick={(e) => actions.open(e, row)}
-                            >
-                              <Ellipsis size={15} />
-                            </button>
+                            <span class="chat-actions">
+                              <Show when={!tab()?.busy && age()}>
+                                <time
+                                  datetime={row.updatedAt}
+                                  title={new Date(
+                                    row.updatedAt!,
+                                  ).toLocaleString()}
+                                >
+                                  {age()}
+                                </time>
+                              </Show>
+                              <button
+                                title="Chat actions"
+                                aria-label={"Actions for " + row.title}
+                                class="icon"
+                                onClick={(e) => actions.open(e, row)}
+                              >
+                                <Ellipsis size={15} />
+                              </button>
+                            </span>
                           </>
                         }
                       >

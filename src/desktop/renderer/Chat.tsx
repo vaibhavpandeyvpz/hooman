@@ -2,21 +2,14 @@ import {
   on,
   createEffect,
   createMemo,
-  createSignal,
   For,
   Show,
   onCleanup,
   onMount,
 } from "solid-js";
-import { Dynamic } from "solid-js/web";
 import {
-  ArrowDown,
-  BookOpen,
-  Bug,
-  CodeXml,
   FileDiff,
   GitFork,
-  ListChecks,
   ListTree,
   PanelRight,
   Plus,
@@ -24,6 +17,7 @@ import {
   Terminal,
   X,
 } from "lucide-solid";
+import PromptOutline from "../../vscode/webview/components/PromptOutline";
 import TabStrip from "../../vscode/webview/components/TabStrip";
 import Transcript from "../../vscode/webview/components/Transcript";
 import PlanPanel from "../../vscode/webview/components/PlanPanel";
@@ -40,11 +34,10 @@ import Composer, {
 } from "../../vscode/webview/components/Composer";
 import SessionLoadError from "../../vscode/webview/components/SessionLoadError";
 import ToolCard from "../../vscode/webview/components/ToolCard";
-import HoomanLogo from "../../vscode/webview/components/HoomanLogo";
+import { Welcome, Starters } from "../../vscode/webview/components/EmptyState";
 import {
   activeTab,
   isActiveSessionLoading,
-  prefillComposer,
   sessionState,
   state,
 } from "../../vscode/webview/store";
@@ -62,52 +55,6 @@ import {
   modifier,
   setInspector,
 } from "./workspace";
-import Find from "./Find";
-
-const starters = [
-  [
-    BookOpen,
-    "Explore project",
-    "Walk me through the structure of this project and explain where to start.",
-  ],
-  [
-    CodeXml,
-    "Review changes",
-    "Review my uncommitted changes for bugs and missing tests. Summarize the findings.",
-  ],
-  [Bug, "Fix a bug", "Help me investigate and fix this issue: "],
-  [ListChecks, "Plan a feature", "Help me plan the implementation of "],
-] as const;
-
-function Welcome() {
-  return (
-    <div class="welcome">
-      <HoomanLogo class="mark" />
-      <h1>What are we working on?</h1>
-    </div>
-  );
-}
-
-function Starters() {
-  return (
-    <div class="starters" role="group" aria-label="Prompt suggestions">
-      <For each={starters}>
-        {([icon, label, prompt]) => (
-          <button
-            title={prompt}
-            onClick={() => {
-              prefillComposer(prompt);
-              focusChat();
-            }}
-          >
-            <Dynamic component={icon} size={15} />
-            {label}
-          </button>
-        )}
-      </For>
-    </div>
-  );
-}
 
 const views = {
   status: "Session details",
@@ -240,7 +187,6 @@ function Inspector() {
 
 function Conversation(props: { commands: HostCommand[] }) {
   let feed!: HTMLDivElement;
-  const [scrolled, setScrolled] = createSignal(false);
 
   const empty = () =>
     !sessionState().items.length &&
@@ -265,7 +211,6 @@ function Conversation(props: { commands: HostCommand[] }) {
   createEffect(() => {
     void state.activeSessionId;
     setSearching(false);
-    setScrolled(false);
   });
   createEffect(() => {
     if (isActiveSessionLoading() || state.sessionsOpen) return;
@@ -280,49 +225,17 @@ function Conversation(props: { commands: HostCommand[] }) {
           ?.focus();
     });
   });
-  function transcript() {
-    return feed.querySelector<HTMLElement>(":scope > .scroll-thin");
-  }
-  function onScroll(e: Event) {
-    const el = transcript();
-    if (el && e.target === el)
-      setScrolled(el.scrollHeight - el.scrollTop - el.clientHeight > 120);
-  }
-  onMount(() => feed.addEventListener("scroll", onScroll, true));
-  onCleanup(() => feed.removeEventListener("scroll", onScroll, true));
   return (
     <div class="conversation" classList={{ home: empty() }}>
       <div class="feed" role="region" aria-label="Conversation" ref={feed}>
         <Show when={!empty()} fallback={<Welcome />}>
-          <Show when={searching()}>
-            <Find
-              root={transcript}
-              close={() => {
-                setSearching(false);
-                focusChat();
-              }}
-            />
-          </Show>
-          <Transcript />
-
-          <Show when={scrolled()}>
-            <button
-              class="latest"
-              title="Jump to latest message"
-              onClick={() => {
-                const el = transcript();
-                el?.scrollTo({
-                  top: el.scrollHeight,
-                  behavior: matchMedia("(prefers-reduced-motion: reduce)")
-                    .matches
-                    ? "instant"
-                    : "smooth",
-                });
-              }}
-            >
-              <ArrowDown size={16} />
-            </button>
-          </Show>
+          <Transcript
+            searching={searching()}
+            closeSearch={() => {
+              setSearching(false);
+              focusChat();
+            }}
+          />
         </Show>
       </div>
       <span class="sr-only" role="status">
@@ -394,6 +307,9 @@ export default function Chat(props: { commands: HostCommand[] }) {
           <Plus size={17} />
         </button>
         <div class="ml-auto flex items-center gap-1">
+          <Show when={!narrow() || !inspector()}>
+            <PromptOutline />
+          </Show>
           <Show when={sessionState().items.length > 0}>
             <button
               class="icon"

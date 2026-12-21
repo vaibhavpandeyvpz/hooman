@@ -19,7 +19,11 @@ export default function Find(props: {
       while (walker.nextNode()) {
         const node = walker.currentNode;
         const text = node.textContent?.toLowerCase() ?? "";
-        if (!text.includes(needle) || !node.parentElement?.checkVisibility())
+        if (
+          !text.includes(needle) ||
+          node.parentElement?.closest(".chat-action, .sr-only") ||
+          !node.parentElement?.checkVisibility()
+        )
           continue;
         for (
           let pos = text.indexOf(needle);
@@ -99,7 +103,10 @@ export default function Find(props: {
           setQuery(e.currentTarget.value);
         }}
         onKeyDown={(e) => {
-          if (e.key === "Enter") move(e.shiftKey ? -1 : 1);
+          if (e.key === "Enter") {
+            e.preventDefault();
+            move(e.shiftKey ? -1 : 1);
+          }
         }}
       />
       <span role="status">
@@ -109,7 +116,7 @@ export default function Find(props: {
             : "No matches")}
       </span>
       <button
-        class="icon"
+        class="chat-action"
         title="Previous match"
         disabled={!matches().length}
         onClick={() => move(-1)}
@@ -117,14 +124,14 @@ export default function Find(props: {
         <ChevronUp size={16} />
       </button>
       <button
-        class="icon"
+        class="chat-action"
         title="Next match"
         disabled={!matches().length}
         onClick={() => move(1)}
       >
         <ChevronDown size={16} />
       </button>
-      <button class="icon" title="Close find" onClick={props.close}>
+      <button class="chat-action" title="Close find" onClick={props.close}>
         <X size={16} />
       </button>
     </div>

@@ -29,6 +29,7 @@ let release;
 const gate = new Promise((resolve) => {
   release = resolve;
 });
+let nextTool;
 const server = createServer(async (req, res) => {
   req.resume();
   if (req.url === "/api/tags")
@@ -36,6 +37,25 @@ const server = createServer(async (req, res) => {
   if (req.url === "/api/chat") {
     await gate;
     res.setHeader("Content-Type", "application/x-ndjson");
+    if (nextTool) {
+      const pending = nextTool;
+      nextTool = undefined;
+      const tool = await pending;
+      const message = {
+        role: "assistant",
+        content: "",
+        tool_calls: [{ function: tool }],
+      };
+      res.write(JSON.stringify({ model, message, done: false }) + "\n");
+      return res.end(
+        JSON.stringify({
+          model,
+          message: { role: "assistant", content: "" },
+          done: true,
+          done_reason: "stop",
+        }) + "\n",
+      );
+    }
     for (const [content, done, thinking] of [
       ["", false, "Test provider summary"],
       ["Smoke ", false],
@@ -78,6 +98,35 @@ try {
       timeout: 60000,
     });
     const page = await app.firstWindow();
+    // Exercise Electron's click handler without displaying system alerts in CI.
+    await app.evaluate(({ Notification }) => {
+      globalThis.alerts = [];
+      Notification.isSupported = () => true;
+      Notification.prototype.show = function () {
+        globalThis.alerts.push(this);
+      };
+    });
+    const clickAlert = async (expected) => {
+      const deadline = Date.now() + 15000;
+      while (
+        Date.now() < deadline &&
+        !(await app.evaluate(() => globalThis.alerts.length))
+      ) {
+        await page.waitForTimeout(100);
+      }
+      assert.deepEqual(
+        await app.evaluate(() => globalThis.alerts.map((n) => n.body)),
+        [expected],
+      );
+      await app.evaluate(() => {
+        globalThis.alerts.shift().emit("click");
+      });
+      assert.ok(
+        await app.evaluate(({ BrowserWindow }) =>
+          BrowserWindow.getAllWindows()[0].isVisible(),
+        ),
+      );
+    };
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     page.setDefaultTimeout(120000);
@@ -139,7 +188,7 @@ try {
         assert.ok(!files.some((file) => file.includes(oldId)));
         await page.locator(".recent").first().waitFor();
         assert.equal(await page.locator(".recent").count(), 1);
-        await click("Explore project");
+        await page.getByRole("button", { name: /^Explore project/ }).click();
         assert.match(await composer.inputValue(), /structure of this project/);
         assert.ok(
           await composer.evaluate((el) => el === document.activeElement),
@@ -188,6 +237,17 @@ try {
         assert.ok(
           await composer.evaluate((el) => el === document.activeElement),
         );
+        await click("Browse commands (/)");
+        await page
+          .getByRole("listbox", { name: "Slash commands" })
+          .waitFor({ timeout: 5000 });
+        await composer.press("ArrowDown");
+        assert.equal(
+          await composer.getAttribute("aria-activedescendant"),
+          "slash-1",
+        );
+        await composer.press("Escape");
+        assert.equal(await composer.inputValue(), "");
         await composer.fill("/init");
         await page.getByTitle("init", { exact: true }).waitFor();
         await composer.fill("/mode ask");
@@ -210,7 +270,16 @@ try {
         await page.getByTitle("Edit", { exact: true }).click();
         assert.equal(await queue.inputValue(), "Check the next step");
         await queue.fill("");
+        await shortcut("n");
+        await tabs.nth(1).waitFor();
+        await composer.waitFor();
+        await app.evaluate(({ BrowserWindow }) =>
+          BrowserWindow.getAllWindows()[0].hide(),
+        );
         release();
+        await clickAlert("Hooman has finished your turn.");
+        await tabs.nth(1).waitFor({ state: "detached", timeout: 5000 });
+        console.log("Background completion restored the originating chat");
       }
       await page
         .locator("main .scroll-thin.flex-1")
@@ -285,6 +354,118 @@ try {
           .filter({ hasText: "Second conversation" })
           .waitFor();
       }
+      if (!firstRun) {
+        // Feed the renderer representative ACP events without running a shell command.
+        await page.keyboard.press("Control+i");
+        const sessionId = await page
+          .locator(".inspector dd")
+          .last()
+          .innerText();
+        await page.keyboard.press("Escape");
+        const snippet = "const labels = projects.map(project => project.name);";
+        await page.evaluate(
+          ({ sessionId, snippet }) => {
+            Object.defineProperty(navigator, "clipboard", {
+              value: {
+                writeText: async (text) => {
+                  window.copied = text;
+                },
+              },
+            });
+            const send = (update) =>
+              window.dispatchEvent(
+                new MessageEvent("message", {
+                  data: { type: "update", sessionId, update },
+                }),
+              );
+            send({
+              sessionUpdate: "user_message_chunk",
+              messageId: "prompt-2",
+              content: { type: "text", text: "How do I list project names?" },
+            });
+            send({
+              sessionUpdate: "tool_call",
+              toolCallId: "shell-1",
+              title: "shell",
+              kind: "execute",
+              status: "completed",
+              rawInput: { command: "npm run typecheck" },
+              content: [
+                {
+                  type: "content",
+                  content: { type: "text", text: "x".repeat(4050) + "Done" },
+                },
+              ],
+            });
+            send({
+              sessionUpdate: "agent_message_chunk",
+              messageId: "answer-2",
+              content: {
+                type: "text",
+                text:
+                  "Use `map` to get the names in project order.\n\n```ts\n" +
+                  snippet +
+                  "\n```",
+              },
+            });
+          },
+          { sessionId, snippet },
+        );
+        const code = page.locator(".code-block pre");
+        await code.waitFor({ timeout: 5000 });
+        assert.equal(await code.innerText(), snippet);
+        assert.equal(
+          await page.locator(".markdown-body p code").last().innerText(),
+          "map",
+        );
+        await click("Wrap lines");
+        assert.equal(
+          await code.evaluate((el) => getComputedStyle(el).whiteSpace),
+          "pre-wrap",
+        );
+        await click("Copy code");
+        await page.waitForFunction((text) => window.copied === text, snippet, {
+          timeout: 5000,
+        });
+        await shot("code");
+        const tool = page.getByTitle("npm run typecheck");
+        await tool.click();
+        await click("Show all");
+        await page
+          .locator(".tool-card pre")
+          .filter({ hasText: "Done" })
+          .waitFor({ timeout: 5000 });
+        await click("Copy output");
+        await page.waitForFunction(
+          () => window.copied.endsWith("Done"),
+          undefined,
+          { timeout: 5000 },
+        );
+        await tool.click();
+        await composer.fill("Existing draft");
+        await page.getByTitle("Add prompt text to composer").last().click();
+        assert.equal(
+          await composer.inputValue(),
+          "Existing draft\n\nHow do I list project names?",
+        );
+        await composer.fill("");
+        await page.setViewportSize({ width: 900, height: 540 });
+        await page.getByTitle("Jump to prompt").click();
+        const filter = page.getByRole("searchbox", { name: "Filter prompts" });
+        await shot("outline");
+        await filter.fill("Describe");
+        await filter.press("Enter");
+        assert.ok(
+          await page
+            .locator(".user-turn")
+            .first()
+            .evaluate((el) => el === document.activeElement),
+        );
+        await page
+          .getByTitle("Jump to latest message")
+          .click({ timeout: 5000 });
+        await page.setViewportSize({ width: 1184, height: 761 });
+      }
       await page.getByRole("button", { name: "Settings", exact: true }).click();
       await page.getByRole("button", { name: "Models", exact: true }).click();
       await page.getByText("Providers", { exact: true }).first().waitFor();
@@ -347,6 +528,62 @@ try {
       await page.keyboard.press("Control+b");
       await page.emulateMedia({ reducedMotion: "reduce" });
       await composer.waitFor();
+      if (!firstRun) {
+        for (const [tool, body, choice] of [
+          [
+            {
+              name: "ask_user",
+              arguments: {
+                question: "Which output?",
+                options: ["Outline", "Report"],
+              },
+            },
+            "Hooman is waiting for your input.",
+            "Outline",
+          ],
+          [
+            {
+              name: "switch_mode",
+              arguments: { mode: "agent", reason: "Test approval" },
+            },
+            "Hooman needs your approval.",
+            "Stay in Ask mode",
+          ],
+        ]) {
+          const pending = Promise.withResolvers();
+          nextTool = pending.promise;
+          await composer.fill("Test " + tool.name);
+          await composer.press("Enter");
+          await page
+            .getByPlaceholder("Queue a follow-up…")
+            .waitFor({ timeout: 5000 });
+          await app.evaluate(({ BrowserWindow }) =>
+            BrowserWindow.getAllWindows()[0].hide(),
+          );
+          pending.resolve(tool);
+          await clickAlert(body);
+          await page
+            .locator("[data-request-id]:focus")
+            .waitFor({ timeout: 5000 });
+          assert.equal(
+            await page.evaluate(() => window.scrollY),
+            0,
+            "Revealing a request leaves the app header in view",
+          );
+          await page
+            .getByRole("button", { name: choice, exact: true })
+            .click({ timeout: 5000 });
+          await composer.waitFor({ timeout: 15000 });
+          assert.equal(
+            await app.evaluate(() => globalThis.alerts.length),
+            0,
+            "Focused completions stay silent",
+          );
+        }
+        console.log(
+          "Background questions and approvals returned to their pending cards",
+        );
+      }
       assert.deepEqual(errors, []);
       assert.equal(await page.locator('[role="alert"]').count(), 0);
       console.log(

@@ -11,6 +11,7 @@ import {
   Mic,
   MicOff,
   ScreenShare,
+  SquareSlash,
   Square,
   ToggleLeft,
   ToggleRight,
@@ -135,8 +136,7 @@ export default function Composer(props: { commands?: readonly HostCommand[] }) {
     textareaRef.style.height = `${Math.min(textareaRef.scrollHeight, 160)}px`;
   }
 
-  // A queued item picked for editing lands here; load it into the composer
-  // for the user to tweak and resubmit (it was already removed from the queue).
+  // Queued edits, starter prompts and reused messages all land here.
   createEffect(() => {
     const draft = sessionState().editDraft;
     if (draft === null) {
@@ -272,6 +272,7 @@ export default function Composer(props: { commands?: readonly HostCommand[] }) {
         return;
       }
       if (event.key === "Escape") {
+        event.preventDefault();
         setComposerText("");
         return;
       }
@@ -283,7 +284,7 @@ export default function Composer(props: { commands?: readonly HostCommand[] }) {
   }
 
   return (
-    <div class="relative shrink-0 border-t border-border bg-background p-2.5 pt-2">
+    <div class="chat-composer relative shrink-0 border-t border-border bg-background p-2.5 pt-2">
       <dialog
         ref={help}
         aria-label="Keyboard shortcuts"
@@ -396,10 +397,15 @@ export default function Composer(props: { commands?: readonly HostCommand[] }) {
           slashIndex(),
           Math.max(0, matchingCommands().length - 1),
         )}
+        onKeyDown={(event) => {
+          if (event.key === "Tab") return;
+          if (event.key === "Escape") textareaRef?.focus();
+          onKeyDown(event);
+        }}
         onSelect={(cmd) => applySlashCommand(cmd.name)}
       />
       <div
-        class={`flex flex-col gap-2 rounded-lg border bg-input px-3 py-2 focus-within:border-focus ${
+        class={`composer-box flex flex-col gap-2 rounded-lg border bg-input px-3 py-2 focus-within:border-focus ${
           dragging() ? "border-focus" : "border-input-border"
         }`}
         onDragOver={(event) => {
@@ -451,7 +457,17 @@ export default function Composer(props: { commands?: readonly HostCommand[] }) {
         <textarea
           ref={textareaRef}
           aria-label={sessionState().busy ? "Queue a follow-up" : "Ask Hooman"}
+          aria-autocomplete="list"
+          aria-controls={
+            matchingCommands().length ? "slash-commands" : undefined
+          }
+          aria-activedescendant={
+            matchingCommands().length
+              ? "slash-" + Math.min(slashIndex(), matchingCommands().length - 1)
+              : undefined
+          }
           rows={1}
+          aria-description="Enter to send, Shift+Enter for a new line. Type / for commands."
           placeholder={
             loading()
               ? "Starting session…"
@@ -596,6 +612,21 @@ export default function Composer(props: { commands?: readonly HostCommand[] }) {
               </For>
             </Show>
           </div>
+          <Show when={!text() || text() === "/"}>
+            <button
+              class="browse-commands btn-icon h-7 w-7 shrink-0"
+              title="Browse commands (/)"
+              aria-expanded={text() === "/"}
+              disabled={loading()}
+              onClick={() => {
+                setSlashIndex(0);
+                setComposerText(text() ? "" : "/");
+                textareaRef?.focus();
+              }}
+            >
+              <SquareSlash size={15} />
+            </button>
+          </Show>
           <button
             type="button"
             class="btn-icon h-7 w-7 shrink-0"

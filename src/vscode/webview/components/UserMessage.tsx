@@ -1,9 +1,21 @@
 import { For, Show } from "solid-js";
-import { Folder, FileText, Image as ImageIcon, Undo2 } from "lucide-solid";
+import {
+  Folder,
+  FileText,
+  MessageSquarePlus,
+  Image as ImageIcon,
+  Undo2,
+} from "lucide-solid";
 import type { AttachmentInfo } from "../../src/shared/protocol";
 import { createFileReferenceLink } from "../lib/file-reference-check";
 import { fileReferences } from "../lib/file-references";
-import { openLink, openAttachment, revertTurn } from "../store";
+import CopyButton from "./CopyButton";
+import {
+  prefillComposer,
+  openLink,
+  openAttachment,
+  revertTurn,
+} from "../store";
 
 function UserFileReference(props: { path: string }) {
   const linked = createFileReferenceLink(() => props.path);
@@ -34,7 +46,7 @@ export default function UserMessage(props: {
   canRevert?: boolean;
 }) {
   return (
-    <div class="flex w-full flex-col items-end">
+    <div class="user-turn flex w-full flex-col items-end" tabindex="-1">
       <div class="max-w-[92%] rounded-md border border-border bg-input px-3.5 py-2 text-[13px] leading-relaxed">
         <Show when={props.text}>
           <div class="whitespace-pre-wrap break-words">
@@ -87,19 +99,29 @@ export default function UserMessage(props: {
           </div>
         </Show>
       </div>
-      {props.messageId && props.canRevert ? (
-        <div class="mt-1 flex items-center justify-end gap-0.5">
+      <div class="mt-1 flex items-center justify-end gap-0.5">
+        <Show when={props.text}>
+          <CopyButton label="Copy prompt" text={props.text} />
+          <button
+            class="chat-action"
+            title="Add prompt text to composer"
+            onClick={() => prefillComposer(props.text)}
+          >
+            <MessageSquarePlus size={14} />
+          </button>
+        </Show>
+        <Show when={props.messageId && props.canRevert}>
           <button
             type="button"
-            class="rounded p-1 text-muted hover:bg-panel hover:text-foreground"
+            class="chat-action"
             title="Revert to before this message: undoes file changes made from here on and returns the message to the composer"
             aria-label="Revert to before this message"
             onClick={() => revertTurn(props.messageId!)}
           >
-            <Undo2 size={12} />
+            <Undo2 size={14} />
           </button>
-        </div>
-      ) : null}
+        </Show>
+      </div>
     </div>
   );
 }

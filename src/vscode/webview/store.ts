@@ -67,7 +67,7 @@ export type TranscriptItem =
        */
       messageId?: string;
     }
-  | { kind: "assistant"; id: string; text: string; copied?: boolean }
+  | { kind: "assistant"; id: string; text: string }
   | {
       kind: "thought";
       id: string;
@@ -1272,12 +1272,17 @@ export function setComposerText(text: string): void {
   setState("sessions", sessionId, "composerText", text);
 }
 
+/** Use the same focus and resize path as editing a queued message. */
 export function prefillComposer(text: string): void {
   const sessionId = activeSessionId();
-  if (!sessionId) {
-    return;
-  }
-  setState("sessions", sessionId, "composerText", text);
+  if (!sessionId) return;
+  const current = sessionState().composerText;
+  setState(
+    "sessions",
+    sessionId,
+    "editDraft",
+    current ? current + "\n\n" + text : text,
+  );
 }
 
 export function pickFiles(): void {
@@ -1469,28 +1474,6 @@ function applyRevert(sessionId: string, messageId: string): void {
   if (attachments.length > 0) {
     setState("sessions", sessionId, "attachments", attachments);
   }
-}
-
-export function setAssistantCopied(id: string, copied: boolean): void {
-  const sessionId = activeSessionId();
-  if (!sessionId) {
-    return;
-  }
-  const index = itemIndex(sessionId, id);
-  if (index === -1) {
-    return;
-  }
-  setState(
-    "sessions",
-    sessionId,
-    "items",
-    index,
-    produce((item) => {
-      if (item.kind === "assistant") {
-        item.copied = copied;
-      }
-    }),
-  );
 }
 
 export function latestCompletedAssistantId(

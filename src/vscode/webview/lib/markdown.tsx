@@ -7,7 +7,8 @@ import { openLink } from "../store";
 
 import { createFileReferenceLink } from "./file-reference-check";
 import { remarkFileReferences } from "./file-references";
-import { FileText, Folder } from "lucide-solid";
+import CopyButton from "../components/CopyButton";
+import { FileText, Folder, WrapText } from "lucide-solid";
 
 const remarkPlugins = [remarkGfm, remarkBreaks, remarkFileReferences];
 
@@ -195,24 +196,36 @@ function MermaidBlock(props: { code: string }) {
   );
 }
 
-function MarkdownCode(props: {
-  inline?: boolean;
-  class?: string;
-  node?: HastNode;
-  children?: unknown;
-}) {
-  const language = () => hastLanguage(props.node);
-  const text = () => hastText(props.node).replace(/\n$/, "");
-  const isMermaid = () => !props.inline && language() === "mermaid";
-
-  return isMermaid() ? (
-    <MermaidBlock code={text()} />
-  ) : props.inline ? (
-    <code class={props.class}>{props.children as never}</code>
-  ) : (
-    <pre class={props.class}>
-      <code class={props.class}>{props.children as never}</code>
-    </pre>
+// Handle the pre node so inline code keeps its native rendering.
+function CodeBlock(props: { node?: HastNode }) {
+  const code = () => props.node?.children?.[0];
+  const language = () => hastLanguage(code());
+  const text = () => hastText(code()).replace(/\n$/, "");
+  const [wrapped, setWrapped] = createSignal(false);
+  return (
+    <Show
+      when={language() !== "mermaid"}
+      fallback={<MermaidBlock code={text()} />}
+    >
+      <div class="code-block">
+        <div class="flex items-center gap-1 border-b border-border px-2 py-1 text-xs text-muted">
+          <span class="mr-auto truncate font-mono">{language() || "text"}</span>
+          <button
+            type="button"
+            class="chat-action"
+            title="Wrap lines"
+            aria-pressed={wrapped()}
+            onClick={() => setWrapped(!wrapped())}
+          >
+            <WrapText size={14} />
+          </button>
+          <CopyButton label="Copy code" text={text()} visibleLabel />
+        </div>
+        <pre class="scroll-thin" classList={{ wrapped: wrapped() }}>
+          <code>{text()}</code>
+        </pre>
+      </div>
+    </Show>
   );
 }
 
@@ -227,7 +240,7 @@ export function Markdown(props: { children: string; class?: string }) {
     <SolidMarkdown
       class={`markdown-body ${props.class ?? ""}`}
       remarkPlugins={remarkPlugins}
-      components={{ a: MarkdownLink, code: MarkdownCode }}
+      components={{ a: MarkdownLink, pre: CodeBlock }}
     >
       {props.children}
     </SolidMarkdown>

@@ -23,6 +23,7 @@ import type { VaultAction } from "../../vscode/src/shared/vault";
 import type { VoiceEvent } from "../../core/voice/types";
 import type { FileDiff, PromptContentBlock } from "../shared/session-types";
 import { lineDiffStats } from "../../vscode/src/line-diff-stats";
+import { toolInputText } from "../../vscode/webview/lib/tool-format";
 import { state, closeSessionsPanel } from "../../vscode/webview/store";
 
 const api = window.hooman;
@@ -154,6 +155,21 @@ function activate(chat: Chat) {
   closeSessionsPanel();
   route("/chat");
   sync(chat.sessionId);
+}
+export function revealNotification(
+  projectId: string,
+  sessionId: string,
+  requestId?: string,
+) {
+  const chat = tabs.get(sessionId);
+  if (
+    !chat ||
+    chat.projectId !== projectId ||
+    (requestId && permissions.get(requestId) !== chat)
+  )
+    return false;
+  activate(chat);
+  return true;
 }
 async function open(
   p: Project,
@@ -509,6 +525,7 @@ api.onPermissionRequest(
     sync();
     if (voice?.chat === chat) stopVoice("Mic off for review.");
     const expiresAt = _meta?.["hoomanjs/expires_at"];
+    const question = _meta?.["hoomanjs/ask_user"] === true;
     send({
       type: "permission",
       sessionId,
@@ -516,9 +533,9 @@ api.onPermissionRequest(
       title: toolCall.title ?? "Tool call",
       detail:
         toolCall.content?.find((c) => c.content?.text)?.content?.text ??
-        (toolCall.rawInput ? JSON.stringify(toolCall.rawInput) : undefined),
+        (question ? undefined : toolInputText(toolCall.rawInput)),
       options,
-      question: _meta?.["hoomanjs/ask_user"] === true,
+      question,
       expiresAt: typeof expiresAt === "number" ? expiresAt : undefined,
     });
   },

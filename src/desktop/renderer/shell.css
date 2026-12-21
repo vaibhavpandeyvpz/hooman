@@ -74,8 +74,7 @@ kbd,
 }
 .nav:hover,
 .icon:enabled:hover,
-.recent:hover,
-.starters button:hover {
+.recent:hover {
   background: var(--hover);
   color: var(--color-foreground);
 }
@@ -149,7 +148,6 @@ kbd[data-hint]::after {
   min-height: 38px;
 }
 .folder-menu,
-.latest,
 dialog {
   background: var(--color-panel);
   box-shadow: var(--shadow);
@@ -189,7 +187,7 @@ dialog {
   gap: 9px;
   margin-bottom: 2px;
 }
-.recent button:first-of-type {
+.recent > button:first-of-type {
   height: 35px;
 }
 .recent.selected,
@@ -357,15 +355,6 @@ dialog {
   );
   border-color: transparent;
 }
-.feed :is(.group, .items-end) > .justify-end button {
-  min-width: 26px;
-  min-height: 26px;
-  display: grid;
-  place-items: center;
-}
-.feed .group > .justify-end {
-  justify-content: flex-start;
-}
 .turn-status {
   padding-inline: var(--gutter);
   max-height: 32vh;
@@ -375,11 +364,11 @@ dialog {
 .compose {
   margin: 6px var(--gutter) 21px;
 }
-.compose > div {
+.compose .chat-composer {
   border: 0;
   padding: 0;
 }
-.compose > div > .bg-input {
+.compose .composer-box {
   padding: 14px;
   gap: 12px;
   box-shadow: var(--shadow);
@@ -388,7 +377,7 @@ dialog {
     box-shadow 0.15s,
     border-color 0.15s;
 }
-.compose > div > .bg-input:focus-within {
+.compose .composer-box:focus-within {
   border-color: color-mix(
     in srgb,
     var(--color-primary) 72%,
@@ -418,12 +407,13 @@ dialog {
   width: 17px;
   height: 17px;
 }
-.compose .items-end button[aria-expanded],
+.compose .items-end button[aria-expanded]:not(.btn-icon),
 .compose .items-end button.border {
   padding-inline: 7px;
-  border-color: transparent;
+  background: color-mix(in srgb, var(--color-foreground) 4%, transparent);
+  border-color: color-mix(in srgb, var(--color-border) 60%, transparent);
 }
-.compose .items-end button[aria-expanded]:hover,
+.compose .items-end button[aria-expanded]:not(.btn-icon):hover,
 .compose .items-end button.border:hover {
   background: var(--hover);
 }
@@ -439,22 +429,6 @@ dialog {
   overflow: hidden;
   justify-content: flex-end;
 }
-.welcome {
-  text-align: center;
-  margin: 0 12px 21px;
-}
-.welcome h1 {
-  font-size: clamp(23px, 3.6cqw, 32px);
-  letter-spacing: -0.9px;
-  font-weight: 600;
-  line-height: 1.25;
-}
-.mark {
-  margin: 0 auto 20px;
-  width: 62px;
-  height: 62px;
-  color: var(--color-primary);
-}
 .home .compose {
   margin-bottom: 17px;
 }
@@ -464,42 +438,18 @@ dialog {
 .suggestions {
   display: grid;
   place-items: center;
-  min-height: 36px;
-  margin: 0 12px 8vh;
+  min-height: 138px;
+  margin: 0 var(--gutter) 5vh;
 }
-.starters {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.starters button {
-  display: flex;
-  gap: 7px;
-  align-items: center;
-  padding: 8px 11px;
-  color: var(--color-muted);
-  border-radius: 7px;
-  font-size: 13px;
-}
-.starters svg {
-  color: var(--color-accent);
-}
-@container (max-width:600px) {
+@container (max-width:650px) {
   .conversation > * {
     --gutter: 16px;
   }
-  .starters {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 2px;
-  }
   .suggestions {
-    min-height: 74px;
+    min-height: 124px;
     margin-bottom: 10px;
   }
-  .compose > div > .bg-input {
+  .compose .composer-box {
     padding: 10px;
   }
   .compose .items-end button.border {
@@ -521,12 +471,9 @@ dialog {
   .welcome {
     margin-bottom: 10px;
   }
-  .mark {
-    margin-bottom: 10px;
-    width: 46px;
-    height: 46px;
-  }
   .suggestions {
+    min-height: 0;
+    height: 122px;
     margin-bottom: 5px;
   }
   .home textarea,
@@ -563,7 +510,6 @@ dialog {
   margin-block: 42px;
 }
 
-.find-bar,
 .search-input,
 .search-footer {
   display: flex;
@@ -573,34 +519,14 @@ dialog {
   border-bottom: 1px solid var(--color-border);
   color: var(--color-muted);
 }
-.find-bar input,
 .search-input input {
   flex: 1;
   min-width: 0;
   outline: none;
   color: var(--color-foreground);
 }
-.find-bar:focus-within,
 .search-input:focus-within {
   border-color: var(--color-focus);
-}
-::highlight(matches) {
-  background: var(--color-warning);
-  color: black;
-}
-::highlight(current) {
-  background: var(--color-button);
-  color: white;
-}
-.latest {
-  position: absolute;
-  align-self: center;
-  bottom: 12px;
-  border-radius: 50%;
-  padding: 8px;
-}
-.latest:hover {
-  color: var(--color-accent);
 }
 .chat-workspace > .absolute {
   padding: 16px max(20px, calc((100% - 820px) / 2));
@@ -803,4 +729,37 @@ dialog.palette {
 
 body.switching-theme * {
   transition: none !important;
+}
+
+.chat-actions {
+  display: grid;
+  place-items: center;
+  min-width: 30px;
+}
+.chat-actions > * {
+  grid-area: 1 / 1;
+}
+.chat-actions time {
+  font-size: 11px;
+  color: var(--color-muted);
+  padding-right: 6px;
+  white-space: nowrap;
+}
+.chat-actions button {
+  opacity: 0;
+}
+.recent:is(:hover, :focus-within) .chat-actions button {
+  opacity: 1;
+}
+.recent:is(:hover, :focus-within) time {
+  visibility: hidden;
+}
+
+.recent.selected time {
+  color: color-mix(in srgb, var(--color-muted) 75%, var(--color-foreground));
+}
+
+.suggestions > span {
+  align-self: start;
+  padding-top: 4px;
 }

@@ -1,3 +1,4 @@
+import type { PromptResponse } from "@agentclientprotocol/sdk";
 import type {
   PromptContentBlock,
   SessionConfigOption,
@@ -7,7 +8,7 @@ import type { AcpProcessSupervisor } from "./process-supervisor.js";
 
 type QueueEntry = {
   prompt: PromptContentBlock[];
-  resolve: () => void;
+  resolve: (result?: PromptResponse) => void;
   reject: (error: Error) => void;
 };
 
@@ -82,10 +83,13 @@ export class SessionCoordinator {
   }
 
   /** Serializes prompts per session; concurrent calls for the same session queue in order. */
-  prompt(sessionId: string, prompt: PromptContentBlock[]): Promise<unknown> {
-    return new Promise((resolve, reject) => {
+  prompt(
+    sessionId: string,
+    prompt: PromptContentBlock[],
+  ): Promise<PromptResponse | undefined> {
+    return new Promise<PromptResponse | undefined>((resolve, reject) => {
       const queue = this.#queues.get(sessionId) ?? [];
-      queue.push({ prompt, resolve: () => resolve(undefined), reject });
+      queue.push({ prompt, resolve, reject });
       this.#queues.set(sessionId, queue);
       void this.#drain(sessionId);
     });
@@ -98,11 +102,14 @@ export class SessionCoordinator {
     if (!next) return;
     this.#busy.add(sessionId);
     try {
-      await this.#supervisor.request("session/prompt", {
-        sessionId,
-        prompt: next.prompt,
-      });
-      next.resolve();
+      const response = await this.#supervisor.request<PromptResponse>(
+        "session/prompt",
+        {
+          sessionId,
+          prompt: next.prompt,
+        },
+      );
+      next.resolve(response);
     } catch (error) {
       next.reject(error instanceof Error ? error : new Error(String(error)));
     } finally {

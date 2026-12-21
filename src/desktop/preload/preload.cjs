@@ -9,6 +9,11 @@ const { contextBridge, ipcRenderer } = require("electron");
  */
 contextBridge.exposeInMainWorld("hooman", {
   action: (request) => ipcRenderer.invoke("hooman:action", request),
+  onShowChat: (callback) => {
+    const listener = (_event, target) => callback(target);
+    ipcRenderer.on("hooman:show-chat", listener);
+    return () => ipcRenderer.removeListener("hooman:show-chat", listener);
+  },
   onExtra: (callback) => {
     ipcRenderer.on("hooman:extra", (_, method, params) =>
       callback(method, params),

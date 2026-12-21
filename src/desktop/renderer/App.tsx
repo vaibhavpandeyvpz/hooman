@@ -5,6 +5,7 @@ import type { HostCommand } from "../../vscode/webview/components/Composer";
 import ChatApp from "../../vscode/webview/App";
 import {
   state,
+  requestStickToBottom,
   openLink,
   openSessionsPanel,
   sessionState,
@@ -13,6 +14,7 @@ import {
 import { flattenSelectOptions } from "../../vscode/webview/lib/config-options";
 import {
   project,
+  revealNotification,
   pending,
   error,
   setError,
@@ -38,6 +40,8 @@ import {
   modifier,
   palette,
   setInspector,
+  setPalette,
+  setSearching,
   shortcuts,
   setShortcuts,
 } from "./workspace";
@@ -304,6 +308,39 @@ function Dialogs() {
   );
 }
 export default function App() {
+  onMount(() => {
+    onCleanup(
+      window.hooman.onShowChat(({ projectId, sessionId, requestId }) => {
+        if (!revealNotification(projectId, sessionId, requestId)) return;
+        setPalette(false);
+        setShortcuts(false);
+        setSearching(false);
+        setInspector(undefined);
+        if (!requestId) requestStickToBottom();
+        requestAnimationFrame(() => {
+          if (state.activeSessionId !== sessionId) return;
+          const card =
+            requestId &&
+            document.querySelector<HTMLElement>(
+              '[data-request-id="' + CSS.escape(requestId) + '"]',
+            );
+          if (card) {
+            card.focus({ preventScroll: true });
+            // Center only the transcript. Scrolling the outer document can hide the tab bar.
+            const feed = card.closest<HTMLElement>(".chat-transcript");
+            if (feed)
+              feed.scrollTop +=
+                card.getBoundingClientRect().top -
+                feed.getBoundingClientRect().top -
+                Math.max(0, (feed.clientHeight - card.offsetHeight) / 2);
+          } else
+            document
+              .querySelector<HTMLTextAreaElement>(".compose textarea")
+              ?.focus();
+        });
+      }),
+    );
+  });
   return (
     <div class="desktop flex h-full min-h-0">
       <Show when={state.route !== "/" && project()}>

@@ -46,6 +46,13 @@ export type SkillSearchResult = {
 
 export type HoomanBridge = {
   action: <T = void>(request: Record<string, unknown>) => Promise<T>;
+  onShowChat: (
+    callback: (target: {
+      projectId: string;
+      sessionId: string;
+      requestId?: string;
+    }) => void,
+  ) => () => void;
   onExtra: (
     callback: (method: string, params: import("./controller").Extra) => void,
   ) => void;

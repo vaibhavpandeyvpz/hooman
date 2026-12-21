@@ -15,6 +15,7 @@ export type PermissionRequester = (
   projectId: string,
   params: {
     sessionId: string;
+    _meta?: Record<string, unknown>;
     options: Array<{ optionId: string; name: string }>;
   },
   signal: AbortSignal,
@@ -57,10 +58,7 @@ export class ProjectRegistry {
       this.#launcher(canonical),
       async (method, params, signal) => {
         if (method === "session/request_permission") {
-          const p = params as {
-            sessionId: string;
-            options: Array<{ optionId: string; name: string }>;
-          };
+          const p = params as Parameters<PermissionRequester>[1];
           const optionId = await this.#requestPermission(id, p, signal);
           return { outcome: { outcome: "selected", optionId } };
         }
@@ -149,8 +147,8 @@ export class ProjectRegistry {
     projectId: string,
     sessionId: string,
     prompt: PromptContentBlock[],
-  ): Promise<void> {
-    await this.#require(projectId).coordinator.prompt(sessionId, prompt);
+  ) {
+    return this.#require(projectId).coordinator.prompt(sessionId, prompt);
   }
 
   async cancel(projectId: string, sessionId: string): Promise<void> {

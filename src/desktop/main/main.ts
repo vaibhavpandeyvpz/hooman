@@ -26,6 +26,7 @@ import {
   Menu,
 } from "electron";
 import type { AcpLaunchSpec } from "../acp-client/index.js";
+import { notifyChat, dismissAlert } from "./notifications.js";
 import { PendingEdits } from "./pending-edits.js";
 import { ProjectRegistry } from "./project-registry.js";
 import { ManagementClient } from "./management-client.js";
@@ -80,6 +81,10 @@ function launchSpec(subcommand: string, cwd: string): AcpLaunchSpec {
   return { command, args: [cli, subcommand], cwd, env };
 }
 
+// Match the application ID registered by the Windows installer.
+if (process.platform === "win32")
+  app.setAppUserModelId("com.vaibhavpandey.hooman.desktop");
+
 let mainWindow: BrowserWindow | null = null;
 const pendingPermissions = new Map<string, (optionId: string) => void>();
 const activePrompts = new Set<string>();
@@ -92,12 +97,14 @@ const registry = new ProjectRegistry(
     return new Promise<string>((resolve, reject) => {
       const requestId = randomUUID();
       const cancel = () => {
+        dismissAlert(requestId);
         pendingPermissions.delete(requestId);
         mainWindow?.webContents.send("hooman:permission-cancel", requestId);
         reject(new Error("Permission request cancelled"));
       };
       signal.addEventListener("abort", cancel, { once: true });
       pendingPermissions.set(requestId, (optionId) => {
+        dismissAlert(requestId);
         signal.removeEventListener("abort", cancel);
         if (params.options.some((option) => option.optionId === optionId))
           resolve(optionId);
@@ -108,6 +115,13 @@ const registry = new ProjectRegistry(
         projectId,
         ...params,
       });
+      notifyChat(
+        mainWindow,
+        projectId,
+        params.sessionId,
+        params._meta?.["hoomanjs/ask_user"] === true ? "input" : "approval",
+        requestId,
+      );
     });
   },
 );
@@ -141,6 +155,7 @@ function subscribeIfNeeded(projectId: string, sessionId: string): void {
   );
   pendingEdits.set(key, edits);
   sessionUnsubscribers.set(key, () => {
+    dismissAlert(key);
     pendingEdits.delete(key);
     unsubscribe();
   });
@@ -308,9 +323,12 @@ app.whenReady().then(() => {
   ipcMain.handle("hooman:prompt", async (_event, rawRequest) => {
     const { projectId, sessionId, prompt } = promptRequest.parse(rawRequest);
     const key = projectId + ":" + sessionId;
+    dismissAlert(key);
     activePrompts.add(key);
     try {
-      await registry.prompt(projectId, sessionId, prompt);
+      const result = await registry.prompt(projectId, sessionId, prompt);
+      if (result?.stopReason === "end_turn" && sessionUnsubscribers.has(key))
+        notifyChat(mainWindow, projectId, sessionId, "complete");
     } finally {
       activePrompts.delete(key);
     }

@@ -1,6 +1,7 @@
 import VaultView from "./components/VaultView";
-import { Match, Show, Switch } from "solid-js";
-import { Sparkles } from "lucide-solid";
+import { createEffect, createSignal, Match, Show, Switch } from "solid-js";
+import { Search, Sparkles } from "lucide-solid";
+import PromptOutline from "./components/PromptOutline";
 import TabStrip from "./components/TabStrip";
 import Transcript from "./components/Transcript";
 import PlanPanel from "./components/PlanPanel";
@@ -17,22 +18,53 @@ import PlanEditorView from "./components/PlanEditorView";
 import SettingsEditorView from "./components/SettingsEditorView";
 import OnboardingView from "./components/OnboardingView";
 import SessionLoadError from "./components/SessionLoadError";
-import { activeTab, state } from "./store";
+import { activeTab, sessionState, state } from "./store";
 
 export default function App(props: { commands?: readonly HostCommand[] }) {
+  const [searching, setSearching] = createSignal(false);
+  let searchButton: HTMLButtonElement | undefined;
+  createEffect(() => {
+    void state.activeSessionId;
+    void state.route;
+    setSearching(false);
+  });
   return (
     <Switch>
       <Match when={state.route === "/"}>
         <OnboardingView />
       </Match>
       <Match when={state.route === "/chat"}>
-        <div class="relative flex h-full min-h-0 flex-col">
-          <TabStrip />
+        <div class="extension-chat relative flex h-full min-h-0 flex-col">
+          <div class="extension-tabs flex items-center">
+            <TabStrip />
+            <Show
+              when={sessionState().items.length > 0 && !activeTab()?.loadError}
+            >
+              <PromptOutline />
+              <button
+                ref={searchButton}
+                title="Find in chat"
+                aria-expanded={searching()}
+                class="chat-action"
+                onClick={() => setSearching(!searching())}
+              >
+                <Search size={15} />
+              </button>
+            </Show>
+          </div>
           <Show
             when={activeTab()?.loadError}
             fallback={
               <>
-                <Transcript />
+                <div class="relative flex flex-col flex-1 min-h-0">
+                  <Transcript
+                    searching={searching()}
+                    closeSearch={() => {
+                      setSearching(false);
+                      searchButton?.focus();
+                    }}
+                  />
+                </div>
                 <div class="scroll-thin max-h-[38vh] shrink-0 overflow-y-auto">
                   <PlanPanel />
                   <EditsPanel />
