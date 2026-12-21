@@ -86,7 +86,7 @@ export default function TabStrip() {
                   <Show
                     when={actions.editing() === tab.sessionId}
                     fallback={
-                      <span class="min-w-0 flex-1 truncate text-left leading-none">
+                      <span class="min-w-0 flex-1 truncate text-left leading-normal">
                         {tab.title}
                       </span>
                     }

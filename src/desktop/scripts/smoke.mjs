@@ -400,10 +400,25 @@ try {
         await page.getByLabel("Search sessions").fill("(fork)");
         await page.getByTitle("Session actions", { exact: true }).click();
         await page.getByRole("menuitem", { name: "Rename" }).click();
-        await page.getByLabel("Session title").fill("Second conversation");
+        await page.getByLabel("Session title").fill("A friendly greeting");
         await page.getByLabel("Session title").press("Enter");
-        await page.locator("aside").getByText("Second conversation").waitFor();
+        await page.locator("aside").getByText("A friendly greeting").waitFor();
         await page.getByTitle("Close (Esc)").click();
+        // Truncation must leave room for descenders in both tab states.
+        const titles = page.locator(
+          ".chat-header button[aria-pressed] > .truncate",
+        );
+        assert.equal(await titles.count(), 2);
+        await titles.evaluateAll((labels) => {
+          for (const label of labels) {
+            const range = document.createRange();
+            range.selectNodeContents(label);
+            const text = range.getBoundingClientRect();
+            const box = label.getBoundingClientRect();
+            if (text.top < box.top - 1 || text.bottom > box.bottom + 1)
+              throw Error("Tab clips its title: " + label.textContent);
+          }
+        });
         await shot("fork");
         await page.keyboard.press("Control+Tab");
         await page
@@ -413,7 +428,7 @@ try {
         await page.keyboard.press("Control+2");
         await page
           .locator('.chat-header [aria-pressed="true"]')
-          .filter({ hasText: "Second conversation" })
+          .filter({ hasText: "A friendly greeting" })
           .waitFor();
       }
       if (!firstRun) {
@@ -674,7 +689,7 @@ try {
       const quick = page.getByRole("combobox", {
         name: "Search chats, projects and commands",
       });
-      await quick.fill("Second conversation");
+      await quick.fill("A friendly greeting");
       await quick.press("Enter");
       await quick.waitFor({ state: "hidden" });
       await folder.click();
