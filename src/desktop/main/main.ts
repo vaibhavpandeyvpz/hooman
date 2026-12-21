@@ -26,6 +26,7 @@ import {
   Menu,
 } from "electron";
 import type { AcpLaunchSpec } from "../acp-client/index.js";
+import { closePreview, showPreview } from "./design-preview.js";
 import { notifyChat, dismissAlert } from "./notifications.js";
 import { PendingEdits } from "./pending-edits.js";
 import { ProjectRegistry } from "./project-registry.js";
@@ -91,6 +92,44 @@ const activePrompts = new Set<string>();
 const pendingEdits = new Map<string, PendingEdits>();
 const sessionUnsubscribers = new Map<string, () => void>();
 
+// Secrets travel only over the request-specific reply channel, never as chat
+// updates, generic actions, or permission option IDs.
+const pendingSecrets = new Map<
+  string,
+  { key: string; finish: (answer?: string) => void }
+>();
+function requestSecret(
+  projectId: string,
+  sessionId: string,
+  question: string,
+  signal: AbortSignal,
+): Promise<{ answer?: string }> {
+  const key = projectId + ":" + sessionId;
+  const window = mainWindow;
+  if (!window || signal.aborted || !sessionUnsubscribers.has(key))
+    return Promise.resolve({});
+  return new Promise((resolve) => {
+    const requestId = randomUUID();
+    const finish = (answer?: string) => {
+      if (!pendingSecrets.delete(requestId)) return;
+      signal.removeEventListener("abort", cancel);
+      dismissAlert(requestId);
+      resolve(answer && !signal.aborted ? { answer } : {});
+      if (!window.isDestroyed())
+        window.webContents.send("hooman:permission-cancel", requestId);
+    };
+    const cancel = () => finish();
+    pendingSecrets.set(requestId, { key, finish });
+    signal.addEventListener("abort", cancel, { once: true });
+    window.webContents.send("hooman:secret-request", {
+      projectId,
+      sessionId,
+      requestId,
+      question,
+    });
+    notifyChat(window, projectId, sessionId, "input", requestId);
+  });
+}
 const registry = new ProjectRegistry(
   (cwd) => launchSpec("acp", cwd),
   (projectId, params, signal) => {
@@ -124,6 +163,12 @@ const registry = new ProjectRegistry(
       );
     });
   },
+  requestSecret,
+  async (projectId, sessionId, url) => {
+    const key = projectId + ":" + sessionId;
+    if (mainWindow && sessionUnsubscribers.has(key))
+      await showPreview(mainWindow, key, url);
+  },
 );
 
 /** One global management process (config/MCP/skills are home-scoped, not per-project). */
@@ -156,6 +201,9 @@ function subscribeIfNeeded(projectId: string, sessionId: string): void {
   pendingEdits.set(key, edits);
   sessionUnsubscribers.set(key, () => {
     dismissAlert(key);
+    for (const pending of pendingSecrets.values())
+      if (pending.key === key) pending.finish();
+    closePreview(key);
     pendingEdits.delete(key);
     unsubscribe();
   });
@@ -345,11 +393,17 @@ app.whenReady().then(() => {
     return registry.stopShellJob(projectId, sessionId, jobId);
   });
 
-  ipcMain.handle("hooman:pick-files", async () => {
+  ipcMain.handle("hooman:pick-files", async (_event, folders: unknown) => {
     if (!mainWindow) return [];
     const result = await dialog.showOpenDialog(mainWindow, {
-      properties: ["openFile", "openDirectory", "multiSelections"],
-      title: "Attach files to the prompt",
+      properties: [
+        folders === true ? "openDirectory" : "openFile",
+        "multiSelections",
+      ],
+      title:
+        folders === true
+          ? "Attach folders to the prompt"
+          : "Attach files to the prompt",
     });
     if (result.canceled) return [];
     return Promise.all(result.filePaths.map(attachment));
@@ -374,6 +428,20 @@ app.whenReady().then(() => {
     return registry.setConfigOption(projectId, sessionId, configId, value);
   });
 
+  ipcMain.on(
+    "hooman:secret-respond",
+    (event, requestId: unknown, answer: unknown) => {
+      if (
+        event.sender !== mainWindow?.webContents ||
+        event.senderFrame !== event.sender.mainFrame ||
+        typeof requestId !== "string"
+      )
+        return;
+      pendingSecrets
+        .get(requestId)
+        ?.finish(typeof answer === "string" ? answer : undefined);
+    },
+  );
   ipcMain.on(
     "hooman:permission-respond",
     (_event, requestId: string, optionId: string) => {

@@ -41,6 +41,17 @@ export class ProjectRegistry {
   constructor(
     launcher: (cwd: string) => AcpLaunchSpec,
     requestPermission: PermissionRequester,
+    private readonly requestSecret: (
+      projectId: string,
+      sessionId: string,
+      question: string,
+      signal: AbortSignal,
+    ) => Promise<{ answer?: string }>,
+    private readonly openPreview: (
+      projectId: string,
+      sessionId: string,
+      url: string,
+    ) => Promise<void>,
   ) {
     this.#launcher = launcher;
     this.#requestPermission = requestPermission;
@@ -61,6 +72,32 @@ export class ProjectRegistry {
           const p = params as Parameters<PermissionRequester>[1];
           const optionId = await this.#requestPermission(id, p, signal);
           return { outcome: { outcome: "selected", optionId } };
+        }
+        if (
+          params &&
+          typeof params === "object" &&
+          "sessionId" in params &&
+          typeof params.sessionId === "string"
+        ) {
+          if (
+            method === "_hoomanjs/ask_secret_v2" &&
+            "question" in params &&
+            typeof params.question === "string"
+          )
+            return this.requestSecret(
+              id,
+              params.sessionId,
+              params.question,
+              signal,
+            );
+          if (
+            method === "_hoomanjs/browser/open" &&
+            "url" in params &&
+            typeof params.url === "string"
+          ) {
+            await this.openPreview(id, params.sessionId, params.url);
+            return {};
+          }
         }
         throw new Error(`Unhandled agent request: ${method}`);
       },

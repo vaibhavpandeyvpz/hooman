@@ -1,6 +1,6 @@
 "use strict";
 
-const { contextBridge, ipcRenderer } = require("electron");
+const { contextBridge, ipcRenderer, webUtils } = require("electron");
 
 /**
  * Narrow, typed bridge. The renderer never receives `ipcRenderer`, `require`,
@@ -52,7 +52,9 @@ contextBridge.exposeInMainWorld("hooman", {
       sessionId,
       jobId,
     }),
-  pickFiles: () => ipcRenderer.invoke("hooman:pick-files"),
+  pickFiles: (folders = false) =>
+    ipcRenderer.invoke("hooman:pick-files", folders),
+  pathForFile: (file) => webUtils.getPathForFile(file),
   resolveEdit: (projectId, sessionId, path, action) =>
     ipcRenderer.invoke("hooman:resolve-edit", {
       projectId,
@@ -67,6 +69,13 @@ contextBridge.exposeInMainWorld("hooman", {
       configId,
       value,
     }),
+  onSecretRequest: (callback) => {
+    const listener = (_, request) => callback(request);
+    ipcRenderer.on("hooman:secret-request", listener);
+    return () => ipcRenderer.removeListener("hooman:secret-request", listener);
+  },
+  respondToSecret: (requestId, answer) =>
+    ipcRenderer.send("hooman:secret-respond", requestId, answer),
   respondToPermission: (requestId, optionId) =>
     ipcRenderer.send("hooman:permission-respond", requestId, optionId),
   onNotification: (callback) => {

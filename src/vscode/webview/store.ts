@@ -32,18 +32,15 @@ import type {
 import { initialRoute, onHostMessage, post } from "./lib/vscode-api";
 import { estimateTokens } from "./lib/format";
 
-/**
- * Bumped to ask the transcript to smooth-scroll to the bottom (prompt submit,
- * session load/resume, tab switch). Streaming stickiness is separate and only
- * follows when the user is already near the bottom.
- */
+// Explicit jumps are separate from following a live reply while the reader is at the bottom.
 const [stickToBottomRequest, setStickToBottomRequest] = createSignal(0);
 
 export function stickToBottomRequestId(): number {
   return stickToBottomRequest();
 }
 
-export function requestStickToBottom(): void {
+export function requestStickToBottom(sessionId?: string): void {
+  if (sessionId !== undefined && sessionId !== state.activeSessionId) return;
   setStickToBottomRequest((n) => n + 1);
 }
 
@@ -688,6 +685,8 @@ function handleSessionUpdate(
       const part = userChunkToPart(update.content);
       if (part) {
         appendToUserMessage(sessionId, update.messageId ?? undefined, part);
+        if (!state.sessions[sessionId]?.loadingSession)
+          requestStickToBottom(sessionId);
       }
       break;
     }
@@ -994,6 +993,7 @@ onHostMessage((msg) => {
         promptStartedAt: Date.now(),
         activity: { type: "thinking" },
       });
+      requestStickToBottom(msg.sessionId);
       break;
     case "turnStarted":
       setTurnStarted(msg.sessionId, msg.messageId);
@@ -1014,6 +1014,7 @@ onHostMessage((msg) => {
         }),
       );
       upsertRetry(msg.sessionId, null);
+      requestStickToBottom(msg.sessionId);
       break;
     case "download":
       ensureSession(msg.sessionId);
@@ -1024,6 +1025,7 @@ onHostMessage((msg) => {
       break;
     case "permission":
       showPermission(msg.sessionId, msg);
+      requestStickToBottom(msg.sessionId);
       break;
     case "permissionResolved":
       resolvePermission(msg.sessionId, msg.requestId, msg.note);
@@ -1106,6 +1108,7 @@ onHostMessage((msg) => {
         }),
       );
       upsertRetry(msg.sessionId, null);
+      requestStickToBottom(msg.sessionId);
       break;
     default:
       break;

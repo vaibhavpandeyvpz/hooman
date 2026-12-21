@@ -86,7 +86,11 @@ export type HostCommand = {
   run: (args: string) => void;
 };
 
-export default function Composer(props: { commands?: readonly HostCommand[] }) {
+export default function Composer(props: {
+  commands?: readonly HostCommand[];
+  attachFolders?: () => void;
+  droppedFileUri?: (file: File) => string | undefined;
+}) {
   const commands = props.commands ?? [];
   const [slashIndex, setSlashIndex] = createSignal(0);
   const [dragging, setDragging] = createSignal(false);
@@ -195,8 +199,11 @@ export default function Composer(props: { commands?: readonly HostCommand[] }) {
       return;
     }
     for (const file of Array.from(dataTransfer.files)) {
-      void stageFileObject(sessionId, file);
+      const uri = props.droppedFileUri?.(file);
+      if (uri) uris.push(uri);
+      else void stageFileObject(sessionId, file);
     }
+    if (uris.length) resolveDropped(sessionId, uris);
   }
 
   function onPaste(event: ClipboardEvent) {
@@ -625,6 +632,17 @@ export default function Composer(props: { commands?: readonly HostCommand[] }) {
               }}
             >
               <SquareSlash size={15} />
+            </button>
+          </Show>
+          <Show when={props.attachFolders}>
+            <button
+              type="button"
+              class="btn-icon h-7 w-7 shrink-0"
+              title="Attach folders"
+              disabled={loading()}
+              onClick={() => props.attachFolders?.()}
+            >
+              <Folder size={14} />
             </button>
           </Show>
           <button

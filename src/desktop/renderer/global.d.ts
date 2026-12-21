@@ -44,7 +44,16 @@ export type SkillSearchResult = {
   installs: number;
 };
 
+export type SecretRequest = {
+  projectId: string;
+  sessionId: string;
+  requestId: string;
+  question: string;
+};
+
 export type HoomanBridge = {
+  onSecretRequest: (callback: (request: SecretRequest) => void) => () => void;
+  respondToSecret: (requestId: string, answer?: string) => void;
   action: <T = void>(request: Record<string, unknown>) => Promise<T>;
   onShowChat: (
     callback: (target: {
@@ -88,9 +97,10 @@ export type HoomanBridge = {
     sessionId: string,
     jobId: string,
   ) => Promise<{ stopped: boolean }>;
-  pickFiles: () => Promise<
-    import("../../vscode/src/shared/protocol").AttachmentInfo[]
-  >;
+  pathForFile: (file: File) => string;
+  pickFiles: (
+    folders?: boolean,
+  ) => Promise<import("../../vscode/src/shared/protocol").AttachmentInfo[]>;
   resolveEdit: (
     projectId: string,
     sessionId: string,

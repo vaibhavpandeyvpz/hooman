@@ -25,11 +25,16 @@ export default function PromptOutline() {
   function jump(index: number) {
     dialog?.close();
     const target = document.querySelectorAll<HTMLElement>(
-      ".chat-transcript > .user-turn",
+      ".transcript-content > .user-turn",
     )[index];
     target?.focus({ preventScroll: true });
-    target?.scrollIntoView({
-      block: "start",
+    const feed = target?.closest<HTMLElement>(".chat-transcript");
+    if (!feed || !target) return;
+    feed.scrollBy({
+      top:
+        target.getBoundingClientRect().top -
+        feed.getBoundingClientRect().top -
+        12,
       behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
         ? "instant"
         : "smooth",

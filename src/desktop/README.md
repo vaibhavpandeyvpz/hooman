@@ -25,6 +25,10 @@ Once a chat has two prompts, use the numbered list button to filter prompts and 
 
 While the window is unfocused, Hooman sends system notifications for completed turns, questions and approvals. Click a notification to return to its chat and review any pending request. The notification contains no prompt text or tool arguments. Delivery depends on your operating system's notification settings.
 
+Use the paperclip to attach files and the folder icon beside it to attach directories. You can also drop files or folders onto the composer or paste an image. When Hooman requests a secret, a masked field replaces the composer for that chat. Save to vault submits the value to the local credential store. Escape dismisses the request. Switching chats clears the password field and preserves the ordinary draft.
+
+Local design previews open in a separate sandboxed window and refresh when files change. Closing a chat closes its preview.
+
 Use Ctrl+O to open a folder, Ctrl+N for a chat, Ctrl+H for history, Ctrl+W to close a tab, Ctrl+B to toggle the sidebar and Ctrl+, for settings. Ctrl+1 through Ctrl+9 select a tab. On macOS use Command. Ctrl+Tab and Ctrl+Shift+Tab cycle through tabs. Ctrl+/ shows shortcuts. Resize the sidebar by dragging its edge or focusing the divider and pressing an arrow key. Double-click to reset its width. The sidebar remembers its width and appearance preferences locally.
 
 Right-click a tab or history row to rename, pin, archive or delete a session. The fork button in the chat toolbar creates an independent copy of the active conversation. Ctrl+I toggles the activity panel with session details, file changes, tool calls and background jobs. On narrow windows, Escape returns to the conversation. Type `/` to browse commands or `/help` for composer shortcuts. Use `/status`, `/tools` and `/tasks` to open a panel directly. Commands such as `/mode ask` and `/model <name>` apply to the current tab.

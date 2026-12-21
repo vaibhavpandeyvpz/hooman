@@ -24,7 +24,12 @@ import type { VoiceEvent } from "../../core/voice/types";
 import type { FileDiff, PromptContentBlock } from "../shared/session-types";
 import { lineDiffStats } from "../../vscode/src/line-diff-stats";
 import { toolInputText } from "../../vscode/webview/lib/tool-format";
-import { state, closeSessionsPanel } from "../../vscode/webview/store";
+import type { SecretRequest } from "./global";
+import {
+  state,
+  closeSessionsPanel,
+  requestStickToBottom,
+} from "../../vscode/webview/store";
 
 const api = window.hooman;
 type Project = { projectId: string; cwd: string };
@@ -36,6 +41,12 @@ type Chat = TabInfo & {
 };
 const tabs = new Map<string, Chat>();
 const permissions = new Map<string, Chat>();
+// Only metadata is retained. The masked answer stays in the input until it is sent.
+const [secretRequests, setSecretRequests] = createSignal<SecretRequest[]>([]);
+export const activeSecretRequest = () =>
+  secretRequests().find(
+    (request) => request.sessionId === state.activeSessionId,
+  );
 const [projects, setProjects] = createSignal<Project[]>([]);
 const [project, setProject] = createSignal<Project>();
 const [pending, setPending] = createSignal("Starting Hooman…");
@@ -168,6 +179,9 @@ export function revealNotification(
     (requestId && permissions.get(requestId) !== chat)
   )
     return false;
+  const target = secretRequests().find((r) => r.requestId === requestId);
+  if (target)
+    setSecretRequests((rows) => [target, ...rows.filter((r) => r !== target)]);
   activate(chat);
   return true;
 }
@@ -275,6 +289,7 @@ export async function closeProject(folder: Project) {
   await history();
 }
 function forget(id: string) {
+  setSecretRequests((rows) => rows.filter((r) => r.sessionId !== id));
   tabs.delete(id);
   send({ type: "clear", sessionId: id });
   for (const [key, t] of permissions)
@@ -340,24 +355,40 @@ export async function start() {
   }
 }
 
+function fileUri(file: string) {
+  const path = file.replaceAll("\\", "/");
+  return (
+    "file://" +
+    (path.startsWith("/") ? "" : "/") +
+    path
+      .split("/")
+      .map((part, i) =>
+        i === 0 && /^[A-Za-z]:$/.test(part) ? part : encodeURIComponent(part),
+      )
+      .join("/")
+  );
+}
+export function droppedFileUri(file: File) {
+  const path = api.pathForFile(file);
+  return path ? fileUri(path) : undefined;
+}
+export async function attachFolders() {
+  const chat = active();
+  if (!chat) return;
+  const attachments = await api.pickFiles(true);
+  if (tabs.get(chat.sessionId) === chat && attachments.length)
+    send({ type: "attachments", sessionId: chat.sessionId, attachments });
+}
 function blocks(item: QueuedPromptInfo) {
   const result: PromptContentBlock[] = [];
   if (item.text) result.push({ type: "text", text: item.text });
   for (const a of item.attachments ?? []) {
     if (a.path) {
-      const path = a.path.replaceAll("\\", "/");
-      const uri =
-        "file://" +
-        (path.startsWith("/") ? "" : "/") +
-        path
-          .split("/")
-          .map((part, i) =>
-            i === 0 && /^[A-Za-z]:$/.test(part)
-              ? part
-              : encodeURIComponent(part),
-          )
-          .join("/");
-      result.push({ type: "resource_link", name: a.name, uri });
+      result.push({
+        type: "resource_link",
+        name: a.name,
+        uri: fileUri(a.path),
+      });
     } else if (a.data && a.kind === "image")
       result.push({
         type: "image",
@@ -516,14 +547,27 @@ function update(sessionId: string, u: SessionUpdate) {
   send({ type: "update", sessionId, update: u });
 }
 api.onNotification(({ params }) => update(params.sessionId, params.update));
+function trackRequest(chat: Chat, requestId: string) {
+  permissions.set(requestId, chat);
+  chat.pendingPermissions = (chat.pendingPermissions ?? 0) + 1;
+  sync();
+  if (voice?.chat === chat) stopVoice("Mic off for review.");
+}
+api.onSecretRequest((request) => {
+  const chat = tabs.get(request.sessionId);
+  if (!chat || chat.projectId !== request.projectId) {
+    api.respondToSecret(request.requestId);
+    return;
+  }
+  trackRequest(chat, request.requestId);
+  setSecretRequests((rows) => [...rows, request]);
+  requestStickToBottom(request.sessionId);
+});
 api.onPermissionRequest(
   ({ sessionId, requestId, toolCall, options, _meta }) => {
     const chat = tabs.get(sessionId);
     if (!chat) return;
-    permissions.set(requestId, chat);
-    chat.pendingPermissions = (chat.pendingPermissions ?? 0) + 1;
-    sync();
-    if (voice?.chat === chat) stopVoice("Mic off for review.");
+    trackRequest(chat, requestId);
     const expiresAt = _meta?.["hoomanjs/expires_at"];
     const question = _meta?.["hoomanjs/ask_user"] === true;
     send({
@@ -546,6 +590,10 @@ function resolvePermission(requestId: string) {
   permissions.delete(requestId);
   chat.pendingPermissions = (chat.pendingPermissions ?? 1) - 1;
   sync();
+  if (secretRequests().some((r) => r.requestId === requestId)) {
+    setSecretRequests((rows) => rows.filter((r) => r.requestId !== requestId));
+    return;
+  }
   send({ type: "permissionResolved", sessionId: chat.sessionId, requestId });
 }
 api.onPermissionCancel(resolvePermission);

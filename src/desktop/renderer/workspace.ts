@@ -86,7 +86,11 @@ export function focusChat() {
   if (narrow()) setInspector(undefined);
   run(navigate("/chat"));
   queueMicrotask(() =>
-    document.querySelector<HTMLTextAreaElement>(".compose textarea")?.focus(),
+    document
+      .querySelector<HTMLElement>(
+        '.compose textarea, .compose input[type="password"]',
+      )
+      ?.focus(),
   );
 }
 export function showInspector(kind: NonNullable<ReturnType<typeof inspector>>) {

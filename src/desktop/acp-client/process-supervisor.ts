@@ -118,7 +118,7 @@ export class AcpProcessSupervisor extends EventEmitter {
         // core agent delegate file reads/writes and shell execution to a
         // client backend that can't answer — it should keep using its own
         // built-in filesystem and shell tools instead.
-        clientCapabilities: {},
+        clientCapabilities: { _meta: { "hoomanjs/ask_secret_v2": true } },
         clientInfo: { name: "hooman-desktop", version: "0.1.0" },
       }),
       exited,

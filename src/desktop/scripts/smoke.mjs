@@ -237,6 +237,57 @@ try {
         assert.ok(
           await composer.evaluate((el) => el === document.activeElement),
         );
+        // Stub only the operating system picker, using real paths inside the
+        // temporary project. Desktop keeps native drops path-backed.
+        const sample = path.join(cwd, "sample #1.txt");
+        await writeFile(sample, "attachment");
+        await app.evaluate(
+          ({ dialog }, { cwd, sample }) => {
+            const original = dialog.showOpenDialog;
+            let count = 0;
+            dialog.showOpenDialog = async (_window, options) => {
+              if (++count === 2) dialog.showOpenDialog = original;
+              return {
+                canceled: false,
+                filePaths: [
+                  options.properties.includes("openDirectory") ? cwd : sample,
+                ],
+              };
+            };
+          },
+          { cwd, sample },
+        );
+        for (const [label, file] of [
+          ["Attach files", sample],
+          ["Attach folders", cwd],
+        ]) {
+          await click(label);
+          await page
+            .getByTitle("Open " + file, { exact: true })
+            .waitFor({ timeout: 5000 });
+          await click("Remove attachment");
+        }
+        await page.evaluate(() => {
+          const field = document.createElement("input");
+          field.type = "file";
+          document.body.append(field);
+        });
+        await page.locator("body > input[type=file]").setInputFiles(sample);
+        await page.evaluate(() => {
+          const field = document.querySelector("body > input[type=file]");
+          const dataTransfer = new DataTransfer();
+          dataTransfer.items.add(field.files[0]);
+          document
+            .querySelector(".composer-box")
+            .dispatchEvent(
+              new DragEvent("drop", { bubbles: true, dataTransfer }),
+            );
+          field.remove();
+        });
+        await page
+          .getByTitle("Open " + sample, { exact: true })
+          .waitFor({ timeout: 5000 });
+        await click("Remove attachment");
         await click("Browse commands (/)");
         await page
           .getByRole("listbox", { name: "Slash commands" })
@@ -464,6 +515,88 @@ try {
         await page
           .getByTitle("Jump to latest message")
           .click({ timeout: 5000 });
+        await page.waitForFunction(
+          () => {
+            const feed = document.querySelector(".chat-transcript");
+            return feed.scrollHeight - feed.clientHeight - feed.scrollTop < 2;
+          },
+          undefined,
+          { timeout: 5000 },
+        );
+        await page.evaluate(async (sessionId) => {
+          const feed = document.querySelector(".chat-transcript");
+          const settled = () =>
+            new Promise((resolve) =>
+              requestAnimationFrame(() =>
+                requestAnimationFrame(() => requestAnimationFrame(resolve)),
+              ),
+            );
+          const dispatch = async (data) => {
+            window.dispatchEvent(
+              new MessageEvent("message", { data: { sessionId, ...data } }),
+            );
+            await settled();
+          };
+          const checkBottom = (event) => {
+            if (feed.scrollHeight - feed.clientHeight - feed.scrollTop > 2)
+              throw Error(
+                "Did not follow " +
+                  event +
+                  " " +
+                  [
+                    feed.scrollTop,
+                    feed.scrollHeight,
+                    feed.clientHeight,
+                    window.scrollY,
+                  ],
+              );
+          };
+          const scrollUp = async () => {
+            feed.scrollTop = 0;
+            await settled();
+            if (feed.scrollHeight <= feed.clientHeight || feed.scrollTop > 1)
+              throw Error("Cannot scroll through history");
+          };
+          const chunk = {
+            type: "update",
+            update: {
+              sessionUpdate: "agent_message_chunk",
+              messageId: "answer-2",
+              content: {
+                type: "text",
+                text: "\n\n" + "Streaming a longer reply.\n".repeat(24),
+              },
+            },
+          };
+          if (window.scrollY !== 0) throw Error("Jump moved outer page");
+          await dispatch(chunk);
+          checkBottom("streaming content");
+          await scrollUp();
+          await dispatch(chunk);
+          await dispatch({ type: "promptEnd", sessionId: "background" });
+          if (feed.scrollTop > 1)
+            throw Error(
+              "Lost manual scroll position during streaming or a background turn",
+            );
+          await dispatch({ type: "promptStart" });
+          checkBottom("a new prompt");
+          await scrollUp();
+          await dispatch({
+            type: "permission",
+            question: true,
+            requestId: "pending",
+            title: "Choose a file",
+            options: [{ name: "Skip", optionId: "skip", kind: "reject_once" }],
+          });
+          checkBottom("a question");
+          await dispatch({ type: "permissionResolved", requestId: "pending" });
+          await scrollUp();
+          await dispatch({ type: "promptEnd" });
+          checkBottom("turn completion");
+        }, sessionId);
+        console.log(
+          "Transcript follows prompts, questions and turn endings while preserving manual scrollback",
+        );
         await page.setViewportSize({ width: 1184, height: 761 });
       }
       await page.getByRole("button", { name: "Settings", exact: true }).click();
@@ -583,6 +716,93 @@ try {
         console.log(
           "Background questions and approvals returned to their pending cards",
         );
+
+        // Never write to the real OS vault. Capture the masked response at the
+        // IPC boundary and pass a dismissal to the ACP process instead.
+        await app.evaluate(({ ipcMain }) => {
+          const channel = "hooman:secret-respond";
+          const [handler] = ipcMain.listeners(channel);
+          ipcMain.removeListener(channel, handler);
+          globalThis.secretReplies = [];
+          ipcMain.on(channel, (event, id, answer) => {
+            globalThis.secretReplies.push(
+              answer === "synthetic-test-input"
+                ? "submitted"
+                : answer === undefined
+                  ? "cancelled"
+                  : "unexpected",
+            );
+            handler(event, id, undefined);
+          });
+        });
+        for (const submit of [false, true]) {
+          const pending = Promise.withResolvers();
+          nextTool = pending.promise;
+          await composer.fill("Test private input");
+          await composer.press("Enter");
+          await page
+            .getByPlaceholder("Queue a follow-up…")
+            .fill("Pending draft");
+          await app.evaluate(({ BrowserWindow }) =>
+            BrowserWindow.getAllWindows()[0].hide(),
+          );
+          pending.resolve({
+            name: "ask_user",
+            arguments: {
+              secret_name: "smoke-sample",
+              question: "Enter the test value",
+            },
+          });
+          await clickAlert("Hooman is waiting for your input.");
+          const field = page.locator("input[type=password][data-request-id]");
+          await field.waitFor({ timeout: 5000 });
+          assert.equal(await page.locator(".compose textarea").count(), 0);
+          await shot("secret");
+          await field.fill("synthetic-test-input");
+          await field.press(submit ? "Enter" : "Escape");
+          await composer.waitFor({ timeout: 15000 });
+          assert.equal(await composer.inputValue(), "Pending draft");
+          assert.ok(
+            !(await page.locator("body").innerText()).includes(
+              "synthetic-test-input",
+            ),
+          );
+        }
+        assert.deepEqual(await app.evaluate(() => globalThis.secretReplies), [
+          "cancelled",
+          "submitted",
+        ]);
+        console.log(
+          "Masked requests, cancellation and draft preservation passed",
+        );
+
+        const designDir = path.join(cwd, ".hooman", "design", "smoke");
+        await mkdir(designDir, { recursive: true });
+        await writeFile(
+          path.join(designDir, "index.html"),
+          "<h1>Local preview</h1>",
+        );
+        await composer.fill("/mode design");
+        await composer.press("Enter");
+        await page
+          .locator("main button")
+          .filter({ hasText: /^Design$/ })
+          .waitFor({ timeout: 6000 });
+        nextTool = Promise.resolve({
+          name: "preview_design",
+          arguments: { path: ".hooman/design/smoke/index.html" },
+        });
+        const opened = app.waitForEvent("window", { timeout: 15000 });
+        await composer.fill("Preview the sample page");
+        await composer.press("Enter");
+        const preview = await opened;
+        await preview.getByText("Local preview").waitFor({ timeout: 5000 });
+        assert.ok(
+          await preview.evaluate(() => !window.hooman && !window.require),
+        );
+        await preview.close();
+        await composer.waitFor({ timeout: 10000 });
+        console.log("Isolated local design preview passed");
       }
       assert.deepEqual(errors, []);
       assert.equal(await page.locator('[role="alert"]').count(), 0);

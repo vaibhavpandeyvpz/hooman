@@ -639,7 +639,7 @@ summary {
 .prompt-outline:has(input:focus-visible) {
   outline: 1px solid var(--color-focus);
 }
-.chat-transcript > .tool-card + .tool-card {
+.transcript-content > .tool-card + .tool-card {
   margin-top: -3px;
 }
 

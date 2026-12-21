@@ -1,4 +1,6 @@
 import {
+  onCleanup,
+  onMount,
   createSignal,
   createEffect,
   createMemo,
@@ -30,64 +32,44 @@ export default function Transcript(props: {
   searching: boolean;
   closeSearch: () => void;
 }) {
-  let containerRef: HTMLDivElement | undefined;
-
+  let containerRef!: HTMLDivElement;
+  let contentRef!: HTMLDivElement;
   const [scrolled, setScrolled] = createSignal(false);
-  const behavior = () =>
-    matchMedia("(prefers-reduced-motion: reduce)").matches
-      ? "instant"
-      : "smooth";
-  const isNearBottom = () => {
-    if (!containerRef) {
-      return true;
-    }
-    return (
+
+  function measurePosition() {
+    const remaining =
       containerRef.scrollHeight -
-        containerRef.scrollTop -
-        containerRef.clientHeight <
-      60
-    );
-  };
+      containerRef.clientHeight -
+      containerRef.scrollTop;
+    setScrolled(remaining > 32);
+  }
 
-  const scrollToBottom = (behavior: ScrollBehavior) => {
-    if (!containerRef) {
-      return;
-    }
-    // A notification click may target a specific request during a tab switch.
+  function followLatest() {
+    // A notification may have focused an earlier request during a tab switch.
     if (containerRef.querySelector("[data-request-id]:focus")) return;
-    if (!sessionState().items.length) {
-      containerRef.scrollTop = 0;
-      return;
-    }
-    containerRef.scrollTo({ top: containerRef.scrollHeight, behavior });
-  };
+    containerRef.scrollTop = containerRef.scrollHeight;
+    setScrolled(false);
+  }
 
-  // Smooth-scroll on prompt submit, session load/resume, and tab switch —
-  // always, even if the user had scrolled up. Double rAF waits for Solid to
-  // paint (and for history replay height to settle) before measuring.
+  // A large chunk, expanded status panel, or resized composer can move the bottom
+  // by more than a screen. Use the reader's position *before* that layout change.
+  onMount(() => {
+    const observer = new ResizeObserver(() => {
+      if (!scrolled()) followLatest();
+      else measurePosition();
+    });
+    observer.observe(contentRef);
+    observer.observe(containerRef);
+    onCleanup(() => observer.disconnect());
+  });
+
+  // Explicit events return to the latest turn even after manual scrollback.
+  // Coalesce bursts and cancel stale work when switching sessions.
   createEffect(() => {
     stickToBottomRequestId();
     void state.activeSessionId;
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        scrollToBottom(behavior());
-      });
-    });
-  });
-
-  // Stick to the bottom only when the user is already there, so streaming
-  // updates (assistant text, live terminal output) don't fight manual
-  // scrollback.
-  createEffect(() => {
-    const items = sessionState().items;
-    const last = items[items.length - 1];
-    // Read whichever field can grow during streaming so this effect re-runs on it.
-    void (last?.kind === "assistant" || last?.kind === "thought"
-      ? last.text
-      : items.length);
-    if (isNearBottom()) {
-      scrollToBottom("auto");
-    }
+    const frame = requestAnimationFrame(followLatest);
+    onCleanup(() => cancelAnimationFrame(frame));
   });
 
   // Surface fork/copy actions on the final response of every turn. While the
@@ -107,81 +89,86 @@ export default function Transcript(props: {
       </Show>
       <div
         ref={containerRef}
-        onScroll={() => setScrolled(!isNearBottom())}
+        onScroll={measurePosition}
         class="chat-transcript scroll-thin flex flex-1 flex-col gap-2 overflow-y-auto p-2.5"
       >
-        <Show when={sessionState().items.length === 0}>
-          <Show when={isActiveSessionLoading()} fallback={<EmptyState />}>
-            <StartingSessionState />
+        <div
+          ref={contentRef}
+          class="transcript-content flex shrink-0 min-h-full flex-col gap-[inherit]"
+        >
+          <Show when={sessionState().items.length === 0}>
+            <Show when={isActiveSessionLoading()} fallback={<EmptyState />}>
+              <StartingSessionState />
+            </Show>
           </Show>
-        </Show>
-        <For each={sessionState().items}>
-          {(item) => (
-            <Switch>
-              <Match when={item.kind === "user" && item}>
-                {(user) => (
-                  <UserMessage
-                    text={user().text}
-                    attachments={user().attachments}
-                    messageId={user().messageId}
-                    canRevert={canRevert()}
-                  />
-                )}
-              </Match>
-              <Match when={item.kind === "assistant" && item}>
-                {(assistant) => (
-                  <AssistantMessage
-                    text={assistant().text}
-                    showActions={
-                      finalResponseIds().has(assistant().id) &&
-                      streamingAssistantId() !== assistant().id
-                    }
-                  />
-                )}
-              </Match>
-              <Match when={item.kind === "thought" && item}>
-                {(thought) => (
-                  <ThoughtBlock
-                    text={thought().text}
-                    startedAt={thought().startedAt}
-                    finishedAt={thought().finishedAt}
-                  />
-                )}
-              </Match>
-              <Match when={item.kind === "tool" && item}>
-                {(tool) => <ToolCard item={tool()} />}
-              </Match>
-              <Match when={item.kind === "retry" && item}>
-                {(retry) => (
-                  <RetryCard
-                    retryInSeconds={retry().retryInSeconds}
-                    attempt={retry().attempt}
-                    maxAttempts={retry().maxAttempts}
-                    error={retry().error}
-                    errorDetail={retry().errorDetail}
-                  />
-                )}
-              </Match>
-              <Match when={item.kind === "permission" && item}>
-                {(perm) => <PermissionCard item={perm()} />}
-              </Match>
-              <Match when={item.kind === "error" && item}>
-                {(error) => (
-                  <div class="flex items-center gap-1.5 self-stretch rounded-md border border-error/50 px-2.5 py-1.5 text-[12.5px] text-error">
-                    <CircleAlert size={14} />
-                    {error().message}
-                  </div>
-                )}
-              </Match>
-            </Switch>
-          )}
-        </For>
+          <For each={sessionState().items}>
+            {(item) => (
+              <Switch>
+                <Match when={item.kind === "user" && item}>
+                  {(user) => (
+                    <UserMessage
+                      text={user().text}
+                      attachments={user().attachments}
+                      messageId={user().messageId}
+                      canRevert={canRevert()}
+                    />
+                  )}
+                </Match>
+                <Match when={item.kind === "assistant" && item}>
+                  {(assistant) => (
+                    <AssistantMessage
+                      text={assistant().text}
+                      showActions={
+                        finalResponseIds().has(assistant().id) &&
+                        streamingAssistantId() !== assistant().id
+                      }
+                    />
+                  )}
+                </Match>
+                <Match when={item.kind === "thought" && item}>
+                  {(thought) => (
+                    <ThoughtBlock
+                      text={thought().text}
+                      startedAt={thought().startedAt}
+                      finishedAt={thought().finishedAt}
+                    />
+                  )}
+                </Match>
+                <Match when={item.kind === "tool" && item}>
+                  {(tool) => <ToolCard item={tool()} />}
+                </Match>
+                <Match when={item.kind === "retry" && item}>
+                  {(retry) => (
+                    <RetryCard
+                      retryInSeconds={retry().retryInSeconds}
+                      attempt={retry().attempt}
+                      maxAttempts={retry().maxAttempts}
+                      error={retry().error}
+                      errorDetail={retry().errorDetail}
+                    />
+                  )}
+                </Match>
+                <Match when={item.kind === "permission" && item}>
+                  {(perm) => <PermissionCard item={perm()} />}
+                </Match>
+                <Match when={item.kind === "error" && item}>
+                  {(error) => (
+                    <div class="flex items-center gap-1.5 self-stretch rounded-md border border-error/50 px-2.5 py-1.5 text-[12.5px] text-error">
+                      <CircleAlert size={14} />
+                      {error().message}
+                    </div>
+                  )}
+                </Match>
+              </Switch>
+            )}
+          </For>
+        </div>
       </div>
       <Show when={scrolled() && sessionState().items.length > 0}>
         <button
           class="chat-action jump-latest"
           title="Jump to latest message"
-          onClick={() => scrollToBottom(behavior())}
+          onClick={followLatest}
         >
           <ArrowDown size={16} />
         </button>

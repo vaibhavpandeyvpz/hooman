@@ -11,6 +11,7 @@ import {
   FileDiff,
   GitFork,
   ListTree,
+  LockKeyhole,
   PanelRight,
   Plus,
   Search,
@@ -42,7 +43,15 @@ import {
   state,
 } from "../../vscode/webview/store";
 import { flattenSelectOptions } from "../../vscode/webview/lib/config-options";
-import { newChat, project } from "./controller";
+import type { SecretRequest } from "./global";
+import {
+  activeSecretRequest,
+  newChat,
+  project,
+  run,
+  attachFolders,
+  droppedFileUri,
+} from "./controller";
 import {
   canFork,
   fork,
@@ -185,6 +194,74 @@ function Inspector() {
   );
 }
 
+function SecretPrompt(props: { request: SecretRequest }) {
+  let input!: HTMLInputElement;
+  let sent = false;
+  onMount(() => input.focus({ preventScroll: true }));
+  onCleanup(() => {
+    input.value = "";
+  });
+  function finish(answer?: string) {
+    if (sent) return;
+    sent = true;
+    input.value = "";
+    window.hooman.respondToSecret(props.request.requestId, answer);
+  }
+  return (
+    <form
+      class="composer-box flex flex-col rounded-lg border border-border bg-input"
+      aria-label="Secret input"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (input.value) finish(input.value);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          finish();
+        }
+      }}
+    >
+      <div class="flex items-center gap-2 text-sm font-semibold">
+        <LockKeyhole size={15} class="text-accent" />
+        Secret input
+      </div>
+      <label
+        for="requested-secret"
+        class="scroll-thin max-h-[12vh] overflow-auto text-[13px] break-words"
+      >
+        {props.request.question}
+      </label>
+      <input
+        id="requested-secret"
+        type="password"
+        autocomplete="new-password"
+        ref={input}
+        data-request-id={props.request.requestId}
+        class="field-control w-full shrink-0"
+        required
+        aria-describedby="secret-help"
+      />
+      <div class="flex flex-wrap items-center gap-2">
+        <span id="secret-help" class="min-w-40 flex-1 text-xs text-muted">
+          Only the vault reference is shared with the model.
+        </span>
+        <button
+          class="btn btn-secondary"
+          type="button"
+          onClick={() => finish()}
+        >
+          Cancel
+        </button>
+        <button class="btn btn-primary" type="submit">
+          Save to vault
+        </button>
+      </div>
+    </form>
+  );
+}
+
 function Conversation(props: { commands: HostCommand[] }) {
   let feed!: HTMLDivElement;
 
@@ -252,14 +329,28 @@ function Conversation(props: { commands: HostCommand[] }) {
         </Show>
         <QueuePanel />
         <DownloadStrip />
-        <StatusStrip />
+        <Show when={!activeSecretRequest()}>
+          <StatusStrip />
+        </Show>
         <UsageFooter />
         <Show when={inspector() !== "tasks"}>
           <BackgroundJobsBar />
         </Show>
       </div>
       <div class="compose">
-        <Composer commands={props.commands} />
+        <Show
+          when={activeSecretRequest()}
+          keyed
+          fallback={
+            <Composer
+              commands={props.commands}
+              attachFolders={() => run(attachFolders())}
+              droppedFileUri={droppedFileUri}
+            />
+          }
+        >
+          {(request) => <SecretPrompt request={request} />}
+        </Show>
       </div>
       <Show when={empty()}>
         <div class="suggestions">
