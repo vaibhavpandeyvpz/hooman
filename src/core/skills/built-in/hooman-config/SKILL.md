@@ -1,15 +1,17 @@
 ---
 name: hooman-config
-description: Read and update Hooman's own ~/.hooman/config.json and instructions.md. Use when the user asks about Hooman's config, custom instructions, agent name, model providers, LLMs/models, API keys, reasoning options, global reasoning display, web search settings, tool or prompt toggles, compaction, `hooman daemon` session/mcproxy limits, or first-run setup (`hooman setup`). Not for MCP servers (use hooman-mcp), channel integrations (hooman-channels), or installed skills (hooman-skills).
+description: Read and update Hooman's own ~/.hooman/config.json and instructions.md. Use when the user asks about Hooman's config, custom instructions, agent name, model providers, LLMs/models, voice settings, microphone input, speech recognition, transcription models, voice decisions, text to speech (TTS), ElevenLabs, voice selection, speech speed, speech transport, realtime synthesis, streaming playback, audio-cpp, Cohere Nano, Pocket TTS, API keys, session reasoning effort, CLI thought display, web search settings, tool or prompt toggles, compaction, `hooman daemon` session/mcproxy limits, or first-run setup (`hooman setup`). Not for MCP servers (use hooman-mcp), channel integrations (hooman-channels), or installed skills (hooman-skills).
 ---
 
 # Hooman Config
 
 Use this skill when the user asks you to inspect, explain, or change Hooman's own `config.json` or `instructions.md`.
 
+Prefer `${secret:service:name}` in credential fields. Type the reference directly or use **Copy reference** in VS Code. Never use `secret get` to populate config. Verify the destination and preserve existing references. Keep values out of chat, logs, URLs and arguments. Supported fields include provider `apiKey`, `headers` values, `hfToken`, AWS `accessKeyId`, `secretAccessKey` and `sessionToken`, and search `apiKey`.
+
 ## Source Of Truth
 
-- Hooman stores user data under `~/.hooman`.
+- Hooman stores user data under `~/.hooman` unless `HOOMAN_HOME` overrides it.
 - Main config: `~/.hooman/config.json`.
 - User instructions: `~/.hooman/instructions.md`.
 - This skill does not cover `mcp.json`, installed skill directories, or bundled skill files.
@@ -18,16 +20,17 @@ Use this skill when the user asks you to inspect, explain, or change Hooman's ow
 
 Read these files (next to this SKILL.md) only when the task needs the details they cover:
 
-- `providers.md` — full `providers`/`llms` shapes, all supported provider ids, per-provider option and `reasoning` details, and worked examples. Read it before adding or changing any provider or LLM entry.
+- `providers.md` — full `providers`/`llms` shapes, all supported provider ids, provider options and session effort, and worked examples. Read it before adding or changing any provider or LLM entry.
+- Read [voice.md](voice.md) before changing voice input, speech providers, transport selection, local model downloads, voice decisions, text to speech, readback or window and screen sharing.
 - `search.md` — the `search` section shape, supported search providers, and per-provider notes. Read it before enabling or changing web search.
 
 ## Effective Runtime View
 
 When `~/.hooman/config.json` is missing, the CLI (`hooman` / `hooman setup`) and
-the VS Code chat panel run a first-run **setup** wizard: pick inference + search,
-validate credentials, then write `config.json` with that provider's chat LLMs.
+the VS Code chat panel run a first-run **setup** wizard. Choose inference and either **Skip web search** or a search provider.
+Skipping writes `search.enabled: false`. Setup configures audio.cpp with Cohere Transcribe 2.0 Nano for transcription and Pocket TTS with Alba for spoken replies. The CLI and VS Code show download progress when you first use voice.
 Do not invent a dual llama.cpp+MLX file as "what setup wrote" — setup writes
-only the chosen provider (and the chosen search block).
+the chosen inference provider, search preference and local voice defaults.
 
 Use `hooman config` to open the interactive configuration UI (same as chat
 `/config`). Pass `hooman config --debug` (or `-d`) to dump the merged runtime
@@ -47,10 +50,16 @@ with credential-like values redacted.
 
 ## Full Config Shape
 
-Example of what **first-run setup** writes when the user picks llama.cpp +
-DuckDuckGo (hosted providers look the same with that provider's credentials and
-prefetched `llms`; MLX is the same shape with `provider: "mlx"` and MLX model
-ids). Preferred model is `default: true`; other listed chat LLMs follow:
+For llama.cpp models, recommend setting `"promptCache": true` in the provider's
+`options` to reuse prompts in memory and save local KV snapshots. Mention that
+snapshots may contain sensitive prompt data. Omitting this field or setting it
+to `false` disables both. For MLX, recommend `"promptCache": {}` for memory reuse.
+Use `maxBytes` inside this object to limit retained state. Disk snapshots
+are off by default. Explain that they contain sensitive, unencrypted
+conversation state before suggesting `"persist": true`.
+
+**First-run setup** with llama.cpp and DuckDuckGo writes the following configuration.
+The preferred model has `default: true`.
 
 ```json
 {
@@ -59,7 +68,7 @@ ids). Preferred model is `default: true`; other listed chat LLMs follow:
     {
       "name": "llama.cpp",
       "provider": "llama-cpp",
-      "options": {}
+      "options": { "promptCache": true }
     }
   ],
   "llms": [
@@ -77,13 +86,38 @@ ids). Preferred model is `default: true`; other listed chat LLMs follow:
       "name": "Qwen3.5 2B (llama.cpp)",
       "provider": "llama.cpp",
       "options": {
-        "model": "unsloth/Qwen3.5-2B-MTP-GGUF:Q4_K_M",
-        "context": 262144
+        "model": "unsloth/Qwen3.5-2B-GGUF:Q4_K_M",
+        "context": 131072
       },
-      "metadata": { "name": "unsloth/Qwen3.5-2B-MTP-GGUF:Q4_K_M" },
+      "metadata": { "name": "unsloth/Qwen3.5-2B-GGUF:Q4_K_M" },
       "default": false
     }
   ],
+  "transcriptions": [
+    {
+      "name": "Cohere Transcribe 2.0 Nano",
+      "provider": "audio-cpp",
+      "options": {
+        "model": "audio-cpp/audio.cpp-gguf/Cohere-Transcribe-2-GGUF/cohere-transcribe-2.0-nano-q8_0.gguf",
+        "chunkSeconds": 5,
+        "language": "en",
+        "device": "best",
+        "threads": 4
+      },
+      "default": true
+    }
+  ],
+  "voice": {
+    "tts": {
+      "provider": "audio-cpp",
+      "model": "audio-cpp/audio.cpp-gguf/PocketTTS-GGUF/english/pocket-tts-english-q8_0.gguf",
+      "voice": "alba",
+      "voiceFile": "embeddings/{voice}.safetensors",
+      "device": "best",
+      "threads": 4,
+      "streaming": true
+    }
+  },
   "search": {
     "enabled": true,
     "provider": "duckduckgo",
@@ -107,7 +141,6 @@ ids). Preferred model is `default: true`; other listed chat LLMs follow:
     "filesystem": { "enabled": true },
     "shell": { "enabled": true },
     "sleep": { "enabled": true },
-    "browser": { "enabled": true },
     "subagents": { "enabled": true }
   },
   "compaction": {
@@ -127,22 +160,23 @@ ids). Preferred model is `default: true`; other listed chat LLMs follow:
 
 If config is loaded or scaffolded without going through setup (e.g. Open
 Settings before the wizard), the in-memory default still includes **both**
-llama.cpp and MLX provider/LLM presets, with `tools.browser.enabled` defaulting
-to `false`. Prefer reading the user's actual file over assuming either shape.
+llama.cpp and MLX provider/LLM presets. Prefer reading the user's actual file over assuming either shape.
 
-Hooman fills all optional sections with defaults on load and persist, so a minimal valid config is just `name`, `providers`, and `llms`.
+A minimal config needs `name`, `providers` and `llms`. Voice and transcription defaults apply at runtime even when the file omits those sections.
 
 ## Top-Level Options
 
 - `name`: non-empty display name for the agent.
 - `providers`: required reusable provider definitions. Each entry has `name`, runtime `provider`, and provider-specific `options`. Supported runtime providers: `anthropic`, `azure`, `bedrock`, `google`, `groq`, `llama-cpp`, `minimax`, `mlx`, `moonshot`, `ollama`, `openai`, `openrouter`, `xai` — details in `providers.md`.
 - `llms`: required non-empty list of named LLM configs. Each entry has `name`, provider reference `provider`, model `options` (`model`, optional `temperature`, optional `topP`, optional `maxTokens`, optional `context` — local llama-cpp/mlx providers only), optional `metadata`, and `default` (mark exactly one entry `true`). Details in `providers.md`.
+- `transcriptions` selects speech recognition separately from chat LLMs. The default is `audio-cpp` with the Cohere Transcribe 2.0 Nano GGUF, language `en`, device `best` and four threads.
+- `voice` controls spoken replies (`readback`, `speechMode`, `tts`), app and title sharing (`foreground`), focused-window images (`screenshot`) and voice decisions (`decision`). Readback, foreground and screenshot default to `true`. `speechMode` defaults to `final`. `tts` defaults to `audio-cpp` with the Pocket TTS GGUF, voice `alba` and `streaming: true`. For OpenAI, LiteLLM and Gemini, `voice.tts.transport` defaults to `auto`. Use `speech` for HTTP or `realtime` for WebSockets. Keep streaming independent of transport. Never infer capabilities from model names. Decision routing and control label sharing (`controls`) are off by default. Keep both voice sections in the global config. Project overlays reject them. Use any compatible file from [audio.cpp models on Hugging Face](https://huggingface.co/audio-cpp/audio.cpp-gguf) or a local path. Preserve user-selected models and voices. See [voice.md](voice.md) for options and examples.
 - `search`: optional web search config; defaults to enabled DuckDuckGo (no API key). Details in `search.md`.
 - `prompts`: optional built-in static prompt toggles; omitted fields default to `true`. Custom user instructions live in `~/.hooman/instructions.md`.
 - `tools`: optional tool toggles and tool-specific settings.
 - `compaction`: optional context compaction settings. `ratio` must be `0..1`; `keep` must be a non-negative integer.
 - `daemon`: optional `hooman daemon` settings — `sessions.max` (default `10`, positive integer bound on concurrently active ACP sessions), `sessions.timeout` (default `300000` ms idle-close delay before an inactive ACP session closes; `0` disables ordinary idle close), and `mcproxy.port` (fixed port for the daemon's local MCP tool proxy; omitted/absent means an ephemeral port).
-- top-level `reasoning`: optional global reasoning display setting. Supported values are `"collapsed"` and `"full"`.
+- top-level `reasoning`: optional CLI thought display setting. Supported values are `"collapsed"` and `"full"`.
 
 ## Prompts
 
@@ -150,7 +184,7 @@ Each prompt toggle (`behaviour`, `communication`, `execution`, `guardrails`) is 
 
 ## Tools
 
-Simple toggles. All are enabled by default except `browser`, which defaults to `false`:
+Simple toggles. All are enabled by default:
 
 ```json
 {
@@ -160,7 +194,6 @@ Simple toggles. All are enabled by default except `browser`, which defaults to `
     "filesystem": { "enabled": true },
     "shell": { "enabled": true },
     "sleep": { "enabled": true },
-    "browser": { "enabled": false },
     "subagents": { "enabled": true }
   }
 }
@@ -183,7 +216,7 @@ MCP servers and installed skills are not controlled by these toggles; do not ins
 - `collapsed`: default; show reasoning in collapsed form when available.
 - `full`: show the full reasoning stream inline when available.
 
-This top-level setting controls **display in the UI**. It is separate from provider-level `options.reasoning`, which controls **whether/how a model thinks**.
+This setting only changes CLI thought display. Never save effort in a provider, model or conversation. Effort starts off. Use `/effort` in chat, `--effort` at launch or the Reasoning Effort selector in VS Code or ACP for the current session. Title generation is independent of chat effort.
 
 ## Compaction
 
@@ -196,8 +229,8 @@ This top-level setting controls **display in the UI**. It is separate from provi
 }
 ```
 
-- `ratio`: target fraction of context after compaction, from `0` to `1`.
-- `keep`: minimum number of recent turns/message groups to preserve verbatim.
+- `ratio`: context-window utilization (`0` to `1`) at which older history is summarized; e.g. `0.75` summarizes once the context is 75% full.
+- `keep`: number of most recent messages always kept verbatim (also used by `/compact`).
 
 ## Daemon
 

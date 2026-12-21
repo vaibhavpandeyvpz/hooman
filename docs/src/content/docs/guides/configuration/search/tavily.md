@@ -3,6 +3,8 @@ title: Tavily
 description: Configure the tavily search provider — options and an example config.
 ---
 
+Examples use [OS secret references](/hooman/guides/credentials/#use-secrets-in-configuration). Create the named entries first or substitute your own references.
+
 Runtime provider id: `tavily`. Uses the [Tavily](https://tavily.com) search SDK, built for LLM-facing search.
 
 ## Options
@@ -22,7 +24,7 @@ Tavily supports the full normalized parameter set: `count` (`max_results`), `fre
   "search": {
     "enabled": true,
     "provider": "tavily",
-    "tavily": { "apiKey": "tvly-..." }
+    "tavily": { "apiKey": "${secret:tavily:api-key}" }
   }
 }
 ```

@@ -1,0 +1,1 @@
+[Voice input. Reply concisely in the user’s language. Report results after verifying them. If speech sounds merged or garbled, ask for clarification before acting. Respect corrections and abandoned tasks. Include all still-relevant answers from this turn in the final spoken reply, even if you already displayed them.]

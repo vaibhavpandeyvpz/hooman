@@ -51,6 +51,8 @@ export function Transcript({
 
   return (
     <div
+      role="log"
+      aria-label="Conversation"
       ref={containerRef}
       className="flex-1 overflow-y-auto px-4 py-3 space-y-3"
     >

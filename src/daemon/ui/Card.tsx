@@ -1,16 +1,12 @@
 import { Box, Text } from "ink";
 import { theme } from "../../core/theme.js";
-import {
-  formatCostUsd,
-  formatTokenCount,
-} from "../../core/utils/usage-format.js";
+
 import type { DaemonSessionCard } from "../dashboard/types.js";
 import {
   disposeReasonLabel,
   formatElapsed,
   originLabel,
   phaseLabel,
-  sessionSuffix,
 } from "./format.js";
 
 function phaseColor(card: DaemonSessionCard): string {
@@ -24,7 +20,7 @@ function phaseColor(card: DaemonSessionCard): string {
     case "approval":
       return theme.secondary;
     default:
-      return theme.success;
+      return card.status === "in_progress" ? theme.success : theme.muted;
   }
 }
 
@@ -43,84 +39,75 @@ export type CardProps = {
   now: number;
   width: number;
   selected: boolean;
+  compact: boolean;
 };
 
-export function Card({ card, now, width, selected }: CardProps) {
+export function Card({ card, now, width, selected, compact }: CardProps) {
   const identity = card.title?.trim() || originLabel(card);
-  const suffix = sessionSuffix(card.acpSessionId);
-  const ageMs =
-    card.status === "disposed" ? (card.disposedAt ?? now) : card.lastActiveAt;
-  const usage = card.usage;
-  const hasTokens = usage.inputTokens + usage.outputTokens > 0;
-  const contextPct =
-    usage.contextSize && usage.contextSize > 0
-      ? Math.round(((usage.contextUsed ?? 0) / usage.contextSize) * 100)
-      : undefined;
-
+  const age = formatElapsed(
+    card.status === "disposed" ? (card.disposedAt ?? now) : card.lastActiveAt,
+    now,
+  );
+  const preview =
+    card.errorMessage ||
+    card.toolLabel ||
+    card.streamPreview ||
+    card.promptPreview;
+  const status = statusBadge(card);
   return (
     <Box
-      flexDirection="column"
       width={width}
-      borderStyle="round"
+      flexDirection="column"
+      marginBottom={compact ? 0 : 1}
+      borderStyle="single"
+      borderLeft
+      borderRight={false}
+      borderTop={false}
+      borderBottom={false}
       borderColor={selected ? theme.primary : theme.muted}
-      paddingX={1}
-      marginBottom={1}
+      paddingLeft={1}
     >
-      <Text bold color={selected ? theme.primary : undefined} wrap="truncate">
-        {identity}
-        {suffix ? (
-          <Text color={theme.muted}>
-            {" \u00b7 "}
-            {suffix}
-          </Text>
-        ) : null}
-      </Text>
-      <Text>
-        <Text color={phaseColor(card)}>{statusBadge(card)}</Text>
-        <Text color={theme.muted}>
-          {" \u00b7 "}
-          {formatElapsed(ageMs, now)}
-        </Text>
-        {card.queueDepth > 1 ? (
+      <Box gap={1}>
+        <Box flexGrow={1} flexBasis={0} minWidth={0}>
           <Text
-            color={theme.warning}
-          >{` \u00b7 q:${card.queueDepth - 1}`}</Text>
-        ) : null}
-      </Text>
-      {card.errorMessage ? (
-        <Text color={theme.error} wrap="truncate-end">
-          {card.errorMessage}
-        </Text>
-      ) : card.toolLabel ? (
-        <Text color={theme.secondary} wrap="truncate-end">
-          tool: {card.toolLabel}
-        </Text>
-      ) : card.streamPreview ? (
-        <Text wrap="truncate-end">{card.streamPreview}</Text>
-      ) : card.promptPreview ? (
-        <Text color={theme.muted} wrap="truncate-end">
-          {card.promptPreview}
-        </Text>
-      ) : null}
-      {(() => {
-        const segments: string[] = [];
-        if (hasTokens) {
-          segments.push(
-            `${formatTokenCount(usage.inputTokens)} in, ${formatTokenCount(usage.outputTokens)} out`,
-          );
-        }
-        if (contextPct !== undefined) {
-          segments.push(`ctx ${contextPct}%`);
-        }
-        if (usage.costUsd !== undefined) {
-          segments.push(formatCostUsd(usage.costUsd));
-        }
-        return segments.length > 0 ? (
-          <Text color={theme.muted} wrap="truncate-end">
-            {segments.join(" \u00b7 ")}
+            wrap="truncate-end"
+            bold
+            color={selected ? theme.primary : undefined}
+          >
+            {selected ? "❯ " : ""}
+            {identity}
           </Text>
-        ) : null;
-      })()}
+        </Box>
+        <Box flexShrink={0}>
+          <Text color={theme.muted}>{age}</Text>
+        </Box>
+      </Box>
+      <Text wrap="truncate-end">
+        <Text color={phaseColor(card)}>{status}</Text>
+        {card.queueDepth > 1 && (
+          <Text color={theme.warning}> · {card.queueDepth - 1} waiting</Text>
+        )}
+        {compact && preview && (
+          <Text color={card.errorMessage ? theme.error : theme.muted}>
+            {" "}
+            · {preview}
+          </Text>
+        )}
+      </Text>
+      {!compact && (
+        <Text
+          wrap="truncate-end"
+          color={
+            card.errorMessage
+              ? theme.error
+              : card.toolLabel
+                ? theme.secondary
+                : theme.muted
+          }
+        >
+          {preview || " "}
+        </Text>
+      )}
     </Box>
   );
 }

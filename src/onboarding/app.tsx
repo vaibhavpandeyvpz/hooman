@@ -1,9 +1,13 @@
+import { LOCAL_VOICE_PRESETS } from "../core/models/local-presets.js";
 import React, { useEffect, useMemo, useState } from "react";
-import { Box, Text, useApp, useInput } from "ink";
-import SelectInput from "ink-select-input";
-import TextInput from "ink-text-input";
+import { Box, Text, useApp, useInput, useWindowSize } from "ink";
+import { MenuScreen } from "../configure/components/MenuScreen.js";
 import { theme } from "../core/theme.js";
-import { SelectMenuItem } from "../configure/components/SelectMenuItem.js";
+import {
+  LoadingRow,
+  PanelHeader,
+  FieldInput,
+} from "../configure/components/Chrome.js";
 import { ASCII_ART } from "../chat/components/ascii-logo.js";
 import {
   completeOnboardingConfig,
@@ -34,6 +38,7 @@ export function OnboardingApp(props: {
   onCancel: () => void;
 }): React.JSX.Element {
   const { exit } = useApp();
+  const { columns, rows } = useWindowSize();
   const [step, setStep] = useState<Step>("pick-provider");
   const [provider, setProvider] = useState<OnboardingProviderId>("llama-cpp");
   const [providerValues, setProviderValues] = useState<Record<string, string>>(
@@ -41,7 +46,7 @@ export function OnboardingApp(props: {
   );
   const [providerFieldIndex, setProviderFieldIndex] = useState(0);
   const [searchProvider, setSearchProvider] =
-    useState<OnboardingSearchProvider>("duckduckgo");
+    useState<OnboardingSearchProvider>("disabled");
   const [searchValues, setSearchValues] = useState<Record<string, string>>({});
   const [searchFieldIndex, setSearchFieldIndex] = useState(0);
   const [status, setStatus] = useState<string | null>(null);
@@ -290,15 +295,23 @@ export function OnboardingApp(props: {
     value: id,
   }));
 
+  const logo = columns >= 60 && rows >= 28;
+  const limit = Math.max(
+    2,
+    rows - (logo ? ASCII_ART.length : 0) - (error || status ? 12 : 9),
+  );
   return (
-    <Box flexDirection="column" paddingX={1} paddingY={1}>
+    <Box flexDirection="column" paddingX={1} paddingY={rows < 20 ? 0 : 1}>
       <Box flexDirection="column" marginBottom={1}>
-        {ASCII_ART.map((line) => (
-          <Text key={line} color={theme.primary}>
-            {line}
-          </Text>
-        ))}
-        <Text bold>Welcome to Hooman</Text>
+        {logo &&
+          ASCII_ART.map((line) => (
+            <Text key={line} color={theme.primary}>
+              {line}
+            </Text>
+          ))}
+        <Text bold color={theme.primary}>
+          Hooman · Setup {step.includes("provider") ? "1/2" : "2/2"}
+        </Text>
         <Text color={theme.muted}>
           {step === "pick-provider" ||
           step === "provider-fields" ||
@@ -316,22 +329,23 @@ export function OnboardingApp(props: {
 
       {status ? (
         <Box marginBottom={1}>
-          <Text color={theme.secondary}>{status}</Text>
+          <LoadingRow message={status} />
         </Box>
       ) : null}
 
       {step === "pick-provider" ? (
         <Box flexDirection="column">
-          <SelectInput
-            items={providerItems}
-            itemComponent={SelectMenuItem}
-            onSelect={(item) => beginProvider(item.value)}
+          <MenuScreen
+            filterable
+            chat
+            title="Inference provider"
+            maxRows={limit}
+            items={providerItems.map((item) => ({
+              label: item.label,
+              value: () => beginProvider(item.value),
+            }))}
+            footerHint="↑↓ Choose · Enter Select · Esc Exit"
           />
-          <Box marginTop={1}>
-            <Text color={theme.muted}>
-              enter: select | esc: exit | ctrl+c: exit
-            </Text>
-          </Box>
         </Box>
       ) : null}
 
@@ -352,23 +366,24 @@ export function OnboardingApp(props: {
           <Text color={theme.muted}>
             Inference: {ONBOARDING_PROVIDER_LABELS[provider]}
           </Text>
-          <Box marginTop={1}>
-            <SelectInput
-              items={searchItems}
-              itemComponent={SelectMenuItem}
-              onSelect={(item) => beginSearch(item.value)}
-            />
-          </Box>
-          <Box marginTop={1}>
-            <Text color={theme.muted}>
-              enter: select | esc: back | ctrl+c: exit
-            </Text>
-          </Box>
-          <Box marginTop={1}>
-            <Text color={theme.muted}>
-              Advanced settings are available later via `hooman config`.
-            </Text>
-          </Box>
+          <Text color={theme.muted}>
+            Local voice ·{" "}
+            {LOCAL_VOICE_PRESETS["audio-cpp"].transcription.displayName} +{" "}
+            {LOCAL_VOICE_PRESETS["audio-cpp"].speech.displayName} (
+            {LOCAL_VOICE_PRESETS["audio-cpp"].speech.voice}) · Downloads on
+            first use
+          </Text>
+          <MenuScreen
+            filterable
+            chat
+            title="Web search (optional)"
+            maxRows={Math.max(2, limit - (columns < 95 ? 4 : 3))}
+            items={searchItems.map((item) => ({
+              label: item.label,
+              value: () => beginSearch(item.value),
+            }))}
+            footerHint="↑↓ Choose · Enter Select · Esc Back"
+          />
         </Box>
       ) : null}
 
@@ -384,9 +399,9 @@ export function OnboardingApp(props: {
         />
       ) : null}
 
-      {step === "validating-provider" || step === "finishing" ? (
-        <Text color={theme.muted}>Please wait…</Text>
-      ) : null}
+      {!status && (step === "validating-provider" || step === "finishing") && (
+        <LoadingRow message="Working…" />
+      )}
     </Box>
   );
 }
@@ -405,30 +420,24 @@ function FieldPrompt(props: {
       <Text color={theme.muted}>
         {props.providerLabel} · step {props.index + 1} of {props.total}
       </Text>
-      <Text bold>
+      <PanelHeader>
         {props.field.label}
+        {props.field.sensitive && (
+          <Text color={theme.muted}>
+            {" (literal or ${secret:service:name})"}
+          </Text>
+        )}
         {props.field.required ? <Text color={theme.error}> *</Text> : null}
-      </Text>
-      <Box
-        marginTop={1}
-        borderStyle="round"
-        borderColor={theme.primary}
-        paddingX={1}
+      </PanelHeader>
+      <FieldInput
+        value={props.value}
+        onChange={props.onChange}
+        onSubmit={props.onSubmit}
+        placeholder={props.field.placeholder}
+        sensitive={props.field.sensitive}
       >
-        <Text color={theme.muted}>{"> "}</Text>
-        <TextInput
-          value={props.value}
-          onChange={props.onChange}
-          onSubmit={props.onSubmit}
-          placeholder={props.field.placeholder ?? ""}
-          mask={props.field.sensitive ? "*" : undefined}
-        />
-      </Box>
-      <Box marginTop={1}>
-        <Text color={theme.muted}>
-          enter: continue | esc: back | ctrl+c: exit
-        </Text>
-      </Box>
+        Enter Continue · Esc Back · Ctrl+C Exit
+      </FieldInput>
     </Box>
   );
 }

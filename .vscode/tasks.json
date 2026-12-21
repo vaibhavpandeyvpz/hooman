@@ -3,6 +3,12 @@
   "tasks": [
     {
       "type": "npm",
+      "script": "build",
+      "label": "build:cli",
+      "problemMatcher": "$tsc"
+    },
+    {
+      "type": "npm",
       "script": "watch:tsc",
       "path": "src/vscode",
       "label": "watch:tsc",
@@ -57,7 +63,7 @@
     },
     {
       "label": "watch",
-      "dependsOn": ["watch:tsc", "watch:esbuild", "watch:vite"],
+      "dependsOn": ["build:cli", "watch:tsc", "watch:esbuild", "watch:vite"],
       "dependsOrder": "parallel",
       "problemMatcher": [],
       "group": { "kind": "build", "isDefault": true }

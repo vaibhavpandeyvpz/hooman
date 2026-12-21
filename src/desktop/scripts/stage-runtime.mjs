@@ -1,28 +1,5 @@
 #!/usr/bin/env node
-/**
- * Phase 0/5.2 runtime staging: produce a self-contained
- * `resources/runtime/` directory containing
- *   - `node`            — a copy of the exact Node binary currently running
- *                          this script (verified against root `engines.node`)
- *   - `app/dist/`        — the root package's compiled output
- *   - `app/node_modules` — the production dependency closure only
- *   - `manifest.json`     — provenance: node version/checksum, platform/arch,
- *                          dependency count, build time
- *
- * The script's own logic (copy the running Node binary, `npm ci` a production
- * dependency closure) is platform-neutral and now also runs in CI on Linux
- * (see `.github/workflows/ci.yml`'s `desktop` job) as a staging/ACP-handshake
- * smoke check. It was manually run and verified end-to-end on macOS arm64 in
- * this session; the Linux CI run was not something I could observe directly
- * from this environment. Neither is a substitute for an actual signed,
- * packaged Windows/Linux installer, which needs that OS's release hardware
- * and signing credentials (plan §7: "Do not cross-build native artifacts
- * from one OS").
- *
- * `node-llama-cpp` and `mlex.js` are intentionally excluded (`--omit=optional`)
- * per the plan's decision to ship heavy local-model runtimes as separate
- * optional downloads rather than bundling them into every installer.
- */
+// Stage the host Node binary and the CLI with its platform-specific native dependencies.
 
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -30,6 +7,7 @@ import {
   cpSync,
   mkdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
   chmodSync,
@@ -71,48 +49,43 @@ mkdirSync(OUT_DIR, { recursive: true });
 const appDir = path.join(OUT_DIR, "app");
 mkdirSync(appDir, { recursive: true });
 
-// 1. Compiled application code + copied runtime assets.
+// Compiled application code + copied runtime assets.
 cpSync(path.join(REPO_ROOT, "dist"), path.join(appDir, "dist"), {
   recursive: true,
 });
 
-// 2. Keep the full dependency graph (dependencies/devDependencies/optionalDependencies)
-//    so `npm ci` resolves against the repo's own lockfile — the same
-//    resolution already proven to work at the repo root — and drop only
-//    workspace/script fields that don't apply to a standalone install.
-const {
-  workspaces,
-  scripts,
-  bin,
-  exports: pkgExports,
-  files,
-  ...stagedPackageJson
-} = rootPackageJson;
-writeFileSync(
-  path.join(appDir, "package.json"),
-  JSON.stringify(stagedPackageJson, null, 2),
-);
-cpSync(
-  path.join(REPO_ROOT, "package-lock.json"),
-  path.join(appDir, "package-lock.json"),
-);
-
-// 3. Install the production dependency closure only (no dev/optional deps —
-//    optional local-model native packages are a separate concern per the plan).
-console.log(
-  "Installing production dependency closure via `npm ci` against the repo lockfile...",
-);
+// Keep transitive optional packages (notably libSQL and keyring native bindings).
+for (const file of ["package.json", "package-lock.json"]) {
+  cpSync(path.join(REPO_ROOT, file), path.join(appDir, file));
+}
+if (!process.env.npm_execpath)
+  throw new Error("Run via npm run desktop:stage-runtime");
 execFileSync(
-  "npm",
-  ["ci", "--omit=dev", "--omit=optional", "--no-audit", "--no-fund"],
+  process.execPath,
+  [
+    process.env.npm_execpath,
+    "ci",
+    "--omit=dev",
+    "--no-audit",
+    "--no-fund",
+    "--allow-remote=all",
+  ],
   {
     cwd: appDir,
     stdio: "inherit",
     env: { ...process.env, PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1" },
   },
 );
+const modules = path.join(appDir, "node_modules");
+if (process.platform !== "darwin" || process.arch !== "arm64") {
+  rmSync(path.join(modules, "mlex.js"), { recursive: true, force: true });
+}
+// The offline llama.cpp source archive is only used for rebuilding from source.
+rmSync(path.join(modules, "node-llama-cpp", "llama", "gitRelease.bundle"), {
+  force: true,
+});
 
-// 4. Copy the exact running Node binary rather than depending on a system install.
+// Copy the exact running Node binary rather than depending on a system install.
 const nodeDest = path.join(
   OUT_DIR,
   process.platform === "win32" ? "node.exe" : "node",
@@ -120,7 +93,33 @@ const nodeDest = path.join(
 cpSync(process.execPath, nodeDest);
 chmodSync(nodeDest, 0o755);
 
-// 5. Provenance manifest.
+// Skills use npx. Ship the npm CLI beside Node so a standalone install
+// does not depend on a globally installed development environment.
+const npmRoot = path.dirname(
+  path.dirname(realpathSync(process.env.npm_execpath)),
+);
+if (!existsSync(path.join(npmRoot, "bin", "npx-cli.js")))
+  throw new Error("Cannot locate npx in the build's npm installation");
+cpSync(npmRoot, path.join(OUT_DIR, "node_modules", "npm"), { recursive: true });
+for (const tool of ["npm", "npx"]) {
+  if (process.platform === "win32") {
+    cpSync(
+      path.join(npmRoot, "bin", tool + ".cmd"),
+      path.join(OUT_DIR, tool + ".cmd"),
+    );
+  } else {
+    const launcher = path.join(OUT_DIR, tool);
+    writeFileSync(
+      launcher,
+      '#!/bin/sh\nexec node "$(dirname "$0")/node_modules/npm/bin/' +
+        tool +
+        '-cli.js" "$@"\n',
+    );
+    chmodSync(launcher, 0o755);
+  }
+}
+
+// Provenance manifest.
 const nodeHash = createHash("sha256")
   .update(readFileSync(process.execPath))
   .digest("hex");
@@ -129,7 +128,6 @@ const manifest = {
   platform: process.platform,
   arch: process.arch,
   nodeVersion,
-  nodeSourcePath: process.execPath,
   nodeSha256: nodeHash,
   rootVersion: rootPackageJson.version,
 };

@@ -84,14 +84,13 @@ It's deployed to GitHub Pages by `.github/workflows/docs.yml` on pushes to `main
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on every push to `main` (and manual dispatch): root + VS Code `npm ci`, typecheck for both packages, `npx prettier . --check`, root `npm run build`, and VS Code `npm run compile`.
+`.github/workflows/ci.yml` runs on every push and pull request to `main` (and manual dispatch): root + VS Code `npm ci`, typecheck for both packages, `npx prettier . --check`, root `npm run build`, and VS Code `npm run compile`.
 
 ## Release workflow
 
-Releases are tag-driven via `.github/workflows/cd.yml` (also supports manual dispatch). Push a matching `v*` Git tag after bumping versions (root and VS Code extension stay in lockstep). Parallel jobs:
+Push a `v*` tag with matching root and VS Code package versions to trigger `.github/workflows/cd.yml`. Manual dispatch is also available.
 
-- **Publish npm** — `npm ci`, `npm run build`, then publish to npm with provenance.
-- **Publish VS Code extension** — typecheck, package, and publish to the Visual Studio Marketplace.
-- **Build CLI bundles** — platform matrix (`darwin-arm64`, `darwin-x64`, `linux-x64`, `linux-arm64`, `win32-x64`), then **Create GitHub release** attaches the tarballs + checksums.
+1. The platform matrix builds and verifies CLI tarballs and VSIX packages for `darwin-arm64`, `darwin-x64`, `linux-x64`, `linux-arm64` and `win32-x64`.
+2. Only after **every platform succeeds**, three jobs run in parallel. They create the GitHub release with CLI tarballs and checksums, publish npm with provenance and publish the VSIX packages to the Visual Studio Marketplace.
 
 Docs are separate: `.github/workflows/docs.yml` deploys from pushes to `main` that touch `docs/**` (and manual dispatch). It does not publish packages.

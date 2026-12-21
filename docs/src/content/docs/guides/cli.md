@@ -1,6 +1,6 @@
 ---
 title: CLI
-description: hooman chat, setup, exec, daemon, config, session modes, and flags — the terminal surface of the full-stack agent.
+description: hooman chat, setup, exec, daemon, config, passwords, secrets, session modes and flags — the terminal surface of the full-stack agent.
 ---
 
 ![Hooman CLI chat session](/hooman/screenshots/ask-mode.png)
@@ -9,7 +9,7 @@ Hooman ships as a single `hooman` binary with five surfaces on the same agent co
 
 ## `hooman setup`
 
-Create `~/.hooman/config.json` with a guided wizard (inference provider + search). Credentials are validated before write: the provider is checked by listing models, and search with a one-result probe (DuckDuckGo needs no key). The wizard writes all available chat LLMs for the chosen provider (preferred model first as `default`).
+Create `~/.hooman/config.json` with a guided wizard with an inference provider and optional search. Choose **Skip web search** to disable it. Hosted search providers with keys are checked with a one-result probe. The wizard writes all available chat LLMs for the chosen provider (preferred model first as `default`).
 
 ```bash
 hooman setup
@@ -44,34 +44,43 @@ hooman chat --effort medium     # off | minimal | low | medium | high
 hooman chat --yolo              # auto-approve tool calls
 ```
 
-The status bar under the composer has three rows:
+The compact status bar shows the active mode, model, context usage and elapsed time. Watch for **YOLO**, **Mic** and **MCP!** indicators. Use `/status` to toggle detailed usage, including token counts, cost, tools, skills and MCP connectivity.
 
-- model / effort / mode / yolo
-- a usage row — `context: N% (used/size)`, the latest request's `tokens` (`in`/`cin`/`out`), and cumulative session `cost: $…` — each segment only appears once it has data (context and cost require resolvable [LLM metadata](/hooman/guides/configuration/models/#llm-metadata))
-- an mcp/tools/skills row, with a live `elapsed` timer while a turn runs
+In longer menus, press `/` to filter, use arrow keys or Page Up and Page Down to navigate, and press Enter to select. Ctrl+U clears the filter. In voice settings, Space toggles a setting and saves immediately. For transcription models, **Save changes** keeps your current default. **Save and use** makes the edited or new model the default.
+
+Approval prompts explain what **Always allow** saves. Check the tool name and scope before granting ongoing access. **Allow once** applies to the current call only.
 
 ### Chat commands
 
 Type `/` inside a chat session to discover slash commands:
 
-| Command     | Purpose                                                                                        |
-| ----------- | ---------------------------------------------------------------------------------------------- |
-| `/model`    | Pick or set the chat model for this session.                                                   |
-| `/effort`   | Pick or set reasoning effort (`off`, `minimal`, `low`, `medium`, `high`); Shift+Tab cycles it. |
-| `/mode`     | Switch session mode (`agent`, `ask`, `plan`, `design`); see [Modes](/hooman/guides/modes/).    |
-| `/yolo`     | Toggle auto-approve of tool calls (`on` / `off`).                                              |
-| `/init`     | Generate or refresh `AGENTS.md` for the current project.                                       |
-| `/compact`  | Compact the conversation history now and persist the result.                                   |
-| `/new`      | Start a fresh chat session.                                                                    |
-| `/sessions` | Browse and resume saved sessions.                                                              |
-| `/tasks`    | List active [background shell jobs](/hooman/guides/tools/#shell) and stop one.                 |
-| `/config`   | Launch the [configuration workflow](#hooman-config).                                           |
+| Command       | Purpose                                                                                                                                                                                                |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `/help`       | Show keyboard shortcuts and available commands.                                                                                                                                                        |
+| `/tools`      | Press Ctrl+O in chat to expand or collapse recent tool previews inline. Use `/tools` to browse completed calls with ← and →. Scroll input and results with ↑, ↓ or Page Up/Down. Esc closes the panel. |
+| `/status`     | Toggle detailed session statistics.                                                                                                                                                                    |
+| `/model`      | Pick or set the chat model for this session.                                                                                                                                                           |
+| `/effort`     | Set session effort (`off`, `minimal`, `low`, `medium`, `high`); Shift+Tab cycles it.                                                                                                                   |
+| `/mode`       | Switch session mode (`agent`, `ask`, `plan`, `design`); see [Modes](/hooman/guides/modes/).                                                                                                            |
+| `/yolo`       | Toggle auto-approve of tool calls (`on` / `off`).                                                                                                                                                      |
+| `/init`       | Generate or refresh `AGENTS.md` for the current project.                                                                                                                                               |
+| `/compact`    | Compact the conversation history now and persist the result.                                                                                                                                           |
+| `/new`        | Start a fresh chat session.                                                                                                                                                                            |
+| `/sessions`   | Browse and resume saved sessions.                                                                                                                                                                      |
+| `/tasks`      | List active [background shell jobs](/hooman/guides/tools/#shell) and stop one.                                                                                                                         |
+| `/voice`      | Toggle [voice chat](/hooman/guides/voice/). Use `/voice on` or `/voice off` to set it explicitly.                                                                                                      |
+| `/voice test` | Transcribe one utterance without sending it to the chat agent.                                                                                                                                         |
+| `/config`     | Launch the [configuration workflow](#hooman-config).                                                                                                                                                   |
+
+User-installed and project [skills](/hooman/guides/skills/#install-and-run-a-skill) can also appear as `/name` commands. Ask for bundled skills in natural language.
 
 While background jobs are running, the composer chrome also shows a compact count (`N background jobs · /tasks to stop`).
 
 ## `hooman exec`
 
-Run a single prompt once, without an interactive session. Accepts the same shared flags as `chat` (`--session`, `--continue`, `--mode`, `--effort`, `--model`, `--yolo`).
+When stderr is a terminal, long-running tools report elapsed time after five seconds and at increasing intervals up to one minute. Progress pauses for approvals and questions. Each completed call reports its name, outcome and duration. Redirect stdout to capture the response.
+
+Run a single prompt once, without an interactive session. Accepts the same shared flags as `chat` (`--session`, `--continue`, `--mode`, `--effort`, `--model`, `--yolo`). Choose the mode with `--mode` before starting the run; `switch_mode` is unavailable in `exec`, even with `--yolo`.
 
 ```bash
 hooman exec "Summarize the current repository"
@@ -80,13 +89,19 @@ hooman exec "Map the architecture" --mode ask --effort low
 hooman exec "Summarize this repo" --yolo
 ```
 
+### Desktop notifications
+
+Local interactive chat and exec runs can show alerts for questions, approvals and completed turns. To suppress them without changing terminal output, use `hooman --quiet chat` or `hooman --quiet exec "Summarize the changes"`. Redirected, CI and SSH runs stay quiet. VS Code uses alerts when its window is unfocused. Respond to questions and approvals inside Hooman.
+
+On macOS 13+, Hooman downloads and caches a pinned, verified copy of Alerter on the first eligible alert. **Show**, **Review approval** and **Answer in Hooman** bring VS Code or a recognized terminal to the front. If Alerter is unavailable, Hooman shows an informational alert. Windows and Linux use `node-notifier` with native fallbacks.
+
 ## `hooman daemon`
 
 Run a long-lived daemon that **always** subscribes to MCP servers advertising the `hooman/channel` capability, and multiplexes every distinct conversation over one supervised ACP agent process (`hooman acp`) instead of one shared agent. Each channel's `hooman/session` (falling back to `--session`, then a stable `server:channel` key) maps to its own ACP session, so unrelated conversations run and get approved concurrently while messages for the same conversation stay strictly ordered. See [MCP Channels](/hooman/guides/mcp/channels/) for the full automation model.
 
 ![Hooman daemon dashboard](/hooman/screenshots/daemon-command.png)
 
-When stdout is an interactive terminal, `hooman daemon` renders a live kanban-style dashboard instead of a scrolling log: **Idle** (sessions holding a slot with no active turn), **In progress** (queued, waiting for a slot, setting up, generating, running a tool, or awaiting approval), and **Disposed** (the 10 most recently closed sessions, with a reason — idle timeout, pool pressure, shutdown, or an ACP child restart). Each card shows the conversation identity, current activity, a truncated prompt/output preview, and live token/context/cost usage. The header tracks channel/MCP/ACP-child health, pool occupancy, and aggregate usage. Use `←`/`→` to switch lanes on narrow terminals, `l` to toggle a diagnostics drawer, and `q` or Ctrl+C to stop the daemon gracefully. Pass `--no-dashboard`, or run with stdout redirected/piped (services, CI, `launchd`/`systemd`), to keep the original plain-text log output instead.
+When stdout is an interactive terminal, `hooman daemon` renders a live kanban-style dashboard instead of a scrolling log: **Idle** (sessions holding a slot with no active turn), **In progress** (queued, waiting for a slot, setting up, generating, running a tool, or awaiting approval), and **Disposed** (the 10 most recently closed sessions, with a reason — idle timeout, pool pressure, shutdown, or an ACP child restart). Each card shows the session name, elapsed time, status and a short preview. Press `Enter` for session identifiers, token counts, context usage, speed and cost when available. The header tracks channel/MCP/ACP-child health, pool occupancy, and aggregate usage. Use `←`/`→` to switch lanes, `↑`/`↓` to select and scroll through cards, `Enter` to inspect a snapshot of the selected session, `Esc` to close it, `l` to toggle a diagnostics drawer, and `q` or Ctrl+C to stop the daemon gracefully. Pass `--no-dashboard`, or run with stdout redirected/piped (services, CI, `launchd`/`systemd`), to keep the original plain-text log output instead.
 
 Accepts `-s/--session` (fallback conversation id, not `--continue` — daemon owns many ACP sessions, so "latest session" has no single meaning), `-m/--mode`, `--effort`, `--model`, `--yolo`, `--session-idle <seconds>`, `--max-active-sessions <count>`, `--mcp-proxy-port <port>`, `--debug` for raw notification payloads, and `--no-dashboard` to force plain-log output in a TTY.
 
@@ -111,17 +126,44 @@ hooman daemon --no-dashboard
 
 See the [Modes overview](/hooman/guides/modes/). In `chat`, `/mode` switches between them. ACP and the VS Code extension expose the same values; **Yolo** is a separate boolean (CLI `/yolo` / `--yolo`, ACP `yolo`) and is not a mode.
 
-`--model` selects a named entry from `config.json` `llms` (and persists it as the default when that entry exists in the home config). `--effort` sets reasoning effort on the active provider (`off`, `minimal`, `low`, `medium`, `high`), matching chat `/effort`.
+`--model` selects a named entry from `config.json` `llms` (and persists it as the default when that entry exists in the home config). `--effort` sets the initial effort for this invocation only. New and resumed chats start off by default. Use `/effort` to change it for the current session, even if you switch models. Titles never inherit chat effort.
 
 ## `hooman sessions`
 
 List and inspect saved CLI sessions for the current project.
 
+Switching or leaving a CLI chat releases its llama.cpp context. On close, Hooman gives memory extraction up to 2.5 seconds to finish. Conversation history is saved independently. Setup sets `"promptCache": true` in the llama.cpp provider options so reopened sessions can reuse [local KV snapshots](/hooman/guides/configuration/models/llama-cpp/#sessions-and-prompt-caching). Omit the field or set it to `false` to disable caching in memory and on disk.
+
 ```bash
 hooman sessions list
 ```
 
+To find an earlier decision without resuming the session, ask Hooman to [search past conversations](/hooman/guides/tools/#search_sessions) for a distinctive phrase.
+
+## `hooman passwd` and `hooman secret`
+
+Use `passwd` for a login with optional username and app metadata. Use `secret` for a single OS credential. Run create and update in a private terminal. Hooman prompts for values with input hidden.
+
+```bash
+hooman passwd create work/calendar --username alice --app Calendar
+hooman passwd search calendar
+hooman secret create staging:deploy_token
+hooman secret list
+```
+
+Both commands support `create`, `list`, `search`, `get`, `update` and `delete`. **Get prints the value** by default. **Delete is immediate**. See [Passwords and secrets](/hooman/guides/credentials/) for field updates, JSON output, storage and recovery.
+
+In Agent mode, ask Hooman to operate a [website](/hooman/guides/browser/) or [desktop app](/hooman/guides/computer/) and fill an authorized field by saved name. These tools require `tools.shell.enabled`.
+
 ## `hooman config`
+
+In long setup and settings menus press `/` to filter and `Ctrl+U` to clear. Skill search includes descriptions. On an MCP server, press `T` outside filter mode to connect and count available tools. Testing a local server can launch its configured command. The same check is available with `hooman mcp status --test <server>`. Add `--file <path>` to select a single MCP file.
+
+Open **Voice** to review the current settings for your [transcription model](/hooman/guides/voice/#choose-a-transcription-model), optional [voice decisions](/hooman/guides/voice/#voice-decisions), [spoken replies](/hooman/guides/voice/#text-to-speech) and window sharing. Press Enter to open a section and Esc to go back. Save and restart voice to apply changes.
+
+Under **Voice**, choose audio.cpp for on-device transcription or spoken replies. Setup selects Cohere Transcribe 2.0 Nano and Pocket TTS with Alba. The first `/voice test` downloads only the recognizer and runtime. `/voice on` also prepares the selected speech model and voice when playback is enabled. Watch the download progress in chat. Choose other [audio.cpp models on Hugging Face](https://huggingface.co/audio-cpp/audio.cpp-gguf) or enter a local model path in Voice settings.
+
+Under **Spoken replies**, OpenAI, LiteLLM and Gemini offer **Speech transport**. **Auto** tries HTTP first and can switch to Realtime on the same connection. Select **Speech API** for HTTP only or **Realtime** for a live WebSocket session. Enter the exact model ID or deployment alias. **Stream speech audio** controls when playback starts. Restart voice after saving.
 
 Open the interactive configuration UI (same workflow as chat `/config`). Pass **`-d` / `--debug`** to dump the merged runtime `config.json` for the current working directory instead (credential-like values redacted).
 
@@ -132,9 +174,9 @@ hooman config --debug
 
 It currently lets you:
 
-- manage general settings such as name, prompts, tools, compaction, and global reasoning display
+- manage general settings such as name, prompts, tools, compaction, and CLI thought display
 - manage models and providers with field-by-field editors, including per-LLM metadata overrides
-- choose a search provider and set its API key (DuckDuckGo needs no key)
+- skip web search or choose a provider and set its API key (DuckDuckGo needs no key)
 - toggle bundled harness prompts (`behaviour`, `communication`, `execution`, `guardrails`)
 - edit `instructions.md` in your `$VISUAL` / `$EDITOR` (cross-platform fallback included)
 - add, edit, and delete MCP servers with field-by-field editors and confirmation
@@ -148,7 +190,7 @@ Runtime tool and prompt switches, controlled from `config.json` (see [Configurat
 
 - `search.enabled`, `search.provider` (`brave`, `duckduckgo`, `exa`, `firecrawl`, `litellm`, `serper`, or `tavily`), plus per-provider options — see [Search](/hooman/guides/configuration/search/)
 - `prompts.behaviour`, `prompts.communication`, `prompts.execution`, `prompts.guardrails` — see [Prompts](/hooman/guides/configuration/prompts/)
-- `tools.todo.enabled`, `tools.fetch.enabled`, `tools.filesystem.enabled`, `tools.shell.enabled`, `tools.sleep.enabled`, `tools.browser.enabled`, `tools.subagents.enabled` — see [Tools](/hooman/guides/configuration/tools/)
+- `tools.todo.enabled`, `tools.fetch.enabled`, `tools.filesystem.enabled`, `tools.shell.enabled`, `tools.sleep.enabled`, `tools.subagents.enabled` — see [Tools](/hooman/guides/configuration/tools/)
 
 ## MCP auth commands
 

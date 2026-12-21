@@ -96,6 +96,7 @@ export function McpTab(props: {
         )}
       </div>
       <McpServerDialog
+        key={editing?.name ?? "new"}
         server={editing}
         open={dialogOpen}
         onOpenChange={setDialogOpen}

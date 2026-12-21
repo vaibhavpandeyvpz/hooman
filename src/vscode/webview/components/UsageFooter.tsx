@@ -36,7 +36,7 @@ export default function UsageFooter() {
   return (
     <Show when={sessionState().usage}>
       {(usage) => (
-        <div class="mx-2.5 mb-1.5 flex items-center gap-3 text-[11px] text-muted font-mono tabular-nums">
+        <div class="mx-2.5 mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 whitespace-nowrap text-[11px] text-muted font-mono tabular-nums">
           <span class="flex items-center gap-1" title="Input tokens">
             <ArrowUp size={11} />
             {formatCount(usage().input)} in

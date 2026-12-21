@@ -8,11 +8,14 @@ import type {
   McpEditorStateInfo,
 } from "./shared/settings";
 import {
-  authenticateMcpServer,
+  runMcpServerAction,
   deleteConfigLlm,
   deleteConfigProvider,
   deleteMcpServer,
   homeMcpPath,
+  homeConfigPath,
+  defaultConfigScaffold,
+  ensureTextFile,
   isHoomanConfigPath,
   isHoomanMcpPath,
   loadConfigState,
@@ -23,12 +26,20 @@ import {
   saveConfigLlm,
   saveConfigPromptToggle,
   saveConfigProvider,
+  saveConfigVoice,
+  saveConfigTranscriptions,
   saveConfigSearch,
   saveConfigToolToggle,
   saveMcpServer,
   scopeForPath,
   setDefaultConfigLlm,
 } from "./settings-utils";
+
+function reportEditorError(error: unknown) {
+  void vscode.window.showErrorMessage(
+    `Hooman: ${error instanceof Error ? error.message : String(error)}`,
+  );
+}
 
 interface PanelState {
   ready: boolean;
@@ -73,18 +84,18 @@ export class HoomanConfigEditorProvider
       if (event.document.uri.toString() !== document.uri.toString()) {
         return;
       }
-      void this.#postState(panel, document);
+      void this.#postState(panel, document).catch(reportEditorError);
     });
 
     const changeViewState = panel.onDidChangeViewState(() => {
       if (panel.active) {
-        void this.#postState(panel, document);
+        void this.#postState(panel, document).catch(reportEditorError);
       }
     });
 
     const receiveMessage = panel.webview.onDidReceiveMessage(
       (message: ConfigInboundMessage) => {
-        void this.#onMessage(panel, document, message);
+        void this.#onMessage(panel, document, message).catch(reportEditorError);
       },
     );
 
@@ -159,12 +170,9 @@ export class HoomanConfigEditorProvider
         return;
       case "openRelatedGlobal":
         if (scopeForPath(document.uri.fsPath) === "project") {
-          const uri = vscode.Uri.file(
-            document.uri.fsPath.replace(
-              /\.hooman\/config\.json$/,
-              "/.hooman/config.json",
-            ),
-          );
+          const path = homeConfigPath();
+          await ensureTextFile(path, defaultConfigScaffold(true));
+          const uri = vscode.Uri.file(path);
           try {
             await this.revealDocument(uri);
           } catch {
@@ -193,6 +201,18 @@ export class HoomanConfigEditorProvider
         await this.#replaceDocumentText(
           document,
           saveConfigToolToggle(document.getText(), action.key, action.value),
+        );
+        return;
+      case "saveTranscriptions":
+        await this.#replaceDocumentText(
+          document,
+          saveConfigTranscriptions(document.getText(), action.transcriptions),
+        );
+        return;
+      case "saveVoice":
+        await this.#replaceDocumentText(
+          document,
+          saveConfigVoice(document.getText(), action.voice),
         );
         return;
       case "saveSearch":
@@ -375,18 +395,18 @@ export class HoomanMcpEditorProvider
       if (event.document.uri.toString() !== document.uri.toString()) {
         return;
       }
-      void this.#postState(panel, document);
+      void this.#postState(panel, document).catch(reportEditorError);
     });
 
     const changeViewState = panel.onDidChangeViewState(() => {
       if (panel.active) {
-        void this.#postState(panel, document);
+        void this.#postState(panel, document).catch(reportEditorError);
       }
     });
 
     const receiveMessage = panel.webview.onDidReceiveMessage(
       (message: ConfigInboundMessage) => {
-        void this.#onMessage(panel, document, message);
+        void this.#onMessage(panel, document, message).catch(reportEditorError);
       },
     );
 
@@ -494,8 +514,37 @@ export class HoomanMcpEditorProvider
           deleteMcpServer(document.getText(), action.name),
         );
         return;
+      case "testServer":
       case "authenticate":
-        await authenticateMcpServer(action.name);
+        if (action.type === "testServer") {
+          if (
+            !vscode.workspace.isTrusted ||
+            document.isDirty ||
+            document.uri.scheme !== "file"
+          ) {
+            void vscode.window.showWarningMessage(
+              "Test a saved MCP file in a trusted workspace.",
+            );
+            return;
+          }
+          const server = loadMcpState(
+            document.uri.fsPath,
+            document.getText(),
+          ).servers.find((entry) => entry.name === action.name);
+          if (!server) return;
+          if (
+            server.transportType === "stdio" &&
+            (await vscode.window.showWarningMessage(
+              "Start the configured local command for " +
+                server.name +
+                " to list its tools?",
+              { modal: true },
+              "Test",
+            )) !== "Test"
+          )
+            return;
+        }
+        await runMcpServerAction(action.name, document.uri.fsPath, action.type);
         return;
       case "logout": {
         const state = loadMcpState(document.uri.fsPath, document.getText());

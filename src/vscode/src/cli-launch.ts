@@ -1,9 +1,6 @@
+import { existsSync } from "node:fs";
+import * as path from "node:path";
 import * as vscode from "vscode";
-import { ensureDownloadedCli, type Logger } from "./cli-download";
-
-/** Version of this extension; the CLI is resolved to the same version. */
-const EXTENSION_VERSION = (require("../package.json") as { version: string })
-  .version;
 
 /** How to spawn the Hooman CLI. */
 export interface HoomanLaunch {
@@ -22,22 +19,46 @@ function launchEnv(extra?: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   };
 }
 
+declare const HOOMAN_DEV_BUILD: boolean;
+
+/** Watch builds use the repository CLI. Release builds always use the VSIX runtime. */
+function bundledCliPath(): string {
+  if (HOOMAN_DEV_BUILD) {
+    const local = path.resolve(__dirname, "../../../dist/cli.js");
+    if (!existsSync(local))
+      throw new Error(
+        "Run npm run build in the Hooman repository before debugging the extension.",
+      );
+    return local;
+  }
+  const cliPath = path.resolve(__dirname, "../runtime/dist/cli.js");
+  if (!existsSync(cliPath)) {
+    throw new Error(
+      `The bundled Hooman CLI is missing (${cliPath}). Reinstall the extension or set hooman.acp.command to a local CLI.`,
+    );
+  }
+  return cliPath;
+}
+
 /**
  * Resolve how to launch the Hooman CLI for a subcommand.
  *
- * An explicit override is honoured verbatim. Otherwise the extension uses its
- * version-matched, checksum-verified release runtime. Package runners are not
- * suitable for ACP because install output can corrupt the stdout JSON stream,
- * and their bin resolution differs across npm, Bun, and platforms.
+ * An explicit override is honoured verbatim. Otherwise the extension runs the
+ * version-matched CLI packaged in its platform-specific VSIX.
  */
 export async function resolveHoomanLaunch(
   trailingArgs: string[],
-  log?: Logger,
+  options: { userSettingsOnly?: boolean } = {},
 ): Promise<HoomanLaunch> {
   const config = vscode.workspace.getConfiguration("hooman");
-  const override = (config.get<string>("acp.command") ?? "").trim();
+  // A workspace must never choose the process that receives vault input.
+  const read = <T>(key: string) =>
+    options.userSettingsOnly
+      ? config.inspect<T>(key)?.globalValue
+      : config.get<T>(key);
+  const override = (read<string>("acp.command") ?? "").trim();
   if (override) {
-    const baseArgs = config.get<string[]>("acp.args") ?? ["hoomanjs", "acp"];
+    const baseArgs = read<string[]>("acp.args") ?? ["hoomanjs", "acp"];
     const stripped =
       baseArgs.length > 0 && baseArgs[baseArgs.length - 1] === "acp"
         ? baseArgs.slice(0, -1)
@@ -49,10 +70,9 @@ export async function resolveHoomanLaunch(
     };
   }
 
-  const { cliPath } = await ensureDownloadedCli(EXTENSION_VERSION, log);
   return {
     command: process.execPath,
-    args: [cliPath, ...trailingArgs],
+    args: [bundledCliPath(), ...trailingArgs],
     env: launchEnv({ ELECTRON_RUN_AS_NODE: "1" }),
   };
 }

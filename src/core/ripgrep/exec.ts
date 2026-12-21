@@ -256,7 +256,7 @@ export async function runPathsMode(
     ["--no-config", "--files", "--hidden", "--no-ignore", "."],
     {
       cwd: resolved.targetPath,
-      signal: context?.agent.cancelSignal,
+      signal: context?.cancelSignal,
     },
   );
 
@@ -343,7 +343,7 @@ export async function runContentMode(
 
   const execution = await executeRipgrep(rgPath, args, {
     cwd,
-    signal: context?.agent.cancelSignal,
+    signal: context?.cancelSignal,
   });
 
   if (mode === "content") {

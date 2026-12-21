@@ -47,6 +47,10 @@ Follow these steps in order.
      - `npm run build`
    - Run VS Code extension build from `src/vscode/` with:
      - `npm run compile`
+   - Run a VSIX packaging check from `src/vscode/` with:
+     - `npx vsce package --no-dependencies --out /tmp/hooman-release-check.vsix && rm -f /tmp/hooman-release-check.vsix`
+     - This mirrors the CD `Package platform-specific VSIX` step and catches `vsce` validation errors (for example `@types/vscode` newer than `engines.vscode`) that `npm run compile` does not.
+     - Write the VSIX outside the repo so no artifact is committed.
    - Treat warnings, build failures, or suspicious output as blockers.
    - Do not continue if either build has warnings or issues; fix them first or report the blocker.
 
@@ -71,7 +75,8 @@ Follow these steps in order.
    - Re-run the same required builds:
      - root: `npm run build`
      - VS Code extension: `npm run compile` from `src/vscode/`
-   - Confirm both complete cleanly, with no warnings or issues.
+     - VSIX packaging check from `src/vscode/` (same command as step 4)
+   - Confirm all complete cleanly, with no warnings or issues.
 
 9. Commit and publish the release.
    - Stage everything with:
@@ -108,6 +113,7 @@ Use the exact commands below where applicable:
 ```bash
 npm run build
 cd src/vscode && npm run compile
+cd src/vscode && npx vsce package --no-dependencies --out /tmp/hooman-release-check.vsix && rm -f /tmp/hooman-release-check.vsix
 npm version <patch|minor> --no-git-tag-version
 cd src/vscode && npm version <new-version> --no-git-tag-version
 npx prettier . --write

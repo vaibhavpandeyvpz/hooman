@@ -24,6 +24,8 @@ type QueuedPrompt = {
 };
 
 type BottomChromeProps = {
+  details: boolean;
+  voiceActive: boolean;
   config: Config;
   running: boolean;
   currentModel: string;
@@ -48,7 +50,7 @@ type BottomChromeProps = {
   contextUsage?: { used: number; size: number };
   /** Cumulative session cost in USD; only set when pricing was resolved. */
   costUsd?: number;
-  /** In-flight model weights download (llama.cpp GGUF fetch), if any. */
+  /** In-flight chat or voice model download, if any. */
   downloadProgress: ModelDownloadProgress | null;
   todoState: TodoViewState;
   shellJobs: readonly ShellJobInfo[];
@@ -79,6 +81,8 @@ type BottomChromeProps = {
 };
 
 export function BottomChrome({
+  details,
+  voiceActive,
   config,
   running,
   currentModel,
@@ -176,6 +180,14 @@ export function BottomChrome({
       {downloadProgress ? <DownloadPanel progress={downloadProgress} /> : null}
 
       <StatusBar
+        details={
+          details &&
+          !pendingApproval &&
+          !pendingQuestion &&
+          !picker &&
+          !slashCommands.length
+        }
+        voiceActive={voiceActive}
         running={running}
         currentModel={currentModel}
         reasoningEffort={reasoningEffort}

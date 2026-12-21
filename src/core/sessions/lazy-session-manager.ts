@@ -13,6 +13,7 @@ import {
   type SystemPromptData,
 } from "@strands-agents/sdk";
 import type { JSONValue } from "@strands-agents/sdk";
+
 const DEFAULT_SESSION_ID = "default-session";
 const DEFAULT_APP_STATE_KEY = "sessionId";
 const DEFAULT_SCOPE_ID = "agent";
@@ -77,16 +78,16 @@ export class LazySessionManager implements Plugin {
 
   private location(agent: LocalAgent): SnapshotLocation {
     return {
-      sessionId: sanitize(this.resolveSessionId(agent)),
+      sessionId: this.getSessionId(agent),
       scope: "agent",
       scopeId: this.scopeId,
     };
   }
 
-  private resolveSessionId(agent: LocalAgent): string {
+  getSessionId(agent: LocalAgent): string {
     const raw = agent.appState.get(this.appStateKey);
     const candidate = typeof raw === "string" ? raw.trim() : "";
-    return candidate.length > 0 ? candidate : this.defaultSessionId;
+    return candidate.length > 0 ? sanitize(candidate) : this.defaultSessionId;
   }
 
   private async restore(agent: LocalAgent): Promise<void> {

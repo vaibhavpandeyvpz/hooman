@@ -7,6 +7,8 @@ description: Read and update Hooman's ~/.hooman/mcp.json. Use when the user asks
 
 Use this skill when the user asks you to inspect or change Hooman's MCP server configuration.
 
+Prefer `${secret:service:name}` in credential fields. Type the reference directly or use **Copy reference** in VS Code. Never use `secret get` to populate config. Verify the destination and preserve existing references. Keep values out of chat, logs, URLs and arguments. Use references in MCP `env` and `headers` values or `oauth.clientId` and `oauth.clientSecret`. For example, `"Authorization": "Bearer ${secret:demo:token}"`.
+
 ## Source Of Truth
 
 - Hooman MCP servers are stored in `~/.hooman/mcp.json`: one top-level `mcpServers` object where each key is a server name and each value is a transport object.
@@ -37,7 +39,7 @@ Required: `type: "stdio"` and `command` (e.g. `npx`, `node`, `python`, `uvx`, or
       "command": "npx",
       "args": ["-y", "@modelcontextprotocol/server-filesystem", "/tmp"],
       "env": {
-        "TOKEN": "..."
+        "TOKEN": "${secret:demo:token}"
       },
       "cwd": "/optional/working/directory"
     }
@@ -56,7 +58,7 @@ Required: `type: "streamable-http"` and `url` (full HTTP/HTTPS URL). Optional: `
       "type": "streamable-http",
       "url": "https://example.com/mcp",
       "headers": {
-        "Authorization": "Bearer ..."
+        "Authorization": "Bearer ${secret:demo:token}"
       }
     }
   }

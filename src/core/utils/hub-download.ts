@@ -1,4 +1,8 @@
-import { basename } from "path";
+import { createHash } from "node:crypto";
+import { mkdir } from "node:fs/promises";
+import { basename, join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { lock } from "proper-lockfile";
 import { downloadFileToCacheDir } from "@huggingface/hub";
 import { emitModelDownloadProgress } from "./download-progress.js";
 import type { ModelDownloadProgress } from "./download-progress.js";
@@ -30,6 +34,7 @@ function createProgressReporter(
     ModelDownloadProgress,
     "status" | "receivedBytes" | "totalBytes" | "bytesPerSecond" | "etaSeconds"
   >,
+  signal?: AbortSignal,
 ): ProgressReporter {
   let started = false;
   let received = 0;
@@ -69,14 +74,24 @@ function createProgressReporter(
   };
 
   const countingFetch: typeof fetch = async (input, init) => {
-    const response = await fetch(input, init);
+    const original =
+      init?.signal ?? (input instanceof Request ? input.signal : undefined);
+    const response = await fetch(
+      input,
+      signal
+        ? {
+            ...init,
+            signal: original ? AbortSignal.any([signal, original]) : signal,
+          }
+        : init,
+    );
     const method = (
       init?.method ?? (input instanceof Request ? input.method : "GET")
     ).toUpperCase();
     const requestHeaders = new Headers(
       init?.headers ?? (input instanceof Request ? input.headers : undefined),
     );
-    const contentLength = Number(response.headers.get("content-length"));
+    const contentLength = Number(response.headers.get("content-length") ?? NaN);
     const isBlobDownload =
       method === "GET" &&
       !requestHeaders.has("Range") &&
@@ -87,6 +102,7 @@ function createProgressReporter(
     if (!isBlobDownload) {
       return response;
     }
+    signal?.throwIfAborted();
     started = true;
     received = 0;
     samples = [];
@@ -99,6 +115,7 @@ function createProgressReporter(
     const counted = response.body!.pipeThrough(
       new TransformStream<Uint8Array, Uint8Array>({
         transform: (chunk, controller) => {
+          signal?.throwIfAborted();
           received += chunk.byteLength;
           const now = Date.now();
           if (now - lastEmitAt >= PROGRESS_EMIT_INTERVAL_MS) {
@@ -125,10 +142,42 @@ function createProgressReporter(
     },
     error: (message: string) => {
       if (started) {
+        started = false;
         emitModelDownloadProgress({ ...snapshot("error"), error: message });
       }
     },
   };
+}
+
+// The Hub writes <blob-id>.incomplete and then renames it. Different
+// revisions and even different filenames in a repo can share that blob.
+// Lock before the Hub's cache check so another CLI or ACP process sees
+// the completed snapshot instead of opening the same temporary file.
+async function lockHubRepo(
+  cacheDir: string,
+  repo: string,
+  signal: AbortSignal,
+  lost: AbortController,
+) {
+  const key = createHash("sha256").update(repo.toLowerCase()).digest("hex");
+  const dir = join(cacheDir, ".locks");
+  await mkdir(dir, { recursive: true });
+  for (;;) {
+    signal.throwIfAborted();
+    try {
+      return await lock(join(dir, key), {
+        realpath: false,
+        stale: 60_000,
+        update: 10_000,
+        onCompromised: (error) => lost.abort(error),
+      });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ELOCKED") throw error;
+      // Model downloads can take minutes. Keep waiting while the writer
+      // refreshes its lease, but allow a cancelled voice request to leave.
+      await delay(250, undefined, { signal });
+    }
+  }
 }
 
 /**
@@ -152,13 +201,33 @@ export async function downloadFileWithProgress(options: {
    * so un-pinned multi-file downloads scatter across snapshot dirs).
    */
   revision?: string;
+  source?: ModelDownloadProgress["source"];
+  signal?: AbortSignal;
 }): Promise<string> {
-  const reporter = createProgressReporter({
-    model: options.model,
-    file: basename(options.filePath),
-    ...(options.shard ? { shard: options.shard } : {}),
-  });
+  options.signal?.throwIfAborted();
+  const lost = new AbortController();
+  const signal = options.signal
+    ? AbortSignal.any([options.signal, lost.signal])
+    : lost.signal;
+  const reporter = createProgressReporter(
+    {
+      ...(options.source ? { source: options.source } : {}),
+      model: options.model,
+      file: basename(options.filePath),
+      ...(options.shard ? { shard: options.shard } : {}),
+    },
+    signal,
+  );
+  const cancel = () => reporter.error("Download cancelled.");
+  const release = await lockHubRepo(
+    options.cacheDir,
+    options.repo,
+    signal,
+    lost,
+  );
+  signal.addEventListener("abort", cancel, { once: true });
   try {
+    signal.throwIfAborted();
     const params = {
       repo: options.repo,
       path: options.filePath,
@@ -171,10 +240,14 @@ export async function downloadFileWithProgress(options: {
     const local = await downloadFileToCacheDir(
       params as Parameters<typeof downloadFileToCacheDir>[0],
     );
+    signal.throwIfAborted();
     reporter.done();
     return local;
   } catch (e) {
     reporter.error(e instanceof Error ? e.message : String(e));
     throw e;
+  } finally {
+    signal.removeEventListener("abort", cancel);
+    if (!lost.signal.aborted) await release();
   }
 }

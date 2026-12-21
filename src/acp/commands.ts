@@ -1,14 +1,16 @@
 import type { AvailableCommand } from "@agentclientprotocol/sdk";
+import type { SkillCommand } from "../core/skills/index.js";
 
 export type ParsedSlashCommand = { name: string; args: string };
 
 /**
- * Slash commands Hooman advertises over ACP. Mode/model/effort/yolo are
- * intentionally omitted: ACP-aware clients (like the VS Code webview) expose
- * those as session config options (`session/setConfigOption`) with proper
- * pickers instead, so they don't need a text-command surface too. UI-only
- * ones (`/config`, `/new`, `/sessions`) are also omitted because the ACP
- * client owns that UX.
+ * Built-in slash commands Hooman advertises over ACP. Mode/model/effort/yolo
+ * are intentionally omitted: ACP-aware clients (like the VS Code webview)
+ * expose those as session config options (`session/setConfigOption`) with
+ * proper pickers instead, so they don't need a text-command surface too.
+ * UI-only ones (`/config`, `/new`, `/sessions`) are also omitted because the
+ * ACP client owns that UX. Skills are appended per session (see
+ * {@link acpSlashCommands}).
  *
  * See https://agentclientprotocol.com/protocol/v1/slash-commands
  */
@@ -24,23 +26,43 @@ export const ACP_SLASH_COMMANDS: readonly AvailableCommand[] = [
   },
 ];
 
-const COMMAND_NAMES = new Set(ACP_SLASH_COMMANDS.map((cmd) => cmd.name));
+/** Built-in command names; skills can never claim these. */
+export const ACP_RESERVED_COMMAND_NAMES: ReadonlySet<string> = new Set(
+  ACP_SLASH_COMMANDS.map((cmd) => cmd.name),
+);
+
+/** Built-ins first, then the session's skills (already deduped and sorted). */
+export function acpSlashCommands(
+  skills: readonly SkillCommand[],
+): AvailableCommand[] {
+  return [
+    ...ACP_SLASH_COMMANDS,
+    ...skills.map((skill) => ({
+      name: skill.name,
+      description: skill.description,
+      input: { hint: "optional input for the skill" },
+    })),
+  ];
+}
 
 /**
  * Parse a leading `/command [args]` out of prompt text. Returns `null` unless
- * the text starts with a recognized command name.
+ * the text starts with a name in `known`.
  */
-export function parseAcpSlashCommand(text: string): ParsedSlashCommand | null {
+export function parseAcpSlashCommand(
+  text: string,
+  known: ReadonlySet<string>,
+): ParsedSlashCommand | null {
   const trimmed = text.trimStart();
   if (!trimmed.startsWith("/")) {
     return null;
   }
-  const match = /^\/([a-zA-Z][\w-]*)(?:[ \t]+([\s\S]*))?$/.exec(trimmed);
+  const match = /^\/([a-zA-Z0-9][\w-]*)(?:[ \t]+([\s\S]*))?$/.exec(trimmed);
   if (!match) {
     return null;
   }
   const name = match[1]!.toLowerCase();
-  if (!COMMAND_NAMES.has(name)) {
+  if (!known.has(name)) {
     return null;
   }
   return { name, args: (match[2] ?? "").trim() };

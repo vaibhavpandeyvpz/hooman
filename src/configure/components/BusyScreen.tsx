@@ -1,7 +1,6 @@
 import React from "react";
-import { Box, Text } from "ink";
-import { Spinner } from "../../chat/components/Spinner.js";
-import { theme } from "../../core/theme.js";
+import { Box } from "ink";
+import { LoadingRow, PanelHeader, PanelBody, PanelFooter } from "./Chrome.js";
 
 type BusyScreenProps = {
   message: string;
@@ -9,15 +8,12 @@ type BusyScreenProps = {
 
 export function BusyScreen({ message }: BusyScreenProps): React.JSX.Element {
   return (
-    <Box flexDirection="column" marginTop={1}>
-      <Text bold>Working</Text>
+    <PanelBody>
+      <PanelHeader>Working</PanelHeader>
       <Box marginTop={1}>
-        <Spinner type="dots" color={theme.primary} />
-        <Text>{` ${message}`}</Text>
+        <LoadingRow message={message} />
       </Box>
-      <Box marginTop={1}>
-        <Text color={theme.muted}>Please wait...</Text>
-      </Box>
-    </Box>
+      <PanelFooter>Ctrl+C Exit</PanelFooter>
+    </PanelBody>
   );
 }

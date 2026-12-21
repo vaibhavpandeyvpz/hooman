@@ -1,3 +1,8 @@
+import type { ReasoningEffort } from "../core/models/types.js";
+import { resolveCredentials } from "../core/secrets/config.js";
+import { VoiceController } from "../core/voice/controller.js";
+import type { VoiceEvent } from "../core/voice/types.js";
+import { setSessionTitle } from "../core/state/session-title.js";
 import path from "node:path";
 import { readFile } from "node:fs/promises";
 import { Readable, Writable } from "node:stream";
@@ -52,9 +57,15 @@ import { MODE_DEFINITIONS } from "../core/modes/definitions.js";
 import {
   DEFAULT_SESSION_MODE,
   isKnownSessionMode,
+  type KnownSessionMode,
   type SessionMode,
 } from "../core/modes/schema.js";
 import { getModeState, setSessionMode } from "../core/state/session-mode.js";
+import {
+  appendSyntheticModeTransition,
+  transitionSessionMode,
+  type ModeTransitionResult,
+} from "../core/tools/switch-mode.js";
 import { isYoloEnabled, setYoloEnabled } from "../core/state/yolo.js";
 import { setLlmModality } from "../core/state/llm-modality.js";
 import {
@@ -66,12 +77,14 @@ import {
   ChatTurnSteeringController,
   createChatTurnSteeringIntervention,
 } from "../core/agent/turn-steering.js";
+import { getAgentSessionManager } from "../core/agent/index.js";
+import { compactConversation } from "../core/agent/context-strategies.js";
+import { initPrompt } from "../core/prompts/commands.js";
 import {
-  getAgentConversationManager,
-  getAgentSessionManager,
-} from "../core/agent/index.js";
-import { readBundledPrompt } from "../core/prompts/bundled.js";
-import { modelProviders } from "../core/models/index.js";
+  modelProviders,
+  modelContextWindow,
+  releaseModelContext,
+} from "../core/models/index.js";
 import {
   subscribeModelDownloadProgress,
   type ModelDownloadProgress,
@@ -98,19 +111,20 @@ import {
   CONFIG_ID_MODEL,
   CONFIG_ID_YOLO,
 } from "./session-config.js";
+import { parseReasoningEffortArg } from "../core/utils/reasoning-effort.js";
 import {
-  activeProviderName,
-  parseReasoningEffortArg,
-  withReasoningEffort,
-} from "../core/utils/reasoning-effort.js";
-import {
-  ACP_SLASH_COMMANDS,
+  ACP_RESERVED_COMMAND_NAMES,
+  acpSlashCommands,
   parseAcpSlashCommand,
   type ParsedSlashCommand,
 } from "./commands.js";
+import { listSkillCommands, skillCommandPrompt } from "../core/skills/index.js";
 import { SWITCH_MODE_TOOL } from "../core/state/tool-approvals.js";
 import { runWithCwd } from "../core/utils/cwd-context.js";
-import { runWithAgentMemoryScope } from "../core/memory/index.js";
+import {
+  closeAgentSession,
+  runWithAgentMemoryScope,
+} from "../core/memory/index.js";
 import {
   createSessionConfig,
   type SessionConfig,
@@ -150,7 +164,12 @@ import { isAcpVscodeHost } from "./meta/vscode.js";
 import { isAcpDaemonHost } from "./meta/daemon.js";
 import { extractAcpPromptOrigin } from "./meta/origin.js";
 import { deriveSessionTitleFromEcho } from "./sessions/title.js";
-import { acpPromptEchoText, acpPromptToInvokeArgs } from "./prompt-invoke.js";
+import {
+  acpPromptEchoText,
+  acpDisplayText,
+  acpPromptToContentBlocks,
+  acpPromptToInvokeArgs,
+} from "./prompt-invoke.js";
 import { normalizeAcpSessionMcpServers } from "./mcp-servers.js";
 import { replayConversationHistory } from "./sessions/replay.js";
 import {
@@ -170,11 +189,14 @@ import { sessionsPath } from "../core/utils/paths.js";
 /** Max sessions returned per `session/list` page. */
 const LIST_PAGE_SIZE = 40;
 
+/**
+ * User id when the client sends none. Stable across sessions (matching the
+ * CLI) so long-term memory is shared instead of siloed per session id.
+ */
+const DEFAULT_ACP_USER_ID = "default";
+
 /** Fallback when a session record is missing (never mutate). */
 const EMPTY_STREAMED_TOOL_CALL_IDS: ReadonlySet<string> = new Set<string>();
-
-/** Prompt injected by the `/init` slash command (generates AGENTS.md). */
-const INIT_AGENTS_PROMPT = readBundledPrompt("static", "init.md");
 
 /** Name + version reported to the client in `agentInfo`. */
 type AgentIdentity = { name: string; version: string };
@@ -209,6 +231,7 @@ export interface StopShellJobResponse {
 
 /** In-memory state for one active session. */
 type SessionRecord = {
+  sessionId: string;
   cwd: string;
   agent: StrandsAgent;
   config: SessionConfig;
@@ -246,20 +269,21 @@ type SessionRecord = {
   subagentUsageUnsub: (() => void) | null;
   /** `messageId` shared by all `agent_message_chunk`/`agent_thought_chunk` updates for the in-flight assistant message. */
   currentAssistantMessageId: string | null;
-  /** Re-apply the mode tool surface at the next turn boundary (deferred mid-turn). */
-  pendingModeReapply: boolean;
+  /** Serializes concurrent mode/config RPCs that can touch plan lifecycle state. */
+  modeTransitionExclusive: Promise<void>;
+  /** Synthetic mode changes queued while a turn is active. */
+  pendingModeTransitions: ModeTransitionResult[];
   /** Rebuild the model at the next turn boundary (deferred mid-turn). */
   pendingModelRebuild: boolean;
   /** Persist this default model to shared config after a deferred rebuild. */
   pendingPersistModel: string | null;
-  /** Persist this provider's effort to shared config after a deferred rebuild. */
-  pendingPersistEffort: { provider: string; effort: string | undefined } | null;
+
   /**
    * Current turn's token usage (additive shape), mirroring the CLI TUI's
-   * `StatusBar` meter: every field accumulates across every request in the
-   * turn. Reset at the start of each `prompt()` call. Distinct from the
-   * context-window utilization sent as `usage_update.used`, which reflects
-   * only the latest request.
+   * `StatusBar` meter: input/cached-input are the latest request's values,
+   * output tokens accumulate across every request in the turn. Reset at the
+   * start of each `prompt()` call. Distinct from the context-window
+   * utilization sent as `usage_update.used`.
    */
   lastTurnUsage: Usage;
   /**
@@ -277,9 +301,9 @@ type SessionRecord = {
   costUnpriced: boolean;
   /** Context tokens of the latest request (additive prompt total), for `usage_update.used`. */
   lastContextTokens: number | undefined;
-  /** Timestamp of the first output-text delta of the in-flight model request, for output tokens/sec. */
+  /** Timestamp of the first reasoning or text delta of the in-flight request. */
   genStartedAt: number | null;
-  /** Output tokens/sec over the latest request's generation window (first text delta through its metadata event). */
+  /** Output tokens/sec over the latest request's generation window. */
   lastTokensPerSecond: number | undefined;
 };
 
@@ -340,26 +364,19 @@ function createEmptyUsage(): Usage {
 
 /**
  * Build the per-turn token meter from a single request's usage, mirroring the
- * CLI TUI (`src/chat/app.tsx`): every field accumulates across every model
- * request in the turn (`prev`). Each request's `usage` is a fresh,
- * non-cumulative report from the provider (e.g. Anthropic's
- * `input_tokens`/`cache_read_input_tokens`/`cache_creation_input_tokens` each
- * describe only that call's own prompt breakdown), so every request
- * genuinely bills new input/cache tokens even when the underlying
- * conversation content overlaps — mirroring Strands' own `accumulateUsage`
- * (see `strands-usage-accumulate.ts`). This is distinct from the
- * context-window gauge (`lastContextTokens`), which uses the latest request's
- * usage alone to show current window consumption. `source` must already be
- * in the additive shape (see `toAdditiveUsage`), where cache reads are not
- * part of `inputTokens`.
+ * CLI TUI (`src/chat/app.tsx`): input/cached-input reflect just the latest
+ * request (each request resends the full context, so those aren't additive
+ * — the context gauge already reflects overall window consumption), while
+ * output tokens accumulate across every model request in the turn (`prev`),
+ * since each request's thinking/tool-call/final-text generation produces new,
+ * non-overlapping tokens. `source` must already be in the additive shape (see
+ * `toAdditiveUsage`), where cache reads are not part of `inputTokens`.
  */
 function lastTurnUsage(prev: Usage, source: Usage): Usage {
-  const inputTokens = (prev.inputTokens ?? 0) + (source.inputTokens ?? 0);
+  const inputTokens = source.inputTokens ?? 0;
   const outputTokens = (prev.outputTokens ?? 0) + (source.outputTokens ?? 0);
-  const cacheRead =
-    (prev.cacheReadInputTokens ?? 0) + (source.cacheReadInputTokens ?? 0);
-  const cacheWrite =
-    (prev.cacheWriteInputTokens ?? 0) + (source.cacheWriteInputTokens ?? 0);
+  const cacheRead = source.cacheReadInputTokens ?? 0;
+  const cacheWrite = source.cacheWriteInputTokens ?? 0;
   return {
     inputTokens,
     outputTokens,
@@ -462,7 +479,64 @@ function buildSessionModeState(currentModeId: SessionMode): SessionModeState {
  * session discovery (`session/list`, `session/delete`), and the full prompt
  * turn (`session/prompt` streaming + `session/cancel`).
  */
+type VoiceRequest = {
+  sessionId: string;
+  action: "start" | "stop";
+  generation: string;
+  test?: boolean;
+};
 export class HoomanAcpAgent {
+  readonly #voice = new VoiceController();
+  #voiceToken = "";
+  #stopVoice(sessionId: string) {
+    if (!this.#voice.owns(sessionId)) return;
+    this.#voice.stop();
+  }
+  voice({ sessionId, action, generation, test }: VoiceRequest) {
+    const rec = this.#sessions.get(sessionId);
+    if (
+      !rec ||
+      !generation ||
+      typeof generation !== "string" ||
+      !["start", "stop"].includes(action)
+    )
+      throw RequestError.invalidParams({
+        message: "Invalid microphone request.",
+      });
+    if (action === "stop") {
+      if (this.#voiceToken === generation) this.#stopVoice(sessionId);
+      return {};
+    }
+    if (this.#voice.active)
+      throw RequestError.invalidParams({
+        message: "Another session owns the microphone.",
+      });
+    this.#voiceToken = generation;
+    this.#voice.start({
+      owner: sessionId,
+      test,
+      images: !!rec.metadata?.modality?.image,
+      steering: rec.steering,
+      canObserveControls: () =>
+        getModeState(rec.agent).mode === "agent" &&
+        !!rec.agent.toolRegistry.get("computer"),
+      running: () => this.#isTurnActive(rec),
+      cancel: () => void this.cancel({ sessionId }),
+      notify: (e) => {
+        void this.#client
+          ?.notify<VoiceEvent & VoiceRequest>("_hoomanjs/voice", {
+            sessionId,
+            generation,
+            action,
+            ...e,
+          })
+          .catch(() => {
+            if (this.#voiceToken === generation) this.#stopVoice(sessionId);
+          });
+      },
+    });
+    return {};
+  }
   readonly #identity: AgentIdentity;
   readonly #acpRoot = acpSessionsRootPath();
   /** Strands snapshot storage root (`<project>/sessions`); message source of truth. */
@@ -477,8 +551,14 @@ export class HoomanAcpAgent {
   #clientFsCaps: FileSystemCapabilities | null = null;
   /** Whether the client supports `terminal/*` methods (gates the shell tool). */
   #clientTerminalCap = false;
+  #clientSecretInputCap = false;
 
-  constructor(identity: AgentIdentity) {
+  windowFocused = true;
+
+  constructor(
+    identity: AgentIdentity,
+    private readonly quiet = false,
+  ) {
     this.#identity = identity;
     this.#storeReady = migrateLegacySessionStore(
       this.#acpRoot,
@@ -489,7 +569,7 @@ export class HoomanAcpAgent {
     // Model weights download progress (llama.cpp GGUF fetched on first use,
     // which happens lazily inside a prompt turn's model init): forward to the
     // client as a custom `_hoomanjs/model_download` notification, attributed
-    // to whichever session(s) have an active turn. Clients that don't know
+    // to sessions with an active turn or microphone. Clients that don't know
     // the method ignore it per JSON-RPC; the VS Code extension renders it as
     // a progress strip. Lives for the process, like the agent itself.
     subscribeModelDownloadProgress((progress) => {
@@ -498,7 +578,11 @@ export class HoomanAcpAgent {
         return;
       }
       for (const [sessionId, rec] of this.#sessions) {
-        if (!this.#isTurnActive(rec)) {
+        if (
+          progress.source === "voice"
+            ? !this.#voice.owns(sessionId)
+            : !this.#isTurnActive(rec)
+        ) {
           continue;
         }
         void client
@@ -561,6 +645,8 @@ export class HoomanAcpAgent {
   initialize(params: InitializeRequest): InitializeResponse {
     this.#clientFsCaps = params.clientCapabilities?.fs ?? null;
     this.#clientTerminalCap = params.clientCapabilities?.terminal === true;
+    this.#clientSecretInputCap =
+      params.clientCapabilities?._meta?.["hoomanjs/ask_secret_v2"] === true;
     return {
       protocolVersion: negotiateProtocolVersion(params.protocolVersion),
       agentInfo: {
@@ -570,6 +656,7 @@ export class HoomanAcpAgent {
       },
       authMethods: [],
       agentCapabilities: {
+        _meta: { "hoomanjs/voice": true },
         loadSession: true,
         promptCapabilities: {
           image: true,
@@ -602,6 +689,7 @@ export class HoomanAcpAgent {
           sessionId: entry.sessionId,
           cwd: entry.cwd,
           title: entry.title ?? null,
+          _meta: { pinned: !!entry.pinned, archived: !!entry.archived },
           updatedAt: entry.updatedAt,
         });
       }
@@ -619,14 +707,42 @@ export class HoomanAcpAgent {
     return { sessions: page, nextCursor };
   }
 
+  async updateSession(params: {
+    sessionId: string;
+    title?: string;
+    pinned?: boolean;
+    archived?: boolean;
+  }) {
+    await this.#storeReady;
+    if (!(await readSessionEntry(this.#acpRoot, params.sessionId))) {
+      throw RequestError.resourceNotFound(`session:${params.sessionId}`);
+    }
+    const title =
+      typeof params.title === "string" ? params.title.trim() : undefined;
+    if (params.title !== undefined && !title)
+      throw RequestError.invalidParams({ message: "Enter a session title." });
+    await patchSessionEntry(this.#acpRoot, params.sessionId, {
+      ...(title && { title, titleSetByUser: true }),
+      ...(typeof params.pinned === "boolean" && { pinned: params.pinned }),
+      ...(typeof params.archived === "boolean" && {
+        archived: params.archived,
+      }),
+    });
+    const record = this.#sessions.get(params.sessionId);
+    if (title && record) setSessionTitle(record.agent, title);
+    return {};
+  }
+
   async deleteSession(params: DeleteSessionRequest): Promise<void> {
     await this.#storeReady;
     const record = this.#sessions.get(params.sessionId);
     if (record) {
+      this.#stopVoice(params.sessionId);
       this.#sessions.delete(params.sessionId);
       record.turnAbort?.abort();
       record.subagentUsageUnsub?.();
       await this.#teardownShellJobs(params.sessionId, record);
+      await releaseModelContext(record.agent.model);
       await record.mcpDisconnect();
     }
     await deleteSessionEntry(this.#acpRoot, params.sessionId);
@@ -664,7 +780,7 @@ export class HoomanAcpAgent {
     const record = await this.#bootstrapSession(
       sessionId,
       params.cwd,
-      clientUserId ?? sessionId,
+      clientUserId ?? DEFAULT_ACP_USER_ID,
       mcpServers,
       mode,
       undefined,
@@ -901,10 +1017,12 @@ export class HoomanAcpAgent {
   ): Promise<CloseSessionResponse> {
     const record = this.#sessions.get(params.sessionId);
     if (record) {
+      this.#stopVoice(params.sessionId);
       this.#sessions.delete(params.sessionId);
       record.turnAbort?.abort();
       record.subagentUsageUnsub?.();
       await this.#teardownShellJobs(params.sessionId, record);
+      await closeAgentSession(record.agent);
       await record.mcpDisconnect();
     }
     return {};
@@ -950,7 +1068,7 @@ export class HoomanAcpAgent {
     const record = await this.#bootstrapSession(
       params.sessionId,
       params.cwd,
-      clientUserId ?? params.sessionId,
+      clientUserId ?? DEFAULT_ACP_USER_ID,
       mcpServers,
       mode,
       existing.model,
@@ -961,7 +1079,9 @@ export class HoomanAcpAgent {
     // The snapshot restore replaces appState wholesale, so re-apply the
     // connection-scoped values that must win over persisted state: the
     // client's user id, and the index-persisted yolo/mode settings.
-    record.agent.appState.set("userId", clientUserId ?? params.sessionId);
+    record.agent.appState.set("userId", clientUserId ?? DEFAULT_ACP_USER_ID);
+    if (existing.titleSetByUser && existing.title)
+      setSessionTitle(record.agent, existing.title);
     setYoloEnabled(record.agent, existing.yolo === true);
     if (resolveSessionMode(getModeState(record.agent).mode) !== mode) {
       setSessionMode(record.agent, mode);
@@ -997,11 +1117,21 @@ export class HoomanAcpAgent {
     return { record, mode };
   }
 
-  /** Advertise the available slash commands for a freshly set-up session. */
-  #advertiseCommands(client: AgentContext, sessionId: string): Promise<void> {
-    return this.#sendUpdate(client, sessionId, {
+  /**
+   * Advertise the available slash commands for a freshly set-up session:
+   * built-ins plus the session's skills.
+   */
+  async #advertiseCommands(
+    client: AgentContext,
+    sessionId: string,
+  ): Promise<void> {
+    const rec = this.#sessions.get(sessionId);
+    const skills = rec
+      ? await listSkillCommands(rec.agent, ACP_RESERVED_COMMAND_NAMES)
+      : [];
+    await this.#sendUpdate(client, sessionId, {
       sessionUpdate: "available_commands_update",
-      availableCommands: [...ACP_SLASH_COMMANDS],
+      availableCommands: acpSlashCommands(skills),
     });
   }
 
@@ -1023,7 +1153,7 @@ export class HoomanAcpAgent {
         message: `Unknown mode "${params.modeId}"`,
       });
     }
-    if (this.#transitionMode(rec, params.modeId)) {
+    if (await this.#transitionMode(rec, params.modeId)) {
       // Keep the (superseding) config-options `mode` value in sync too, since
       // Clients may read either surface (see Session Config Options spec).
       await this.#syncCurrentMode(client, params.sessionId, rec);
@@ -1084,7 +1214,7 @@ export class HoomanAcpAgent {
           message: `Unknown mode "${value}"`,
         });
       }
-      if (this.#transitionMode(rec, value)) {
+      if (await this.#transitionMode(rec, value)) {
         // Keep the legacy `modes` surface in sync too (see Session Config
         // Options spec: "Agents SHOULD keep both in sync").
         await this.#syncCurrentMode(client, params.sessionId, rec);
@@ -1139,20 +1269,44 @@ export class HoomanAcpAgent {
   }
 
   /**
-   * Switch the session mode. Records it immediately (so state reads are
-   * correct), but defers the tool-surface rebuild to the next turn boundary
-   * when a turn is streaming, avoiding a mid-turn tool-surface swap. Returns
-   * whether the mode actually changed.
+   * Switch the session mode and record an equivalent tool exchange in model
+   * history. History injection is deferred to the turn boundary while a turn
+   * is streaming so the live message list is not mutated mid-invocation.
    */
-  #transitionMode(rec: SessionRecord, mode: SessionMode): boolean {
-    if (resolveSessionMode(getModeState(rec.agent).mode) === mode) {
-      return false;
+  async #transitionMode(
+    rec: SessionRecord,
+    mode: SessionMode,
+  ): Promise<boolean> {
+    const previous = rec.modeTransitionExclusive;
+    let release!: () => void;
+    rec.modeTransitionExclusive = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await previous;
+    try {
+      const result = await transitionSessionMode(
+        rec.agent,
+        mode as KnownSessionMode,
+        {
+          reason: "User selected this mode from the ACP client.",
+        },
+      );
+      if (result.already_active) {
+        return false;
+      }
+      if (this.#isTurnActive(rec)) {
+        rec.pendingModeTransitions.push(result);
+      } else {
+        appendSyntheticModeTransition(rec.agent, result);
+        await getAgentSessionManager(rec.agent)?.saveSnapshot({
+          target: rec.agent,
+          isLatest: true,
+        });
+      }
+      return true;
+    } finally {
+      release();
     }
-    setSessionMode(rec.agent, mode);
-    if (this.#isTurnActive(rec)) {
-      rec.pendingModeReapply = true;
-    }
-    return true;
   }
 
   /**
@@ -1208,76 +1362,23 @@ export class HoomanAcpAgent {
     );
   }
 
-  /**
-   * Persist a provider's reasoning effort to the shared on-disk config
-   * (recomputed against the base provider so its other reasoning keys stay
-   * intact). Skips providers that only exist in a project overlay.
-   */
-  #persistProviderEffort(
-    rec: SessionRecord,
-    providerName: string,
-    effort: string | undefined,
-  ): void {
-    rec.config.persistToDisk((base) =>
-      base.providers.some((entry) => entry.name === providerName)
-        ? {
-            providers: base.providers.map((entry) =>
-              entry.name === providerName
-                ? {
-                    ...entry,
-                    options: withReasoningEffort(entry.options, effort),
-                  }
-                : entry,
-            ) as typeof base.providers,
-          }
-        : null,
-    );
-  }
-
-  /**
-   * Set the reasoning effort for the session's active model provider. Flips the
-   * in-memory (ephemeral) provider option immediately, then rebuilds the live
-   * model — deferring the rebuild to the next turn boundary during a turn — and
-   * persists the change to the shared config (mirrors the chat TUI).
-   */
   async #applyEffortChange(
     rec: SessionRecord,
-    effort: string | undefined,
+    effort: ReasoningEffort | undefined,
   ): Promise<void> {
-    const providerName = activeProviderName(rec.config);
-    if (!providerName) {
-      throw RequestError.invalidParams({
-        message: "No active model provider to set reasoning effort on.",
-      });
-    }
-    const providerEntry = rec.config.providers.find(
-      (entry) => entry.name === providerName,
-    );
-    if (!providerEntry) {
-      throw RequestError.invalidParams({
-        message: `Provider "${providerName}" is not configured.`,
-      });
-    }
-    const previousProviders = rec.config.providers;
-    rec.config.update({
-      providers: rec.config.providers.map((entry) =>
-        entry.name === providerName
-          ? { ...entry, options: withReasoningEffort(entry.options, effort) }
-          : entry,
-      ) as typeof rec.config.providers,
-    });
+    const previous = rec.config.sessionEffort;
+    if (previous === effort) return;
+    rec.config.sessionEffort = effort;
     if (this.#isTurnActive(rec)) {
       rec.pendingModelRebuild = true;
-      rec.pendingPersistEffort = { provider: providerName, effort };
       return;
     }
     try {
       await this.#rebuildModel(rec);
     } catch (error) {
-      rec.config.update({ providers: previousProviders });
+      rec.config.sessionEffort = previous;
       throw error;
     }
-    this.#persistProviderEffort(rec, providerName, effort);
   }
 
   /** Rebuild the Strands model from current config, rolling back on failure. */
@@ -1285,10 +1386,14 @@ export class HoomanAcpAgent {
     try {
       const resolved = rec.config.llm;
       const provider = await modelProviders[resolved.provider]!();
-      rec.agent.model = provider.create(
-        resolved.providerOptions,
+      const previousModel = rec.agent.model;
+      rec.agent.model = await provider.create(
+        await resolveCredentials(resolved.providerOptions),
         await resolveEffectiveLlmOptions(resolved),
+        rec.config.sessionEffort,
+        { sessionId: rec.sessionId, sessionsRoot: this.#snapshotsRoot },
       );
+      await releaseModelContext(previousModel);
       rec.metadata = await resolveLlmMetadata(
         resolved.metadata,
         resolved.llmOptions.model,
@@ -1312,7 +1417,7 @@ export class HoomanAcpAgent {
   }
 
   /**
-   * Apply settings changes deferred during a turn (mode tool-surface + model
+   * Apply settings changes deferred during a turn (mode history + model
    * rebuild). Runs at the turn boundary before the next turn may start.
    */
   async #flushPendingSettings(
@@ -1320,15 +1425,21 @@ export class HoomanAcpAgent {
     client: AgentContext,
     sessionId: string,
   ): Promise<void> {
-    if (rec.pendingModeReapply) {
-      rec.pendingModeReapply = false;
+    if (rec.pendingModeTransitions.length > 0) {
+      for (const result of rec.pendingModeTransitions.splice(0)) {
+        appendSyntheticModeTransition(rec.agent, result);
+      }
+      await getAgentSessionManager(rec.agent)
+        ?.saveSnapshot({
+          target: rec.agent,
+          isLatest: true,
+        })
+        .catch(() => undefined);
     }
     if (rec.pendingModelRebuild) {
       rec.pendingModelRebuild = false;
       const persistModel = rec.pendingPersistModel;
-      const persistEffort = rec.pendingPersistEffort;
       rec.pendingPersistModel = null;
-      rec.pendingPersistEffort = null;
       const rebuilt = await this.#rebuildModel(rec).then(
         () => true,
         () => false,
@@ -1336,13 +1447,6 @@ export class HoomanAcpAgent {
       if (rebuilt) {
         if (persistModel) {
           this.#persistDefaultModel(rec, persistModel);
-        }
-        if (persistEffort) {
-          this.#persistProviderEffort(
-            rec,
-            persistEffort.provider,
-            persistEffort.effort,
-          );
         }
         // The rebuild re-resolved metadata; rescale the client's context gauge
         // against the new model's window (the turn's earlier `usage_update`
@@ -1372,20 +1476,14 @@ export class HoomanAcpAgent {
   }
 
   async #commandCompact(rec: SessionRecord): Promise<string> {
-    const conversationManager = getAgentConversationManager(rec.agent);
-    if (!conversationManager) {
-      return "This session has no conversation manager to compact.";
-    }
-    const before = rec.agent.messages.length;
     try {
-      const reduced = await conversationManager.reduce({
-        agent: rec.agent,
-        model: rec.agent.model,
-      });
-      if (!reduced) {
+      const { compacted, before, after } = await compactConversation(
+        rec.agent,
+        rec.config.compaction.keep,
+      );
+      if (!compacted) {
         return "Conversation history is already too short to compact.";
       }
-      const after = rec.agent.messages.length;
       await getAgentSessionManager(rec.agent)?.saveSnapshot({
         target: rec.agent,
         isLatest: true,
@@ -1402,7 +1500,9 @@ export class HoomanAcpAgent {
     if (!rec) {
       return;
     }
+    this.#voice.session(params.sessionId)?.interrupt();
     rec.turnAbort?.abort();
+    rec.steering.releaseSpeech();
     try {
       rec.agent.cancel();
     } catch {
@@ -1412,7 +1512,7 @@ export class HoomanAcpAgent {
 
   /**
    * Queue guidance for the currently active turn via {@link ChatTurnSteeringController}
-   * rather than starting a new turn. Echoes the steered text back to the
+   * rather than starting a new turn. Echoes the steered content back to the
    * client tagged with `_meta["hoomanjs/steered"]` so it can be shown inline
    * in the transcript. Errors (no active turn) surface as a normal RPC error.
    */
@@ -1426,18 +1526,53 @@ export class HoomanAcpAgent {
         message: "No active turn to steer.",
       });
     }
-    const text = acpPromptEchoText(params.prompt);
-    rec.steering.queue([{ text, attachments: [] }]);
-    await this.#sendUpdate(client, params.sessionId, {
-      sessionUpdate: "user_message_chunk",
-      content: { type: "text", text },
-      messageId: crypto.randomUUID(),
-      _meta: { "hoomanjs/steered": true },
-    });
+    rec.steering.queueContent(
+      acpPromptToContentBlocks(this.#voicePrompt(params), rec.metadata),
+    );
+    if (this.#voice.owns(params.sessionId)) {
+      rec.steering.finishSpeech();
+    }
+    const messageId = crypto.randomUUID();
+    for (const content of params.prompt) {
+      await this.#sendUpdate(client, params.sessionId, {
+        sessionUpdate: "user_message_chunk",
+        content,
+        messageId,
+        _meta: { "hoomanjs/steered": true },
+      });
+    }
     return { stopReason: "end_turn" };
   }
 
   /** Run one prompt turn: stream model output, tool calls, and a stop reason. */
+  #voicePrompt(params: PromptRequest) {
+    const [first] = params.prompt;
+    const voice = this.#voice.session(params.sessionId);
+    if (!voice) return params.prompt;
+    if (params.prompt.length !== 1 || first?.type !== "text") {
+      voice.interrupt();
+      return params.prompt;
+    }
+    const rec = this.#sessions.get(params.sessionId);
+    const { text, image } = voice.prompt(
+      first.text,
+      rec?.agent,
+      !!rec?.metadata?.modality?.image,
+    );
+    return [
+      { ...first, text },
+      ...(image
+        ? [
+            {
+              type: "image" as const,
+              mimeType: "image/jpeg",
+              data: image.toString("base64"),
+            },
+          ]
+        : []),
+    ];
+  }
+
   async prompt(params: PromptRequest): Promise<PromptResponse> {
     const rec = this.#sessions.get(params.sessionId);
     if (!rec) {
@@ -1461,6 +1596,7 @@ export class HoomanAcpAgent {
     rec.promptExclusive = prevExclusive.then(() => exclusiveGate);
     await prevExclusive;
 
+    if (this.#voice.owns(params.sessionId)) rec.steering.finishSpeech();
     const turnAbort = new AbortController();
     rec.turnAbort = turnAbort;
     rec.streamedToolCallIds.clear();
@@ -1480,7 +1616,7 @@ export class HoomanAcpAgent {
     let stopReason: StopReason = "end_turn";
 
     try {
-      const echo = acpPromptEchoText(params.prompt);
+      const echo = acpDisplayText(params.prompt);
       let turnMessageId: string | undefined;
       if (echo.length > 0) {
         turnMessageId = crypto.randomUUID();
@@ -1493,9 +1629,20 @@ export class HoomanAcpAgent {
       }
 
       // Slash commands arrive as prompt text. Control commands run inline
-      // (no model turn); `/init` rewrites the prompt and runs normally.
-      const command = parseAcpSlashCommand(echo);
-      if (command && command.name !== "init") {
+      // (no model turn); `/init` and skill commands rewrite the prompt and
+      // run normally. Built-in names always win over a same-named skill.
+      const skillNames = new Set(
+        (await listSkillCommands(rec.agent, ACP_RESERVED_COMMAND_NAMES)).map(
+          (skill) => skill.name,
+        ),
+      );
+      const command = parseAcpSlashCommand(
+        acpPromptEchoText(params.prompt),
+        new Set([...ACP_RESERVED_COMMAND_NAMES, ...skillNames]),
+      );
+      const skillCommand =
+        command && skillNames.has(command.name) ? command : null;
+      if (command && command.name !== "init" && !skillCommand) {
         const reply = await this.#runControlCommand(rec, command);
         if (reply) {
           await this.#sendUpdate(client, params.sessionId, {
@@ -1513,14 +1660,26 @@ export class HoomanAcpAgent {
               [
                 {
                   type: "text",
-                  text: command.args
-                    ? `${INIT_AGENTS_PROMPT}\n\n${command.args}`
-                    : INIT_AGENTS_PROMPT,
+                  text: initPrompt(command.args),
                 },
               ],
               rec.metadata,
             )
-          : acpPromptToInvokeArgs(params.prompt, rec.metadata);
+          : skillCommand
+            ? acpPromptToInvokeArgs(
+                [
+                  {
+                    type: "text",
+                    text: skillCommandPrompt(
+                      skillCommand.name,
+                      skillCommand.args,
+                    ),
+                  },
+                  ...params.prompt.filter((block) => block.type !== "text"),
+                ],
+                rec.metadata,
+              )
+            : acpPromptToInvokeArgs(this.#voicePrompt(params), rec.metadata);
 
       // The `messageId` we just generated for this turn's user_message_chunk
       // echo (see the ACP MessageId RFD) doubles as a durable handle for
@@ -1632,8 +1791,13 @@ export class HoomanAcpAgent {
                 ) {
                   await this.#syncCurrentMode(client, params.sessionId, rec);
                 }
+              } else if (ev.type === "beforeToolsEvent") {
+                if (!turnAbort.signal.aborted)
+                  this.#voice.session(params.sessionId)?.output(ev);
               } else if (ev.type === "agentResultEvent") {
                 stopReason = toAcpStopReason(ev.result.stopReason);
+                if (!turnAbort.signal.aborted)
+                  this.#voice.session(params.sessionId)?.output(ev);
                 await this.#sendUsageUpdate(
                   client,
                   params.sessionId,
@@ -1646,6 +1810,7 @@ export class HoomanAcpAgent {
           });
         });
       } catch (err) {
+        this.#voice.session(params.sessionId)?.interrupt();
         const cancelSignals = [cancelSignal, turnAbort.signal] as const;
         if (isCancellationError(err, cancelSignals)) {
           stopReason = "cancelled";
@@ -1664,6 +1829,7 @@ export class HoomanAcpAgent {
       // happened to finish cleanly right as the signal fired (spec requires the
       // prompt to resolve with the cancelled stop reason, not `end_turn`).
       if (turnAbort.signal.aborted) {
+        this.#voice.session(params.sessionId)?.interrupt();
         stopReason = "cancelled";
       }
     } finally {
@@ -1672,9 +1838,8 @@ export class HoomanAcpAgent {
       // so the next turn sees the settled state.
       await this.#flushPendingSettings(rec, client, params.sessionId);
       releaseExclusive();
-      // Conversation history is persisted by the Strands session manager
-      // (snapshot save on AfterInvocation, which fires even on error/cancel);
-      // only the index's `updatedAt` needs bumping for `session/list` order.
+      // The Strands session manager saves history as messages are added and
+      // at invocation end; only bump `updatedAt` for `session/list` order.
       try {
         await touchSessionEntry(this.#acpRoot, params.sessionId);
       } catch {
@@ -1694,9 +1859,9 @@ export class HoomanAcpAgent {
    *   clients should not render a used/size percentage.
    * - `cost`: cumulative session USD, only while every priced request had
    *   resolved rates — otherwise omitted rather than reporting a lowball.
-   * - `_meta["hoomanjs/tokens"]`: this turn's token totals, summed across
-   *   every model request in the turn (mirroring the CLI TUI's per-turn
-   *   `in`/`cin`/`out` meter — see `lastTurnUsage`).
+   * - `_meta["hoomanjs/tokens"]`: this turn's token totals — input/cached-
+   *   input from the latest request, output summed across the turn
+   *   (mirroring the CLI TUI's per-turn `in`/`cin`/`out` meter).
    */
   #sendUsageUpdate(
     client: AgentContext,
@@ -1713,7 +1878,7 @@ export class HoomanAcpAgent {
     return this.#sendUpdate(client, sessionId, {
       sessionUpdate: "usage_update",
       used: contextUsed,
-      size: rec.metadata?.context ?? 0,
+      size: modelContextWindow(rec.agent.model, rec.metadata?.context) ?? 0,
       ...(includeCost && {
         cost: { amount: rec.cumulativeCostUsd, currency: "USD" },
       }),
@@ -1829,6 +1994,7 @@ export class HoomanAcpAgent {
     }
     switch (inner.type) {
       case "modelMessageStartEvent": {
+        rec.genStartedAt = null;
         // A new assistant message starts a fresh `messageId` shared by all of
         // its `agent_message_chunk`/`agent_thought_chunk` updates.
         rec.currentAssistantMessageId = crypto.randomUUID();
@@ -1866,6 +2032,7 @@ export class HoomanAcpAgent {
         }
         if (delta.type === "reasoningContentDelta") {
           if (delta.text) {
+            rec.genStartedAt ??= Date.now();
             await this.#sendUpdate(client, sessionId, {
               sessionUpdate: "agent_thought_chunk",
               content: { type: "text", text: delta.text },
@@ -2021,50 +2188,66 @@ export class HoomanAcpAgent {
       });
     }
     const steering = new ChatTurnSteeringController();
+    // Bootstrap under the session cwd so cwd-relative sources (project-local
+    // `.hooman/skills`, repo overlays) resolve against the session's workspace.
     const {
       config,
       agent,
       mcp: { manager },
-    } = await bootstrap(
-      "acp",
-      {
-        userId,
-        sessionId,
-        mode,
-        interventions: [createChatTurnSteeringIntervention(steering)],
-        createInterventions: () => [
-          createAcpToolApprovalIntervention(
-            client,
-            sessionId,
-            () =>
-              this.#sessions.get(sessionId)?.streamedToolCallIds ??
-              EMPTY_STREAMED_TOOL_CALL_IDS,
-          ),
-        ],
-        // The session-title plugin generated an AI title (upgrading the
-        // echo-derived placeholder): persist it and notify the client.
-        onSessionTitle: async (title) => {
-          await patchSessionEntry(this.#acpRoot, sessionId, { title });
-          await this.#sendUpdate(client, sessionId, {
-            sessionUpdate: "session_info_update",
-            title,
-            updatedAt: new Date().toISOString(),
-          });
+    } = await runWithCwd(cwd, () =>
+      bootstrap(
+        "acp",
+        {
+          userId,
+          sessionId,
+          mode,
+          desktopNotifications:
+            vscode && !this.quiet ? () => !this.windowFocused : undefined,
+          interventions: [createChatTurnSteeringIntervention(steering)],
+          createInterventions: () => [
+            createAcpToolApprovalIntervention(
+              client,
+              sessionId,
+              () =>
+                this.#sessions.get(sessionId)?.streamedToolCallIds ??
+                EMPTY_STREAMED_TOOL_CALL_IDS,
+            ),
+          ],
+          // The session-title plugin generated an AI title (upgrading the
+          // echo-derived placeholder): persist it and notify the client.
+          onSessionTitle: async (title) => {
+            const entry = await readSessionEntry(this.#acpRoot, sessionId);
+            if (entry?.titleSetByUser && entry.title) {
+              const record = this.#sessions.get(sessionId);
+              if (record) setSessionTitle(record.agent, entry.title);
+              return;
+            }
+            await patchSessionEntry(this.#acpRoot, sessionId, { title });
+            await this.#sendUpdate(client, sessionId, {
+              sessionUpdate: "session_info_update",
+              title,
+              updatedAt: new Date().toISOString(),
+            });
+          },
+          acp: {
+            mcpServers: mcpServers ?? [],
+            vscode,
+            desktop: process.env.HOOMAN_X_DESKTOP === "true" && !daemon,
+            daemon,
+            cwd,
+          },
         },
-        acp: {
-          mcpServers: mcpServers ?? [],
-          vscode,
-          daemon,
-          cwd,
-        },
-      },
-      false,
-      sessionConfig,
+        false,
+        sessionConfig,
+      ),
     );
 
     this.#registerTextFsBackend(agent, client, sessionId);
     this.#registerTerminalBackend(agent, client, sessionId);
-    setAskUserBackend(agent, createAcpAskUserBackend(client, sessionId));
+    setAskUserBackend(
+      agent,
+      createAcpAskUserBackend(client, sessionId, this.#clientSecretInputCap),
+    );
     setBrowserPreviewBackend(
       agent,
       createAcpBrowserPreviewBackend(client, sessionId),
@@ -2080,6 +2263,7 @@ export class HoomanAcpAgent {
     setLlmModality(agent, metadata?.modality);
 
     return {
+      sessionId,
       cwd,
       agent,
       config: config as SessionConfig,
@@ -2095,10 +2279,11 @@ export class HoomanAcpAgent {
       shellJobUnsub: null,
       subagentUsageUnsub: null,
       currentAssistantMessageId: null,
-      pendingModeReapply: false,
+      modeTransitionExclusive: Promise.resolve(),
+      pendingModeTransitions: [],
       pendingModelRebuild: false,
       pendingPersistModel: null,
-      pendingPersistEffort: null,
+
       lastTurnUsage: createEmptyUsage(),
       metadata,
       cumulativeCostUsd: 0,
@@ -2485,10 +2670,13 @@ export class HoomanAcpAgent {
 
   async #disposeAll(): Promise<void> {
     const entries = [...this.#sessions.entries()];
+    this.#voice.dispose();
+    for (const r of this.#sessions.values()) r.steering.releaseSpeech();
     this.#sessions.clear();
     for (const [sessionId, record] of entries) {
       record.turnAbort?.abort();
       await this.#teardownShellJobs(sessionId, record);
+      await closeAgentSession(record.agent);
       await record.mcpDisconnect();
     }
   }
@@ -2498,6 +2686,18 @@ export class HoomanAcpAgent {
 export function createAcpApp(agent: HoomanAcpAgent): AgentApp {
   return acpAgent({ name: "hooman" })
     .onConnect((connection) => agent.onConnect(connection))
+    .onNotification(
+      "_hoomanjs/window_focus",
+      (params) => params as { focused: boolean },
+      (ctx) => {
+        agent.windowFocused = ctx.params.focused !== false;
+      },
+    )
+    .onRequest(
+      "_hoomanjs/voice",
+      (p) => p as VoiceRequest,
+      (ctx) => agent.voice(ctx.params),
+    )
     .onRequest(methods.agent.initialize, (ctx) => agent.initialize(ctx.params))
     .onRequest(methods.agent.session.new, (ctx) => agent.newSession(ctx.params))
     .onRequest(methods.agent.session.load, (ctx) =>
@@ -2528,6 +2728,11 @@ export function createAcpApp(agent: HoomanAcpAgent): AgentApp {
       (params) => params as StopShellJobRequest,
       (ctx) => agent.stopShellJob(ctx.params),
     )
+    .onRequest(
+      "_hoomanjs/update_session",
+      (params) => params as Parameters<HoomanAcpAgent["updateSession"]>[0],
+      (ctx) => agent.updateSession(ctx.params),
+    )
     .onRequest(methods.agent.session.setMode, (ctx) =>
       agent.setSessionMode(ctx.params, ctx.client),
     )
@@ -2541,13 +2746,15 @@ export function createAcpApp(agent: HoomanAcpAgent): AgentApp {
 }
 
 /** Run Hooman as an ACP agent over stdio. */
-export async function runAcpStdio(): Promise<void> {
+export async function runAcpStdio(quiet = false): Promise<void> {
   const identity = await readAgentIdentity();
   const stream = ndJsonStream(
     Writable.toWeb(stdout) as unknown as WritableStream<Uint8Array>,
     Readable.toWeb(stdin) as unknown as ReadableStream<Uint8Array>,
   );
-  const connection = createAcpApp(new HoomanAcpAgent(identity)).connect(stream);
+  const connection = createAcpApp(new HoomanAcpAgent(identity, quiet)).connect(
+    stream,
+  );
   await connection.closed;
 }
 

@@ -1,6 +1,45 @@
 {
   "name": "hooman-desktop",
+  "version": "1.73.3",
+  "description": "Hooman desktop app",
+  "author": {
+    "name": "Vaibhav Pandey",
+    "email": "contact@vaibhavpandey.com"
+  },
+  "license": "MIT",
   "private": true,
   "type": "module",
-  "main": "dist/main/main.js"
+  "main": "dist/main/main.js",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.main.json --noEmit && tsc -p tsconfig.renderer.json --noEmit",
+    "build": "tsc -p tsconfig.main.json && node -e \"require('node:fs').cpSync('preload', 'dist/preload', {recursive:true})\" && vite build",
+    "smoke": "node scripts/smoke.mjs",
+    "dev": "npm --prefix ../.. run build && npm run build && node scripts/run-electron.mjs",
+    "stage-runtime": "npm --prefix ../.. run build && node scripts/stage-runtime.mjs",
+    "verify-runtime": "node scripts/verify-runtime.mjs",
+    "package": "npm run build && npm run stage-runtime && electron-builder"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^24.19.4",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^6.3.1",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "electron": "45.8.2",
+    "electron-builder": "^26.18.0",
+    "lucide-react": "^0.545.0",
+    "radix-ui": "^1.6.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sonner": "^2.0.7",
+    "tailwind-merge": "^3.4.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.2"
+  }
 }

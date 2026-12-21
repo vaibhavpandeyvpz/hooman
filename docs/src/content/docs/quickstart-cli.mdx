@@ -75,7 +75,7 @@ Both download [`hoomanjs`](https://www.npmjs.com/package/hoomanjs) on first use 
 
 1. Run `hooman` (or `npx hoomanjs`). If `~/.hooman/config.json` is missing, Hooman opens a **setup** wizard first:
    - pick an inference provider and enter credentials (validated against the provider)
-   - pick a search provider (DuckDuckGo needs no key; others are validated with a test search)
+   - choose **Skip web search** to use the LLM alone, or select a search provider. DuckDuckGo needs no key. Other providers are validated with a test search.
    - write `config.json` with the available chat LLMs for that provider
 2. Chat starts automatically after setup. Re-run setup anytime with `hooman setup`.
 3. Use `/config` inside chat (or `hooman config`) for advanced settings — MCP, skills, prompts, tools, and more.
@@ -104,6 +104,7 @@ hooman --help
 
 ## Next steps
 
+- Try [voice chat](/hooman/guides/voice/) with `/voice test` in interactive chat. Setup configures audio.cpp with Cohere Transcribe 2.0 Nano for transcription and Pocket TTS with Alba for spoken replies. The CLI and VS Code show download progress when you first use voice. The microphone test downloads Nano (about 544 MB) and the runtime only.
 - [CLI reference](/hooman/guides/cli/) — every command, flag, and in-chat slash command.
 - [Configuration](/hooman/guides/configuration/) — `~/.hooman` layout and repo-local overlays.
 - [Models](/hooman/guides/configuration/models/) — connect Anthropic, OpenAI, Google, Ollama, and more.

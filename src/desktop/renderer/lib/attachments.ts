@@ -36,7 +36,7 @@ export async function fileToAttachment(
       : {
           type: "resource",
           resource: {
-            uri: `attachment://${file.name}`,
+            uri: `attachment:///${encodeURIComponent(file.name)}`,
             mimeType,
             blob: base64,
           },

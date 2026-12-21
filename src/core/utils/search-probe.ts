@@ -1,3 +1,4 @@
+import { resolveCredentials } from "../secrets/config.js";
 /**
  * Lightweight credential probe for search providers (one-result test query).
  * Kept free of the web_search tool / Strands SDK so the VS Code extension can
@@ -42,6 +43,7 @@ export async function probeSearchProvider(
     return;
   }
 
+  const { apiKey } = await resolveCredentials(options);
   const timeoutMs =
     options.provider === "firecrawl" || options.provider === "litellm"
       ? FIRECRAWL_TIMEOUT_MS
@@ -53,29 +55,29 @@ export async function probeSearchProvider(
 
   switch (options.provider) {
     case "brave":
-      await probeBrave(requireApiKey(options.apiKey), signal);
+      await probeBrave(requireApiKey(apiKey), signal);
       return;
     case "exa":
-      await probeExa(requireApiKey(options.apiKey), signal);
+      await probeExa(requireApiKey(apiKey), signal);
       return;
     case "firecrawl":
-      await probeFirecrawl(requireApiKey(options.apiKey), signal);
+      await probeFirecrawl(requireApiKey(apiKey), signal);
       return;
     case "litellm":
       await probeLiteLLM(
         {
           baseURL: requireValue(options.baseURL, "Base URL is required."),
-          apiKey: requireApiKey(options.apiKey),
+          apiKey: requireApiKey(apiKey),
           tool: requireValue(options.tool, "Search tool is required."),
         },
         signal,
       );
       return;
     case "serper":
-      await probeSerper(requireApiKey(options.apiKey), signal);
+      await probeSerper(requireApiKey(apiKey), signal);
       return;
     case "tavily":
-      await probeTavily(requireApiKey(options.apiKey), signal);
+      await probeTavily(requireApiKey(apiKey), signal);
       return;
     default: {
       const _exhaustive: never = options.provider;
@@ -96,11 +98,6 @@ function requireValue(value: string | undefined, message: string): string {
   return trimmed;
 }
 
-async function readErrorBody(response: Response): Promise<string> {
-  const body = await response.text().catch(() => "");
-  return body.slice(0, 200);
-}
-
 async function probeBrave(apiKey: string, signal: AbortSignal): Promise<void> {
   const url = new URL(BRAVE_ENDPOINT);
   url.searchParams.set("q", PROBE_QUERY);
@@ -114,9 +111,7 @@ async function probeBrave(apiKey: string, signal: AbortSignal): Promise<void> {
     },
   });
   if (!response.ok) {
-    throw new Error(
-      `Brave search failed (${response.status}): ${await readErrorBody(response)}`,
-    );
+    throw new Error(`Brave search failed (${response.status})`);
   }
 }
 
@@ -131,9 +126,7 @@ async function probeSerper(apiKey: string, signal: AbortSignal): Promise<void> {
     body: JSON.stringify({ q: PROBE_QUERY, num: 1 }),
   });
   if (!response.ok) {
-    throw new Error(
-      `Serper search failed (${response.status}): ${await readErrorBody(response)}`,
-    );
+    throw new Error(`Serper search failed (${response.status})`);
   }
 }
 
@@ -149,9 +142,7 @@ async function probeTavily(apiKey: string, signal: AbortSignal): Promise<void> {
     }),
   });
   if (!response.ok) {
-    throw new Error(
-      `Tavily search failed (${response.status}): ${await readErrorBody(response)}`,
-    );
+    throw new Error(`Tavily search failed (${response.status})`);
   }
 }
 
@@ -170,9 +161,7 @@ async function probeExa(apiKey: string, signal: AbortSignal): Promise<void> {
     }),
   });
   if (!response.ok) {
-    throw new Error(
-      `Exa search failed (${response.status}): ${await readErrorBody(response)}`,
-    );
+    throw new Error(`Exa search failed (${response.status})`);
   }
 }
 
@@ -190,9 +179,7 @@ async function probeFirecrawl(
     body: JSON.stringify({ query: PROBE_QUERY, limit: 1 }),
   });
   if (!response.ok) {
-    throw new Error(
-      `Firecrawl search failed (${response.status}): ${await readErrorBody(response)}`,
-    );
+    throw new Error(`Firecrawl search failed (${response.status})`);
   }
 }
 
@@ -212,8 +199,6 @@ async function probeLiteLLM(
     body: JSON.stringify({ query: PROBE_QUERY, max_results: 1 }),
   });
   if (!response.ok) {
-    throw new Error(
-      `LiteLLM search failed (${response.status}): ${await readErrorBody(response)}`,
-    );
+    throw new Error(`LiteLLM search failed (${response.status})`);
   }
 }

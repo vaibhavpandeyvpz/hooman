@@ -4,6 +4,8 @@
  * webview onboarding.
  */
 
+import { defaultTts } from "../tts/settings.js";
+import { defaultTranscriptions } from "../transcription/config.js";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import {
@@ -16,10 +18,11 @@ import {
   probeSearchProvider,
   type SearchProbeProvider,
 } from "./search-probe.js";
+import { LOCAL_CONTEXT_TOKENS } from "../models/local-presets.js";
 import { configJsonPath } from "./paths.js";
 
 export type OnboardingProviderId = PrefetchProviderId;
-export type OnboardingSearchProvider = SearchProbeProvider;
+export type OnboardingSearchProvider = SearchProbeProvider | "disabled";
 
 export type OnboardingFieldDef = {
   key: string;
@@ -33,8 +36,8 @@ export type OnboardingInput = {
   provider: OnboardingProviderId;
   providerOptions: Record<string, string>;
   azureDeployment?: string;
-  searchProvider: OnboardingSearchProvider;
-  searchOptions: Record<string, string>;
+  searchProvider?: OnboardingSearchProvider;
+  searchOptions?: Record<string, string>;
 };
 
 export type OnboardingProviderInput = {
@@ -64,6 +67,7 @@ export const ONBOARDING_SEARCH_LABELS: Record<
   OnboardingSearchProvider,
   string
 > = {
+  disabled: "Skip web search",
   brave: "Brave",
   duckduckgo: "DuckDuckGo",
   exa: "Exa",
@@ -92,6 +96,7 @@ export const ONBOARDING_PROVIDERS: OnboardingProviderId[] = [
 
 /** Search providers offered during first-run onboarding. */
 export const ONBOARDING_SEARCH_PROVIDERS: OnboardingSearchProvider[] = [
+  "disabled",
   "duckduckgo",
   "brave",
   "exa",
@@ -120,6 +125,16 @@ export function onboardingProviderFields(
           label: "Base URL",
           placeholder: "http://127.0.0.1:11434",
         },
+      ];
+    case "google":
+      return [
+        {
+          key: "apiKey",
+          label: "Developer API key (leave blank for ADC)",
+          sensitive: true,
+        },
+        { key: "project", label: "Vertex AI project ID (for ADC)" },
+        { key: "location", label: "Vertex AI location", placeholder: "global" },
       ];
     case "azure":
       return [
@@ -174,7 +189,7 @@ export function onboardingProviderFields(
 export function onboardingSearchFields(
   provider: OnboardingSearchProvider,
 ): OnboardingFieldDef[] {
-  if (provider === "duckduckgo") {
+  if (provider === "duckduckgo" || provider === "disabled") {
     return [];
   }
   if (provider === "litellm") {
@@ -227,6 +242,8 @@ export async function validateOnboardingProvider(
   await resolvePrefetchModels({
     provider: input.provider,
     apiKey: input.providerOptions.apiKey,
+    project: input.providerOptions.project?.trim(),
+    location: input.providerOptions.location?.trim() || undefined,
     baseURL: input.providerOptions.baseURL,
     region: input.providerOptions.region,
     accessKeyId: input.providerOptions.accessKeyId,
@@ -240,6 +257,7 @@ export async function validateOnboardingSearch(
   provider: OnboardingSearchProvider,
   options: Record<string, string>,
 ): Promise<void> {
+  if (provider === "disabled") return;
   await probeSearchProvider({
     provider,
     apiKey: options.apiKey,
@@ -264,6 +282,8 @@ export async function completeOnboardingConfig(
     models = await resolvePrefetchModels({
       provider: input.provider,
       apiKey: input.providerOptions.apiKey,
+      project: input.providerOptions.project?.trim(),
+      location: input.providerOptions.location?.trim() || undefined,
       baseURL: input.providerOptions.baseURL,
       region: input.providerOptions.region,
       accessKeyId: input.providerOptions.accessKeyId,
@@ -277,16 +297,20 @@ export async function completeOnboardingConfig(
     );
   }
 
-  onStatus?.("listing", "Validating search…");
-  try {
-    await validateOnboardingSearch(input.searchProvider, input.searchOptions);
-  } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error);
-    throw new Error(
-      `Could not validate ${ONBOARDING_SEARCH_LABELS[input.searchProvider]} search: ${detail}`,
-    );
+  if (input.searchProvider && input.searchProvider !== "disabled") {
+    onStatus?.("listing", "Validating search…");
+    try {
+      await validateOnboardingSearch(
+        input.searchProvider,
+        input.searchOptions ?? {},
+      );
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      throw new Error(
+        `Could not validate ${ONBOARDING_SEARCH_LABELS[input.searchProvider]} search: ${detail}`,
+      );
+    }
   }
-
   onStatus?.("writing", "Writing config…");
   const config = buildHomeConfig(input, models);
   mkdirSync(dirname(configPath), { recursive: true });
@@ -299,7 +323,10 @@ function buildHomeConfig(
 ): Record<string, unknown> {
   const displayName = ONBOARDING_PROVIDER_LABELS[input.provider];
   const providerOptions = buildProviderOptions(input);
-  const search = buildSearchBlock(input.searchProvider, input.searchOptions);
+  const search = buildSearchBlock(
+    input.searchProvider ?? "disabled",
+    input.searchOptions ?? {},
+  );
 
   const fallback: PrefetchedModel = {
     id: DEFAULT_PREFETCH_MODEL_BY_PROVIDER[input.provider],
@@ -307,20 +334,17 @@ function buildHomeConfig(
   };
   const list = models.length > 0 ? models : [fallback];
   const usedNames = new Set<string>();
-  const llms = list.map((model, index) => {
-    const entry: Record<string, unknown> = {
-      name: uniqueLlmName(model.displayName, model.id, usedNames),
-      provider: displayName,
-      options: { model: model.id },
-      metadata: { name: model.id },
-      default: index === 0,
-    };
-    if (input.provider === "llama-cpp" || input.provider === "mlx") {
-      const context = model.id.toLowerCase().includes("qwen") ? 262144 : 131072;
-      (entry.options as Record<string, unknown>).context = context;
-    }
-    return entry;
-  });
+  const local = input.provider === "llama-cpp" || input.provider === "mlx";
+  const llms = list.map((model, index) => ({
+    name: uniqueLlmName(model.displayName, model.id, usedNames),
+    provider: displayName,
+    options: {
+      model: model.id,
+      ...(local ? { context: LOCAL_CONTEXT_TOKENS } : {}),
+    },
+    metadata: { name: model.id },
+    default: index === 0,
+  }));
 
   return {
     name: "Hooman",
@@ -332,6 +356,8 @@ function buildHomeConfig(
       },
     ],
     llms,
+    transcriptions: defaultTranscriptions(),
+    voice: { tts: defaultTts() },
     search,
     prompts: {
       behaviour: true,
@@ -345,7 +371,6 @@ function buildHomeConfig(
       filesystem: { enabled: true },
       shell: { enabled: true },
       sleep: { enabled: true },
-      browser: { enabled: true },
       subagents: { enabled: true },
     },
     compaction: { ratio: 0.75, keep: 5 },
@@ -383,6 +408,7 @@ function buildProviderOptions(input: OnboardingInput): Record<string, unknown> {
 
   switch (input.provider) {
     case "llama-cpp":
+      opts.promptCache = true;
       break;
     case "mlx":
       opts.promptCache = {};
@@ -392,6 +418,14 @@ function buildProviderOptions(input: OnboardingInput): Record<string, unknown> {
       if (baseURL) {
         opts.baseURL = baseURL;
       }
+      break;
+    }
+    case "google": {
+      if (raw.project?.trim()) {
+        opts.auth = "adc";
+        opts.project = raw.project.trim();
+        opts.location = raw.location?.trim() || "global";
+      } else opts.apiKey = raw.apiKey?.trim();
       break;
     }
     case "azure": {
@@ -427,6 +461,7 @@ function buildSearchBlock(
   provider: OnboardingSearchProvider,
   options: Record<string, string>,
 ): Record<string, unknown> {
+  if (provider === "disabled") return { enabled: false };
   const block: Record<string, unknown> = {
     enabled: true,
     provider,

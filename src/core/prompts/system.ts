@@ -28,7 +28,6 @@ const STATIC_PROMPT_FILES = [
   "filesystem.md",
   "fetch.md",
   "web-search.md",
-  "browser.md",
   "shell.md",
   "daemon.md",
   "skills.md",
@@ -44,7 +43,7 @@ const HARNESS_PROMPT_FILES = [
   { key: "guardrails", file: "guardrails.md" },
 ] as const;
 
-export type SystemMode = "default" | "daemon" | "acp";
+export type SystemMode = "default" | "daemon" | "acp" | "exec";
 
 const SECTION_BREAK = "\n\n---\n\n";
 
@@ -57,12 +56,6 @@ export class System {
   private readonly path: string;
   private readonly config: Config;
   private readonly mode: SystemMode;
-  /**
-   * Captured once per instance so every `reload()` in a session renders the
-   * same date/time — a per-turn timestamp would change the prompt prefix on
-   * every request and defeat provider prompt caching.
-   */
-  private readonly builtAt = new Date();
   private data = "";
   private sourceFingerprint = "";
   private compiledTemplate: ReturnType<typeof compile> | null = null;
@@ -88,12 +81,12 @@ export class System {
           return this.config.tools.todo.enabled;
         case "filesystem.md":
           return this.config.tools.filesystem.enabled;
-        case "browser.md":
-          return this.config.tools.browser.enabled;
         case "shell.md":
           return this.config.tools.shell.enabled;
         case "subagents.md":
           return this.config.tools.subagents.enabled;
+        case "switch-mode.md":
+          return this.mode !== "exec";
         case "daemon.md":
           return this.mode === "daemon";
         // Daemon jobs have no interactive user; the tool would only report
@@ -208,7 +201,7 @@ export class System {
     return {
       name: this.config.name,
       llm: this.config.llm,
-      environment: getEnvironmentPromptContext(this.builtAt),
+      environment: getEnvironmentPromptContext(),
       compaction: this.config.compaction,
       mode: this.mode,
     };

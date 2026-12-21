@@ -2,7 +2,12 @@ import { createAzure, azure } from "@ai-sdk/azure";
 import type { AzureOpenAIProviderSettings } from "@ai-sdk/azure";
 import { VercelModel } from "@strands-agents/sdk/models/vercel";
 import type { VercelModelConfig } from "@strands-agents/sdk/models/vercel";
-import type { AzureProviderOptions, LlmOptions } from "./types.js";
+import type {
+  AzureProviderOptions,
+  LlmOptions,
+  ReasoningEffort,
+} from "./types.js";
+import { supportsNoEffort } from "./reasoning.js";
 import { markTotalInclusiveInputUsage } from "../utils/usage.js";
 
 export type AzureModelParams = AzureProviderOptions & LlmOptions;
@@ -10,6 +15,7 @@ export type AzureModelParams = AzureProviderOptions & LlmOptions;
 export function create(
   providerOptions: AzureProviderOptions,
   llmOptions: LlmOptions,
+  effort?: ReasoningEffort,
 ): VercelModel {
   const settings = Object.fromEntries(
     Object.entries({
@@ -23,16 +29,11 @@ export function create(
   ) as AzureOpenAIProviderSettings;
   const provider =
     Object.keys(settings).length > 0 ? createAzure(settings) : azure;
-  // Azure OpenAI (Responses API) reads reasoning from `providerOptions.azure`.
-  // Only reasoning-capable deployments honor these; others ignore them.
-  const azureOptions: Record<string, string> = {};
-  if (providerOptions.reasoning?.effort) {
-    azureOptions.reasoningEffort = providerOptions.reasoning.effort;
-  }
-  const summary = providerOptions.reasoning?.summary;
-  if (summary !== undefined && summary !== "none") {
-    azureOptions.reasoningSummary = summary;
-  }
+  const azureOptions = effort
+    ? { reasoningEffort: effort, reasoningSummary: "auto" }
+    : supportsNoEffort(llmOptions.model)
+      ? { reasoningEffort: "none" }
+      : undefined;
   const config: Partial<VercelModelConfig> = {
     ...(llmOptions.temperature !== undefined
       ? { temperature: llmOptions.temperature }
@@ -41,9 +42,7 @@ export function create(
     ...(llmOptions.maxTokens !== undefined
       ? { maxTokens: llmOptions.maxTokens }
       : {}),
-    ...(Object.keys(azureOptions).length > 0
-      ? { providerOptions: { azure: azureOptions } }
-      : {}),
+    ...(azureOptions ? { providerOptions: { azure: azureOptions } } : {}),
   };
   const model = new VercelModel({
     provider: provider(llmOptions.model),

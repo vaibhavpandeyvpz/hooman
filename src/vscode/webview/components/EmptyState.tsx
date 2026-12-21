@@ -9,7 +9,9 @@ import {
 } from "lucide-solid";
 import type { LucideIcon } from "lucide-solid";
 import { Dynamic } from "solid-js/web";
-import { prefillComposer } from "../store";
+import { CONFIG_ID_MODEL } from "../lib/config-ids";
+import { flattenSelectOptions } from "../lib/config-options";
+import { prefillComposer, state, sessionState } from "../store";
 import HoomanLogo from "./HoomanLogo";
 
 type Starter = {
@@ -48,15 +50,32 @@ const STARTERS: Starter[] = [
 ];
 
 export default function EmptyState() {
+  const cwd = () =>
+    state.tabs.find((tab) => tab.sessionId === state.activeSessionId)?.cwd;
+  const model = () => {
+    const option = sessionState().configOptions.find(
+      (item) => item.id === CONFIG_ID_MODEL,
+    );
+    if (option?.type !== "select") return "";
+    return (
+      flattenSelectOptions(option.options).find(
+        (item) => item.value === option.currentValue,
+      )?.name ?? option.currentValue
+    );
+  };
   return (
-    <div class="m-auto flex w-full max-w-[26rem] flex-col items-center gap-5 px-6 py-8">
+    <div class="m-auto flex w-full max-w-[26rem] flex-col items-center gap-4 px-3 py-4">
       <div class="relative flex flex-col items-center gap-2.5">
         <div class="absolute -top-4 h-24 w-24 rounded-full bg-accent opacity-[0.07] blur-2xl" />
         <HoomanLogo class="h-12 w-12 text-accent" />
         <div class="text-center">
           <h2 class="text-[16px] font-semibold text-foreground">Hooman</h2>
           <p class="text-[12.5px] text-muted">
-            Your hackable, local-first AI agent
+            <span class="break-all" title={cwd()}>
+              {[cwd()?.split(/[\\/]/).filter(Boolean).at(-1) ?? cwd(), model()]
+                .filter(Boolean)
+                .join(" · ") || "Your hackable, local-first AI agent"}
+            </span>
           </p>
         </div>
       </div>
@@ -78,7 +97,7 @@ export default function EmptyState() {
                 <span class="block truncate text-[12.5px] font-medium text-foreground">
                   {starter.label}
                 </span>
-                <span class="block truncate text-[11.5px] text-muted">
+                <span class="block text-[11.5px] text-muted">
                   {starter.description}
                 </span>
               </span>
@@ -90,7 +109,7 @@ export default function EmptyState() {
       <div class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-muted">
         <span class="flex items-center gap-1">
           <SlashSquare size={11} />
-          slash commands
+          /help Shortcuts
         </span>
         <span class="flex items-center gap-1">
           <Paperclip size={11} />

@@ -14,6 +14,7 @@ Work through every task in this order: **orient → plan → implement → verif
 Read these siblings (next to this SKILL.md) when they apply:
 
 - `debugging.md` — required for bug fixes and non-obvious failures: reproduce-first discipline, hypothesis-driven debugging, bisection, RCA reporting.
+- [git-conventions.md](git-conventions.md) — branch naming, Conventional Commits, and short-lived pull-request workflows; read when naming a branch or preparing commits or a PR.
 - `new-project.md` — required when creating a project or component from scratch: stack choice, scaffolding, manifests, tooling setup.
 
 ## Orient

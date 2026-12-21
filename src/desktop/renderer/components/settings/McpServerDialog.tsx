@@ -79,7 +79,12 @@ export function McpServerDialog(props: {
         ? {
             type,
             command: command.trim(),
-            args: args.trim() ? args.trim().split(/\s+/) : undefined,
+            args:
+              args === server?.transport.args?.join(" ")
+                ? server.transport.args
+                : args.trim()
+                  ? args.trim().split(/\s+/)
+                  : undefined,
             env: env.length > 0 ? entriesToRecord(env) : undefined,
           }
         : {

@@ -145,7 +145,16 @@ async function writeDiskCache(envelope: CacheEnvelope): Promise<void> {
   }
 }
 
-async function loadCatalog(): Promise<ModelsDevCatalog | null> {
+async function loadCatalog(
+  cacheOnly = false,
+): Promise<ModelsDevCatalog | null> {
+  // A local model should start without a catalog server, even on a cold cache.
+  if (cacheOnly) {
+    if (memory) return memory.envelope.catalog;
+    const cached = await readDiskCache();
+    if (cached) memory ??= { envelope: cached, loadedAt: Date.now() };
+    return cached?.catalog ?? null;
+  }
   if (memory && isFresh(memory.envelope)) {
     return memory.envelope.catalog;
   }
@@ -373,6 +382,34 @@ function configCostsToResolved(
   };
 }
 
+/**
+ * Fill cache-tier prices missing from config-provided costs using the
+ * catalog's cache-to-input price ratios, scaled to the configured input
+ * price. Without this, cache reads would be billed at the full input rate
+ * (often 10–20x too high for heavily cached agent sessions).
+ */
+function withCatalogCacheRates(
+  costs: ResolvedMetadataCosts,
+  catalogCosts: ResolvedMetadataCosts | undefined,
+): ResolvedMetadataCosts {
+  if (!catalogCosts || catalogCosts.inputPerM <= 0) {
+    return costs;
+  }
+  const scale = (rate: number | undefined): number | undefined =>
+    rate === undefined
+      ? undefined
+      : (rate / catalogCosts.inputPerM) * costs.inputPerM;
+  const cacheReadPerM =
+    costs.cacheReadPerM ?? scale(catalogCosts.cacheReadPerM);
+  const cacheWritePerM =
+    costs.cacheWritePerM ?? scale(catalogCosts.cacheWritePerM);
+  return {
+    ...costs,
+    ...(cacheReadPerM !== undefined && { cacheReadPerM }),
+    ...(cacheWritePerM !== undefined && { cacheWritePerM }),
+  };
+}
+
 const LOCAL_PROVIDERS: ReadonlySet<LlmProvider> = new Set([
   LlmProvider.LlamaCpp,
   LlmProvider.Mlx,
@@ -403,7 +440,7 @@ export function configuredLlmContext(llm: {
  * Returns `null` when neither source yields a context size nor prices — in
  * that case nothing cost/context-related should be reported or displayed.
  *
- * When `provider` is a local provider (llama.cpp, Ollama), catalog costs are
+ * Local providers (llama.cpp, MLX, Ollama) use cached data only. Catalog costs are
  * discarded — the catalog prices the hosted API for the same model id, not
  * the free local inference — so only the context window resolves (config
  * `metadata.costs`, if explicitly set, is still honored).
@@ -428,19 +465,24 @@ export async function resolveLlmMetadata(
     : undefined;
   let modality = mergeResolvedModality(metadata?.modality);
 
+  const missingCacheRates =
+    costs !== undefined &&
+    (costs.cacheReadPerM === undefined || costs.cacheWritePerM === undefined);
   if (
     context === undefined ||
     maxOutputTokens === undefined ||
-    (costs === undefined && !isLocal) ||
+    ((costs === undefined || missingCacheRates) && !isLocal) ||
     metadata?.modality === undefined
   ) {
-    const catalog = await loadCatalog();
+    const catalog = await loadCatalog(isLocal);
     const fromCatalog = catalog ? lookupInCatalog(catalog, name) : null;
     if (fromCatalog) {
       context ??= fromCatalog.context;
       maxOutputTokens ??= fromCatalog.maxOutputTokens;
       if (!isLocal) {
-        costs ??= fromCatalog.costs;
+        costs = costs
+          ? withCatalogCacheRates(costs, fromCatalog.costs)
+          : fromCatalog.costs;
       }
       modality = mergeResolvedModality(
         metadata?.modality,
@@ -645,9 +687,9 @@ function findModelsDevEntry(
 export async function resolveModelsDevModelInfo(
   modelId: string,
   providerHint?: string,
-  options?: { exact?: boolean },
+  options?: { exact?: boolean; cacheOnly?: boolean },
 ): Promise<ModelsDevModelInfo | null> {
-  const catalog = await loadCatalog();
+  const catalog = await loadCatalog(options?.cacheOnly);
   if (!catalog) {
     return null;
   }

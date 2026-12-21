@@ -1,8 +1,10 @@
-import { basename, dirname, isAbsolute, join } from "node:path";
+import { basename, dirname } from "node:path";
 import * as vscode from "vscode";
 import type { SessionConfigOption } from "@agentclientprotocol/sdk";
 import type { HoomanChatViewProvider } from "./chat-view";
+import { existingFileReferences, resolveMarkdownLink } from "./markdown-link";
 import type {
+  InboundMessage,
   OutboundMessage,
   PlanEditorStateInfo,
   WebviewRoute,
@@ -184,6 +186,18 @@ export class PlanEditorProvider implements vscode.CustomTextEditorProvider {
       case "openLink":
         await this.#openLink(document, message.href);
         return;
+      case "checkFileReferences": {
+        const response: OutboundMessage = {
+          type: "fileReferencesChecked",
+          requestId: message.requestId,
+          hrefs: await existingFileReferences(
+            message.hrefs,
+            dirname(document.uri.fsPath),
+          ),
+        };
+        await panel.webview.postMessage(response);
+        return;
+      }
     }
   }
 
@@ -194,20 +208,16 @@ export class PlanEditorProvider implements vscode.CustomTextEditorProvider {
    */
   async #openLink(document: vscode.TextDocument, href: string): Promise<void> {
     try {
-      const parsed = vscode.Uri.parse(href);
-      if (parsed.scheme === "file") {
-        await openFile(parsed, { provider: this });
+      const link = resolveMarkdownLink(href, dirname(document.uri.fsPath));
+      if (!link) return;
+      if (link.kind === "external") {
+        await vscode.env.openExternal(vscode.Uri.parse(link.target));
         return;
       }
-      if (/^[a-z][a-z0-9+.-]*:\/\//i.test(href) || href.startsWith("mailto:")) {
-        await vscode.env.openExternal(parsed);
-        return;
-      }
-      const clean = href.split(/[?#]/)[0] || href;
-      const target = isAbsolute(clean)
-        ? clean
-        : join(dirname(document.uri.fsPath), clean);
-      const uri = vscode.Uri.file(target);
+      const uri =
+        link.kind === "fileUri"
+          ? vscode.Uri.parse(link.target)
+          : vscode.Uri.file(link.target);
       let isDirectory = false;
       try {
         const stat = await vscode.workspace.fs.stat(uri);
@@ -223,7 +233,7 @@ export class PlanEditorProvider implements vscode.CustomTextEditorProvider {
         }
         return;
       }
-      await openFile(uri, { provider: this });
+      await openFile(uri, { location: link.location, provider: this });
     } catch (error) {
       void vscode.window.showErrorMessage(
         `Hooman: could not open ${href}: ${error instanceof Error ? error.message : String(error)}`,
@@ -331,7 +341,7 @@ type PlanEditorInboundMessage =
   | { type: "pickModel" }
   | { type: "build" }
   | { type: "editMarkdown" }
-  | { type: "openLink"; href: string };
+  | Extract<InboundMessage, { type: "openLink" | "checkFileReferences" }>;
 
 type FlatOption = { value: string; name: string; description?: string | null };
 

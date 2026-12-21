@@ -1,7 +1,11 @@
+import { voiceControl } from "../agent/voice-action.js";
+import { approvalPreview } from "./presentation.js";
+import { notifyAttention } from "../notifications/index.js";
 import {
   InterventionHandler,
   InterventionActions,
   type BeforeToolCallEvent,
+  type OnError,
 } from "@strands-agents/sdk";
 import fs from "node:fs/promises";
 import { getModeDefinition } from "../modes/definitions.js";
@@ -16,7 +20,12 @@ import {
 import { isYoloEnabled } from "../state/yolo.js";
 import { getAllowlist } from "./allowlist.js";
 
-const INPUT_PREVIEW_LIMIT = 1_024;
+import {
+  PROMPT_TIMEOUT_MS,
+  waitForInput,
+  type PromptDeadline,
+} from "./prompt-deadline.js";
+
 const PLAN_PREVIEW_MAX_BYTES = 8 * 1024;
 
 export type ToolApprovalDecision = "allow" | "always";
@@ -66,26 +75,20 @@ type ToolApprovalCallbacks = {
 export type ToolApprovalAsk = (
   request: ToolApprovalRequest,
   event: BeforeToolCallEvent,
+  deadline?: PromptDeadline,
 ) => Promise<ToolApprovalResult>;
 
 export type HoomanToolApprovalInterventionConfig = ToolApprovalCallbacks & {
-  ask: ToolApprovalAsk;
+  ask: (
+    request: ToolApprovalRequest,
+    event: BeforeToolCallEvent,
+    deadline: PromptDeadline,
+  ) => Promise<ToolApprovalResult>;
 };
 
 /** Display name for a session mode id (falls back to the raw id). */
 export function modeDisplayName(modeId: string): string {
   return getModeDefinition(modeId)?.name ?? modeId;
-}
-
-function previewInput(input: unknown): string {
-  try {
-    const text = JSON.stringify(input, null, 2) ?? "null";
-    return text.length > INPUT_PREVIEW_LIMIT
-      ? `${text.slice(0, INPUT_PREVIEW_LIMIT)}\n... (truncated)`
-      : text;
-  } catch {
-    return String(input);
-  }
 }
 
 function isPlainObjectRecord(value: unknown): value is Record<string, unknown> {
@@ -143,8 +146,10 @@ function toRejectReason(toolName: string, result: ToolApprovalResult): string {
 
 export class HoomanToolApprovalIntervention extends InterventionHandler {
   public readonly name = "hooman:tool-approval";
+  /** Fail closed: a throwing approval backend rejects the call. */
+  public override readonly onError: OnError = "deny";
 
-  private readonly ask: ToolApprovalAsk;
+  private readonly ask: HoomanToolApprovalInterventionConfig["ask"];
   private readonly onPromptStart?: ToolApprovalCallbacks["onPromptStart"];
   private readonly onApproved?: ToolApprovalCallbacks["onApproved"];
   private readonly onRejected?: ToolApprovalCallbacks["onRejected"];
@@ -231,7 +236,20 @@ export class HoomanToolApprovalIntervention extends InterventionHandler {
     }
 
     await this.onPromptStart?.(request, event);
-    const result = await this.ask(request, event);
+    const result = await waitForInput<ToolApprovalResult>(
+      isSwitchMode
+        ? PROMPT_TIMEOUT_MS.switchMode
+        : PROMPT_TIMEOUT_MS.permission,
+      event.agent.cancelSignal,
+      {
+        decision: "reject",
+        reason: `Tool "${toolName}" was denied without approval.`,
+      },
+      (deadline) => {
+        void notifyAttention(event.agent, "approval");
+        return this.ask(request, event, deadline);
+      },
+    );
     if (result === "allow") {
       await this.onApproved?.(request, event, "allow");
       return InterventionActions.proceed();
@@ -255,7 +273,16 @@ export class HoomanToolApprovalIntervention extends InterventionHandler {
   private buildRequest(event: BeforeToolCallEvent): ToolApprovalRequest {
     const toolName = event.toolUse.name;
     const description = event.tool?.description?.trim();
-    const inputPreview = previewInput(event.toolUse.input);
+    const control = voiceControl(event.agent, event.toolUse.toolUseId);
+    const inputPreview = approvalPreview(
+      control
+        ? {
+            role: control.role,
+            label: control.name,
+            input: event.toolUse.input,
+          }
+        : event.toolUse.input,
+    );
     return {
       toolName,
       description,

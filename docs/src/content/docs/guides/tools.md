@@ -3,7 +3,7 @@ title: Tools
 description: Every built-in tool Hooman implements — what it does, its arguments — plus how tool approvals surface across chat, exec, daemon, ACP, and MCP channels.
 ---
 
-This page documents the tools Hooman implements itself (not tools vended by the underlying Strands Agents SDK, such as `skills`, `retrieve_offloaded_content`, `search_memory`, or `strands_structured_output`). Most are toggleable via [`tools.*.enabled`](/hooman/guides/configuration/tools/) in `config.json`.
+This page documents the tools Hooman implements itself (not tools vended by the underlying Strands Agents SDK, such as `skills`, `retrieve_context`, `search_memory`, or `strands_structured_output`). Most are toggleable via [`tools.*.enabled`](/hooman/guides/configuration/tools/) in `config.json`.
 
 ## Filesystem
 
@@ -230,7 +230,7 @@ Always registered (approval-exempt). A sequential-thinking tool for breaking com
 
 ## `get_current_time` / `convert_time`
 
-Always registered. The system prompt only carries the session-start date & time, so use `get_current_time` whenever the precise current time matters.
+Both tools are always registered. Hooman supplies the local date and time at the start of each user turn. Use `get_current_time` for the precise current time during a long task or for the time in another zone.
 
 | Tool               | Argument          | Type   | Required | Description                                         |
 | ------------------ | ----------------- | ------ | -------- | --------------------------------------------------- |
@@ -260,14 +260,31 @@ Activate one or more connected MCP tools by name so they become available on the
 
 Activation is session-scoped. Tools that are blocked by the current session mode are skipped instead of being exposed.
 
+## `search_sessions`
+
+Ask about an earlier conversation with the [session history skill](/hooman/guides/skills/#hooman-session-history). Hooman searches the current user's saved conversations in this project, excluding the active session. For example, ask “When did we decide to lower the retry limit?”
+
+```json
+{ "query": "retry limit", "scope": "messages", "limit": 3 }
+```
+
+- `query` is a case-insensitive literal phrase of 1–200 characters. Try a short filename or symbol if a whole sentence finds nothing.
+- `scope` accepts `title`, `messages` or `all` (default). `limit` accepts 1–20 sessions and defaults to 5.
+- `matches` lists newest sessions first with excerpts and `snapshotPath`. Up to three matching turns appear per session. `messageIndex` is zero-based in `data.messages`. A paired message with `matched: false` supplies context. `unavailable` indicates missing session or user identity.
+
+Check later corrections and verify any old commands against today's project. Use `retrieve_context` for the current conversation and `search_memory` for durable preferences.
+
 ## `ask_user`
 
 Always registered (no config toggle) — approval-exempt, since the question itself is the interaction. Lets the agent ask a multiple-choice question mid-task and wait for the answer; the user may pick an option, type a free-form answer, or dismiss.
 
-| Argument   | Type     | Required | Description                                         |
-| ---------- | -------- | -------- | --------------------------------------------------- |
-| `question` | string   | yes      | The question to present to the user.                |
-| `options`  | string[] | yes      | 2–6 short answer choices, recommended option first. |
+| Argument      | Type     | Required           | Description                                                                                |
+| ------------- | -------- | ------------------ | ------------------------------------------------------------------------------------------ |
+| `question`    | string   | yes                | The question to present to the user.                                                       |
+| `options`     | string[] | Ordinary questions | 2–6 short answer choices, recommended option first.                                        |
+| `secret_name` | string   | Masked input       | Plain name. Omit `options`. Accepting saves or replaces `ask_user:<name>` in the OS vault. |
+
+See [masked prompts](/hooman/guides/credentials/#masked-prompts) for client support. The following table describes ordinary questions.
 
 ### Across surfaces
 
@@ -295,7 +312,7 @@ Only available in [design mode](/hooman/guides/modes/design/) (hidden in agent /
 
 ## `switch_mode`
 
-Always registered and available in every [session mode](/hooman/guides/modes/). Proposes switching the session to `agent`, `ask`, `plan`, or `design`. Switching to `plan` opens (or reopens) a Markdown plan document for findings, trade-offs, and intended steps; leaving `plan` for another mode is a proposal to start implementing that the user approves or declines.
+Available across [session modes](/hooman/guides/modes/) unless the session has a fixed mode. Proposes switching the session to `agent`, `ask`, `plan`, or `design`. Switching to `plan` opens (or reopens) a Markdown plan document for findings, trade-offs, and intended steps; leaving `plan` for another mode is a proposal to start implementing that the user approves or declines.
 
 | Argument | Type    | Required | Description                                                                                            |
 | -------- | ------- | -------- | ------------------------------------------------------------------------------------------------------ |
@@ -325,11 +342,19 @@ tasks:
 
 In agent mode, those tasks seed `update_todos` so the chat checklist stays aligned with the plan. The [VS Code](/hooman/guides/vscode/) plan editor surfaces the same checklist live.
 
-## Browser (Playwright MCP)
+## Desktop use (Agent Desktop)
 
-Enabled via `tools.browser.enabled` (default **`false`**). When on, Hooman injects a default [Playwright MCP](https://github.com/microsoft/playwright-mcp) server (`@playwright/mcp`) into the session and includes browser-oriented guidance in the system prompt. There is no separate first-party `browser_*` tool API — the agent uses the MCP tools that Playwright exposes (navigate, click, snapshot, and so on), discovered and activated like any other MCP tools via `search_tools` / `activate_tools`.
+In Agent mode, `computer` operates native applications. Omit `session` for the initial snapshot. Reuse the returned session and qualified references in later command batches. Send `end: true` with the session to detach. See [Computer use](/hooman/guides/computer/) for prerequisites, commands and failure handling.
 
-See [Configuration → Tools](/hooman/guides/configuration/tools/) to flip the toggle, and [MCP](/hooman/guides/mcp/) for how lazy MCP discovery works.
+## Browser use (Agent Browser)
+
+In Agent mode, `browser` accepts a session name and an ordered batch of command arrays. Choose an isolated session, a temporary copy of an authorized Chrome profile or a dedicated persistent profile. See [Browser use](/hooman/guides/browser/) for launch, reuse, snapshots and cleanup.
+
+## `search_credentials` and `fill_credential`
+
+Both tools are available in Agent mode. `search_credentials` finds references by login metadata or qualified secret name. `fill_credential` transfers a selected value to one browser or desktop field. A password entry requires `field` (`username` or `password`). A secret takes a qualified `source` and no `field`. See [Passwords and secrets](/hooman/guides/credentials/#fill-a-field-by-name) for inputs and examples.
+
+Disabling `tools.shell.enabled` removes `browser`, `computer` and `fill_credential`. Credential search remains available in Agent mode.
 
 ## Subagents
 
@@ -354,7 +379,7 @@ Arguments:
 
 By default, Hooman asks for approval before running tools that write, execute, or otherwise act with side effects (`shell`, `fetch`, `edit_file`, `edit_multiple_files`, `create_directory`, `move_file`, `switch_mode`, design tools outside `.hooman/design/`, etc.). Read-only and internal tools — `think`, `update_todos`, `sleep`, `ask_user`, `search_tools`, `activate_tools`, `shell_output`, `shell_stop`, `get_current_time`, `convert_time`, `directory_tree`, `get_file_info`, `list_directory`, `grep`, and `launch_subagent` — are always allowed and never prompt. Filesystem reads under trusted app-home directories (`~/.hooman/projects/<uuid>/attachments`, plans) are implicitly allowed; plan-mode writes under `~/.hooman/projects/<uuid>/plans` are too. In design mode, `edit_file` / `edit_multiple_files` operations under `.hooman/design/` are auto-allowed, as are `preview_design`, `stop_design_preview`, and `export_design` when `path` is under that tree.
 
-When a user approves with "always", Hooman persists a reusable rule to `~/.hooman/allowlist.json`: shell commands are broadened to a command-prefix pattern (e.g. `git log *`), filesystem tools and `fetch` with `save_as` are scoped to the exact resolved path, and argument-less tools are allowed tool-wide. `switch_mode` never offers or persists "always allow".
+When a user approves with "always", Hooman persists a reusable rule to `~/.hooman/allowlist.json`: shell commands are broadened to a command-prefix pattern (e.g. `git log *`), filesystem tools and `fetch` with `save_as` are scoped to the exact resolved path, and tools without a recognized command or path scope get a tool-wide rule. For `browser`, `computer` and `fill_credential`, prefer one-time approval when you want to review each batch or destination. `switch_mode` never offers or persists "always allow".
 
 ### Surfaces
 

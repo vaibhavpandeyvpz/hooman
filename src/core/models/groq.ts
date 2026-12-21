@@ -2,7 +2,11 @@ import { createGroq, groq } from "@ai-sdk/groq";
 import { VercelModel } from "@strands-agents/sdk/models/vercel";
 import type { GroqProviderSettings } from "@ai-sdk/groq";
 import type { VercelModelConfig } from "@strands-agents/sdk/models/vercel";
-import type { GroqProviderOptions, LlmOptions } from "./types.js";
+import type {
+  GroqProviderOptions,
+  LlmOptions,
+  ReasoningEffort,
+} from "./types.js";
 import { markTotalInclusiveInputUsage } from "../utils/usage.js";
 
 /**
@@ -11,15 +15,16 @@ import { markTotalInclusiveInputUsage } from "../utils/usage.js";
  * - Qwen: `none` | `default` only
  * - GPT-OSS: `low` | `medium` | `high` only (`reasoning_format` unsupported)
  *
- * Map Hooman's unified effort rungs onto those sets. When effort is unset,
- * omit the parameter and leave Groq's model default.
+ * Map Hooman's unified effort rungs onto those sets. Only Qwen accepts an explicit off value.
  */
 function groqReasoningProviderOptions(
   modelId: string,
-  effort: string | undefined,
+  effort: ReasoningEffort | undefined,
 ): Record<string, string> | undefined {
   if (effort === undefined) {
-    return undefined;
+    return modelId.toLowerCase().includes("qwen")
+      ? { reasoningEffort: "none" }
+      : undefined;
   }
 
   const id = modelId.toLowerCase();
@@ -49,6 +54,7 @@ function groqReasoningProviderOptions(
 export function create(
   providerOptions: GroqProviderOptions,
   llmOptions: LlmOptions,
+  effort?: ReasoningEffort,
 ): VercelModel {
   const settings = Object.fromEntries(
     Object.entries({
@@ -59,10 +65,7 @@ export function create(
   ) as GroqProviderSettings;
   const provider =
     Object.keys(settings).length > 0 ? createGroq(settings) : groq;
-  const groqOptions = groqReasoningProviderOptions(
-    llmOptions.model,
-    providerOptions.reasoning?.effort,
-  );
+  const groqOptions = groqReasoningProviderOptions(llmOptions.model, effort);
   const config: Partial<VercelModelConfig> = {
     ...(llmOptions.temperature !== undefined
       ? { temperature: llmOptions.temperature }

@@ -1,12 +1,13 @@
+import { Confirmation } from "../../configure/components/MenuScreen.js";
 import { Text } from "ink";
 import type { Config } from "../../core/config.js";
 import { MODE_DEFINITIONS, type SessionMode } from "../../core/modes/index.js";
 import type { ShellJobInfo } from "../../core/shell/index.js";
 import {
-  currentReasoningEffort,
   REASONING_EFFORT_LEVELS,
   REASONING_EFFORT_OFF,
 } from "../../core/utils/reasoning-effort.js";
+import { PromptCountdown } from "./PromptCountdown.js";
 import { ApprovalPrompt } from "./ApprovalPrompt.js";
 import { QuestionPrompt } from "./QuestionPrompt.js";
 import { SelectPicker } from "./SelectPicker.js";
@@ -71,20 +72,38 @@ export function ChromePicker({
 }: ChromePickerProps) {
   if (pendingApproval) {
     return (
-      <ApprovalPrompt
-        request={approvalRequest}
-        onDecision={onApprovalDecision}
-      />
+      <>
+        <ApprovalPrompt
+          key={approvalRequest?.id}
+          request={approvalRequest}
+          onDecision={onApprovalDecision}
+        />
+        {approvalRequest && (
+          <PromptCountdown
+            expiresAt={approvalRequest.expiresAt}
+            action="Auto-denies"
+          />
+        )}
+      </>
     );
   }
 
   if (pendingQuestion) {
     return (
-      <QuestionPrompt
-        question={pendingQuestion}
-        onAnswer={onQuestionAnswer}
-        onDismiss={onQuestionDismiss}
-      />
+      <>
+        <QuestionPrompt
+          key={pendingQuestion.id}
+          question={pendingQuestion}
+          onAnswer={onQuestionAnswer}
+          onDismiss={onQuestionDismiss}
+        />
+        {pendingQuestion.expiresAt && (
+          <PromptCountdown
+            expiresAt={pendingQuestion.expiresAt}
+            action="Dismisses"
+          />
+        )}
+      </>
     );
   }
 
@@ -93,7 +112,7 @@ export function ChromePicker({
       <SelectPicker
         title="Choose model"
         items={config.llms.map((entry) => ({
-          label: `${entry.name} • ${entry.provider}/${entry.options.model}${entry.default ? " • current" : ""}`,
+          label: `${entry.default ? "✓ " : ""}${entry.name} • ${entry.provider}/${entry.options.model}`,
           value: entry.name,
         }))}
         onSelect={onModelSelect}
@@ -102,13 +121,13 @@ export function ChromePicker({
   }
 
   if (picker === "effort") {
-    const active = currentReasoningEffort(config);
+    const active = config.sessionEffort;
     return (
       <SelectPicker
-        title="Reasoning effort"
+        title="Reasoning effort for this session"
         items={[
           {
-            label: `${REASONING_EFFORT_OFF} • no reasoning${
+            label: `${REASONING_EFFORT_OFF} • disable optional reasoning${
               active === undefined ? " • current" : ""
             }`,
             value: REASONING_EFFORT_OFF,
@@ -192,13 +211,14 @@ export function ChromePicker({
 
   if (picker === "stop-task" && pendingStopJob) {
     return (
-      <SelectPicker
-        title={`Stop “${pendingStopJob.description}” (${pendingStopJob.id})?`}
-        items={[
-          { label: "Stop this job", value: "stop" },
-          { label: "Keep running", value: "keep" },
-        ]}
-        onSelect={(value) => onStopTaskConfirm(value === "stop")}
+      <Confirmation
+        chat
+        title="Stop background job?"
+        description={pendingStopJob.description + " · " + pendingStopJob.id}
+        cancelLabel="Keep running"
+        confirmLabel="Stop this job"
+        onCancel={() => onStopTaskConfirm(false)}
+        onConfirm={() => onStopTaskConfirm(true)}
       />
     );
   }

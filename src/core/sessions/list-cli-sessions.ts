@@ -1,5 +1,6 @@
-import { readdir, readFile, stat } from "node:fs/promises";
-import { join } from "node:path";
+import { snapshotTranscript } from "./transcript.js";
+import { lstat, readdir, readFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import { TITLE_STATE_KEY } from "../state/session-title.js";
 import { sessionsPath } from "../utils/paths.js";
 
@@ -13,7 +14,7 @@ type SnapshotMessage = {
 
 type SnapshotData = {
   messages?: unknown;
-  state?: unknown;
+  state?: Record<string, unknown>;
 };
 
 type SnapshotFile = {
@@ -41,19 +42,14 @@ export async function listCliSessions(): Promise<CliSessionSummary[]> {
 
   await Promise.all(
     names.map(async (sessionId) => {
-      const summary = await readSessionSummary(root, sessionId);
-      if (summary) {
-        sessions.push(summary);
+      const snapshot = await readSessionSnapshot(root, sessionId);
+      if (snapshot) {
+        sessions.push(snapshot.summary);
       }
     }),
   );
 
-  sessions.sort((a, b) => {
-    if (b.updatedAtMs !== a.updatedAtMs) {
-      return b.updatedAtMs - a.updatedAtMs;
-    }
-    return a.sessionId.localeCompare(b.sessionId);
-  });
+  sessions.sort(compareSessionRecency);
   return sessions;
 }
 
@@ -63,7 +59,19 @@ export async function latestCliSession(): Promise<CliSessionSummary | null> {
   return sessions[0] ?? null;
 }
 
-async function listSessionDirectoryNames(root: string): Promise<string[]> {
+export function compareSessionRecency(
+  left: CliSessionSummary,
+  right: CliSessionSummary,
+): number {
+  return (
+    right.updatedAtMs - left.updatedAtMs ||
+    left.sessionId.localeCompare(right.sessionId)
+  );
+}
+
+export async function listSessionDirectoryNames(
+  root: string,
+): Promise<string[]> {
   try {
     const entries = await readdir(root, { withFileTypes: true });
     return entries
@@ -74,33 +82,39 @@ async function listSessionDirectoryNames(root: string): Promise<string[]> {
   }
 }
 
-async function readSessionSummary(
+export async function readSessionSnapshot(
   root: string,
   sessionId: string,
-): Promise<CliSessionSummary | null> {
-  const snapshotPath = join(root, sessionId, SNAPSHOT_FILE);
+  signal?: AbortSignal,
+) {
+  const snapshotPath = resolve(root, sessionId, SNAPSHOT_FILE);
   try {
-    const [raw, fileStat] = await Promise.all([
-      readFile(snapshotPath, "utf8"),
-      stat(snapshotPath),
-    ]);
+    const fileStat = await lstat(snapshotPath);
+    if (!fileStat.isFile()) {
+      return null;
+    }
+    const raw = await readFile(snapshotPath, { encoding: "utf8", signal });
     const parsed = JSON.parse(raw) as SnapshotFile;
     const messages = asMessages(parsed.data?.messages);
-    // Prefer the AI-generated title persisted in the snapshot's state (see
-    // cli-session-title.ts); fall back to the first user message's first line.
     const title =
-      snapshotStateTitle(parsed.data?.state) ??
-      deriveSessionTitle(messages) ??
-      "Untitled session";
+      snapshotStateTitle(parsed.data?.state) ?? deriveSessionTitle(messages);
     const updatedAtDate = deriveUpdatedAt(fileStat.mtime, parsed.createdAt);
-    return {
+    const summary: CliSessionSummary = {
       sessionId,
-      title,
+      title: title ?? "Untitled session",
       updatedAt: updatedAtDate.toISOString(),
       updatedAtMs: updatedAtDate.getTime(),
       messageCount: messages.length,
     };
+    return {
+      summary,
+      title,
+      messages,
+      snapshotPath,
+      userId: parsed.data?.state?.userId,
+    };
   } catch {
+    signal?.throwIfAborted();
     return null;
   }
 }
@@ -113,21 +127,22 @@ function snapshotStateTitle(state: unknown): string | null {
   return typeof value === "string" && value.trim().length > 0 ? value : null;
 }
 
-function asMessages(value: unknown): SnapshotMessage[] {
+type IndexedMessage = SnapshotMessage & { index: number };
+
+function asMessages(value: unknown): IndexedMessage[] {
   if (!Array.isArray(value)) {
     return [];
   }
-  return value.filter((item): item is SnapshotMessage => {
-    return Boolean(item) && typeof item === "object";
-  });
+  return value.flatMap((item: unknown, index) =>
+    item && typeof item === "object" && !Array.isArray(item)
+      ? [{ ...item, index }]
+      : [],
+  );
 }
 
-function deriveSessionTitle(messages: SnapshotMessage[]): string | null {
-  for (const message of messages) {
-    if (message.role !== "user") {
-      continue;
-    }
-    const text = extractMessageText(message.content).trim();
+function deriveSessionTitle(messages: IndexedMessage[]): string | null {
+  for (const { role, text } of snapshotTranscript(messages)) {
+    if (role !== "user") continue;
     if (!text) {
       continue;
     }
@@ -138,30 +153,6 @@ function deriveSessionTitle(messages: SnapshotMessage[]): string | null {
     return firstLine.length > 80 ? `${firstLine.slice(0, 77)}...` : firstLine;
   }
   return null;
-}
-
-function extractMessageText(content: unknown): string {
-  if (typeof content === "string") {
-    return content;
-  }
-  if (!Array.isArray(content)) {
-    return "";
-  }
-  const parts: string[] = [];
-  for (const block of content) {
-    if (typeof block === "string") {
-      parts.push(block);
-      continue;
-    }
-    if (!block || typeof block !== "object") {
-      continue;
-    }
-    const textValue = (block as { text?: unknown }).text;
-    if (typeof textValue === "string") {
-      parts.push(textValue);
-    }
-  }
-  return parts.join("\n");
 }
 
 function deriveUpdatedAt(fileMtime: Date, snapshotCreatedAt: unknown): Date {

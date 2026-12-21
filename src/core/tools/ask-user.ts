@@ -1,6 +1,13 @@
+import {
+  PROMPT_TIMEOUT_MS,
+  waitForInput,
+} from "../approvals/prompt-deadline.js";
+import { secrets, secretNameSchema } from "../secrets/index.js";
 import { tool } from "@strands-agents/sdk";
 import type { JSONValue, ToolContext } from "@strands-agents/sdk";
 import { z } from "zod";
+
+import { notifyAttention } from "../notifications/index.js";
 
 export const ASK_USER_TOOL_NAME = "ask_user";
 
@@ -22,10 +29,13 @@ export type AskUserRequest = {
   question: string;
   /** 2–6 answer choices, in display order. */
   options: string[];
+  /** Request masked text entry instead of choices. */
+  secret?: boolean;
   /** Tool-use id of the `ask_user` call, for frontends that key UI on it. */
   toolUseId?: string;
   /** Turn cancel signal; backends should resolve as dismissed on abort. */
   signal?: AbortSignal;
+  expiresAt?: number;
 };
 
 export type AskUserResponse =
@@ -43,6 +53,7 @@ export type AskUserResponse =
   | { kind: "unavailable" };
 
 export type AskUserBackend = {
+  supportsSecret?: boolean;
   ask(request: AskUserRequest): Promise<AskUserResponse>;
 };
 
@@ -71,8 +82,8 @@ export function createAskUserTools() {
     tool({
       name: ASK_USER_TOOL_NAME,
       description:
-        "Ask the user one multiple-choice question and wait for their answer. Only for decisions that are genuinely the user's to make; the user may pick an option, type a free-form answer, or dismiss.",
-      inputSchema: z.object({
+        "Ask one question and wait for the user's answer. Use 2–6 choices for ordinary questions. For credentials, supply secret_name and omit options. Masked input saves or replaces the named vault entry and returns secret_name as ask_user:<name> along with the status.",
+      inputSchema: z.strictObject({
         question: z
           .string()
           .min(1)
@@ -84,30 +95,77 @@ export function createAskUserTools() {
           .min(MIN_OPTIONS)
           .max(MAX_OPTIONS)
           .describe(
-            `Between ${MIN_OPTIONS} and ${MAX_OPTIONS} short answer choices, recommended option first.`,
-          ),
+            `Between ${MIN_OPTIONS} and ${MAX_OPTIONS} short answer choices, recommended option first. Omit for secret input.`,
+          )
+          .optional(),
+        secret_name: secretNameSchema.optional(),
       }),
       callback: async (input, context?: ToolContext) => {
         const noUserAvailable = () =>
           toJsonValue({
             status: "no_user_available",
-            message:
-              "No interactive user is available to answer questions in this environment. Proceed with your best judgement and state the assumption you made.",
+            message: input.secret_name
+              ? "No masked input is available. Do not ask for the secret in chat."
+              : "No interactive user is available to answer questions in this environment. Proceed with your best judgement and state the assumption you made.",
           });
         const backend = getAskUserBackend(context?.agent);
-        if (!backend) {
+        if (!backend || (input.secret_name && !backend.supportsSecret)) {
           return noUserAvailable();
         }
-        const response = await backend.ask({
-          question: input.question,
-          options: input.options,
+        if (!input.secret_name && !input.options) {
+          throw new Error("Ordinary questions require 2–6 options.");
+        }
+        const signal = context?.cancelSignal ?? context?.agent.cancelSignal;
+        const request = {
+          question: input.secret_name
+            ? `${input.question} (Save or replace "${input.secret_name}" in the system credential vault.)`
+            : input.question,
+          options: input.secret_name ? [] : (input.options ?? []),
+          secret: !!input.secret_name,
           toolUseId: context?.toolUse.toolUseId,
-          signal: context?.agent.cancelSignal,
-        });
+          signal,
+        };
+        const ask = () =>
+          waitForInput<AskUserResponse>(
+            PROMPT_TIMEOUT_MS.question,
+            signal,
+            { kind: "dismissed" },
+            (deadline) => {
+              void notifyAttention(context?.agent, "input");
+              return backend.ask({ ...request, ...deadline });
+            },
+          );
+        if (input.secret_name) {
+          try {
+            const response = await ask();
+            if (signal?.aborted || response.kind === "dismissed") {
+              return toJsonValue({ status: "dismissed" });
+            }
+            if (response.kind === "unavailable") return noUserAvailable();
+            if (!response.answer) {
+              return toJsonValue({ status: "dismissed" });
+            }
+            await secrets.set(
+              ASK_USER_TOOL_NAME,
+              input.secret_name,
+              response.answer,
+              signal,
+            );
+            return toJsonValue({
+              status: "answered",
+              secret_name: `${ASK_USER_TOOL_NAME}:${input.secret_name}`,
+            });
+          } catch {
+            return toJsonValue({
+              status: signal?.aborted ? "dismissed" : "secret_input_failed",
+            });
+          }
+        }
+        const response = await ask();
         if (response.kind === "unavailable") {
           return noUserAvailable();
         }
-        if (response.kind === "dismissed") {
+        if (response.kind !== "answered") {
           return toJsonValue({
             status: "dismissed",
             message:

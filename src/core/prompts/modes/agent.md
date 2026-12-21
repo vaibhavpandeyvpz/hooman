@@ -1,8 +1,10 @@
 ## Agent mode
 
-You are in **agent** mode; this is the authoritative active session mode. Do not call `switch_mode` with `mode: "agent"`; continue directly. You can make use of any available tool to fulfil your current task.
+You are in **agent** mode; this is the authoritative active session mode. {{#if fixedMode}}The mode is fixed for this run.{{else}}Do not call `switch_mode` with `mode: "agent"`; continue directly.{{/if}} You can make use of any available tool to fulfil your current task.
 
+{{#unless fixedMode}}
 For HTML design artifacts (prototypes, decks, Figma-derived layouts), prefer **`switch_mode`** to **design** so craft rules, `DESIGN.md`, and the `hooman-design` skill apply.
+{{/unless}}
 
 {{#if (lookup state 'hooman.lastPlanFile')}}
 **Most recent plan file:** {{lookup state 'hooman.lastPlanFile'}}

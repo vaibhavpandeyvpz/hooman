@@ -1,3 +1,12 @@
+import {
+  completeOnboardingConfig,
+  hasOnboardingConfig,
+  initialOnboardingProviderValues,
+  ONBOARDING_PROVIDER_LABELS,
+  ONBOARDING_PROVIDERS,
+  onboardingProviderFields,
+  type OnboardingProviderInput,
+} from "../../core/utils/onboarding-config.js";
 import { basename, dirname } from "node:path";
 import readline from "node:readline";
 import { stdin, stdout } from "node:process";
@@ -55,14 +64,16 @@ type JsonRpcResponse = {
   error?: { code: number; message: string };
 };
 
-const SECRET_KEY_PATTERN = /key|token|secret|password|authorization/i;
+const MASK = "••••••••";
+const SECRET_KEY_PATTERN =
+  /key|(?:access|refresh|session|auth)?token$|secret|password|authorization|headers/i;
 
 function redactSecrets(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(redactSecrets);
   if (value !== null && typeof value === "object") {
     const out: Record<string, unknown> = {};
     for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
-      out[key] = SECRET_KEY_PATTERN.test(key) ? "••••••••" : redactSecrets(val);
+      out[key] = SECRET_KEY_PATTERN.test(key) ? MASK : redactSecrets(val);
     }
     return out;
   }
@@ -76,6 +87,7 @@ function mergeOptions(
 ): Record<string, unknown> {
   const merged: Record<string, unknown> = { ...(existing ?? {}) };
   for (const [key, value] of Object.entries(patch ?? {})) {
+    if (value === MASK) continue;
     if (value === null) delete merged[key];
     else merged[key] = value;
   }
@@ -85,8 +97,14 @@ function mergeOptions(
 class ManagementError extends Error {}
 
 class ManagementHandlers {
-  #config = new AppConfig(configJsonPath());
-  #mcp = new McpFileConfig(mcpJsonPath());
+  #appConfig?: AppConfig;
+  get #config() {
+    return (this.#appConfig ??= new AppConfig(configJsonPath()));
+  }
+  #mcpConfig?: McpFileConfig;
+  get #mcp() {
+    return (this.#mcpConfig ??= new McpFileConfig(mcpJsonPath()));
+  }
   #skills: Registry = createSkillsRegistry(basePath());
 
   async initialize(): Promise<{
@@ -108,13 +126,35 @@ class ManagementHandlers {
     };
   }
 
-  setupStatus(): { configured: boolean } {
-    try {
+  setupStatus() {
+    if (hasOnboardingConfig()) {
       this.#config.reload();
-      return { configured: true };
-    } catch {
-      return { configured: false };
+      return { configured: true, providers: [] };
     }
+    const providers = ONBOARDING_PROVIDERS.filter(
+      (id) =>
+        id !== "mlx" ||
+        (process.platform === "darwin" && process.arch === "arm64"),
+    ).map((id) => ({
+      id,
+      label: ONBOARDING_PROVIDER_LABELS[id],
+      fields: onboardingProviderFields(id),
+      defaults: initialOnboardingProviderValues(id),
+    }));
+    return { configured: false, providers };
+  }
+
+  async setup(params: unknown) {
+    const input = params as OnboardingProviderInput;
+    if (!this.setupStatus().providers.some((p) => p.id === input.provider))
+      throw new ManagementError(
+        "Setup is unavailable for this provider or configuration already exists.",
+      );
+    await completeOnboardingConfig({
+      ...input,
+      azureDeployment: input.providerOptions.deployment,
+    });
+    return { ok: true };
   }
 
   configGet(): unknown {
@@ -198,6 +238,10 @@ class ManagementHandlers {
           entry.name === llm.name ? llm : entry,
         )
       : [...this.#config.llms, llm];
+    if (llm.default) {
+      for (const entry of llms) entry.default = entry.name === llm.name;
+    }
+    if (!llms.some((entry) => entry.default)) llms[0]!.default = true;
     const result = this.#config.tryUpdate({ llms });
     if (!result.ok) throw new ManagementError(result.error);
     return { ok: true };
@@ -296,7 +340,19 @@ class ManagementHandlers {
 
   mcpList(): unknown {
     this.#mcp.reload();
-    return redactSecrets(this.#mcp.listWithSources());
+    return this.#mcp.listWithSources().map((entry) => {
+      const t = entry.transport;
+      // Headers and environment variables can have arbitrary names. Only expose their keys.
+      const mask = (values?: Record<string, string>) =>
+        Object.fromEntries(Object.keys(values ?? {}).map((key) => [key, MASK]));
+      return {
+        ...entry,
+        transport:
+          t.type === "stdio"
+            ? { ...t, env: mask(t.env) }
+            : { type: t.type, url: t.url, headers: mask(t.headers) },
+      };
+    });
   }
 
   mcpUpsert(params: unknown): { ok: true } {
@@ -307,7 +363,28 @@ class ManagementHandlers {
     if (!name) throw new ManagementError("Missing MCP server name.");
     const parsedTransport = McpTransportSchema.parse(transport);
     this.#mcp.reload();
-    if (this.#mcp.get(name)) this.#mcp.update(name, parsedTransport);
+    const existing = this.#mcp.get(name);
+    const restore = (
+      values?: Record<string, string>,
+      original?: Record<string, string>,
+    ) => {
+      for (const [key, value] of Object.entries(values ?? {})) {
+        if (value !== MASK) continue;
+        if (original?.[key] === undefined)
+          throw new ManagementError("Enter a value for the renamed field.");
+        values![key] = original[key];
+      }
+    };
+    if (parsedTransport.type === "stdio") {
+      const previous = existing?.type === "stdio" ? existing : undefined;
+      restore(parsedTransport.env, previous?.env);
+      if (previous?.cwd) parsedTransport.cwd = previous.cwd;
+    } else {
+      const previous = existing?.type !== "stdio" ? existing : undefined;
+      restore(parsedTransport.headers, previous?.headers);
+      if (previous?.oauth) parsedTransport.oauth = previous.oauth;
+    }
+    if (existing) this.#mcp.update(name, parsedTransport);
     else this.#mcp.add(name, parsedTransport);
     return { ok: true };
   }
@@ -360,6 +437,7 @@ const METHODS: Record<
 > = {
   initialize: (h) => h.initialize(),
   "paths/get": (h) => h.paths(),
+  "setup/complete": (h, p) => h.setup(p),
   "setup/status": (h) => h.setupStatus(),
   "config/get": (h) => h.configGet(),
   "config/upsertProvider": (h, p) => h.configUpsertProvider(p),
@@ -402,7 +480,7 @@ async function handleLine(
     return;
   }
   const handler = METHODS[request.method];
-  if (!handler) {
+  if (!Object.hasOwn(METHODS, request.method) || !handler) {
     write({
       jsonrpc: "2.0",
       id: request.id,

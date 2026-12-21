@@ -37,7 +37,7 @@ export function DiffCard({
         </span>
       </div>
       <div className="max-h-36 overflow-auto font-mono text-[12px] leading-snug">
-        {diff.lines.map((line, i) => (
+        {diff.lines.slice(0, 1000).map((line, i) => (
           <div
             key={i}
             className={cn(
@@ -54,6 +54,10 @@ export function DiffCard({
             <span className="min-w-0 pl-1">{line.text}</span>
           </div>
         ))}
+        {(diff.lines.length > 1000 ||
+          diff.adds + diff.removes > diff.lines.length) && (
+          <p className="px-2 text-hooman-muted">Preview truncated</p>
+        )}
       </div>
     </div>
   );

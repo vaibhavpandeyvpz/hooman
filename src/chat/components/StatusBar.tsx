@@ -1,5 +1,5 @@
-import { Fragment, type ReactNode } from "react";
-import { Box, Text } from "ink";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { Box, Text, useWindowSize } from "ink";
 import type { Manager as McpManager } from "../../core/mcp/index.js";
 import { theme } from "../../core/theme.js";
 import {
@@ -19,6 +19,8 @@ function contextUsageColor(ratio: number): string {
 }
 
 type StatusBarProps = {
+  details: boolean;
+  voiceActive: boolean;
   running: boolean;
   currentModel: string;
   reasoningEffort?: string;
@@ -43,6 +45,31 @@ type StatusBarProps = {
   /** Cumulative session cost in USD; only set when pricing was resolved. */
   costUsd?: number;
 };
+
+/** Live MCP discovery summary for the status bar. */
+function useMcpServerSummary(manager: McpManager): {
+  total: number;
+  connected: number;
+  connecting: number;
+} {
+  const [summary, setSummary] = useState(() => summarizeMcpServers(manager));
+  useEffect(() => {
+    setSummary(summarizeMcpServers(manager));
+    return manager.onDiscoveryChange(() =>
+      setSummary(summarizeMcpServers(manager)),
+    );
+  }, [manager]);
+  return summary;
+}
+
+function summarizeMcpServers(manager: McpManager) {
+  const states = manager.discoveryStates();
+  return {
+    total: manager.clients.size,
+    connected: states.filter((s) => s.status === "connected").length,
+    connecting: states.filter((s) => s.status === "connecting").length,
+  };
+}
 
 function sessionModeValueColor(mode: string): string | undefined {
   const normalized = mode.trim().toLowerCase();
@@ -75,6 +102,8 @@ function reasoningEffortColor(effort: string): string {
 }
 
 export function StatusBar({
+  details,
+  voiceActive,
   running,
   currentModel,
   reasoningEffort,
@@ -89,6 +118,7 @@ export function StatusBar({
   contextUsage,
   costUsd,
 }: StatusBarProps) {
+  const mcp = useMcpServerSummary(manager);
   // Latest-request token meter. Usage is normalized to the additive shape
   // (see src/core/models/usage.ts): `inputTokens` is only the uncached portion,
   // with cached input (read + write) folded into the same segment as
@@ -114,6 +144,47 @@ export function StatusBar({
     contextUsage && contextUsage.size > 0
       ? contextUsage.used / contextUsage.size
       : null;
+  const { columns } = useWindowSize();
+  if (!details) {
+    const narrow = columns < 70;
+    const percent =
+      contextRatio === null
+        ? null
+        : Math.min(100, Math.round(contextRatio * 100));
+    return (
+      <Box gap={1}>
+        <Text color={sessionModeValueColor(sessionMode)} bold>
+          {sessionMode}
+        </Text>
+        {yoloOn && (
+          <Text bold color={theme.error}>
+            YOLO
+          </Text>
+        )}
+        {voiceActive && (
+          <Text color={narrow ? theme.secondary : theme.muted}>
+            {narrow ? "Mic" : running ? "Mic · Esc stop all" : "Mic · Esc off"}
+          </Text>
+        )}
+        {mcpNeedsAttention && <Text color={theme.warning}>MCP!</Text>}
+        <Box flexGrow={1} flexBasis={0} minWidth={0}>
+          <Text wrap="truncate-end" color={theme.muted}>
+            {currentModel}
+            {!narrow && reasoningEffort ? " · " + reasoningEffort : ""}
+          </Text>
+        </Box>
+        {percent !== null && (
+          <Text color={contextUsageColor(contextRatio!)}>
+            {percent}% {narrow ? "ctx" : "context"}
+          </Text>
+        )}
+        {!narrow && costUsd !== undefined && (
+          <Text color={theme.muted}>{formatCostUsd(costUsd)}</Text>
+        )}
+        {running && <Text color={theme.primary}>{elapsedLabel}</Text>}
+      </Box>
+    );
+  }
   // Middle row: context • tokens • cost (each hidden until it has data).
   // The row collapses when empty.
   const usageSegments: ReactNode[] = [];
@@ -135,11 +206,7 @@ export function StatusBar({
   if (hasTokens) {
     usageSegments.push(<Text color={theme.muted}>tokens: {tokensLabel}</Text>);
   }
-  if (costUsd !== undefined) {
-    usageSegments.push(
-      <Text color={theme.muted}>cost: {formatCostUsd(costUsd)}</Text>,
-    );
-  }
+
   return (
     <Box marginTop={1} flexDirection="column">
       <Text>
@@ -171,12 +238,17 @@ export function StatusBar({
         </Text>
       ) : null}
       <Text color={theme.muted}>
-        {`mcp servers: ${manager.clients.size}`}
+        {mcp.total > 0
+          ? `mcp servers: ${mcp.connected}/${mcp.total}`
+          : "mcp servers: 0"}
+        {mcp.connecting > 0 ? ` (${mcp.connecting} connecting)` : ""}
         {mcpNeedsAttention ? (
           <Text color={theme.warning}> (needs attention)</Text>
         ) : null}
         {` • tools: ${totalTools} • skills: ${skillsFound}`}
         {running ? ` • elapsed ${elapsedLabel}` : ""}
+        {costUsd !== undefined ? " • " + formatCostUsd(costUsd) : ""}
+        {voiceActive ? (running ? " • Esc stop all" : " • Esc mic off") : ""}
       </Text>
     </Box>
   );

@@ -16,9 +16,9 @@
     <a href="https://github.com/vaibhavpandeyvpz/hooman/commits/main"><img src="https://img.shields.io/github/last-commit/vaibhavpandeyvpz/hooman" alt="GitHub last commit" /></a>
   </p>
   <p>
-    <img src="docs/public/screenshots/ask-mode.png" alt="Hooman CLI" width="480" />
-    <img src="docs/public/screenshots/agent-mode.png" alt="Hooman in VS Code" width="640" />
-    <img src="docs/public/screenshots/daemon-command.png" alt="Hooman daemon dashboard" width="640" />
+    <img src="docs/public/screenshots/ask-mode.png" alt="Hooman Ask mode explaining how to count unread books in JavaScript" width="640" />
+    <img src="docs/public/screenshots/agent-mode.png" alt="Hooman Agent mode reviewing a reading progress function in VS Code" width="800" />
+    <img src="docs/public/screenshots/daemon-command.png" alt="Hooman daemon showing idle, running and disposed book club sessions" width="800" />
   </p>
   <p>
     <strong><a href="https://vaibhavpandey.com/hooman/">Website</a></strong> ·
@@ -29,7 +29,7 @@
 
 Hooman is a mature, local-first AI agent runtime for teams that want the full stack — not a thin chat wrapper. It reads your codebase, edits files, runs commands, automates channels, and ships design artifacts — from a terminal, VS Code, or any [Agent Client Protocol](https://agentclientprotocol.com) client.
 
-**Open source (MIT). No account. No telemetry.** Bring your own keys, point at private inference endpoints, or run fully offline with llama.cpp / MLX. Config, secrets, and sessions stay in `~/.hooman`.
+**Open source (MIT). No account. No telemetry.** Bring your own keys, point at private inference endpoints, or run fully offline with llama.cpp / MLX. Home configuration and sessions live under `~/.hooman`. Named secrets and the password encryption key live in the OS credential store.
 
 | Surface         | What it is                                                                                                                  |
 | --------------- | --------------------------------------------------------------------------------------------------------------------------- |
@@ -53,23 +53,29 @@ Windows (PowerShell):
 irm https://raw.githubusercontent.com/vaibhavpandeyvpz/hooman/main/install.ps1 | iex
 ```
 
-Or skip the installer and run `npx hoomanjs` / `bunx hoomanjs`, or install with `npm i -g hoomanjs` / `bun add -g hoomanjs`. On first run (when `~/.hooman/config.json` is missing), a **setup** wizard asks for an inference provider and search; then chat starts. Re-run anytime with `hooman setup`. Full walkthrough: [Getting Started](https://vaibhavpandey.com/hooman/getting-started/).
+You can also run `npx hoomanjs` or `bunx hoomanjs`, install globally with `npm i -g hoomanjs` or `bun add -g hoomanjs`, or use [Docker](https://vaibhavpandey.com/hooman/guides/docker/).
+
+Run `hooman` after installation. On first launch, choose an inference provider and optionally set up web search. Run `hooman setup` to change these choices later. See [Getting started](https://vaibhavpandey.com/hooman/getting-started/) for a walkthrough.
 
 ## Why Hooman
 
 - **Full-stack, not single-surface** — CLI, VS Code, ACP, daemon channels, and Design mode share one runtime and one local config.
-- **Local-first by default** — first-run setup offers llama.cpp (GGUF) and Apple Silicon MLX; weights download on demand; no API key required to start.
+- **Local-first by default** — first-run setup offers llama.cpp (GGUF) and Apple Silicon MLX; weights download on demand; no API key required to start. Setup enables [llama.cpp prompt caching](https://vaibhavpandey.com/hooman/guides/configuration/models/llama-cpp/#sessions-and-prompt-caching) with `"promptCache": true` in provider options. Omitting the field disables prompt reuse in memory and on disk. [MLX setup](https://vaibhavpandey.com/hooman/guides/configuration/models/mlx/#sessions-and-prompt-caching) enables memory reuse with `"promptCache": {}`. Disk snapshots require `"persist": true` inside that object.
 - **Enterprise-friendly** — MIT license, BYOK, OpenAI-compatible custom base URLs, no telemetry, data residency under your control.
 - **Most-featured agent toolkit** — Agent / Plan / Ask / Design modes, MCP + OAuth, skills, subagents, approvals, background shell jobs, context & cost tracking.
 
 ## Features
 
-- **Providers:** `anthropic`, `azure`, `bedrock`, `google`, `groq`, `llama-cpp`, `minimax`, `mlx`, `moonshot`, `ollama`, `openai`, `openrouter`, `xai` — see [Models](https://vaibhavpandey.com/hooman/guides/configuration/models/)
-- **Modes:** `agent` / `plan` / `ask` / `design` plus a separate Yolo auto-approve toggle — see [Modes](https://vaibhavpandey.com/hooman/guides/modes/) and [Design](https://vaibhavpandey.com/hooman/guides/modes/design/)
-- **MCP:** `stdio`, `streamable-http`, `sse` with OAuth (DCR + CIMD), lazy tool discovery, optional Playwright browser MCP, and `hooman daemon` channels — see [MCP](https://vaibhavpandey.com/hooman/guides/mcp/)
-- **Skills:** bundled built-ins (including `hooman-design`), `~/.hooman/skills`, and project-local `.hooman/skills` — see [Skills](https://vaibhavpandey.com/hooman/guides/skills/)
-- **Tools:** filesystem (respects `.gitignore`), ripgrep `grep`, background shell (`run_in_background` / `shell_output` / `shell_stop`), `ask_user`, and read-only `launch_subagent` kinds — see [Tools](https://vaibhavpandey.com/hooman/guides/tools/)
-- **VS Code:** native chat panel with Mermaid, plan checklists, Changes keep/undo, fork/copy, turn revert, and background-terminals strip — see [VS Code](https://vaibhavpandey.com/hooman/guides/vscode/)
+- [Models](https://vaibhavpandey.com/hooman/guides/configuration/models/) — run locally, connect to a hosted provider like [Google](https://vaibhavpandey.com/hooman/guides/configuration/models/google/), or use an OpenAI-compatible endpoint.
+- [Modes](https://vaibhavpandey.com/hooman/guides/modes/) — switch between Agent, Plan, Ask and [Design](https://vaibhavpandey.com/hooman/guides/modes/design/).
+- [Voice chat](https://vaibhavpandey.com/hooman/guides/voice/) — dictate requests, steer a running task and hear replies in the CLI or VS Code. Setup configures audio.cpp with Cohere Transcribe 2.0 Nano for transcription and Pocket TTS with Alba for spoken replies. The CLI and VS Code show download progress when you first use voice. Choose other [audio.cpp models on Hugging Face](https://huggingface.co/audio-cpp/audio.cpp-gguf) or enter a local model path in Voice settings. While listening, Hooman can share window titles and screenshots by default.
+- [Browser](https://vaibhavpandey.com/hooman/guides/browser/) and [desktop](https://vaibhavpandey.com/hooman/guides/computer/) automation — navigate pages, interact with apps and fill forms.
+- [Passwords and secrets](https://vaibhavpandey.com/hooman/guides/credentials/) — manage encrypted logins and OS vault entries, then [reference secrets in configuration](https://vaibhavpandey.com/hooman/guides/credentials/#use-secrets-in-configuration).
+- [MCP](https://vaibhavpandey.com/hooman/guides/mcp/) — connect local and remote tools, authenticate with OAuth and automate channels with `hooman daemon`.
+- [Skills](https://vaibhavpandey.com/hooman/guides/skills/) — use built-in workflows or add your own for a project or user account.
+- [Tools](https://vaibhavpandey.com/hooman/guides/tools/) — search files, run background commands and delegate read-only tasks to subagents.
+- [Desktop notifications](https://vaibhavpandey.com/hooman/guides/cli/#desktop-notifications) — get alerts for questions, approvals and completed turns.
+- [VS Code](https://vaibhavpandey.com/hooman/guides/vscode/) — chat, track plans, review edits and manage background terminals in the editor.
 
 See the [full documentation](https://vaibhavpandey.com/hooman/) for CLI commands, configuration, provider setup, and more.
 
@@ -82,11 +88,23 @@ See the [full documentation](https://vaibhavpandey.com/hooman/) for CLI commands
 ```bash
 npm install
 npm run dev -- --help    # run the CLI with tsx
+npm run lint             # ESLint for TypeScript, including the VS Code extension
 npm run typecheck        # tsc --noEmit
 npm run build            # tsc + copy bundled assets to dist/
 ```
 
 After making any code change, run both `npm run typecheck` and `npm run build`. See [`AGENTS.md`](AGENTS.md) for the full repository layout and contributor notes, and [Development](https://vaibhavpandey.com/hooman/development/) in the docs for the release workflow.
+
+### Desktop app
+
+With Node.js 24 and the root dependencies installed, run these commands from the repository root.
+
+```sh
+npm --prefix src/desktop ci
+npm run desktop:dev
+```
+
+The Electron app shares the CLI's Hooman profile. On first launch, choose a model provider in the app. See [Desktop development](src/desktop/README.md) for verification and platform packaging.
 
 ## License
 

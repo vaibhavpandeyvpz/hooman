@@ -1,16 +1,11 @@
 import { spawn } from "node:child_process";
+import electron from "electron";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..", "..", "..");
-const electron = path.join(
-  repoRoot,
-  "node_modules",
-  ".bin",
-  process.platform === "win32" ? "electron.cmd" : "electron",
-);
-const env = { ...process.env };
+const env = { ...process.env, HOOMAN_DESKTOP_NODE: process.execPath };
 delete env.ELECTRON_RUN_AS_NODE;
 
 const child = spawn(electron, [path.join(repoRoot, "src", "desktop")], {

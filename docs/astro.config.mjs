@@ -45,6 +45,7 @@ export default defineConfig({
           items: [
             { label: "Getting Started", slug: "getting-started" },
             { label: "CLI", slug: "quickstart-cli" },
+            { label: "Docker", slug: "guides/docker" },
             { label: "VS Code", slug: "quickstart-vscode" },
           ],
         },
@@ -53,6 +54,7 @@ export default defineConfig({
           items: [
             { label: "CLI", slug: "guides/cli" },
             { label: "VS Code", slug: "guides/vscode" },
+            { label: "Voice chat", slug: "guides/voice" },
             { label: "ACP", slug: "guides/acp" },
             {
               label: "Modes",
@@ -153,6 +155,7 @@ export default defineConfig({
                 },
                 { label: "Prompts", slug: "guides/configuration/prompts" },
                 { label: "Tools", slug: "guides/configuration/tools" },
+                { label: "Hooks", slug: "guides/configuration/hooks" },
                 {
                   label: "Compaction",
                   slug: "guides/configuration/compaction",
@@ -167,6 +170,9 @@ export default defineConfig({
               ],
             },
             { label: "Skills", slug: "guides/skills" },
+            { label: "Passwords and secrets", slug: "guides/credentials" },
+            { label: "Browser use", slug: "guides/browser" },
+            { label: "Computer use", slug: "guides/computer" },
             { label: "Tools", slug: "guides/tools" },
           ],
         },

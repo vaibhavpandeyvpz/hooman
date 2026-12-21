@@ -2,7 +2,7 @@
   "name": "hoomanjs-vscode",
   "displayName": "Hooman for VS Code",
   "description": "Full-stack local-first AI agent for VS Code — chat, plan, design, MCP, and BYOK. Powered by Hooman ACP.",
-  "version": "1.60.0",
+  "version": "1.73.3",
   "private": true,
   "publisher": "VPZ",
   "license": "MIT",
@@ -153,6 +153,11 @@
         "icon": "$(history)"
       },
       {
+        "command": "hooman.openVault",
+        "title": "Hooman: Manage passwords and secrets",
+        "icon": "$(key)"
+      },
+      {
         "command": "hooman.openConfig",
         "title": "Hooman: Open settings…",
         "icon": "$(gear)"
@@ -198,7 +203,7 @@
         "hooman.acp.command": {
           "type": "string",
           "default": "",
-          "description": "Executable used to launch the Hooman ACP agent. Leave empty (default) to auto-resolve: use `npx`/`bunx hoomanjs@<version>` when available, otherwise download a prebuilt, self-contained CLI and run it with VS Code's own Node runtime — no `node`/`npx` on your PATH required. Set to an absolute path (e.g. `node` or a `hooman` binary) to override, e.g. for local development."
+          "description": "Executable used to launch the Hooman ACP agent. Leave empty (default) to use the version-matched CLI bundled with this platform-specific extension. Set an executable such as `node` or a `hooman` binary to override the bundled CLI, for example during local development."
         },
         "hooman.acp.args": {
           "type": "array",
@@ -223,27 +228,29 @@
     "watch:esbuild": "node esbuild.mjs --watch",
     "watch:vite": "vite build --watch",
     "typecheck": "tsc --noEmit -p ./ && tsc --noEmit -p tsconfig.webview.json",
-    "lint": "true",
+    "lint": "npm --prefix ../.. run lint",
+    "stage:cli": "node scripts/stage-cli.mjs",
     "package": "vsce package --no-dependencies"
   },
   "devDependencies": {
-    "@agentclientprotocol/sdk": "^1.1.0",
-    "@tailwindcss/vite": "^4.3.2",
+    "@agentclientprotocol/sdk": "^1.9.0",
+    "@tailwindcss/vite": "^4.3.5",
     "@types/js-yaml": "^4.0.9",
-    "@types/node": "^24.0.0",
+    "@types/node": "^24.19.4",
     "@types/vscode": "^1.110.0",
-    "@vscode/vsce": "^3.7.1",
-    "esbuild": "^0.28.1",
-    "js-yaml": "^4.1.0",
-    "lucide-solid": "^1.23.0",
-    "mermaid": "^11.12.0",
+    "@vscode/vsce": "^3.9.2",
+    "esbuild": "^0.28.2",
+    "js-yaml": "^4.3.3",
+    "lucide-solid": "^1.89.0",
+    "mermaid": "^11.17.2",
     "remark-breaks": "^4.0.0",
     "remark-gfm": "^4.0.1",
-    "solid-js": "^1.9.14",
+    "solid-js": "^1.9.20",
     "solid-markdown": "^2.1.1",
     "tailwindcss": "^4.3.2",
     "typescript": "^5.9.3",
-    "vite": "^8.1.3",
-    "vite-plugin-solid": "^2.11.12"
+    "vite": "^8.4.2",
+    "vite-plugin-solid": "^2.11.17",
+    "yauzl": "^3.4.0"
   }
 }

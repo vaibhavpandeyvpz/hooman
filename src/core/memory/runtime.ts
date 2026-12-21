@@ -1,6 +1,9 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { Agent } from "@strands-agents/sdk";
 
+export const extractingMemory = new AsyncLocalStorage<boolean>();
+export const closingSignal = new AsyncLocalStorage<AbortSignal>();
+
 const DEFAULT_MEMORY_SCOPE = "default";
 const UNSAFE_SCOPE_CHARS = /[^a-z0-9_-]+/g;
 
@@ -23,7 +26,11 @@ export async function runWithAgentMemoryScope<T>(
 }
 
 export async function flushAgentMemory(agent: Agent): Promise<void> {
-  await agent.memoryManager?.flush();
+  // Flush dispatches pending extraction writes, which resolve their file via
+  // the async-local scope, so run it under the same scope as the turns.
+  await runWithAgentMemoryScope(agent, async () => {
+    await agent.memoryManager?.flush();
+  });
 }
 
 function deriveAgentMemoryScope(agent: Agent): string {

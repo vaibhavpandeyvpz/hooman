@@ -2,6 +2,156 @@
 
 All notable changes to the Hooman VS Code extension are documented in this file.
 
+## [1.73.3]
+
+- Fixed an MLX issue where successive tool calls could overwrite the same card in chat. Each call now keeps its own status and result.
+
+## [1.73.2]
+
+- Fixed a first-message failure on MLX where chat and session titles could start downloading the same model. Both now share one model load. Titles run with reasoning off and leave the chat prompt cache untouched.
+- Concurrent Hooman sessions now coordinate Hugging Face cache writes for MLX, llama.cpp and audio.cpp. This prevents errors when two downloads try to rename the same `.incomplete` file.
+
+## [1.73.1]
+
+- With `promptCache` enabled, llama.cpp can reuse long user prompts on hybrid models such as Qwen3.5 even when session instructions change between turns.
+- Hooman stops a tool call after two identical failures in a row. Shell errors now explain how to run a new command or find a valid background job ID.
+- Fixed tool call ID collisions in llama.cpp and Ollama. llama.cpp also preserves the order of sequential tool results and handles optional arguments in nested shell commands.
+
+## [1.73.0]
+
+- Local voice now uses audio.cpp. Setup selects Cohere Transcribe 2.0 Nano and Pocket TTS with Alba. Choose another supported checkpoint or voice in settings. The chat panel shows download progress on first use.
+- **Configuration change** — Replace `local` transcription entries with `audio-cpp` and select a model. Reasoning effort now starts off in each session. Remove saved reasoning settings from provider configuration. Title generation disables optional reasoning across providers.
+- If CUDA cannot reserve virtual address space, voice retries once in a fresh process. With `best`, the affected model can switch to CPU. Hooman recovers unconfirmed speech without repeating audio that has already started playing.
+- Local llama.cpp setup uses the standard Qwen3.5 2B GGUF and a 128K context. Windows detects CUDA 13 runtimes. If the configured context does not fit, Hooman tries the runtime estimate once.
+- llama.cpp can reuse prompt prefixes and restore session state. Setup enables `promptCache`. Existing configurations must set it to `true` to opt in. Idle contexts can be released under memory pressure.
+- MLX supports cancellation, cache memory limits and optional text snapshots across restarts.
+- Each user turn supplies the current local time while the system prompt stays stable for caching.
+
+## [1.72.1]
+
+- Long voice requests are transcribed in segments and sent together after you pause. If a segment still fails after a retry, Hooman reports the problem and holds back the incomplete request.
+- RNNoise and acoustic echo cancellation help keep background noise and speaker playback from triggering transcription or interrupting spoken replies.
+- Live captions stay in a compact voice bar. Spoken progress updates and final replies play more reliably.
+- Reopened conversations, session previews and search results show your words and attachment labels without internal voice, steering or command instructions.
+
+## [1.72.0]
+
+- Choose Auto, Speech API or Realtime for spoken replies with OpenAI, LiteLLM and Gemini. Auto tries the Speech API first and switches to Realtime only if the endpoint rejects the route before sending audio.
+- Control playback streaming independently of transport. Realtime uses speaking instructions for pace. Switching to Realtime keeps the model and voice and clears numeric speed.
+- See the selected speech transport during playback and distinguish live captions from file uploads in LiteLLM transcription settings.
+
+## [1.71.1]
+
+- Choose local or hosted transcription, optional voice decisions and speech output independently. Start with just a language model and use local transcription and system speech by default.
+- Route multilingual voice commands through an optional decision model. Enable named controls to click a unique button, link or tab in the foreground app. Legacy shortcut phrases no longer trigger actions.
+- Hear final replies or progress updates and final replies. Speak to interrupt playback. Choose a system voice, OpenAI, Google Cloud, Gemini, LiteLLM or ElevenLabs, with streaming enabled by default where supported.
+- Improve startup for cold speech decoders and reduce the size of x64 extension packages.
+
+## [1.71.0]
+
+- Start voice chat with the microphone or `/voice`, test transcription with `/voice test`, and steer a running turn. Multilingual Zipformer runs locally by default.
+- The microphone stays off until you start it. Voice mode defaults to reading short replies aloud and sharing foreground window context and screenshots with compatible models. Adjust `readback`, `foreground` and `screenshot` in Voice settings.
+- Use `${secret:service:name}` vault references in credential fields across Hooman and MCP settings. Test MCP connections separately from OAuth sign-in.
+- Filter models, providers, servers and skills. Browse installed skills offline and load catalog descriptions on demand.
+- Open `/help` for keyboard shortcuts, expand completed tool calls, and review the scope of persistent approvals. Retry failed session startup directly from chat.
+- Improve terminal navigation, progress for long-running commands and daemon session details.
+
+## [1.70.0]
+
+- Open **Hooman: Manage passwords and secrets** to search, add, update, copy and delete entries shared with the CLI. Values stay out of the webview, and new values use a masked VS Code prompt.
+- Navigate chat tabs, provider choices and model pickers with the keyboard. Settings and chat controls now fit narrower sidebars.
+- Review plans with a single overview and a responsive checklist that moves below the document in split editors.
+- Add `hooman passwd list --json` for login metadata and switch the bundled CLI to the renamed `credicrypt` dependency.
+
+## [1.69.0]
+
+- Add the `browser` tool for batched actions, Chrome profile selection and session reuse. Visible sessions show cursor and field highlights, plus a native Hooman tab group in extension-enabled Chromium.
+- Add the `computer` tool for batched desktop actions with a visible cursor on supported platforms. Sessions start with tracing off and work with `fill_credential`.
+- Reduce the Linux x64 extension size by excluding binaries for other platforms. Use precompiled Lucide icons to speed up webview builds.
+
+## [1.68.1]
+
+- Add encrypted local password management with `hooman passwd`, plus credential search and fill tools for saved passwords and OS vault secrets.
+- Save masked `ask_user` answers directly to the OS credential vault using `secret_name`; the tool now returns a qualified secret reference instead of a temporary file path.
+- Change qualified secret references from `service--name` to `service:name`; update existing references and `ask_user` integrations accordingly.
+
+## [1.68.0]
+
+- Replace built-in browser and desktop MCP integrations with Agent Browser and Agent Desktop CLI workflows, and remove their former configuration settings. Existing MCP-based browser and desktop workflows must migrate.
+- Add private, fill-only browser and desktop credential entry, with Agent Browser Auth Vault sign-in guidance.
+- Fix OpenAI Responses handling to recover final reply text and report empty responses.
+
+## [1.67.2]
+
+- Verify inferred absolute file references exist before making them clickable.
+
+## [1.67.1]
+
+- On macOS 13+, desktop notifications now include actions to show Hooman, review approvals, or answer in Hooman. The pinned, verified Alerter helper is cached on first eligible alert, with an informational fallback if it is unavailable.
+- Verify inferred relative file references before making them clickable, and limit inline tool-card locations to three with an option to expand the rest.
+
+## [1.67.0]
+
+- Add configurable Strands lifecycle command hooks, including trusted-project overlays and before-tool-call blocking.
+- Add desktop notifications for questions, approvals, and completed turns in the CLI and VS Code.
+- Add VS Code session actions and clickable file references in chat, plan, and tool content.
+- Preserve chat snapshots during active turns and recover interrupted tool histories; improve memory search matching and prevent routine work from triggering Plan mode.
+
+## [1.66.0]
+
+- Add a built-in computer-use skill for browser and desktop tasks.
+
+## [1.65.0]
+
+- Search earlier sessions by title or message text to find relevant conversation history.
+- Allow `grep` and `web_search` to run as background tasks.
+- Show countdowns for unanswered prompts in VS Code and the interactive CLI. Mode switches expire after 15 seconds, permission requests after 30 seconds, and questions after 60 seconds.
+- Preserve attachments in queued ACP messages and show audio attachments in VS Code. Restore compatibility with channel approval responses.
+- Resolve relative Markdown links from their source in VS Code, prevent ripgrep from waiting on unused input, and preserve foreground shell output lines for later retrieval.
+
+## [1.64.0]
+
+- Add masked credential input to `ask_user` in VS Code and the interactive CLI. The tool returns a temporary file path instead of putting the secret in the conversation.
+- Keep `hooman exec` in the mode selected at startup. Use `--mode` to choose it; mid-run switching is no longer available, even with `--yolo`.
+- Hide injected prompt context in restored ACP chat history and omit built-in skills from slash-command pickers.
+- Identify Hooman in MCP client handshakes.
+
+## [1.63.3]
+
+- Fix the Windows release build by listing VSIX contents with a Node script (`scripts/list-vsix.mjs`, using `yauzl`) instead of `unzip`, which is missing from the current `windows-latest` runner image. This unblocks the 1.63.2 Marketplace and GitHub releases.
+
+## [1.63.2]
+
+- Fix MCP server authentication from the VS Code settings editor for project-scoped servers by running `hooman mcp auth` from the directory that contains the edited `mcp.json`, so the CLI discovers the same configuration.
+- Make the MCP authentication progress notification cancellable and report CLI failures as an error message instead of an unhandled rejection.
+
+## [1.63.1]
+
+- Fix VSIX packaging by pinning `@types/vscode` to `^1.110.0` to match `engines.vscode`; the 1.63.0 dependency update raised the typings above the supported engine range, which made `vsce package` fail and blocked the 1.63.0 Marketplace and GitHub releases.
+
+## [1.63.0]
+
+- Expose installed skills as slash commands in the chat, so they can be invoked directly from the prompt.
+- Keep the highlighted slash command scrolled into view when navigating long command lists with the arrow keys.
+- Update dependencies, including the Agent Client Protocol SDK and Vite.
+
+## [1.62.1]
+
+- Fix OAuth URL handling on Windows by quoting the URL passed to `cmd /c start` and using `windowsVerbatimArguments`, preventing query-string `&` characters from being interpreted as command separators and truncating the authorization URL.
+
+## [1.62.0]
+
+- Add a multi-architecture Docker image for Hooman with Node.js, npm, Bun, uv/uvx, Go, native build tools, and Playwright Chromium.
+- Publish Docker images to GHCR from `main` and version tags, including `edge`, semver, SHA, provenance, and SBOM metadata.
+- Run the container as a dedicated non-root `hooman` user with persistent configuration and workspace volumes; `hooman chat` is the default command.
+- Add Docker usage guidance covering setup, mounts, host networking, MCP runtimes, daemon operation, image tags, and local builds.
+
+## [1.61.0]
+
+- Package a version-matched Hooman CLI directly in platform-specific Marketplace VSIX files for macOS, Linux, and Windows, eliminating the post-install runtime download.
+- Use the bundled CLI by default while preserving `hooman.acp.command` and `hooman.acp.args` as explicit local/development overrides.
+- Record synthetic mode-switch tool exchanges in conversation history when the user changes session mode from the CLI or ACP client, keeping the model aware of the transition.
+
 ## [1.60.0]
 
 - Add an interactive CLI dashboard for `hooman daemon` so the multi-plexed daemon shows live session status, the active lane, log drawers, and footer hints directly in the terminal.
@@ -95,7 +245,7 @@ All notable changes to the Hooman VS Code extension are documented in this file.
 ## [1.46.0]
 
 - Add a richer Hooman settings experience in VS Code: the extension now exposes configurable settings for newly added root configuration fields, replaces the dedicated plan editor webview with a settings-focused editor experience, and keeps the shared ACP/settings protocol in sync with the expanded configuration surface.
-- Improve core agent and CLI capabilities used by the extension: Hooman now supports working-directory skills, browser-related tool toggles, `topP` model configuration, modality-aware input blocks, gitignored-path protection for filesystem access, and improved plan-task/checklist handling.
+- Improve core agent and CLI capabilities used by the extension: Hooman now supports working-directory skills, `topP` model configuration, modality-aware input blocks, gitignored-path protection for filesystem access, and improved plan-task/checklist handling.
 - Refresh bundled documentation and built-in skills, including the new bump-and-release workflow used for repository releases.
 
 ## [1.45.4]

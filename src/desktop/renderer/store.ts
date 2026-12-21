@@ -2,7 +2,6 @@ import {
   applySessionUpdate,
   EMPTY_TRANSCRIPT,
   markShellJobStopping,
-  resolveAllEdits,
   resolveEdit,
   type SessionUpdate,
   type TranscriptState,
@@ -47,8 +46,7 @@ export type AppAction =
   | { type: "session-selected"; sessionId: string | null }
   | { type: "session-update"; sessionId: string; update: SessionUpdate }
   | { type: "shell-job-stopping"; sessionId: string; jobId: string }
-  | { type: "edit-resolved"; sessionId: string; path: string }
-  | { type: "edits-resolved"; sessionId: string; paths: string[] };
+  | { type: "edit-resolved"; sessionId: string; path: string };
 
 export function appReducer(state: AppState, action: AppAction): AppState {
   switch (action.type) {
@@ -126,6 +124,22 @@ export function appReducer(state: AppState, action: AppAction): AppState {
     case "session-selected":
       return { ...state, activeSessionId: action.sessionId };
     case "session-update": {
+      const { update, sessionId } = action;
+      if (update.sessionUpdate === "session_info_update") {
+        return {
+          ...state,
+          sessions: state.sessions.map((session) =>
+            session.sessionId === sessionId
+              ? {
+                  ...session,
+                  title: update.title ?? session.title,
+                  updatedAt: update.updatedAt ?? session.updatedAt,
+                }
+              : session,
+          ),
+        };
+      }
+      if (!state.transcripts[sessionId]) return state;
       const current = state.transcripts[action.sessionId] ?? EMPTY_TRANSCRIPT;
       return {
         ...state,
@@ -152,16 +166,6 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         transcripts: {
           ...state.transcripts,
           [action.sessionId]: resolveEdit(current, action.path),
-        },
-      };
-    }
-    case "edits-resolved": {
-      const current = state.transcripts[action.sessionId] ?? EMPTY_TRANSCRIPT;
-      return {
-        ...state,
-        transcripts: {
-          ...state.transcripts,
-          [action.sessionId]: resolveAllEdits(current, action.paths),
         },
       };
     }

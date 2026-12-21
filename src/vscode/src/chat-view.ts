@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, extname, isAbsolute, join } from "node:path";
+import { basename, extname, join } from "node:path";
 import * as vscode from "vscode";
 import {
   methods,
+  RequestError,
   type ContentBlock,
   type RequestPermissionRequest,
   type RequestPermissionResponse,
@@ -16,6 +17,7 @@ import {
 import type { HoomanAcpClient } from "./acp-client";
 import { confirmModal } from "./confirm";
 import type { EditTracker } from "./edit-tracker";
+import { existingFileReferences, resolveMarkdownLink } from "./markdown-link";
 import {
   completeOnboardingConfig,
   shouldSkipOnboarding,
@@ -44,7 +46,7 @@ import type {
 type SessionHostState = {
   title: string;
   cwd: string;
-  loaded: boolean;
+  loadState: "idle" | "loading" | "ready" | { error: string };
   configOptions: SessionConfigOption[];
   commands: CommandInfo[];
   busy: boolean;
@@ -91,6 +93,64 @@ export class HoomanChatViewProvider
   static readonly viewType = "hooman.chatView";
   static readonly maxOpenTabs = 8;
 
+  #voice?: { sessionId: string; generation: string; test: boolean };
+  #voiceStatus(text: string, screen = false, live = false) {
+    this.#post({ type: "voice", active: !!this.#voice, text, screen, live });
+  }
+  #stopVoice() {
+    const current = this.#voice;
+    this.#voice = undefined;
+    this.#voiceStatus("");
+    if (current)
+      void this.client
+        .ensureStarted()
+        .then((agent) =>
+          agent.request("_hoomanjs/voice", { ...current, action: "stop" }),
+        )
+        .catch(() => {
+          this.#voiceStatus(
+            "Could not confirm microphone shutdown. Restart Hooman.",
+          );
+        });
+  }
+  async #startVoice(id: string, test = false) {
+    if (test && (this.#voice || this.#sessions.get(id)?.busy)) {
+      this.#voiceStatus(
+        "Stop voice and finish the current turn before testing.",
+      );
+      return;
+    }
+    if (this.#voice || id !== this.#sessionId) return;
+    if (vscode.env.remoteName || vscode.env.uiKind !== vscode.UIKind.Desktop) {
+      this.#voiceStatus("Voice requires a local desktop ACP session.");
+      return;
+    }
+    const current = { sessionId: id, generation: randomUUID(), test };
+    this.#voice = current;
+    this.#voiceStatus("Starting voice…");
+    try {
+      const sessionId = await this.#ensureSession(id);
+      if (this.#voice !== current) return;
+      if (!sessionId || sessionId !== this.#sessionId)
+        throw Error("No active session.");
+      current.sessionId = sessionId;
+      const agent = await this.client.ensureStarted();
+      if (this.#voice !== current) return;
+      if (!this.client.agentCapabilities?._meta?.["hoomanjs/voice"])
+        throw Error("Update the Hooman ACP CLI to use voice.");
+      await agent.request("_hoomanjs/voice", {
+        sessionId,
+        generation: current.generation,
+        action: "start",
+        test,
+      });
+    } catch (e) {
+      if (this.#voice === current) {
+        this.#stopVoice();
+        this.#voiceStatus(describe(e));
+      }
+    }
+  }
   #view: vscode.WebviewView | undefined;
   #webviewReady = false;
   #sessionId: string | null = null;
@@ -142,8 +202,6 @@ export class HoomanChatViewProvider
   #sessionsRefreshTimer: NodeJS.Timeout | undefined;
   /** Attachments staged before the webview was ready, keyed by target session. */
   #pendingComposerAttachments = new Map<string, AttachmentInfo[]>();
-  /** Startup failure retained until the webview acknowledges readiness. */
-  #pendingStartupError: { sessionId: string; message: string } | null = null;
   /** Sessions with a cancellation notification in flight. */
   #cancellingSessions = new Set<string>();
 
@@ -183,9 +241,54 @@ export class HoomanChatViewProvider
       this.client.onSessionUpdate((notification) =>
         this.#onSessionUpdate(notification),
       ),
+      this.client.onVoice(
+        ({ sessionId, generation, type, text, screen, command }) => {
+          if (
+            this.#voice?.generation !== generation ||
+            sessionId !== this.#sessionId
+          )
+            return;
+          if (type === "error") {
+            this.#voice = undefined;
+            this.#voiceStatus(text);
+            return;
+          }
+          if (this.#voice.test) {
+            if (type === "final") {
+              this.#stopVoice();
+              this.#voiceStatus("Test · " + text);
+            } else this.#voiceStatus("Test · " + text);
+            return;
+          }
+          if (type !== "final") {
+            this.#voiceStatus(text, screen, type === "partial");
+            return;
+          }
+          const s = this.#sessions.get(sessionId);
+          if (!s) return;
+          const action = command;
+          if (action === "off") {
+            this.#stopVoice();
+            return;
+          }
+          if (action === "cancel") {
+            if (s.busy) void this.#cancel(sessionId);
+            return;
+          }
+          if (s.pendingPermissionCount) {
+            this.#stopVoice();
+            this.#voiceStatus(
+              "Mic off for review. Use the approval controls, then restart voice.",
+            );
+            return;
+          }
+          if (s.busy) void this.#steer(sessionId, text);
+          else void this.#prompt(text, [], { echoLocally: true, sessionId });
+        },
+      ),
       this.client.onModelDownload((notification) => {
         const state = this.#sessions.get(notification.sessionId);
-        if (state) {
+        if (state && notification.source !== "voice") {
           state.busy = state.busy || notification.status === "downloading";
         }
         const { sessionId, ...download } = notification;
@@ -208,7 +311,9 @@ export class HoomanChatViewProvider
           retry: retry.status === "countdown" ? retry : null,
         });
       }),
-      this.client.onDidExit(() => {
+      this.client.onDidDisconnect((message) => {
+        this.#voice = undefined;
+        this.#voiceStatus("");
         this.#busy = false;
         this.#stopAllTerminalPolls();
         for (const state of this.#sessions.values()) {
@@ -217,6 +322,7 @@ export class HoomanChatViewProvider
           }
           state.liveTerminals.clear();
           state.busy = false;
+          state.loadState = "idle";
           state.pendingUpdates = [];
           state.pendingConfigOptions.clear();
           state.queue = [];
@@ -237,6 +343,8 @@ export class HoomanChatViewProvider
         }
         this.#pendingPermissions.clear();
         if (activeSessionId) {
+          // Clearing the active tab below hides its transcript error.
+          void vscode.window.showWarningMessage(message);
           this.#post({
             type: "sessionLoading",
             sessionId: activeSessionId,
@@ -245,7 +353,7 @@ export class HoomanChatViewProvider
           this.#post({
             type: "error",
             sessionId: activeSessionId,
-            message: "The Hooman agent process exited.",
+            message,
           });
         }
         this.#post({
@@ -272,7 +380,7 @@ export class HoomanChatViewProvider
     return {
       title: "New chat",
       cwd: defaultCwd(),
-      loaded: false,
+      loadState: "idle",
       configOptions: [],
       commands: [],
       busy: false,
@@ -365,7 +473,6 @@ export class HoomanChatViewProvider
         this.#createSessionState({
           title: tab.title || tab.sessionId,
           cwd: tab.cwd || defaultCwd(),
-          loaded: false,
         }),
       );
     }
@@ -379,15 +486,11 @@ export class HoomanChatViewProvider
   }
 
   async #ensureSessionLoaded(sessionId: string): Promise<void> {
-    if (this.#isPendingSessionId(sessionId)) {
-      return;
-    }
     const state = this.#sessions.get(sessionId);
-    if (!state || state.loaded) {
-      return;
-    }
-    this.#saveActiveSessionState();
-    this.#loadSessionState(sessionId);
+    if (!state || state.loadState !== "idle") return;
+    state.loadState = "loading";
+    const pending = this.#isPendingSessionId(sessionId);
+    if (!pending) this.#post({ type: "clear", sessionId });
     this.#post({
       type: "tabs",
       tabs: this.#tabInfo(),
@@ -399,19 +502,22 @@ export class HoomanChatViewProvider
       loading: true,
       title: state.title,
     });
-    this.#post({ type: "clear", sessionId });
-    this.#postQueue();
-    state.replayingHistory = true;
-    state.shellJobs.clear();
-    this.#postShellJobs(sessionId);
     try {
+      if (pending) {
+        await this.#ensureSession(sessionId);
+        return;
+      }
+      this.#postQueue();
+      state.replayingHistory = true;
+      state.shellJobs.clear();
+      this.#postShellJobs(sessionId);
       const agent = await this.client.ensureStarted();
       const response = await agent.request(methods.agent.session.load, {
         sessionId,
         cwd: state.cwd,
         mcpServers: [],
       });
-      state.loaded = true;
+      state.loadState = "ready";
       state.configOptions = response.configOptions ?? [];
       if (this.#sessionId === sessionId) {
         this.#configOptions = [...state.configOptions];
@@ -424,19 +530,16 @@ export class HoomanChatViewProvider
       this.#postEdits();
       this.#syncStatus();
     } catch (error) {
-      this.#post({
-        type: "error",
-        sessionId,
-        message: `Failed to load session: ${describe(error)}`,
-      });
+      this.#surfaceStartupError(sessionId, error);
     } finally {
       // Drop any jobs that slipped through from replayed tool results.
       state.replayingHistory = false;
-      if (state.shellJobs.size > 0) {
+      if (!pending && state.shellJobs.size > 0) {
         state.shellJobs.clear();
         this.#postShellJobs(sessionId);
       }
-      this.#post({ type: "sessionLoading", sessionId, loading: false });
+      if (this.#sessions.has(sessionId))
+        this.#post({ type: "sessionLoading", sessionId, loading: false });
       this.#post({
         type: "tabs",
         tabs: this.#tabInfo(),
@@ -452,8 +555,14 @@ export class HoomanChatViewProvider
       return {
         sessionId,
         title: state?.title ?? sessionId,
+        cwd: state?.cwd,
+        pending: this.#isPendingSessionId(sessionId),
         busy: state?.busy ?? false,
-        loading: !(state?.loaded ?? true),
+        loading: state?.loadState === "loading",
+        loadError:
+          typeof state?.loadState === "object"
+            ? state.loadState.error
+            : undefined,
         pendingPermissions: state?.pendingPermissionCount ?? 0,
         unread: state?.unread ?? false,
       };
@@ -489,6 +598,7 @@ export class HoomanChatViewProvider
   }
 
   #loadSessionState(sessionId: string): void {
+    if (this.#voice && this.#voice.sessionId !== sessionId) this.#stopVoice();
     const state = this.#sessions.get(sessionId) ?? this.#createSessionState();
     this.#sessionId = sessionId;
     this.#sessionTitle = state.title;
@@ -527,10 +637,7 @@ export class HoomanChatViewProvider
     this.#flushPendingComposerAttachments();
     this.#syncStatus();
     this.focus();
-    const state = this.#sessions.get(sessionId);
-    if (state && !state.loaded && !this.#isPendingSessionId(sessionId)) {
-      void this.#ensureSessionLoaded(sessionId);
-    }
+    void this.#ensureSessionLoaded(sessionId);
   }
 
   #postActiveState(): void {
@@ -585,7 +692,11 @@ export class HoomanChatViewProvider
     webviewView.webview.onDidReceiveMessage((message: InboundMessage) => {
       void this.#onMessage(message);
     });
+    webviewView.onDidChangeVisibility(() => {
+      if (!webviewView.visible) this.#stopVoice();
+    });
     webviewView.onDidDispose(() => {
+      this.#stopVoice();
       this.#view = undefined;
       this.#webviewReady = false;
     });
@@ -607,6 +718,7 @@ export class HoomanChatViewProvider
       return;
     }
     this.#saveActiveSessionState();
+    this.#stopVoice();
     const sessionId = this.#createPendingSessionId();
     this.#sessionId = sessionId;
     this.#sessionTitle = "New chat";
@@ -623,7 +735,6 @@ export class HoomanChatViewProvider
       this.#createSessionState({
         title: this.#sessionTitle,
         cwd: this.#cwd,
-        loaded: false,
       }),
     );
     this.#tabs.push(sessionId);
@@ -638,17 +749,9 @@ export class HoomanChatViewProvider
     this.#postActiveState();
     this.#postEdits();
     this.#postQueue();
-    this.#post({
-      type: "sessionLoading",
-      sessionId,
-      loading: true,
-      title: this.#sessionTitle,
-    });
     this.#persistTabs();
     this.#syncStatus();
-    void this.#ensureSession(sessionId).catch((error) => {
-      this.#surfaceStartupError(sessionId, error);
-    });
+    void this.#ensureSessionLoaded(sessionId);
   }
 
   /** Stage files/folders from the Explorer as composer attachments. */
@@ -760,7 +863,6 @@ export class HoomanChatViewProvider
     const loadingState = this.#createSessionState({
       title,
       cwd,
-      loaded: false,
     });
     this.#sessions.set(sessionId, loadingState);
     this.#tabs.push(sessionId);
@@ -791,10 +893,17 @@ export class HoomanChatViewProvider
   async #postSessions(): Promise<void> {
     try {
       const agent = await this.client.ensureStarted();
-      const response = await agent.request(methods.agent.session.list, {});
+      let response = await agent.request(methods.agent.session.list, {});
+      const sessions = [...response.sessions];
+      while (response.nextCursor) {
+        response = await agent.request(methods.agent.session.list, {
+          cursor: response.nextCursor,
+        });
+        sessions.push(...response.sessions);
+      }
       this.#post({
         type: "sessions",
-        sessions: response.sessions.map((info) => {
+        sessions: sessions.map((info) => {
           const current = info.sessionId === this.#sessionId;
           const state = this.#sessions.get(info.sessionId);
           return {
@@ -802,6 +911,8 @@ export class HoomanChatViewProvider
             cwd: info.cwd,
             title: info.title ?? info.sessionId,
             updatedAt: info.updatedAt ?? undefined,
+            pinned: info._meta?.pinned === true,
+            archived: info._meta?.archived === true,
             current,
             busy: state?.busy ?? false,
           };
@@ -829,6 +940,7 @@ export class HoomanChatViewProvider
   }
 
   dispose(): void {
+    if (this.#voice) this.#stopVoice();
     this.#stopAllTerminalPolls();
     if (this.#sessionsRefreshTimer) {
       clearTimeout(this.#sessionsRefreshTimer);
@@ -856,37 +968,22 @@ export class HoomanChatViewProvider
           activeSessionId: this.#sessionId,
         });
         if (!shouldSkipOnboarding()) {
-          if (this.#pendingStartupError) {
-            const failure = this.#pendingStartupError;
-            this.#pendingStartupError = null;
-            this.#post({ type: "error", ...failure });
-            this.#post({
-              type: "sessionLoading",
-              sessionId: failure.sessionId,
-              loading: false,
-            });
-          }
           // Stay on `/` until the user finishes onboarding — do not seed ACP.
           return;
         }
         if (this.#sessionId) {
           this.#postActiveState();
           this.#postEdits();
-          const state = this.#sessions.get(this.#sessionId);
-          if (state && !state.loaded) {
-            if (this.#isPendingSessionId(this.#sessionId)) {
-              const sessionId = this.#sessionId;
-              void this.#ensureSession(sessionId).catch((error) => {
-                this.#surfaceStartupError(sessionId, error);
-              });
-            } else {
-              void this.#ensureSessionLoaded(this.#sessionId);
-            }
-          }
+          void this.#ensureSessionLoaded(this.#sessionId);
         } else {
           this.newChat();
         }
         this.#flushPendingComposerAttachments();
+        return;
+      case "voice":
+        if (message.enabled)
+          await this.#startVoice(message.sessionId, message.test);
+        else this.#stopVoice();
         return;
       case "prompt":
         this.#submitOrQueue(
@@ -910,6 +1007,17 @@ export class HoomanChatViewProvider
       case "openLink":
         await this.#openLink(message.href);
         return;
+      case "checkFileReferences": {
+        const cwd = message.sessionId
+          ? this.#sessions.get(message.sessionId)?.cwd
+          : undefined;
+        this.#post({
+          type: "fileReferencesChecked",
+          requestId: message.requestId,
+          hrefs: cwd ? await existingFileReferences(message.hrefs, cwd) : [],
+        });
+        return;
+      }
       case "cancel":
         await this.#cancel(message.sessionId);
         return;
@@ -1002,6 +1110,48 @@ export class HoomanChatViewProvider
       case "steerQueue":
         await this.#steerAllQueued();
         return;
+      case "copySessionText":
+        await vscode.env.clipboard.writeText(message.text);
+        return;
+      case "refreshSessionRows":
+        await this.#postSessions();
+        return;
+      case "closeOtherTabs":
+        if (this.#tabs.includes(message.sessionId)) {
+          for (const id of [...this.#tabs])
+            if (id !== message.sessionId) await this.#closeTab(id);
+        }
+        return;
+      case "updateSession": {
+        const { sessionId, title, pinned, archived } = message;
+        try {
+          const agent = await this.client.ensureStarted();
+          await agent.request("_hoomanjs/update_session", {
+            sessionId,
+            title,
+            pinned,
+            archived,
+          });
+          const state = this.#sessions.get(sessionId);
+          if (title && state) {
+            state.title = title;
+            if (sessionId === this.#sessionId) this.#setTitle(title);
+            else
+              this.#post({
+                type: "tabs",
+                tabs: this.#tabInfo(),
+                activeSessionId: this.#sessionId,
+              });
+            this.#persistTabs();
+          }
+          await this.#postSessions();
+        } catch (error) {
+          void vscode.window.showErrorMessage(
+            `Could not update session: ${describe(error)}`,
+          );
+        }
+        return;
+      }
       case "listSessions":
         this.#sessionsPanelOpen = true;
         await this.#postSessions();
@@ -1012,6 +1162,17 @@ export class HoomanChatViewProvider
       case "openSession":
         await this.openSession(message.sessionId, message.cwd, message.title);
         return;
+      case "retrySession": {
+        const state = this.#sessions.get(message.sessionId);
+        if (
+          message.sessionId === this.#sessionId &&
+          typeof state?.loadState === "object"
+        ) {
+          state.loadState = "idle";
+          void this.#ensureSessionLoaded(message.sessionId);
+        }
+        return;
+      }
       case "activateTab":
         this.#activateTab(message.sessionId);
         return;
@@ -1101,18 +1262,7 @@ export class HoomanChatViewProvider
       if (this.#sessionId) {
         this.#postActiveState();
         this.#postEdits();
-        const state = this.#sessions.get(this.#sessionId);
-        if (state && !state.loaded) {
-          if (this.#isPendingSessionId(this.#sessionId)) {
-            void this.#ensureSession(this.#sessionId).catch((error) => {
-              this.outputChannel.warn(
-                `[chat-view] eager session creation failed: ${describe(error)}`,
-              );
-            });
-          } else {
-            void this.#ensureSessionLoaded(this.#sessionId);
-          }
-        }
+        void this.#ensureSessionLoaded(this.#sessionId);
       } else {
         this.newChat();
       }
@@ -1344,7 +1494,7 @@ export class HoomanChatViewProvider
       return;
     }
     const pending = [...state.pendingUpdates, ...this.#pendingUpdates];
-    state.loaded = true;
+    state.loadState = "ready";
     state.configOptions = [...configOptions];
     state.pendingUpdates = [];
     this.#pendingUpdates = [];
@@ -1469,7 +1619,10 @@ export class HoomanChatViewProvider
     let resolvedSessionId = promptSessionId;
     let succeeded = false;
     try {
-      const sessionId = await this.#ensureSession(promptSessionId);
+      // Keep a following voice correction from overtaking the first request.
+      const sessionId = this.#isPendingSessionId(promptSessionId)
+        ? await this.#ensureSession(promptSessionId)
+        : promptSessionId;
       if (!sessionId || this.#isPendingSessionId(sessionId)) {
         throw new Error("Session creation failed.");
       }
@@ -1484,7 +1637,9 @@ export class HoomanChatViewProvider
         sessionId,
         stopReason: result.stopReason,
       });
-      succeeded = true;
+      succeeded =
+        result.stopReason !== "cancelled" &&
+        !this.#cancellingSessions.has(resolvedSessionId);
     } catch (error) {
       this.#post({
         type: "error",
@@ -1564,12 +1719,12 @@ export class HoomanChatViewProvider
     }
   }
 
-  async #closeTab(sessionId: string): Promise<void> {
+  async #closeTab(sessionId: string, alreadyDeleted = false): Promise<void> {
     const state = this.#sessions.get(sessionId);
     if (!state) {
       return;
     }
-    if (state.pendingPermissionCount > 0) {
+    if (state.pendingPermissionCount > 0 && !alreadyDeleted) {
       const confirm = await vscode.window.showWarningMessage(
         `Close this tab with ${state.pendingPermissionCount} pending permission prompt${state.pendingPermissionCount === 1 ? "" : "s"}?`,
         {
@@ -1582,8 +1737,9 @@ export class HoomanChatViewProvider
       if (confirm !== "Close tab") {
         return;
       }
-      this.#cancelPendingPermissionsForSession(sessionId);
     }
+    if (this.#voice?.sessionId === sessionId) this.#stopVoice();
+    this.#cancelPendingPermissionsForSession(sessionId);
     for (const timer of state.liveTerminals.values()) {
       clearInterval(timer);
     }
@@ -1612,7 +1768,8 @@ export class HoomanChatViewProvider
       this.#persistTabs();
       this.#syncStatus();
     }
-    void this.#teardownClosedSession(sessionId, state.busy);
+    if (!alreadyDeleted)
+      void this.#teardownClosedSession(sessionId, state.busy);
   }
 
   async #teardownClosedSession(
@@ -1653,7 +1810,7 @@ export class HoomanChatViewProvider
       const agent = await this.client.ensureStarted();
       await agent.request(methods.agent.session.delete, { sessionId });
       if (this.#sessions.has(sessionId)) {
-        await this.#closeTab(sessionId);
+        await this.#closeTab(sessionId, true);
       } else {
         this.#persistTabs();
         this.#onDidChangeSessionState.fire();
@@ -1867,29 +2024,16 @@ export class HoomanChatViewProvider
    */
   async #openLink(href: string): Promise<void> {
     try {
-      const parsed = vscode.Uri.parse(href);
-      if (parsed.scheme === "file") {
-        await openFile(parsed);
+      const link = resolveMarkdownLink(href, this.#cwd || defaultCwd());
+      if (!link) return;
+      if (link.kind === "external") {
+        await vscode.env.openExternal(vscode.Uri.parse(link.target));
         return;
       }
-      const external =
-        /^[a-z][a-z0-9+.-]*:\/\//i.test(href) || href.startsWith("mailto:");
-      if (external) {
-        // `vscode.open`-style URIs (vscode://, command:) are also better left
-        // to the platform handler / VS Code's own URI dispatch.
-        await vscode.env.openExternal(parsed);
-        return;
-      }
-      const clean = href.split(/[?#]/)[0] || href;
-      const target = isAbsolute(clean)
-        ? clean
-        : join(
-            this.#cwd ||
-              vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ||
-              defaultCwd(),
-            clean,
-          );
-      const uri = vscode.Uri.file(target);
+      const uri =
+        link.kind === "fileUri"
+          ? vscode.Uri.parse(link.target)
+          : vscode.Uri.file(link.target);
       let isDirectory = false;
       try {
         const stat = await vscode.workspace.fs.stat(uri);
@@ -1906,7 +2050,7 @@ export class HoomanChatViewProvider
         }
         return;
       }
-      await openFile(uri);
+      await openFile(uri, { location: link.location });
     } catch (error) {
       if (this.#sessionId) {
         this.#post({
@@ -2512,6 +2656,7 @@ export class HoomanChatViewProvider
     this.#view.show?.(true);
     const requestId = randomUUID();
     const isQuestion = request._meta?.["hoomanjs/ask_user"] === true;
+    const expiresAt = request._meta?.["hoomanjs/expires_at"];
     const detail = request.toolCall.content
       ?.map((c) =>
         c.type === "content" && c.content.type === "text"
@@ -2542,6 +2687,7 @@ export class HoomanChatViewProvider
         kind: option.kind,
       })),
       ...(isQuestion ? { question: true } : {}),
+      ...(typeof expiresAt === "number" ? { expiresAt } : {}),
     });
     return new Promise<RequestPermissionResponse>((resolve) => {
       this.#pendingPermissions.set(requestId, {
@@ -2566,7 +2712,12 @@ export class HoomanChatViewProvider
             type: "permissionResolved",
             sessionId: sessionKey,
             requestId,
-            note: "Cancelled",
+            note:
+              typeof expiresAt === "number" && Date.now() >= expiresAt
+                ? isQuestion
+                  ? "Timed out — question dismissed"
+                  : "Timed out — permission denied"
+                : "Cancelled",
           });
           resolve({ outcome: { outcome: "cancelled" } });
         }
@@ -2579,11 +2730,16 @@ export class HoomanChatViewProvider
   }
 
   #surfaceStartupError(sessionId: string, error: unknown): void {
-    const message = `Failed to start Hooman: ${describe(error)}`;
+    const state = this.#sessions.get(sessionId);
+    if (!state || state.loadState !== "loading") return;
+    const action = this.#isPendingSessionId(sessionId)
+      ? "start Hooman"
+      : "load session";
+    const detail = describe(error) || "Unknown error";
+    const message = `Failed to ${action}: ${detail}`;
+    state.loadState = { error: detail };
     this.outputChannel.error(`[chat-view] ${message}`);
-    this.#pendingStartupError = { sessionId, message };
-    this.#post({ type: "error", sessionId, message });
-    this.#post({ type: "sessionLoading", sessionId, loading: false });
+    if (this.#webviewReady && shouldSkipOnboarding()) return;
     void vscode.window
       .showErrorMessage(message, "Show output")
       .then((action) => {
@@ -2698,6 +2854,19 @@ function defaultCwd(): string {
 }
 
 function describe(error: unknown): string {
+  // ACP wraps ordinary agent exceptions as "Internal error" with the cause in data.
+  if (
+    error instanceof RequestError &&
+    error.data &&
+    typeof error.data === "object"
+  ) {
+    const { details, message } = error.data as {
+      details?: unknown;
+      message?: unknown;
+    };
+    if (typeof details === "string" && details.trim()) return details;
+    if (typeof message === "string" && message.trim()) return message;
+  }
   return error instanceof Error ? error.message : String(error);
 }
 

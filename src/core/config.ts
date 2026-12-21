@@ -1,3 +1,13 @@
+import { defaultLocalLlms } from "./models/local-presets.js";
+import { defaultTts, validateTts } from "./tts/settings.js";
+import { decisionProvider } from "./decisions/settings.js";
+import { resolveVoiceSettings, VoiceOptionsSchema } from "./voice/types.js";
+import { TranscriptionSchema } from "./transcription/types.js";
+import {
+  defaultTranscription,
+  defaultTranscriptions,
+  validateTranscriptions,
+} from "./transcription/config.js";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { z } from "zod";
@@ -8,6 +18,7 @@ import {
   type NamedLlmConfig,
   type NamedProviderConfig,
   type ProviderOptions,
+  type ReasoningEffort,
   NamedLlmConfigSchema,
   NamedProviderConfigSchema,
 } from "./models/types.js";
@@ -82,7 +93,6 @@ const ToolsPartialSchema = z.object({
   filesystem: ToolTogglePartialSchema.optional(),
   shell: ToolTogglePartialSchema.optional(),
   sleep: ToolTogglePartialSchema.optional(),
-  browser: ToolTogglePartialSchema.optional(),
   subagents: SubagentsPartialSchema.optional(),
 });
 
@@ -103,6 +113,8 @@ const ConfigSchema = z
     name: z.string().min(1),
     providers: z.array(NamedProviderConfigSchema),
     llms: z.array(NamedLlmConfigSchema).min(1),
+    voice: VoiceOptionsSchema.optional(),
+    transcriptions: z.array(TranscriptionSchema).optional(),
     search: SearchPartialSchema.nullish(),
     prompts: PromptsPartialSchema.nullish(),
     tools: ToolsPartialSchema.nullish(),
@@ -133,11 +145,41 @@ const ConfigSchema = z
         });
       }
     }
+    try {
+      validateTts(input.voice?.tts, input.providers);
+    } catch (e) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["voice", "tts"],
+        message: (e as Error).message,
+      });
+    }
+    if (input.voice?.decision)
+      try {
+        decisionProvider(input.voice.decision, input.providers);
+      } catch (e) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["voice", "decision"],
+          message: (e as Error).message,
+        });
+      }
+    try {
+      validateTranscriptions(input.transcriptions, input.providers);
+    } catch (e) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["transcriptions"],
+        message: (e as Error).message,
+      });
+    }
   })
   .transform((input) => ({
     name: input.name,
     providers: input.providers,
     llms: input.llms,
+    transcriptions: input.transcriptions,
+    voice: input.voice,
     search: {
       enabled: input.search?.enabled ?? true,
       provider: input.search?.provider ?? "duckduckgo",
@@ -166,7 +208,6 @@ const ConfigSchema = z
       filesystem: { enabled: input.tools?.filesystem?.enabled ?? true },
       shell: { enabled: input.tools?.shell?.enabled ?? true },
       sleep: { enabled: input.tools?.sleep?.enabled ?? true },
-      browser: { enabled: input.tools?.browser?.enabled ?? false },
       subagents: {
         enabled: input.tools?.subagents?.enabled ?? true,
       },
@@ -231,12 +272,14 @@ export type ConfigOptions = {
 };
 
 const defaultConfigData = (): ConfigData => ({
+  voice: { tts: defaultTts() },
+  transcriptions: defaultTranscriptions(),
   name: "Hooman",
   providers: [
     {
       name: "llama.cpp",
       provider: LlmProvider.LlamaCpp,
-      options: {},
+      options: { promptCache: true },
     },
     {
       name: "mlx",
@@ -247,53 +290,7 @@ const defaultConfigData = (): ConfigData => ({
       options: { promptCache: {} },
     },
   ],
-  llms: [
-    {
-      // The unsloth conversion, not Google's official
-      // `google/gemma-4-E2B-it-qat-q4_0-gguf`: that GGUF ships a malformed
-      // metadata entry (empty key) that llama.cpp's parser rejects with
-      // `GGML_ASSERT(!key.empty())`, aborting the process.
-      name: "Gemma 4 E2B (llama.cpp)",
-      provider: "llama.cpp",
-      options: {
-        model: "unsloth/gemma-4-E2B-it-GGUF:Q4_K_M",
-        context: 131072,
-      },
-      default: false,
-    },
-    {
-      name: "Qwen3.5 2B (llama.cpp)",
-      provider: "llama.cpp",
-      options: {
-        model: "unsloth/Qwen3.5-2B-MTP-GGUF:Q4_K_M",
-        context: 262144,
-      },
-      default: false,
-    },
-    // The MLX entries below are Apple Silicon + macOS 26+ only (prebuilt
-    // mlex.js binaries); other platforms fail at load time if selected.
-    // MLX allocates KV state dynamically, so `context` declares each
-    // model's usable window (its full training window per config.json's
-    // max_position_embeddings) for the context-usage gauge.
-    {
-      name: "Gemma 4 E2B (MLX)",
-      provider: "mlx",
-      options: {
-        model: "mlx-community/gemma-4-e2b-it-OptiQ-4bit",
-        context: 131072,
-      },
-      default: false,
-    },
-    {
-      name: "Qwen3.5 2B (MLX)",
-      provider: "mlx",
-      options: {
-        model: "mlx-community/Qwen3.5-2B-OptiQ-4bit",
-        context: 262144,
-      },
-      default: false,
-    },
-  ],
+  llms: defaultLocalLlms(),
   search: {
     enabled: true,
     provider: "duckduckgo",
@@ -312,7 +309,6 @@ const defaultConfigData = (): ConfigData => ({
     filesystem: { enabled: true },
     shell: { enabled: true },
     sleep: { enabled: true },
-    browser: { enabled: false },
     subagents: { enabled: true },
   },
   compaction: {
@@ -399,6 +395,8 @@ export { LlmProvider };
 export type { NamedLlmConfig, NamedProviderConfig };
 
 export class Config {
+  /** In-memory selection for this session. Never part of ConfigData. */
+  sessionEffort?: ReasoningEffort;
   private data!: ConfigData;
   protected readonly path: string;
   private readonly overlayPaths: string[];
@@ -461,6 +459,15 @@ export class Config {
     return found ? this.resolveNamedLlm(found) : undefined;
   }
 
+  get voice() {
+    return resolveVoiceSettings(clone(this.data.voice));
+  }
+  get transcriptions() {
+    return clone(this.data.transcriptions ?? defaultTranscriptions());
+  }
+  get defaultTranscription() {
+    return defaultTranscription(this.transcriptions);
+  }
   get search(): SearchConfig {
     return clone(this.data.search);
   }

@@ -5,6 +5,9 @@ import {
   type PromptContentBlock,
 } from "../shared/session-reducer.js";
 import type { HoomanPermissionRequestPayload } from "./global";
+import type { SetupStatus } from "../shared/ipc-contract.js";
+import { Setup } from "./components/Setup.js";
+import { Button } from "./components/Button.js";
 import { Transcript } from "./components/Transcript.js";
 import { Composer } from "./components/Composer.js";
 import { FolderSwitcher } from "./components/FolderSwitcher.js";
@@ -16,27 +19,33 @@ import { Toaster } from "./components/ui/sonner.js";
 import { appReducer, INITIAL_APP_STATE } from "./store.js";
 
 export function App() {
-  const [configured, setConfigured] = useState<boolean | null>(null);
+  const [setup, setSetup] = useState<SetupStatus | null>(null);
+  const configured = setup?.configured;
   const [state, dispatch] = useReducer(appReducer, INITIAL_APP_STATE);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [sending, setSending] = useState(false);
-  const [promptStartedAt, setPromptStartedAt] = useState<number | null>(null);
+  const [turns, setTurns] = useState<Record<string, number[]>>({});
+  const promptStartedAt = turns[state.activeSessionId ?? ""]?.[0] ?? null;
   const [showSettings, setShowSettings] = useState(false);
   // Bumped on every prompt submit so Transcript force-scrolls to the bottom
   // even if the user had scrolled up (session switches force-scroll off the
   // sessionId change itself, so they don't need a bump here).
   const [scrollToken, setScrollToken] = useState(0);
-  const [permissionRequest, setPermissionRequest] =
-    useState<HoomanPermissionRequestPayload | null>(null);
+  const [permissions, setPermissions] = useState<
+    HoomanPermissionRequestPayload[]
+  >([]);
+  const permissionRequest = permissions[0];
   const activatedSessions = useRef(new Set<string>());
   const bootstrapped = useRef(false);
 
-  useEffect(() => {
-    window.hooman
+  const checkSetup = useCallback(() => {
+    setError(null);
+    void window.hooman
       .getSetupStatus()
-      .then((status) => setConfigured(status.configured));
+      .then(setSetup)
+      .catch((cause) => setError(String(cause)));
   }, []);
+  useEffect(checkSetup, [checkSetup]);
 
   useEffect(() => {
     return window.hooman.onNotification((payload) => {
@@ -47,9 +56,19 @@ export function App() {
 
   useEffect(() => {
     return window.hooman.onPermissionRequest((payload) =>
-      setPermissionRequest(payload),
+      setPermissions((pending) => [...pending, payload]),
     );
   }, []);
+
+  useEffect(
+    () =>
+      window.hooman.onPermissionCancel((id) =>
+        setPermissions((pending) =>
+          pending.filter((item) => item.requestId !== id),
+        ),
+      ),
+    [],
+  );
 
   const activeSession =
     state.sessions.find((s) => s.sessionId === state.activeSessionId) ?? null;
@@ -61,6 +80,8 @@ export function App() {
     : EMPTY_TRANSCRIPT;
 
   const startNewSession = useCallback(async (projectId: string) => {
+    setShowSettings(false);
+    setError(null);
     const { sessionId, configOptions } =
       await window.hooman.newSession(projectId);
     activatedSessions.current.add(sessionId);
@@ -84,6 +105,7 @@ export function App() {
 
   const selectSession = useCallback((projectId: string, sessionId: string) => {
     setShowSettings(false);
+    setError(null);
     if (!activatedSessions.current.has(sessionId)) {
       activatedSessions.current.add(sessionId);
       window.hooman
@@ -101,22 +123,24 @@ export function App() {
           }
         })
         .catch((e) => {
+          activatedSessions.current.delete(sessionId);
           setError(e instanceof Error ? e.message : String(e));
         });
     }
     dispatch({ type: "session-selected", sessionId });
   }, []);
 
-  /**
-   * Opens (or reuses) the ACP process for `cwd` and makes sure there is a
-   * session to show for it. `selectExisting` picks the most recently used
-   * session for this folder (`session/list` is sorted by `updatedAt` desc)
-   * so the very first thing the user sees on launch is a live chat, not an
-   * empty picker — set only for the automatic startup folder, not when the
-   * user explicitly browses to a folder that already has other open chats.
-   */
+  // Closing a tab can activate an older session which has not been loaded yet.
+  useEffect(() => {
+    if (
+      activeSession &&
+      !activatedSessions.current.has(activeSession.sessionId)
+    )
+      selectSession(activeSession.projectId, activeSession.sessionId);
+  }, [activeSession, selectSession]);
+
   const openFolder = useCallback(
-    async (cwd: string, options?: { selectExisting?: boolean }) => {
+    async (cwd: string) => {
       setStarting(true);
       setError(null);
       try {
@@ -131,8 +155,7 @@ export function App() {
             projectId: project.projectId,
             sessions,
           });
-          if (options?.selectExisting)
-            selectSession(project.projectId, sessions[0]!.sessionId);
+          selectSession(project.projectId, sessions[0]!.sessionId);
         } else {
           await startNewSession(project.projectId);
         }
@@ -160,14 +183,17 @@ export function App() {
     bootstrapped.current = true;
     void window.hooman
       .getDefaultCwd()
-      .then(({ cwd }) => openFolder(cwd, { selectExisting: true }));
+      .then(({ cwd }) => openFolder(cwd))
+      .catch((err) => setError(String(err)));
   }, [configured, openFolder]);
 
   const closeSession = useCallback(
     async (sessionId: string) => {
       const session = state.sessions.find((s) => s.sessionId === sessionId);
       if (!session) return;
+      const loaded = activatedSessions.current.delete(sessionId);
       dispatch({ type: "session-removed", sessionId });
+      if (!loaded) return;
       try {
         await window.hooman.closeSession(session.projectId, sessionId);
       } catch (e) {
@@ -183,14 +209,20 @@ export function App() {
    * Non-destructive — session history stays on disk under that folder, so
    * reopening it later lists the same sessions again.
    */
-  const closeProject = useCallback(async (projectId: string) => {
-    dispatch({ type: "project-closed", projectId });
-    try {
-      await window.hooman.closeProject(projectId);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  }, []);
+  const closeProject = useCallback(
+    async (projectId: string) => {
+      for (const session of state.sessions)
+        if (session.projectId === projectId)
+          activatedSessions.current.delete(session.sessionId);
+      dispatch({ type: "project-closed", projectId });
+      try {
+        await window.hooman.closeProject(projectId);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
+    },
+    [state.sessions],
+  );
 
   const send = useCallback(
     async (prompt: PromptContentBlock[]) => {
@@ -201,8 +233,13 @@ export function App() {
       // own copy first would just create a duplicate bubble once the real
       // one arrives — this is a local child process, not a network call,
       // so the round trip is effectively instant.
-      setSending(true);
-      setPromptStartedAt(Date.now());
+      const { sessionId } = activeSession;
+      const started = Date.now();
+      setError(null);
+      setTurns((prev) => ({
+        ...prev,
+        [sessionId]: [...(prev[sessionId] ?? []), started],
+      }));
       setScrollToken((n) => n + 1);
       try {
         await window.hooman.prompt(
@@ -213,8 +250,10 @@ export function App() {
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
       } finally {
-        setSending(false);
-        setPromptStartedAt(null);
+        setTurns((prev) => ({
+          ...prev,
+          [sessionId]: (prev[sessionId] ?? []).slice(1),
+        }));
       }
     },
     [activeSession],
@@ -242,77 +281,24 @@ export function App() {
     [activeSession],
   );
 
-  /** Accept an edit as-is: the file already has the agent's content on disk, so this is purely local bookkeeping. */
-  const keepEdit = useCallback(
-    (path: string) => {
-      if (!activeSession) return;
-      dispatch({
-        type: "edit-resolved",
-        sessionId: activeSession.sessionId,
-        path,
-      });
-    },
-    [activeSession],
-  );
-
-  /** Revert an edit: restore its pre-edit baseline (or delete a file the agent created). */
-  const undoEdit = useCallback(
-    async (path: string) => {
-      if (!activeSession) return;
-      const edit = selectPendingEdits(transcript).find((e) => e.path === path);
-      if (!edit) return;
-      try {
-        await window.hooman.writeFile(
-          activeSession.projectId,
-          path,
-          edit.oldText,
-        );
-        dispatch({
-          type: "edit-resolved",
-          sessionId: activeSession.sessionId,
-          path,
-        });
-      } catch (e) {
-        setError(e instanceof Error ? e.message : String(e));
-      }
-    },
-    [activeSession, transcript],
-  );
-
-  const keepAllEdits = useCallback(() => {
+  const resolveEdits = async (action: "keep" | "undo", target?: string) => {
     if (!activeSession) return;
-    const paths = selectPendingEdits(transcript).map((e) => e.path);
-    if (paths.length === 0) return;
-    dispatch({
-      type: "edits-resolved",
-      sessionId: activeSession.sessionId,
-      paths,
-    });
-  }, [activeSession, transcript]);
-
-  const undoAllEdits = useCallback(async () => {
-    if (!activeSession) return;
-    const edits = selectPendingEdits(transcript);
-    if (edits.length === 0) return;
-    try {
-      await Promise.all(
-        edits.map((edit) =>
-          window.hooman.writeFile(
-            activeSession.projectId,
-            edit.path,
-            edit.oldText,
-          ),
-        ),
-      );
-      dispatch({
-        type: "edits-resolved",
-        sessionId: activeSession.sessionId,
-        paths: edits.map((e) => e.path),
-      });
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  }, [activeSession, transcript]);
+    const { projectId, sessionId } = activeSession;
+    const files = selectPendingEdits(transcript).filter(
+      (edit) => !target || edit.path === target,
+    );
+    setError(null);
+    await Promise.all(
+      files.map(async ({ path }) => {
+        try {
+          await window.hooman.resolveEdit(projectId, sessionId, path, action);
+          dispatch({ type: "edit-resolved", sessionId, path });
+        } catch (cause) {
+          setError(String(cause));
+        }
+      }),
+    );
+  };
 
   const setConfigOption = useCallback(
     async (configId: string, value: string | boolean) => {
@@ -336,30 +322,30 @@ export function App() {
     [activeSession],
   );
 
-  if (configured === null) {
+  if (!setup) {
     return (
-      <div className="flex h-screen items-center justify-center text-hooman-muted text-[13px]">
-        Loading…
-      </div>
+      <main className="flex h-screen flex-col items-center justify-center gap-3 text-[13px] text-hooman-muted">
+        {error ? (
+          <>
+            <p role="alert" className="max-w-lg break-words text-hooman-error">
+              {error}
+            </p>
+            <Button onClick={checkSetup}>Retry</Button>
+            <Button
+              variant="secondary"
+              onClick={() => void window.hooman.openConfigFile()}
+            >
+              Open config file
+            </Button>
+          </>
+        ) : (
+          "Loading…"
+        )}
+      </main>
     );
   }
-
-  if (!configured) {
-    return (
-      <div className="flex h-screen flex-col items-center justify-center gap-3 text-center px-8">
-        <div className="text-lg font-medium">Hooman isn't set up yet</div>
-        <p className="max-w-md text-[13px] text-hooman-muted">
-          Run{" "}
-          <code className="rounded bg-slate-800 px-1.5 py-0.5">
-            hooman setup
-          </code>{" "}
-          from a terminal to configure a provider, then reopen Hooman Desktop. A
-          guided in-app setup flow (Phase 5 of the desktop plan) will replace
-          this step.
-        </p>
-      </div>
-    );
-  }
+  if (!configured)
+    return <Setup providers={setup.providers} onReady={checkSetup} />;
 
   return (
     <div className="relative flex h-screen">
@@ -368,7 +354,9 @@ export function App() {
         sessions={state.sessions}
         activeSessionId={state.activeSessionId}
         onChooseProject={chooseFolder}
-        onNewSession={startNewSession}
+        onNewSession={(id) =>
+          void startNewSession(id).catch((err) => setError(String(err)))
+        }
         onSelectSession={selectSession}
         onCloseSession={closeSession}
         onCloseProject={closeProject}
@@ -402,9 +390,10 @@ export function App() {
             />
 
             <Composer
+              key={activeSession?.sessionId}
               state={transcript}
-              disabled={!activeSession}
-              sending={sending}
+              disabled={!activeSession || !transcript.configOptions.length}
+              sending={promptStartedAt !== null}
               promptStartedAt={promptStartedAt}
               onSend={send}
               onCancel={cancel}
@@ -418,22 +407,31 @@ export function App() {
         <RightPanel
           state={transcript}
           onStopShellJob={stopShellJob}
-          onKeepEdit={keepEdit}
-          onUndoEdit={undoEdit}
-          onKeepAllEdits={keepAllEdits}
-          onUndoAllEdits={undoAllEdits}
+          onKeepEdit={(path) => void resolveEdits("keep", path)}
+          onUndoEdit={(path) => void resolveEdits("undo", path)}
+          onKeepAllEdits={() => void resolveEdits("keep")}
+          onUndoAllEdits={() => void resolveEdits("undo")}
         />
       )}
 
       {permissionRequest && (
         <PermissionModal
+          project={
+            state.projects.find(
+              (project) => project.projectId === permissionRequest.projectId,
+            )?.cwd
+          }
           request={permissionRequest}
           onRespond={(optionId) => {
             window.hooman.respondToPermission(
               permissionRequest.requestId,
               optionId,
             );
-            setPermissionRequest(null);
+            setPermissions((pending) =>
+              pending.filter(
+                (item) => item.requestId !== permissionRequest.requestId,
+              ),
+            );
           }}
         />
       )}

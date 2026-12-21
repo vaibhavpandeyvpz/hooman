@@ -3,7 +3,7 @@ title: Plan
 description: Planning mode — write a structured plan on disk, then get approval before implementing.
 ---
 
-![Hooman Plan mode with plan editor and Build](/hooman/screenshots/plan-mode.png)
+![Hooman plan editor showing a reading list search plan, its checklist and the Build button](/hooman/screenshots/plan-mode.png)
 
 **Plan** mode is for scoping larger work before implementation. Hooman explores and drafts a Markdown plan document; it does **not** implement until you approve leaving plan (typically to [Agent](/hooman/guides/modes/agent/)).
 

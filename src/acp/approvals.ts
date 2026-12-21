@@ -1,3 +1,4 @@
+import { approvalScope } from "../core/approvals/presentation.js";
 import {
   type AgentContext,
   type PermissionOption,
@@ -82,7 +83,7 @@ export function createAcpToolApprovalIntervention(
         rawOutput: { reason: "permission_rejected", message: reason },
       });
     },
-    ask: async (request, event) => {
+    ask: async (request, event, deadline) => {
       const title = toolDisplayTitle(request.toolName, event.tool);
       const kind = inferToolKind(request.toolName);
       const locations = toolCallLocationsFromInput(
@@ -91,10 +92,13 @@ export function createAcpToolApprovalIntervention(
       );
       // Tie the permission prompt to the turn's cancel signal so `session/cancel`
       // cascades a `$/cancel_request` to the client instead of hanging.
-      const cancellationSignal = event.agent.cancelSignal;
+      const cancellationSignal = deadline.signal;
       const cancelledReason = `Tool "${request.toolName}" permission request was cancelled.`;
 
       const isSwitchMode = request.toolName === SWITCH_MODE_TOOL;
+      const scope = isSwitchMode
+        ? undefined
+        : approvalScope(request.toolName, request.input);
       const currentName = modeDisplayName(request.currentMode ?? "agent");
       const targetName = modeDisplayName(request.targetMode ?? "agent");
       const startsFreshPlan = request.switchModeAction === "start_fresh_plan";
@@ -152,12 +156,31 @@ export function createAcpToolApprovalIntervention(
               title,
               kind,
               status: "pending",
+              ...(scope
+                ? {
+                    content: [
+                      {
+                        type: "content" as const,
+                        content: {
+                          type: "text" as const,
+                          text:
+                            "Always saves permission for " +
+                            scope +
+                            "\n" +
+                            request.inputPreview,
+                        },
+                      },
+                    ],
+                  }
+                : {}),
               rawInput: request.input,
               ...(locations ? { locations } : {}),
             },
             options,
             _meta: {
               "hoomanjs/tool_name": request.toolName,
+              ...(scope ? { "hoomanjs/approval_scope": scope } : {}),
+              "hoomanjs/expires_at": deadline.expiresAt,
               ...(toolDescription
                 ? { "hoomanjs/tool_description": toolDescription }
                 : {}),

@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - main
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -38,6 +41,12 @@ jobs:
         working-directory: src/vscode
         run: npm run typecheck
 
+      - name: Test VS Code settings with browser store proxies
+        run: node --conditions=browser --import tsx --test tests/vscode-settings.test.ts
+
+      - name: ESLint
+        run: npm run lint
+
       - name: Prettier check
         run: npx prettier . --check
 
@@ -66,8 +75,14 @@ jobs:
       - name: Install dependencies
         run: npm ci --allow-remote=all
 
+      - name: Install desktop dependencies
+        run: npm --prefix src/desktop ci
+
       - name: Typecheck desktop app
         run: npm run desktop:typecheck
+
+      - name: Test desktop session and file handling
+        run: node --import tsx --test tests/desktop.test.ts
 
       - name: Build desktop app (main + renderer)
         run: npm run desktop:build
@@ -79,6 +94,25 @@ jobs:
         run: |
           npm run desktop:stage-runtime
           npm run desktop:verify-runtime
+
+      - name: Test desktop setup, chat and replay
+        run: xvfb-run -a npm run desktop:smoke
+
+  voice:
+    name: Voice (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-26, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: npm ci --allow-remote=all
+      - run: npm run generate
+      - run: node --import tsx --test tests/voice.test.ts tests/voice-context.test.ts tests/transcription.test.ts tests/transcription-config.test.ts tests/observations.test.ts
 
   install-unix:
     name: Install script (${{ matrix.os }})
@@ -93,8 +127,9 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       # Same fashion as README/docs; sha pins this commit (not stale main).
+      # On PRs, pin the head commit: github.sha is the synthetic merge commit.
       - name: Run install.sh
-        run: curl -fsSL "https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/install.sh" | bash
+        run: curl -fsSL "https://raw.githubusercontent.com/${{ github.repository }}/${{ github.event.pull_request.head.sha || github.sha }}/install.sh" | bash
 
       - name: Verify hooman CLI
         run: |
@@ -108,9 +143,10 @@ jobs:
     runs-on: windows-latest
     steps:
       # Same fashion as README/docs; sha pins this commit (not stale main).
+      # On PRs, pin the head commit: github.sha is the synthetic merge commit.
       - name: Run install.ps1
         shell: pwsh
-        run: irm "https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/install.ps1" | iex
+        run: irm "https://raw.githubusercontent.com/${{ github.repository }}/${{ github.event.pull_request.head.sha || github.sha }}/install.ps1" | iex
 
       - name: Verify hooman CLI
         shell: pwsh

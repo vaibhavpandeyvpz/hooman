@@ -37,9 +37,31 @@ function isRequestCancelled(error: unknown): boolean {
 export function createAcpAskUserBackend(
   client: AgentContext,
   sessionId: string,
+  supportsSecret = false,
 ): AskUserBackend {
   return {
+    supportsSecret,
     ask: async (request): Promise<AskUserResponse> => {
+      const requestOptions = request.signal
+        ? { cancellationSignal: request.signal }
+        : {};
+      if (request.secret) {
+        if (!supportsSecret) return { kind: "unavailable" };
+        try {
+          const response = await client.request<{ answer?: string }>(
+            "_hoomanjs/ask_secret_v2",
+            { sessionId, question: request.question },
+            requestOptions,
+          );
+          return response.answer
+            ? { kind: "answered", answer: response.answer }
+            : { kind: "dismissed" };
+        } catch (error) {
+          if (request.signal?.aborted || isRequestCancelled(error))
+            return { kind: "dismissed" };
+          throw error;
+        }
+      }
       const options: PermissionOption[] = [
         ...request.options.map((option, index) => ({
           kind: "allow_once" as const,
@@ -72,9 +94,12 @@ export function createAcpAskUserBackend(
               },
             },
             options,
-            _meta: { [ACP_ASK_USER_META_KEY]: true },
+            _meta: {
+              [ACP_ASK_USER_META_KEY]: true,
+              "hoomanjs/expires_at": request.expiresAt,
+            },
           },
-          request.signal ? { cancellationSignal: request.signal } : {},
+          requestOptions,
         );
       } catch (error) {
         if (request.signal?.aborted || isRequestCancelled(error)) {

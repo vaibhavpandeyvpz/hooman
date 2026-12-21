@@ -32,6 +32,34 @@ export function computeDiffLines(
 
   const n = oldLines.length;
   const m = newLines.length;
+  // Bound the quadratic table for large generated files. Show the changed
+  // region as one replacement between the common prefix and suffix.
+  if (n * m > 2_000_000) {
+    let head = 0,
+      tail = 0;
+    while (head < Math.min(n, m) && oldLines[head] === newLines[head]) head++;
+    while (
+      tail < Math.min(n, m) - head &&
+      oldLines[n - 1 - tail] === newLines[m - 1 - tail]
+    )
+      tail++;
+    const lines: DiffLine[] = [];
+    for (let i = head; i < n - tail && lines.length < 500; i++)
+      lines.push({
+        kind: "del",
+        oldLine: i + 1,
+        newLine: null,
+        text: oldLines[i]!,
+      });
+    for (let i = head; i < m - tail && lines.length < 1000; i++)
+      lines.push({
+        kind: "add",
+        oldLine: null,
+        newLine: i + 1,
+        text: newLines[i]!,
+      });
+    return { lines, adds: m - head - tail, removes: n - head - tail };
+  }
   const lcs: number[][] = Array.from({ length: n + 1 }, () =>
     new Array<number>(m + 1).fill(0),
   );

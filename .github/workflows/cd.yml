@@ -5,24 +5,38 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to build and publish (e.g. v1.71.0)
+        required: true
+        type: string
+
+env:
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+  RELEASE_REF: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.sha }}
 
 permissions:
-  id-token: write
-  contents: write
+  contents: read
 
 jobs:
   npm:
     name: Publish npm
+    # The hoomanjs trusted publisher must allow direct publishing from cd.yml.
+    permissions:
+      contents: read
+      id-token: write
+    needs: platform-bundles
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_REF }}
 
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: "24"
-          registry-url: "https://registry.npmjs.org"
 
       - name: Update npm
         run: npm install --global npm@latest
@@ -34,51 +48,10 @@ jobs:
         run: npm run build
 
       - name: Publish to npm
-        run: npm publish --access public --provenance
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --access public
 
-  vscode:
-    name: Publish VS Code extension
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: src/vscode
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: "24"
-
-      - name: Update npm
-        working-directory: .
-        run: npm install --global npm@latest
-
-      # Root deps first: extension onboarding imports src/core (zod, etc.),
-      # and Node/esbuild resolve those from the repo root, not src/vscode.
-      - name: Install root dependencies
-        working-directory: .
-        run: npm ci --allow-remote=all
-
-      - name: Install VS Code extension dependencies
-        run: npm ci --allow-remote=all
-
-      - name: Typecheck
-        run: npm run typecheck
-
-      - name: Package
-        run: npx vsce package --no-dependencies
-
-      - name: Publish to Visual Studio Marketplace
-        run: npx vsce publish --no-dependencies --pat "$VSCE_PAT"
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
-
-  cli-bundles:
-    name: Build ${{ matrix.target }}
+  platform-bundles:
+    name: Build ${{ matrix.target }} bundles
     runs-on: ${{ matrix.runner }}
     defaults:
       run:
@@ -100,6 +73,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_REF }}
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -109,58 +84,168 @@ jobs:
       - name: Update npm
         run: npm install --global npm@latest
 
-      - name: Build (TypeScript -> dist)
+      - name: Build CLI
         run: |
+          test "$RELEASE_TAG" = "v$(node -p "require('./package.json').version")"
           npm ci --allow-remote=all
+          npm run typecheck
           npm run build
 
-      - name: Install production dependencies only
-        # A clean production install so node_modules carries only runtime deps,
-        # including the platform-gated native runtimes for THIS os/arch.
+      - name: Install and verify VS Code extension
+        working-directory: src/vscode
         run: |
-          rm -rf node_modules
+          npm ci --allow-remote=all
+          npm run typecheck
+          npm run compile
+
+      - name: Install production CLI dependencies
+        run: |
+          # VSCE runs the TypeScript build again in vscode:prepublish.
+          mv node_modules .git/build-node-modules
           npm ci --omit=dev --no-audit --no-fund --allow-remote=all
 
-      - name: Prune mlex.js on platforms where it cannot run
-        # mlex.js has no os/cpu constraints, so npm installs it everywhere, but
-        # it only works on Apple Silicon. Drop it elsewhere to avoid shipping a
-        # useless native binary.
+      - name: Prune MLX outside Apple Silicon
         if: matrix.target != 'darwin-arm64'
         run: rm -rf node_modules/mlex.js
 
-      - name: Package tarball
-        # Ship dist/ + node_modules/ + package.json as siblings: the CLI reads
-        # ../package.json relative to dist/cli.js at startup, and Node resolves
-        # node_modules from the same root.
+      - name: Stage CLI in extension
+        working-directory: src/vscode
+        run: |
+          npm run stage:cli
+          test -f runtime/dist/cli.js
+          test -f runtime/package.json
+
+      - name: Trim build sources and duplicate binaries from x64 extensions
+        if: matrix.target == 'linux-x64' || matrix.target == 'win32-x64'
+        working-directory: src/vscode/runtime/node_modules
+        run: |
+          # Keep prebuilt llama.cpp backends, omit the offline source build archive.
+          rm -f node-llama-cpp/llama/gitRelease.bundle
+          # The browser installer copies the platform executable into agent-browser/bin.
+          for binary in @agent-browser/cli-*/bin/agent-browser{,.exe}; do
+            [[ -f "$binary" ]] || continue
+            for installed in agent-browser/bin/agent-browser-*; do
+              if cmp -s "$binary" "$installed"; then
+                rm -f "$binary"
+                break
+              fi
+            done
+          done
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            rm -rf @node-llama-cpp/win-arm64
+            rm -f agent-desktop/bin/*-{darwin-*,linux-*,win32-arm64*}
+          fi
+
+      - name: Exclude foreign binaries from the Linux x64 extension
+        if: matrix.target == 'linux-x64'
+        working-directory: src/vscode/runtime/node_modules
+        run: |
+          rm -rf @node-llama-cpp/linux-{arm64,armv7l,riscv64}
+          rm -f agent-desktop/bin/*-{darwin-*,win32-*,linux-arm64*}
+
+      - name: Package CLI tarball
         run: |
           VERSION="$(node -p "require('./package.json').version")"
           mkdir -p dist-bundles
           tar -czf "dist-bundles/hoomanjs-cli-${VERSION}-${{ matrix.target }}.tar.gz" \
             dist node_modules package.json
 
-      - name: Upload bundle artifact
+      - name: Restore build dependencies for VSCE
+        run: |
+          rm -rf node_modules
+          mv .git/build-node-modules node_modules
+
+      - name: Package platform-specific VSIX
+        working-directory: src/vscode
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          mkdir -p dist-vsix
+          VSIX="dist-vsix/hoomanjs-vscode-${VERSION}-${{ matrix.target }}.vsix"
+          npx vsce package \
+            --target "${{ matrix.target }}" \
+            --no-dependencies \
+            --out "$VSIX"
+          test -f "$VSIX"
+          wc -c "$VSIX"
+          if (( $(wc -c < "$VSIX") > 629145600 )); then
+            echo "::error::$VSIX exceeds the Marketplace limit of 600 MiB"
+            exit 1
+          fi
+          node scripts/list-vsix.mjs "$VSIX" > dist-vsix/contents.txt
+          grep -q 'extension/runtime/dist/cli.js' dist-vsix/contents.txt
+          grep -q 'extension/runtime/package.json' dist-vsix/contents.txt
+          grep -q 'extension/runtime/node_modules/node-llama-cpp/' dist-vsix/contents.txt
+          node runtime/dist/cli.js --help > /dev/null
+
+      - name: Upload CLI bundle artifact
         uses: actions/upload-artifact@v4
         with:
-          name: bundle-${{ matrix.target }}
+          name: cli-bundle-${{ matrix.target }}
           path: dist-bundles/*.tar.gz
           if-no-files-found: error
 
-  github-release:
-    name: Create GitHub release
-    needs: cli-bundles
+      - name: Upload VSIX artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: vscode-${{ matrix.target }}
+          path: src/vscode/dist-vsix/*.vsix
+          if-no-files-found: error
+
+  vscode:
+    name: Publish VS Code extensions
+    needs: platform-bundles
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          # Full history so the changelog can diff against the previous tag.
+          ref: ${{ env.RELEASE_REF }}
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Download all VSIX packages
+        uses: actions/download-artifact@v4
+        with:
+          path: dist-vsix
+          pattern: vscode-*
+          merge-multiple: true
+
+      - name: Verify platform package set
+        run: |
+          VERSION="$(node -p "require('./src/vscode/package.json').version")"
+          for target in darwin-arm64 darwin-x64 linux-x64 linux-arm64 win32-x64; do
+            test -f "dist-vsix/hoomanjs-vscode-${VERSION}-${target}.vsix"
+          done
+
+      - name: Publish to Visual Studio Marketplace
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: |
+          for vsix in dist-vsix/*.vsix; do
+            npx --yes @vscode/vsce publish --packagePath "$vsix" --pat "$VSCE_PAT"
+          done
+
+  github-release:
+    name: Create GitHub release
+    permissions:
+      contents: write
+    needs: platform-bundles
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_REF }}
           fetch-depth: 0
 
-      - name: Download all bundles
+      - name: Download all CLI bundles
         uses: actions/download-artifact@v4
         with:
           path: dist-bundles
-          pattern: bundle-*
+          pattern: cli-bundle-*
           merge-multiple: true
 
       - name: Compute checksums
@@ -172,7 +257,7 @@ jobs:
 
       - name: Generate changelog since last tag
         run: |
-          CURRENT="${GITHUB_REF_NAME}"
+          CURRENT="${RELEASE_TAG}"
           PREVIOUS="$(git describe --tags --abbrev=0 "${CURRENT}^" 2>/dev/null || true)"
           {
             echo "## Changes"
@@ -194,8 +279,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" \
+          gh release create "${RELEASE_TAG}" \
             dist-bundles/*.tar.gz \
             dist-bundles/*.sha256 \
-            --title "${GITHUB_REF_NAME}" \
+            --title "${RELEASE_TAG}" \
             --notes-file RELEASE_NOTES.md

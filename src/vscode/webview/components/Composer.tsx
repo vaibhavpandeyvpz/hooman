@@ -8,6 +8,9 @@ import {
   Image as ImageIcon,
   Loader2,
   Paperclip,
+  Mic,
+  MicOff,
+  ScreenShare,
   Square,
   ToggleLeft,
   ToggleRight,
@@ -28,6 +31,7 @@ import {
   setConfigOption,
   state,
   submitPrompt,
+  toggleVoice,
 } from "../store";
 import {
   CONFIG_ID_EFFORT,
@@ -78,6 +82,7 @@ function fileUrisFromDrop(dataTransfer: DataTransfer): string[] {
 export default function Composer() {
   const [slashIndex, setSlashIndex] = createSignal(0);
   const [dragging, setDragging] = createSignal(false);
+  let help!: HTMLDialogElement;
   let textareaRef: HTMLTextAreaElement | undefined;
 
   const loading = () => isActiveSessionLoading();
@@ -89,9 +94,13 @@ export default function Composer() {
       return [];
     }
     const needle = value.slice(1).toLowerCase();
-    return sessionState().commands.filter((cmd) =>
-      cmd.name.toLowerCase().startsWith(needle),
-    );
+    return [
+      { name: "help", description: "Show keyboard shortcuts" },
+      { name: "voice", description: "Toggle mic · /voice on, off, or test" },
+      ...sessionState().commands.filter(
+        (c) => c.name !== "voice" && c.name !== "help",
+      ),
+    ].filter((cmd) => cmd.name.toLowerCase().startsWith(needle));
   });
 
   const selectOptions = createMemo(() =>
@@ -135,6 +144,10 @@ export default function Composer() {
       return;
     }
     if (!text().trim() && sessionState().attachments.length === 0) {
+      return;
+    }
+    if (text().trim().toLowerCase() === "/help") {
+      showHelp();
       return;
     }
     // While busy this queues instead of starting a new turn immediately.
@@ -188,11 +201,30 @@ export default function Composer() {
     if (loading()) {
       return;
     }
+    if (name === "help") {
+      showHelp();
+      return;
+    }
+    if (name === "voice" && text().trim().toLowerCase() === "/voice") {
+      setComposerText("");
+      toggleVoice();
+      return;
+    }
     setComposerText(`/${name} `);
     textareaRef?.focus();
   }
 
+  function showHelp() {
+    setComposerText("");
+    help.showModal();
+  }
   function onKeyDown(event: KeyboardEvent) {
+    if (event.key === "Escape" && state.voice.active) {
+      event.preventDefault();
+      toggleVoice(false);
+      if (sessionState().busy) cancelPrompt();
+      return;
+    }
     const matches = matchingCommands();
     if (matches.length > 0) {
       if (event.key === "ArrowDown") {
@@ -225,6 +257,111 @@ export default function Composer() {
 
   return (
     <div class="relative shrink-0 border-t border-border bg-background p-2.5 pt-2">
+      <dialog
+        ref={help}
+        aria-label="Keyboard shortcuts"
+        class="m-auto w-[min(24rem,92vw)] rounded-lg border border-border bg-background p-4 text-foreground shadow-lg backdrop:bg-black/40"
+        onClose={() => textareaRef?.focus()}
+      >
+        <div class="mb-3 flex items-center justify-between">
+          <h2 class="font-semibold">Keyboard shortcuts</h2>
+          <button
+            type="button"
+            aria-label="Close shortcuts"
+            class="rounded p-1 hover:bg-panel"
+            onClick={() => help.close()}
+          >
+            <X size={16} />
+          </button>
+        </div>
+        <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 text-xs">
+          <For
+            each={[
+              ["Enter", "Send or queue a message"],
+              ["Shift+Enter", "New line"],
+              ["/", "Browse commands"],
+              ["↑ ↓", "Move through commands"],
+              ["Tab", "Select a command"],
+              ["Esc", "Close shortcuts or dismiss commands"],
+              ["/voice", "Toggle the microphone"],
+            ]}
+          >
+            {(row) => (
+              <>
+                <dt>
+                  <kbd class="rounded bg-code-bg px-1">{row[0]}</kbd>
+                </dt>
+                <dd class="text-muted">{row[1]}</dd>
+              </>
+            )}
+          </For>
+        </dl>
+      </dialog>
+      <Show when={state.voice.text}>
+        <div class="mb-1 flex h-7 items-center gap-2 px-1 text-[11px]">
+          <span
+            class="flex shrink-0 items-center gap-1.5 font-medium"
+            classList={{
+              "text-secondary": state.voice.active,
+              "text-muted": !state.voice.active,
+            }}
+          >
+            <Show when={state.voice.active}>
+              <span class="h-1.5 w-1.5 rounded-full bg-success" />
+            </Show>
+            {state.voice.active ? "Voice" : "Mic off"}
+            <Show when={state.voice.active && state.voice.screen}>
+              <span
+                title="Focused window screenshots enabled"
+                aria-label="Focused window screenshots enabled"
+                role="img"
+              >
+                <ScreenShare size={13} />
+              </span>
+            </Show>
+          </span>
+          <span
+            class="min-w-0 flex-1 overflow-hidden whitespace-nowrap"
+            classList={{
+              "text-muted": state.voice.active && !state.voice.live,
+            }}
+            ref={(el) =>
+              createEffect(() => {
+                const text = state.voice.text;
+                el.scrollLeft = state.voice.live && text ? el.scrollWidth : 0;
+              })
+            }
+            title={state.voice.text}
+          >
+            {state.voice.text}
+          </span>
+          <Show
+            when={state.voice.active && sessionState().busy}
+            fallback={
+              <Show when={state.voice.active}>
+                <button
+                  type="button"
+                  class="btn btn-ghost shrink-0"
+                  title="Stop listening (Esc)"
+                  onClick={() => toggleVoice(false)}
+                >
+                  Stop
+                </button>
+              </Show>
+            }
+          >
+            <button
+              class="btn btn-secondary shrink-0"
+              onClick={() => {
+                toggleVoice(false);
+                cancelPrompt();
+              }}
+            >
+              Stop all
+            </button>
+          </Show>
+        </div>
+      </Show>
       <SlashPopup
         commands={matchingCommands()}
         activeIndex={Math.min(
@@ -304,8 +441,8 @@ export default function Composer() {
           onKeyDown={onKeyDown}
           onPaste={onPaste}
         />
-        <div class="flex items-center gap-1.5">
-          <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+        <div class="flex items-end gap-1">
+          <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1">
             <Show
               when={!loading()}
               fallback={
@@ -344,6 +481,7 @@ export default function Composer() {
                         return {
                           value: item.value,
                           label: item.name,
+                          description: item.description ?? undefined,
                           icon: (
                             <EffortGauge
                               bars={meta.bars}
@@ -407,7 +545,8 @@ export default function Composer() {
                 {(option) => (
                   <button
                     type="button"
-                    class="flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-[11.5px] text-muted hover:bg-panel"
+                    class="flex min-h-6 items-center gap-1 rounded-md border border-border px-1.5 py-0.5 text-[11.5px] text-muted hover:bg-panel"
+                    aria-pressed={option.currentValue}
                     title={option.description ?? option.name}
                     onClick={() => {
                       if (loading()) {
@@ -436,6 +575,26 @@ export default function Composer() {
             onClick={() => pickFiles()}
           >
             <Paperclip size={14} />
+          </button>
+          <button
+            type="button"
+            class="btn-icon h-7 w-7 shrink-0"
+            classList={{
+              "text-secondary bg-button-secondary": state.voice.active,
+            }}
+            disabled={loading() && !state.voice.active}
+            aria-pressed={state.voice.active}
+            aria-label={state.voice.active ? "Stop listening" : "Start voice"}
+            title={
+              state.voice.active
+                ? "Stop listening (/voice)"
+                : "Start voice (/voice)"
+            }
+            onClick={() => toggleVoice()}
+          >
+            <Show when={state.voice.active} fallback={<Mic size={15} />}>
+              <MicOff size={15} />
+            </Show>
           </button>
           <Show
             when={

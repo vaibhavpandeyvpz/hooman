@@ -1,6 +1,8 @@
 import { Agent, tool, type Tool, type ToolContext } from "@strands-agents/sdk";
 import type { BaseModelConfig, Model } from "@strands-agents/sdk";
 import { z } from "zod";
+import { createTurnTimePlugin } from "../agent/turn-time-plugin.js";
+import { releaseModelContext } from "../models/index.js";
 import type { ResolvedLlmInputModality } from "../utils/model-metadata.js";
 import type { ResolvedLlmMetadata } from "../utils/metadata.js";
 import { toAdditiveUsage } from "../utils/usage.js";
@@ -28,7 +30,9 @@ type CreateSubagentToolsOptions = {
   /** Configured LLM names (`config.llms[].name`) offered as the optional `model` arg. */
   modelNames: readonly string[];
   /** Create a model; omit `name` to use the session's current model. */
-  createModel: (name?: string) => Model<BaseModelConfig>;
+  createModel: (
+    name?: string,
+  ) => Model<BaseModelConfig> | Promise<Model<BaseModelConfig>>;
   /** Resolve input modality for a named (or current) model. */
   resolveModality: (
     name?: string,
@@ -152,15 +156,18 @@ export function createSubagentTools(
         if (!kind) {
           return `Unknown subagent kind '${input.kind}'.`;
         }
+        let model: Model | undefined;
         try {
           const modelName = input.model?.trim() || undefined;
           const modality =
             (await options.resolveModality(modelName)) ??
             (modelName ? null : getLlmModality(context.agent));
+          model = await options.createModel(modelName);
           const child = new Agent({
             name: `${options.parent}-${kind.id}`,
             systemPrompt: kind.instructions,
-            model: options.createModel(modelName),
+            plugins: [createTurnTimePlugin()],
+            model,
             appState: {
               ...(readAppStateString(context, "userId")
                 ? { userId: readAppStateString(context, "userId") }
@@ -195,6 +202,8 @@ export function createSubagentTools(
         } catch (error) {
           const detail = error instanceof Error ? error.message : String(error);
           return `Subagent '${kind.id}' failed: ${detail}`;
+        } finally {
+          if (model) await releaseModelContext(model);
         }
       },
     }),

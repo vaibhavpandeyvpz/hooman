@@ -82,6 +82,7 @@ export function ProvidersTab(props: {
         )}
       </div>
       <ProviderDialog
+        key={editing?.name ?? "new"}
         provider={editing}
         open={dialogOpen}
         onOpenChange={setDialogOpen}

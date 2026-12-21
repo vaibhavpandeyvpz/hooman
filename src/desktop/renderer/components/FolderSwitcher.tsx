@@ -13,7 +13,7 @@ export function FolderSwitcher({
   const label = loading
     ? "Starting…"
     : cwd
-      ? cwd.split("/").pop() || cwd
+      ? cwd.split(/[\\/]/).pop() || cwd
       : "Choose a folder…";
 
   return (

@@ -11,6 +11,8 @@ import {
   type ChannelSubscription,
   type ChannelSubscriptionHandle,
   type ServerAuthStatus,
+  type ServerDiscoveryState,
+  type ServerDiscoveryStatus,
 } from "./manager.js";
 
 export { Config, Manager };
@@ -24,6 +26,8 @@ export type {
   ChannelSubscriptionHandle,
   NamedMcpTransport,
   ServerAuthStatus,
+  ServerDiscoveryState,
+  ServerDiscoveryStatus,
 };
 
 export function createMcpConfig(path: string): Config {

@@ -1,3 +1,4 @@
+import type { SetupRequest, SetupStatus } from "../shared/ipc-contract.js";
 import type {
   PromptContentBlock,
   SessionConfigOption,
@@ -16,7 +17,9 @@ export type HoomanPermissionRequestPayload = {
   requestId: string;
   projectId: string;
   sessionId: string;
-  options: Array<{ optionId: string; name: string }>;
+  toolCall: { title?: string; rawInput?: unknown };
+  _meta?: Record<string, unknown>;
+  options: Array<{ optionId: string; name: string; kind: string }>;
 };
 
 export type HoomanSessionSummary = {
@@ -84,7 +87,8 @@ export type ManagementConfig = {
 };
 
 export type HoomanBridge = {
-  getSetupStatus: () => Promise<{ configured: boolean }>;
+  setup: (input: SetupRequest) => Promise<void>;
+  getSetupStatus: () => Promise<SetupStatus>;
   getManagementSummary: () => Promise<{
     config: ManagementConfig | null;
     mcpServers: Array<{
@@ -181,10 +185,11 @@ export type HoomanBridge = {
       size?: number;
     }>
   >;
-  writeFile: (
+  resolveEdit: (
     projectId: string,
+    sessionId: string,
     path: string,
-    content: string | null,
+    action: "keep" | "undo",
   ) => Promise<void>;
   setConfigOption: (
     projectId: string,
@@ -196,6 +201,7 @@ export type HoomanBridge = {
   onNotification: (
     callback: (payload: HoomanNotificationPayload) => void,
   ) => () => void;
+  onPermissionCancel: (callback: (id: string) => void) => () => void;
   onPermissionRequest: (
     callback: (payload: HoomanPermissionRequestPayload) => void,
   ) => () => void;

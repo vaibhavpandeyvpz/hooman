@@ -7,11 +7,11 @@ const TOKEN_MILLIFY_OPTS = {
 } as const;
 
 /** Compact token-count label, e.g. `12.4k`, `1.2m`. */
-export function formatTokenCount(n: number): string {
-  if (!Number.isFinite(n) || n <= 0) {
+export function formatTokenCount(count: number): string {
+  if (!Number.isFinite(count) || count <= 0) {
     return "0";
   }
-  return millify(Math.round(n), TOKEN_MILLIFY_OPTS);
+  return millify(Math.round(count), TOKEN_MILLIFY_OPTS);
 }
 
 /** "$0.0451" under a dollar, "$1.23" under a hundred, whole dollars beyond. */

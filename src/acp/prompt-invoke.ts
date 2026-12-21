@@ -1,3 +1,5 @@
+import { attachmentLabel } from "../core/sessions/transcript.js";
+import { commandText } from "../core/prompts/commands.js";
 import type {
   ContentBlock as AcpContentBlock,
   BlobResourceContents,
@@ -100,21 +102,27 @@ function acpBlockToStrands(
   }
 }
 
-/**
- * Convert an ACP `session/prompt` payload to Strands {@link InvokeArgs} (multimodal user turn).
- */
+export function acpPromptToContentBlocks(
+  prompt: AcpContentBlock[],
+  metadata?: Pick<ResolvedLlmMetadata, "modality"> | null,
+): ContentBlock[] {
+  return prompt.flatMap((block) => acpBlockToStrands(block, metadata));
+}
+
+/** Convert an ACP `session/prompt` payload to a multimodal user turn. */
 export function acpPromptToInvokeArgs(
   prompt: AcpContentBlock[],
   metadata?: Pick<ResolvedLlmMetadata, "modality"> | null,
 ): AgentStreamInput {
-  const parts: ContentBlock[] = [];
-  for (const block of prompt) {
-    parts.push(...acpBlockToStrands(block, metadata));
-  }
-  return [new Message({ role: "user", content: parts })];
+  return [
+    new Message({
+      role: "user",
+      content: acpPromptToContentBlocks(prompt, metadata),
+    }),
+  ];
 }
 
-/** Flattened text for `user_message_chunk` echoes (lossy but readable). */
+/** Preserve the original command input independently of the displayed echo. */
 export function acpPromptEchoText(prompt: AcpContentBlock[]): string {
   const lines: string[] = [];
   for (const block of prompt) {
@@ -150,4 +158,27 @@ export function acpPromptEchoText(prompt: AcpContentBlock[]): string {
     }
   }
   return lines.join("\n\n").trim();
+}
+
+/** Live text echoes and fallback titles never include embedded resource bodies. */
+export function acpDisplayText(prompt: AcpContentBlock[]): string {
+  return prompt
+    .map((block) => {
+      switch (block.type) {
+        case "text":
+          return commandText(block.text);
+        case "resource":
+          return attachmentLabel(basename(block.resource.uri));
+        case "resource_link":
+          return attachmentLabel(block.name);
+        case "image":
+        case "audio":
+          return attachmentLabel(
+            block.type + "." + block.mimeType.split("/").at(-1),
+          );
+      }
+    })
+    .filter(Boolean)
+    .join("\n\n")
+    .trim();
 }

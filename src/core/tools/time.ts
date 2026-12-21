@@ -69,7 +69,7 @@ export function createTimeTools() {
     tool({
       name: "get_current_time",
       description:
-        "Get the current time, optionally in a specific timezone. The system prompt only carries the session-start date & time, so use this whenever the precise current time matters.",
+        "Get the precise current date and time in the local timezone or a specified IANA timezone.",
       inputSchema: z.object({
         timezone: z
           .string()

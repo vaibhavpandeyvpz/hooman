@@ -1,3 +1,4 @@
+import { redactText } from "../../core/approvals/presentation.js";
 import type { ChatLine } from "../types.js";
 import { theme } from "../../core/theme.js";
 
@@ -30,19 +31,19 @@ export function compactInline(value: string, max = 120): string {
   return truncLine(normalized, max);
 }
 
-export function formatToolArgs(raw: string): string[] {
-  if (!raw) {
-    return [];
-  }
+// Only surface a short target on the summary line. Full arguments stay in the masked preview.
+export function toolTarget(raw: string): string {
   try {
-    const obj = JSON.parse(raw);
-    if (typeof obj !== "object" || obj === null) {
-      return [compactInline(String(obj), 120)];
+    const input = JSON.parse(raw);
+    for (const field of ["path", "file_path", "command", "url", "query"]) {
+      const value = input?.[field];
+      if (typeof value === "string" && value.trim())
+        return compactInline(redactText(value).replace(/\p{Cc}/gu, " "), 160);
     }
-    return [compactInline(JSON.stringify(obj, null, 2), 120)];
   } catch {
-    return [compactInline(raw, 120)];
+    /* Input can still be streaming. */
   }
+  return "";
 }
 
 export function wrapTextToLines(text: string, width: number): string[] {

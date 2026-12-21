@@ -73,12 +73,15 @@ export function LlmDialog(props: {
           name: name.trim(),
           provider,
           options: {
+            ...llm?.options,
             model: model.trim(),
             temperature: numberOrUndefined(temperature),
             topP: numberOrUndefined(topP),
             maxTokens: numberOrUndefined(maxTokens),
             context: numberOrUndefined(context),
           },
+          metadata:
+            llm?.options.model === model.trim() ? llm.metadata : undefined,
           default: isDefault,
         }),
       isEdit ? "LLM saved." : "LLM added.",

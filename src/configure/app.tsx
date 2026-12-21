@@ -1,3 +1,14 @@
+import type { MlxPromptCacheConfig } from "../core/models/types.js";
+import {
+  LOCAL_CONTEXT_TOKENS,
+  LOCAL_MODEL_PRESETS,
+} from "../core/models/local-presets.js";
+import { DetailPanel } from "../chat/components/DetailPanel.js";
+import { SettingsPath } from "./components/Chrome.js";
+import { googleFields } from "../core/models/google-fields.js";
+import { providerUses } from "../core/voice/presentation.js";
+import { usesProvider } from "../core/transcription/config.js";
+import { VoiceSettings, type VoiceDraft } from "./components/VoiceSettings.js";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { z } from "zod";
@@ -22,7 +33,7 @@ import type {
 } from "../core/skills/registry.js";
 import { instructionsMdPath } from "../core/utils/paths.js";
 import { BusyScreen } from "./components/BusyScreen.js";
-import { MenuScreen } from "./components/MenuScreen.js";
+import { Confirmation, MenuScreen } from "./components/MenuScreen.js";
 import { PromptForm } from "./components/PromptForm.js";
 import { openFileInEditor } from "./open-in-editor.js";
 import type {
@@ -36,7 +47,6 @@ import {
   DEFAULT_INSTRUCTIONS,
   compactJson,
   folderNameForSkill,
-  paramsPreview,
   normalizeOptional,
   noticeColor,
   parseOptionalBoolean,
@@ -88,7 +98,7 @@ const MCP_STDIO_FIELDS: McpDraftField[] = [
   {
     key: "env",
     label: "Environment variables",
-    placeholder: '{"API_KEY":"..."}',
+    placeholder: '{"API_KEY":"${secret:demo:token}"}',
     note: "Optional JSON object with string values.",
   },
   {
@@ -105,7 +115,7 @@ const MCP_REMOTE_BASE_FIELDS: McpDraftField[] = [
   {
     key: "headers",
     label: "Headers",
-    placeholder: '{"Authorization":"Bearer ..."}',
+    placeholder: '{"Authorization":"Bearer ${secret:demo:token}"}',
     note: "Optional JSON object with string values.",
   },
   {
@@ -184,10 +194,11 @@ function formatDraftFieldValue(
   }
   if (
     field.key === "clientSecret" ||
+    field.key === "clientId" ||
     field.key === "env" ||
     field.key === "headers"
   ) {
-    return paramsPreview(normalized);
+    return "[REDACTED]";
   }
   return truncate(normalized, 44);
 }
@@ -220,9 +231,9 @@ const DEFAULT_MODEL_BY_PROVIDER: Record<
   [LlmProvider.Bedrock]: "anthropic.claude-sonnet-4-6",
   [LlmProvider.Google]: "gemini-3.5-flash",
   [LlmProvider.Groq]: "openai/gpt-oss-20b",
-  [LlmProvider.LlamaCpp]: "unsloth/gemma-4-E2B-it-GGUF:Q4_K_M",
+  [LlmProvider.LlamaCpp]: LOCAL_MODEL_PRESETS["llama-cpp"][0].id,
   [LlmProvider.Minimax]: "MiniMax-M3",
-  [LlmProvider.Mlx]: "mlx-community/gemma-4-e2b-it-OptiQ-4bit",
+  [LlmProvider.Mlx]: LOCAL_MODEL_PRESETS.mlx[0].id,
   [LlmProvider.Moonshot]: "kimi-k2.7-code",
   [LlmProvider.Ollama]: "gemma4:e4b",
   [LlmProvider.OpenAI]: "gpt-5.5",
@@ -277,9 +288,6 @@ type TypedFieldKind =
   | "optionalInteger"
   | "bedrockCredentials"
   | "openaiApi"
-  | "reasoningEffort"
-  | "reasoningSummary"
-  | "reasoningDisplay"
   | "promptCache";
 
 type TypedFieldDefinition = {
@@ -314,20 +322,6 @@ const PROVIDER_FIELD_DEFINITIONS: Record<
       label: "Headers",
       kind: "stringRecord",
       placeholder: '{"x-my-header":"value"}',
-    },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
-      note: 'Enables extended thinking (thinking: { type: "enabled", budget_tokens }). Allowed: "minimal", "low", "medium", "high", or blank to disable. Effort maps to a budget (1024/2048/4096/8192); defaults to "medium".',
-    },
-    {
-      key: "reasoningDisplay",
-      label: "Reasoning display",
-      kind: "reasoningDisplay",
-      placeholder: "summarized",
-      note: 'For Bedrock Claude via an Anthropic-compatible proxy (Opus 4.7+ hide reasoning by default): "summarized" reveals it (switches to adaptive thinking + output_config.effort); "omitted" to hide; blank keeps the enabled+budget scheme. Do NOT set for the native Anthropic API — it rejects adaptive/display.',
     },
   ],
   [LlmProvider.Azure]: [
@@ -372,20 +366,6 @@ const PROVIDER_FIELD_DEFINITIONS: Record<
       placeholder: "false",
       note: "Toggle between yes and no. Leave unset to use the AI SDK default.",
     },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
-      note: 'Responses API. Allowed: "minimal", "low", "medium", "high", or blank. Only reasoning-capable deployments honor it.',
-    },
-    {
-      key: "reasoningSummary",
-      label: "Reasoning summary",
-      kind: "reasoningSummary",
-      placeholder: "auto",
-      note: 'Responses API. Allowed: "auto" (default), "concise", "detailed", or "none" to disable.',
-    },
   ],
   [LlmProvider.Bedrock]: [
     {
@@ -414,35 +394,15 @@ const PROVIDER_FIELD_DEFINITIONS: Record<
       placeholder: "...",
       sensitive: true,
     },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
-      note: 'Enables extended thinking on supported models (e.g. Claude). Allowed: "minimal", "low", "medium", "high", or blank. Effort maps to a thinking budget (1024/2048/4096/8192 tokens); defaults to "medium".',
-    },
-    {
-      key: "reasoningDisplay",
-      label: "Reasoning display",
-      kind: "reasoningDisplay",
-      placeholder: "summarized",
-      note: 'Newer Bedrock Claude (Opus 4.7+) hide reasoning by default. Set "summarized" to reveal it (switches to adaptive thinking + output_config.effort); "omitted" to hide; blank keeps the enabled+budget scheme.',
-    },
   ],
   [LlmProvider.Google]: [
+    ...googleFields,
     {
       key: "apiKey",
       label: "API key",
       kind: "string",
       placeholder: "...",
       sensitive: true,
-    },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
-      note: 'Enables Gemini thinking with a dynamic budget. Allowed: "minimal", "low", "medium", "high", or blank to leave at the model default.',
     },
   ],
   [LlmProvider.Groq]: [
@@ -465,13 +425,6 @@ const PROVIDER_FIELD_DEFINITIONS: Record<
       kind: "stringRecord",
       placeholder: '{"x-my-header":"value"}',
     },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
-      note: 'Qwen on Groq: any level → "default". GPT-OSS: minimal/low → "low", medium/high as-is. Blank leaves the model default.',
-    },
   ],
   [LlmProvider.LlamaCpp]: [
     {
@@ -486,22 +439,29 @@ const PROVIDER_FIELD_DEFINITIONS: Record<
       key: "context",
       label: "Context size",
       kind: "optionalInteger",
-      placeholder: "8192",
+      placeholder: String(LOCAL_CONTEXT_TOKENS),
       note: "Context size in tokens (per-LLM `context` overrides this). Leave blank to let node-llama-cpp adapt it to the model and available memory.",
+    },
+    {
+      key: "gpuLayers",
+      label: "GPU layers",
+      kind: "optionalInteger",
+      placeholder: "99",
+      note: "Set 0 for CPU or leave blank for automatic placement.",
+    },
+    {
+      key: "flashAttention",
+      label: "Flash attention",
+      kind: "optionalBoolean",
+      placeholder: "true",
+      note: "Leave blank for automatic selection.",
     },
     {
       key: "promptCache",
       label: "Prompt cache",
       kind: "optionalBoolean",
-      placeholder: "true",
-      note: "Reuse KV state evaluated by previous turns (prompt caching). Defaults to true; set false to re-prefill the full conversation every turn.",
-    },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
-      note: 'Enables thinking on reasoning-capable GGUFs (Qwen3, Gemma 4, gpt-oss) and caps thought tokens (1024/2048/4096/8192). Allowed: "minimal", "low", "medium", "high", or blank to disable thinking.',
+      placeholder: "false",
+      note: "Set true to reuse prompts in memory and save project-local KV snapshots on disk. Leave blank or set false to disable both.",
     },
   ],
   [LlmProvider.Minimax]: [
@@ -518,20 +478,6 @@ const PROVIDER_FIELD_DEFINITIONS: Record<
       kind: "stringRecord",
       placeholder: '{"x-my-header":"value"}',
     },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
-      note: 'Enables thinking (normalized to MiniMax adaptive, with budget_tokens). Allowed: "minimal", "low", "medium", "high", or blank to disable. Effort maps to a budget (1024/2048/4096/8192); defaults to "medium".',
-    },
-    {
-      key: "reasoningDisplay",
-      label: "Reasoning display",
-      kind: "reasoningDisplay",
-      placeholder: "summarized",
-      note: 'Set "summarized" to switch to adaptive thinking + output_config.effort; "omitted" to hide; blank keeps the adaptive+budget scheme.',
-    },
   ],
   [LlmProvider.Mlx]: [
     {
@@ -546,7 +492,7 @@ const PROVIDER_FIELD_DEFINITIONS: Record<
       key: "context",
       label: "Context size",
       kind: "optionalInteger",
-      placeholder: "262144",
+      placeholder: String(LOCAL_CONTEXT_TOKENS),
       note: "Declared context window in tokens for the context-usage gauge (per-LLM `context` overrides this). MLX allocates KV state dynamically, so this doesn't size an allocation.",
     },
     {
@@ -554,13 +500,6 @@ const PROVIDER_FIELD_DEFINITIONS: Record<
       label: "Prompt cache",
       kind: "promptCache",
       note: "Reuse KV state from mlex's internal prompt-cache pool (prefix matching against previous calls), applied when the model loads. Unset, null, or false disables caching entirely; enabling it (with or without overriding mlex's own sizing defaults: 16 entries, 300s TTL, 8-token minimum) turns it on.",
-    },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
-      note: 'Enables thinking on reasoning-capable MLX models (Qwen3/3.5, Gemma 4, Nemotron) and caps thought tokens (1024/2048/4096/8192). Allowed: "minimal", "low", "medium", "high", or blank to disable thinking.',
     },
   ],
   [LlmProvider.Moonshot]: [
@@ -584,13 +523,6 @@ const PROVIDER_FIELD_DEFINITIONS: Record<
       kind: "stringRecord",
       placeholder: '{"x-my-header":"value"}',
     },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
-      note: 'Enables Kimi thinking (thinking: { type: "enabled" }). Allowed: "minimal", "low", "medium", "high", or blank to disable.',
-    },
   ],
   [LlmProvider.Ollama]: [
     {
@@ -598,13 +530,6 @@ const PROVIDER_FIELD_DEFINITIONS: Record<
       label: "Base URL",
       kind: "string",
       placeholder: "http://127.0.0.1:11434",
-    },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
-      note: 'Enables Ollama thinking, mapped to the think level ("minimal"/"low" -> "low"). Allowed: "minimal", "low", "medium", "high", or blank to disable.',
     },
   ],
   [LlmProvider.OpenAI]: [
@@ -632,21 +557,7 @@ const PROVIDER_FIELD_DEFINITIONS: Record<
       label: "API",
       kind: "openaiApi",
       placeholder: "responses",
-      note: 'Allowed: "responses" (default, streams reasoning) or "chat" (for OpenAI-compatible endpoints without the Responses API).',
-    },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
-      note: 'Responses API only. Allowed: "minimal", "low", "medium", "high", or blank. Some models (e.g. GPT-5) only emit a reasoning summary at "medium"+.',
-    },
-    {
-      key: "reasoningSummary",
-      label: "Reasoning summary",
-      kind: "reasoningSummary",
-      placeholder: "auto",
-      note: 'Responses API only. Allowed: "auto" (default), "concise", "detailed", or "none" to disable.',
+      note: 'Allowed: "responses" (default, supports thought summaries) or "chat" (for OpenAI-compatible endpoints without the Responses API).',
     },
   ],
   [LlmProvider.OpenRouter]: [
@@ -671,13 +582,6 @@ const PROVIDER_FIELD_DEFINITIONS: Record<
       placeholder: '{"HTTP-Referer":"https://example.com","X-Title":"Hooman"}',
       note: "Optional extra headers such as attribution metadata for OpenRouter.",
     },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
-      note: 'Maps to OpenRouter\'s unified reasoning: { effort }. Allowed: "minimal", "low", "medium", "high", or blank. Only reasoning models honor it.',
-    },
   ],
   [LlmProvider.Xai]: [
     {
@@ -698,13 +602,6 @@ const PROVIDER_FIELD_DEFINITIONS: Record<
       label: "Headers",
       kind: "stringRecord",
       placeholder: '{"x-my-header":"value"}',
-    },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "high",
-      note: 'Maps to xAI reasoning_effort (low/high; "minimal"/"low" -> "low", "medium"/"high" -> "high"). Allowed: "minimal", "low", "medium", "high", or blank. Only reasoning models (e.g. grok-3-mini) honor it.',
     },
   ],
 };
@@ -735,7 +632,7 @@ const LLM_FIELD_DEFINITIONS: TypedFieldDefinition[] = [
     key: "context",
     label: "Context size",
     kind: "optionalInteger",
-    placeholder: "32768",
+    placeholder: String(LOCAL_CONTEXT_TOKENS),
     note: "Context size in tokens; only honored by the local llama-cpp and mlx providers (overrides their provider-level `context`). Leave blank to clear.",
   },
 ];
@@ -752,7 +649,7 @@ const LLM_METADATA_FIELD_DEFINITIONS: TypedFieldDefinition[] = [
     key: "metadataContext",
     label: "Metadata context size",
     kind: "optionalInteger",
-    placeholder: "200000",
+    placeholder: String(LOCAL_CONTEXT_TOKENS),
   },
   {
     key: "metadataCostInput",
@@ -818,7 +715,7 @@ function formatTypedFieldValue(
     return value ? "[REDACTED]" : "not set";
   }
   if (definition.kind === "stringRecord") {
-    return paramsPreview(value);
+    return "[REDACTED]";
   }
   return truncate(String(value), 44);
 }
@@ -926,7 +823,7 @@ function parseTypedFieldValue(
         ? undefined
         : parseNumber(input, definition.label, {
             integer: true,
-            min: 1,
+            min: definition.key === "gpuLayers" ? 0 : 1,
           });
     case "bedrockCredentials":
       return undefined;
@@ -940,50 +837,6 @@ function parseTypedFieldValue(
       }
       throw new Error(`${definition.label} must be "chat" or "responses".`);
     }
-    case "reasoningEffort": {
-      const value = normalizeOptional(input);
-      if (value === undefined) {
-        return undefined;
-      }
-      if (
-        value === "minimal" ||
-        value === "low" ||
-        value === "medium" ||
-        value === "high"
-      ) {
-        return value;
-      }
-      throw new Error(
-        `${definition.label} must be "minimal", "low", "medium", or "high".`,
-      );
-    }
-    case "reasoningSummary": {
-      const value = normalizeOptional(input);
-      if (value === undefined) {
-        return undefined;
-      }
-      if (
-        value === "auto" ||
-        value === "concise" ||
-        value === "detailed" ||
-        value === "none"
-      ) {
-        return value;
-      }
-      throw new Error(
-        `${definition.label} must be "auto", "concise", "detailed", or "none".`,
-      );
-    }
-    case "reasoningDisplay": {
-      const value = normalizeOptional(input);
-      if (value === undefined) {
-        return undefined;
-      }
-      if (value === "summarized" || value === "omitted") {
-        return value;
-      }
-      throw new Error(`${definition.label} must be "summarized" or "omitted".`);
-    }
     case "promptCache":
       // Edited via a dedicated screen (config-provider-prompt-cache), never
       // through the generic promptValue path.
@@ -996,11 +849,7 @@ function formatPromptCacheSummary(value: unknown): string {
   if (value === undefined || value === null || value === false) {
     return "disabled";
   }
-  const config = value as {
-    minTokens?: number;
-    maxEntries?: number;
-    ttl?: number;
-  };
+  const config = value as MlxPromptCacheConfig;
   const overrides: string[] = [];
   if (config.maxEntries !== undefined) {
     overrides.push(`maxEntries=${config.maxEntries}`);
@@ -1008,6 +857,9 @@ function formatPromptCacheSummary(value: unknown): string {
   if (config.ttl !== undefined) {
     overrides.push(`ttl=${config.ttl}s`);
   }
+  if (config.maxBytes !== undefined)
+    overrides.push(`maxBytes=${config.maxBytes}`);
+  if (config.persist) overrides.push("disk");
   if (config.minTokens !== undefined) {
     overrides.push(`minTokens=${config.minTokens}`);
   }
@@ -1068,6 +920,9 @@ export function ConfigureApp({
   >(null);
   const [llmDraft, setLlmDraft] = useState<Record<string, string> | null>(null);
   const [installedSkills, setInstalledSkills] = useState<SkillListEntry[]>([]);
+  const [skillPreview, setSkillPreview] = useState<
+    SkillListEntry | SkillSearchResult | null
+  >(null);
   const [searchResults, setSearchResults] = useState<SkillSearchResult[]>([]);
   const [mcpAuthStatuses, setMcpAuthStatuses] = useState<
     Record<string, McpAuthStatus>
@@ -1135,12 +990,15 @@ export function ConfigureApp({
     };
   }, [mcpManager, revision]);
 
+  const [voiceDraft, setVoiceDraft] = useState<VoiceDraft | null>(null);
   const configData = useMemo(
     () =>
       ({
         name: config.name,
         providers: config.providers,
         llms: config.llms,
+        voice: config.voice,
+        transcriptions: config.transcriptions,
         search: config.search,
         prompts: config.prompts,
         tools: config.tools,
@@ -1179,6 +1037,19 @@ export function ConfigureApp({
         setScreen({ kind: "mcp" });
         return;
       }
+      if (screen.kind === "config-voice") {
+        if (voiceDraft?.choosing || voiceDraft?.removing)
+          setVoiceDraft({
+            model: voiceDraft.model,
+            original: voiceDraft.original,
+          });
+        else if (voiceDraft) setVoiceDraft(null);
+        else if (screen.speechField)
+          setScreen({ kind: "config-voice", page: "playback" });
+        else if (screen.page) setScreen({ kind: "config-voice" });
+        else setScreen({ kind: "home" });
+        return;
+      }
       if (screen.kind === "config-provider-create") {
         setProviderDraft(null);
         setProviderDraftType(null);
@@ -1205,7 +1076,10 @@ export function ConfigureApp({
         setScreen({ kind: "mcp" });
         return;
       }
-      if (screen.kind === "skills-delete-confirm") {
+      if (
+        screen.kind === "skills-delete-confirm" ||
+        screen.kind === "skills-search-results"
+      ) {
         setScreen({ kind: "skills" });
         return;
       }
@@ -1219,9 +1093,6 @@ export function ConfigureApp({
       }
       if (
         screen.kind === "config-provider-openai-api" ||
-        screen.kind === "config-provider-reasoning-effort" ||
-        screen.kind === "config-provider-reasoning-summary" ||
-        screen.kind === "config-provider-reasoning-display" ||
         screen.kind === "config-provider-prompt-cache"
       ) {
         setScreen({ kind: "config-provider-edit", name: screen.name });
@@ -1242,7 +1113,7 @@ export function ConfigureApp({
       onExit();
       exit();
     },
-    { isActive: true },
+    { isActive: !skillPreview },
   );
 
   const setSuccess = useCallback((text: string) => {
@@ -1355,6 +1226,20 @@ export function ConfigureApp({
     (oldName: string, newName: string) => ({
       providers: config.providers.map((provider) =>
         provider.name === oldName ? { ...provider, name: newName } : provider,
+      ),
+      voice: {
+        ...config.voice,
+        decision:
+          config.voice.decision?.provider === oldName
+            ? { ...config.voice.decision, provider: newName }
+            : config.voice.decision,
+        tts:
+          config.voice.tts?.connection === oldName
+            ? { ...config.voice.tts, connection: newName }
+            : config.voice.tts,
+      },
+      transcriptions: config.transcriptions?.map((m) =>
+        usesProvider(m, oldName) ? { ...m, provider: newName } : m,
       ),
       llms: config.llms.map((llm) =>
         llm.provider === oldName
@@ -1525,6 +1410,9 @@ export function ConfigureApp({
       promptValue({
         title: `Update ${field.label}`,
         label: field.label,
+        credential: ["clientSecret", "clientId", "env", "headers"].includes(
+          field.key,
+        ),
         initialValue,
         placeholder: field.placeholder,
         note: field.note,
@@ -1542,6 +1430,7 @@ export function ConfigureApp({
       promptValue({
         title: `Update ${definition.label}`,
         label: definition.label,
+        credential: definition.sensitive || definition.kind === "stringRecord",
         initialValue,
         placeholder: definition.placeholder,
         note: definition.note,
@@ -1721,21 +1610,22 @@ export function ConfigureApp({
     [config],
   );
 
-  const providerUsageCount = useCallback(
-    (name: string): number =>
-      config.llms.filter((llm) => llm.provider === name).length,
-    [config],
-  );
+  const providerUsage = (name: string) =>
+    providerUses(name, config.llms, config.transcriptions, config.voice);
 
   const renderHome = () => {
     const defaultLlm = config.llms.find((m) => m.default) ?? config.llms[0];
     const items: MenuItem[] = [
       {
+        section: "Preferences",
         label: "General",
+        summary: "Name, prompts and tools",
         value: () => setScreen({ kind: "config-general" }),
       },
       {
-        label: "Instructions • edit instructions.md",
+        section: "Preferences",
+        label: "Instructions",
+        summary: "Edit instructions.md",
         value: () => {
           try {
             const path = instructionsMdPath();
@@ -1754,15 +1644,27 @@ export function ConfigureApp({
         },
       },
       {
-        label: defaultLlm ? `Models • ${defaultLlm.name}` : "Models",
+        section: "AI and voice",
+        label: "Models",
+        summary: defaultLlm?.name ?? "Choose a model",
         value: () => setScreen({ kind: "config" }),
       },
       {
-        label: `MCP servers • ${mcpServers.length} configured`,
+        section: "AI and voice",
+        label: "Voice",
+        summary: config.defaultTranscription.name,
+        value: () => setScreen({ kind: "config-voice" }),
+      },
+      {
+        section: "Integrations",
+        label: "MCP servers",
+        summary: mcpServers.length + " configured",
         value: () => setScreen({ kind: "mcp" }),
       },
       {
-        label: `Skills • ${installedSkills.length} installed`,
+        section: "Integrations",
+        label: "Skills",
+        summary: installedSkills.length + " installed",
         value: () => setScreen({ kind: "skills" }),
       },
       {
@@ -1775,12 +1677,9 @@ export function ConfigureApp({
     ];
     return (
       <MenuScreen
-        title={configData.name}
-        description={`models: ${llmSummary(
-          config.llms.find((m) => m.default) ?? config.llms[0]!,
-        )}`}
+        title={configData.name + " · Settings"}
         items={items}
-        footerHint="enter: select | esc: back"
+        footerHint="↑↓ Move · Enter Select · Esc Exit"
         onActionError={handleActionError}
       />
     );
@@ -1793,7 +1692,9 @@ export function ConfigureApp({
     const totalPrompts = Object.keys(configData.prompts).length;
     const items: MenuItem[] = [
       {
-        label: `Name • ${configData.name}`,
+        section: "Assistant",
+        label: "Name",
+        summary: configData.name,
         value: () =>
           promptValue({
             title: "Update app name",
@@ -1811,15 +1712,21 @@ export function ConfigureApp({
           }),
       },
       {
-        label: `Prompts • ${enabledPrompts}/${totalPrompts} enabled`,
+        section: "Assistant",
+        label: "Prompts",
+        summary: `${enabledPrompts}/${totalPrompts} enabled`,
         value: () => setScreen({ kind: "config-prompts" }),
       },
       {
-        label: "Tools • configure enabled tools",
+        section: "Assistant",
+        label: "Tools",
+        summary: "Configure enabled tools",
         value: () => setScreen({ kind: "config-tools" }),
       },
       {
-        label: `Compaction ratio • ${configData.compaction.ratio}`,
+        section: "Conversation",
+        label: "Compaction ratio",
+        summary: String(configData.compaction.ratio),
         value: () =>
           promptValue({
             title: "Update compaction ratio",
@@ -1847,7 +1754,9 @@ export function ConfigureApp({
           }),
       },
       {
-        label: `Compaction keep • ${configData.compaction.keep}`,
+        section: "Conversation",
+        label: "Compaction keep",
+        summary: String(configData.compaction.keep),
         value: () =>
           promptValue({
             title: "Update compaction keep",
@@ -1876,13 +1785,15 @@ export function ConfigureApp({
       },
       {
         key: "reasoning-display",
-        label: `Reasoning display • ${configData.reasoning}`,
+        section: "Conversation",
+        label: "Thought display (CLI only)",
+        summary: configData.reasoning,
         value: () => {
           const next =
             configData.reasoning === "collapsed" ? "full" : "collapsed";
           updateConfig(
             { reasoning: next },
-            `Set reasoning display to "${next}".`,
+            `Set CLI thought display to "${next}".`,
           );
         },
       },
@@ -1906,11 +1817,13 @@ export function ConfigureApp({
     const defaultLlm = config.llms.find((m) => m.default) ?? config.llms[0]!;
     const items: MenuItem[] = [
       {
-        label: `LLMs • ${config.llms.length} configured (default: ${defaultLlm.name})`,
+        label: "LLMs",
+        summary: `${config.llms.length} configured · Default ${defaultLlm.name}`,
         value: () => setScreen({ kind: "config-llms" }),
       },
       {
-        label: `Providers • ${config.providers.length} configured`,
+        label: "Providers",
+        summary: `${config.providers.length} configured`,
         value: () => setScreen({ kind: "config-providers" }),
       },
       {
@@ -1935,7 +1848,8 @@ export function ConfigureApp({
         value: () => setScreen({ kind: "config-search" }),
       },
       {
-        label: `Todo tool • ${yesNo(configData.tools.todo.enabled)}`,
+        label: "Todo tool",
+        checked: configData.tools.todo.enabled,
         value: () => {
           if (
             updateConfig(
@@ -1955,7 +1869,8 @@ export function ConfigureApp({
         },
       },
       {
-        label: `Fetch tool • ${yesNo(configData.tools.fetch.enabled)}`,
+        label: "Fetch tool",
+        checked: configData.tools.fetch.enabled,
         value: () => {
           if (
             updateConfig(
@@ -1975,7 +1890,8 @@ export function ConfigureApp({
         },
       },
       {
-        label: `Filesystem tool • ${yesNo(configData.tools.filesystem.enabled)}`,
+        label: "Filesystem tool",
+        checked: configData.tools.filesystem.enabled,
         value: () => {
           if (
             updateConfig(
@@ -1995,7 +1911,8 @@ export function ConfigureApp({
         },
       },
       {
-        label: `Shell tool • ${yesNo(configData.tools.shell.enabled)}`,
+        label: "Shell tool",
+        checked: configData.tools.shell.enabled,
         value: () => {
           if (
             updateConfig(
@@ -2015,7 +1932,8 @@ export function ConfigureApp({
         },
       },
       {
-        label: `Sleep tool • ${yesNo(configData.tools.sleep.enabled)}`,
+        label: "Sleep tool",
+        checked: configData.tools.sleep.enabled,
         value: () => {
           if (
             updateConfig(
@@ -2035,27 +1953,8 @@ export function ConfigureApp({
         },
       },
       {
-        label: `Browser tool • ${yesNo(configData.tools.browser.enabled)}`,
-        value: () => {
-          if (
-            updateConfig(
-              {
-                tools: {
-                  ...config.tools,
-                  browser: {
-                    enabled: !configData.tools.browser.enabled,
-                  },
-                },
-              },
-              `Browser tool ${configData.tools.browser.enabled ? "disabled" : "enabled"}.`,
-            )
-          ) {
-            setScreen({ kind: "config-tools" });
-          }
-        },
-      },
-      {
-        label: `Subagents • ${yesNo(configData.tools.subagents.enabled)}`,
+        label: "Subagents",
+        checked: configData.tools.subagents.enabled,
         value: () => {
           if (
             updateConfig(
@@ -2093,7 +1992,7 @@ export function ConfigureApp({
   const renderProvidersMenu = () => {
     const providerItems: MenuItem[] = config.providers.map((provider) => ({
       key: `provider:${provider.name}`,
-      label: `${provider.name} • ${provider.provider} • ${providerUsageCount(provider.name)} model(s)`,
+      label: `${provider.name} • ${provider.provider} • ${providerUsage(provider.name).join(" · ") || "Unused"}`,
       boldSubstring: provider.name,
       value: () =>
         setScreen({ kind: "config-provider-edit", name: provider.name }),
@@ -2148,31 +2047,56 @@ export function ConfigureApp({
         label: `Type • ${providerType}`,
         value: () => setScreen({ kind: "config-provider-create-type" }),
       },
-      ...providerFields.map((definition) => ({
-        key: `provider-create-field:${definition.key}`,
-        label: `${definition.label} • ${formatDraftFieldValue(
-          {
-            key: definition.key,
-            label: definition.label,
-            placeholder: definition.placeholder,
-            note: definition.note,
-          },
-          providerDraft[definition.key],
-        )}`,
-        value: () => {
-          if (definition.kind === "optionalBoolean") {
-            updateProviderDraftField(
-              definition.key,
-              isTruthyToggle(providerDraft[definition.key]) ? "no" : "yes",
+      ...providerFields
+        .flatMap((field): TypedFieldDefinition[] =>
+          field.kind === "bedrockCredentials"
+            ? [
+                {
+                  key: "accessKeyId",
+                  label: "Access key ID",
+                  kind: "string",
+                  sensitive: true,
+                  note: field.note,
+                },
+                {
+                  key: "secretAccessKey",
+                  label: "Secret access key",
+                  kind: "string",
+                  sensitive: true,
+                  note: field.note,
+                },
+              ]
+            : [field],
+        )
+        .map((definition) => ({
+          key: `provider-create-field:${definition.key}`,
+          label: `${definition.label} • ${
+            definition.sensitive && providerDraft[definition.key]
+              ? "[REDACTED]"
+              : formatDraftFieldValue(
+                  {
+                    key: definition.key,
+                    label: definition.label,
+                    placeholder: definition.placeholder,
+                    note: definition.note,
+                  },
+                  providerDraft[definition.key],
+                )
+          }`,
+          value: () => {
+            if (definition.kind === "optionalBoolean") {
+              updateProviderDraftField(
+                definition.key,
+                isTruthyToggle(providerDraft[definition.key]) ? "no" : "yes",
+              );
+              return;
+            }
+            editProviderDraftField(
+              definition,
+              providerDraft[definition.key] ?? "",
             );
-            return;
-          }
-          editProviderDraftField(
-            definition,
-            providerDraft[definition.key] ?? "",
-          );
-        },
-      })),
+          },
+        })),
       {
         label: "Save",
         value: () => {
@@ -2194,57 +2118,6 @@ export function ConfigureApp({
                 definition,
               );
               options.api = nextValue;
-              continue;
-            }
-            if (definition.kind === "reasoningEffort") {
-              const effort = parseTypedFieldValue(
-                providerDraft[definition.key] ?? "",
-                definition,
-              );
-              const reasoning = {
-                ...((options.reasoning as
-                  Record<string, unknown> | undefined) ?? {}),
-                effort,
-              };
-              options.reasoning = Object.values(reasoning).some(
-                (value) => value !== undefined,
-              )
-                ? reasoning
-                : undefined;
-              continue;
-            }
-            if (definition.kind === "reasoningSummary") {
-              const summary = parseTypedFieldValue(
-                providerDraft[definition.key] ?? "",
-                definition,
-              );
-              const reasoning = {
-                ...((options.reasoning as
-                  Record<string, unknown> | undefined) ?? {}),
-                summary,
-              };
-              options.reasoning = Object.values(reasoning).some(
-                (value) => value !== undefined,
-              )
-                ? reasoning
-                : undefined;
-              continue;
-            }
-            if (definition.kind === "reasoningDisplay") {
-              const display = parseTypedFieldValue(
-                providerDraft[definition.key] ?? "",
-                definition,
-              );
-              const reasoning = {
-                ...((options.reasoning as
-                  Record<string, unknown> | undefined) ?? {}),
-                display,
-              };
-              options.reasoning = Object.values(reasoning).some(
-                (value) => value !== undefined,
-              )
-                ? reasoning
-                : undefined;
               continue;
             }
             if (definition.kind === "bedrockCredentials") {
@@ -2321,7 +2194,7 @@ export function ConfigureApp({
     if (!entry) {
       return null;
     }
-    const usageCount = providerUsageCount(entry.name);
+    const uses = providerUsage(entry.name);
     const providerFields = PROVIDER_FIELD_DEFINITIONS[entry.provider];
     const providerOptions = entry.options as Record<string, unknown>;
 
@@ -2370,50 +2243,14 @@ export function ConfigureApp({
               definition,
               definition.kind === "bedrockCredentials"
                 ? providerOptions.accessKeyId && providerOptions.secretAccessKey
-                : definition.kind === "reasoningEffort"
-                  ? (
-                      providerOptions.reasoning as
-                        { effort?: unknown } | undefined
-                    )?.effort
-                  : definition.kind === "reasoningSummary"
-                    ? (
-                        providerOptions.reasoning as
-                          { summary?: unknown } | undefined
-                      )?.summary
-                    : definition.kind === "reasoningDisplay"
-                      ? (
-                          providerOptions.reasoning as
-                            { display?: unknown } | undefined
-                        )?.display
-                      : definition.kind === "promptCache"
-                        ? formatPromptCacheSummary(providerOptions.promptCache)
-                        : providerOptions[definition.key],
+                : definition.kind === "promptCache"
+                  ? formatPromptCacheSummary(providerOptions.promptCache)
+                  : providerOptions[definition.key],
             )}`,
             value: () => {
               if (definition.kind === "openaiApi") {
                 setScreen({
                   kind: "config-provider-openai-api",
-                  name: entry.name,
-                });
-                return;
-              }
-              if (definition.kind === "reasoningEffort") {
-                setScreen({
-                  kind: "config-provider-reasoning-effort",
-                  name: entry.name,
-                });
-                return;
-              }
-              if (definition.kind === "reasoningSummary") {
-                setScreen({
-                  kind: "config-provider-reasoning-summary",
-                  name: entry.name,
-                });
-                return;
-              }
-              if (definition.kind === "reasoningDisplay") {
-                setScreen({
-                  kind: "config-provider-reasoning-display",
                   name: entry.name,
                 });
                 return;
@@ -2442,6 +2279,7 @@ export function ConfigureApp({
                 promptValue({
                   title: "Update static credentials",
                   label: "Access key ID",
+                  credential: true,
                   initialValue:
                     typeof providerOptions.accessKeyId === "string"
                       ? providerOptions.accessKeyId
@@ -2452,6 +2290,7 @@ export function ConfigureApp({
                     promptValue({
                       title: "Update static credentials",
                       label: "Secret access key",
+                      credential: true,
                       initialValue:
                         typeof providerOptions.secretAccessKey === "string"
                           ? providerOptions.secretAccessKey
@@ -2491,6 +2330,8 @@ export function ConfigureApp({
               promptValue({
                 title: `Update ${definition.label}`,
                 label: definition.label,
+                credential:
+                  definition.sensitive || definition.kind === "stringRecord",
                 initialValue:
                   definition.kind === "stringRecord"
                     ? providerOptions[definition.key]
@@ -2520,7 +2361,7 @@ export function ConfigureApp({
             },
           }) satisfies MenuItem,
       ),
-      ...(usageCount > 0
+      ...(uses.length > 0
         ? []
         : [
             {
@@ -2541,10 +2382,10 @@ export function ConfigureApp({
 
     return (
       <MenuScreen
-        title={`Edit Provider • ${entry.name}`}
+        title={`Edit provider • ${entry.name}`}
         description={
-          usageCount > 0
-            ? `Used by ${usageCount} model(s). Rename updates references automatically; delete is disabled while in use.`
+          uses.length > 0
+            ? `Used by ${uses.join(", ")}. Renaming updates references. Remove these references before deleting.`
             : "Edit shared provider settings or delete this provider."
         }
         items={items}
@@ -2603,91 +2444,13 @@ export function ConfigureApp({
     return (
       <MenuScreen
         title={`Choose API • ${entry.name}`}
-        description='Pick one: "responses" (default, streams reasoning) or "chat" (compatibility mode).'
+        description='Pick one: "responses" (default, supports thought summaries) or "chat" (compatibility mode).'
         items={items}
       />
     );
   };
 
-  const renderOpenAIEnumMenu = (
-    screenKind:
-      | "config-provider-reasoning-effort"
-      | "config-provider-reasoning-summary"
-      | "config-provider-reasoning-display",
-    subKey: "effort" | "summary" | "display",
-    title: string,
-    description: string,
-    values: readonly string[],
-    clearedLabel: string,
-  ) => {
-    if (screen.kind !== screenKind) {
-      return null;
-    }
-    const entry = config.providers.find(
-      (provider) => provider.name === screen.name,
-    );
-    if (!entry) {
-      return null;
-    }
-    const reasoning =
-      "reasoning" in entry.options
-        ? ((entry.options as Record<string, unknown>).reasoning as
-            Record<string, unknown> | undefined)
-        : undefined;
-    const current = reasoning?.[subKey];
-    // Merge into the sibling reasoning key, collapsing to `undefined` when the
-    // object would end up empty so we never persist `"reasoning": {}`.
-    const patchReasoning = (next: string | undefined) => {
-      const merged = { ...(reasoning ?? {}), [subKey]: next };
-      const hasValues = Object.values(merged).some((v) => v !== undefined);
-      return patchProvider(entry.name, {
-        reasoning: hasValues ? merged : undefined,
-      });
-    };
-    const items: MenuItem[] = [
-      {
-        label: current === undefined ? clearedLabel : "Not set (clear value)",
-        value: () => {
-          if (
-            updateConfig(
-              { providers: patchReasoning(undefined) },
-              `Cleared reasoning.${subKey} for "${entry.name}".`,
-            )
-          ) {
-            setScreen({ kind: "config-provider-edit", name: entry.name });
-          }
-        },
-      },
-      ...values.map((value) => ({
-        label: current === value ? `${value} • current` : value,
-        value: () => {
-          if (
-            updateConfig(
-              { providers: patchReasoning(value) },
-              `Updated reasoning.${subKey} for "${entry.name}" to "${value}".`,
-            )
-          ) {
-            setScreen({ kind: "config-provider-edit", name: entry.name });
-          }
-        },
-      })),
-      {
-        label: "Back",
-        value: () =>
-          setScreen({ kind: "config-provider-edit", name: entry.name }),
-      },
-    ];
-    return <MenuScreen title={title} description={description} items={items} />;
-  };
-
-  /**
-   * The mlx `promptCache` provider field: unset/`null`/`false` disables
-   * caching entirely; an object (even `{}`) enables it, with `minTokens`/
-   * `maxEntries`/`ttl` overriding mlex's own pool-sizing defaults (8/16/300s).
-   * Setting any of the three fields below auto-enables caching if it was
-   * disabled; the "Enabled" toggle exists for turning caching on with pure
-   * defaults (or off, dropping any overrides) without touching a field.
-   */
+  /** An object enables in-memory caching. Disk snapshots require explicit opt-in. */
   const renderPromptCacheMenu = () => {
     if (screen.kind !== "config-provider-prompt-cache") {
       return null;
@@ -2701,17 +2464,14 @@ export function ConfigureApp({
     const current =
       "promptCache" in entry.options
         ? ((entry.options as Record<string, unknown>).promptCache as
-            | { minTokens?: number; maxEntries?: number; ttl?: number }
-            | false
-            | null
-            | undefined)
+            MlxPromptCacheConfig | false | null | undefined)
         : undefined;
     const enabled =
       current !== undefined && current !== null && current !== false;
     const poolConfig = enabled ? current : undefined;
 
     const patchField = (
-      key: "minTokens" | "maxEntries" | "ttl",
+      key: "minTokens" | "maxEntries" | "ttl" | "maxBytes",
       next: number | undefined,
     ) => {
       const merged = { ...(poolConfig ?? {}), [key]: next };
@@ -2719,7 +2479,7 @@ export function ConfigureApp({
     };
 
     const numberField = (
-      key: "minTokens" | "maxEntries" | "ttl",
+      key: "minTokens" | "maxEntries" | "ttl" | "maxBytes",
       label: string,
       placeholder: string,
       note: string,
@@ -2740,7 +2500,7 @@ export function ConfigureApp({
                 ? undefined
                 : parseNumber(trimmed, label, {
                     integer: true,
-                    min: key === "minTokens" ? 0 : 1,
+                    min: key === "minTokens" || key === "maxBytes" ? 0 : 1,
                   });
             if (
               updateConfig(
@@ -2772,6 +2532,32 @@ export function ConfigureApp({
           }
         },
       },
+      {
+        label: `Save text snapshots on disk (unencrypted) • ${poolConfig?.persist ? "Yes" : "No"}`,
+        value: () => {
+          const persist = !poolConfig?.persist;
+          if (
+            updateConfig(
+              {
+                providers: patchProvider(entry.name, {
+                  promptCache: { ...poolConfig, persist },
+                }),
+              },
+              `${persist ? "Enabled" : "Disabled"} MLX disk snapshots for "${entry.name}".`,
+            )
+          )
+            setScreen({
+              kind: "config-provider-prompt-cache",
+              name: entry.name,
+            });
+        },
+      },
+      numberField(
+        "maxBytes",
+        "Memory budget (bytes)",
+        "536870912",
+        "Limits retained KV state and token IDs. Zero disables memory retention. Leave blank for automatic eviction.",
+      ),
       numberField(
         "maxEntries",
         "Max entries",
@@ -2799,8 +2585,8 @@ export function ConfigureApp({
 
     return (
       <MenuScreen
-        title={`Prompt Cache • ${entry.name}`}
-        description="Sizing for mlex's internal prompt-cache pool, applied once when the model loads. Setting any field below also enables caching if it was disabled."
+        title={`Prompt cache • ${entry.name}`}
+        description="Setting a limit or enabling disk snapshots also enables the cache. Disk snapshots can contain sensitive chat data."
         items={items}
       />
     );
@@ -2848,7 +2634,7 @@ export function ConfigureApp({
 
     return (
       <MenuScreen
-        title={`Choose Provider Type • ${entry.name}`}
+        title={`Choose provider type • ${entry.name}`}
         description="Pick which runtime provider this shared config targets."
         items={items}
       />
@@ -2882,7 +2668,7 @@ export function ConfigureApp({
 
     return (
       <MenuScreen
-        title={`Choose Provider Type • ${name}`}
+        title={`Choose provider type • ${name}`}
         description="Pick the runtime provider before creating this shared config."
         items={items}
       />
@@ -2894,16 +2680,14 @@ export function ConfigureApp({
       return null;
     }
     const { name } = screen;
-    const items: MenuItem[] = [
-      {
-        key: `provider-del-cancel:${name}`,
-        label: "No — keep provider",
-        value: () => setScreen({ kind: "config-provider-edit", name }),
-      },
-      {
-        key: `provider-del-confirm:${name}`,
-        label: "Yes — remove provider",
-        value: () => {
+    return (
+      <Confirmation
+        title="Delete provider?"
+        description={`Remove "${name}" from the configured providers?`}
+        cancelLabel="Keep provider"
+        onCancel={() => setScreen({ kind: "config-provider-edit", name })}
+        confirmLabel={"Remove provider"}
+        onConfirm={() => {
           if (
             updateConfig(
               { providers: removeProvider(name) },
@@ -2912,15 +2696,7 @@ export function ConfigureApp({
           ) {
             setScreen({ kind: "config-providers" });
           }
-        },
-      },
-    ];
-
-    return (
-      <MenuScreen
-        title="Delete provider?"
-        description={`Remove "${name}" from the configured providers?`}
-        items={items}
+        }}
       />
     );
   };
@@ -3221,6 +2997,8 @@ export function ConfigureApp({
               promptValue({
                 title: `Update ${definition.label}`,
                 label: definition.label,
+                credential:
+                  definition.sensitive || definition.kind === "stringRecord",
                 initialValue:
                   llmOptions[definition.key] !== undefined
                     ? String(llmOptions[definition.key])
@@ -3302,6 +3080,8 @@ export function ConfigureApp({
               promptValue({
                 title: `Update ${definition.label}`,
                 label: definition.label,
+                credential:
+                  definition.sensitive || definition.kind === "stringRecord",
                 initialValue:
                   definition.key === "metadataName"
                     ? typeof llmMetadata.name === "string"
@@ -3537,7 +3317,7 @@ export function ConfigureApp({
 
     return (
       <MenuScreen
-        title={`Choose Provider • ${entry.name}`}
+        title={`Choose provider • ${entry.name}`}
         description="Pick which shared provider config this LLM should use."
         items={items}
       />
@@ -3549,30 +3329,20 @@ export function ConfigureApp({
       return null;
     }
     const { name } = screen;
-    const items: MenuItem[] = [
-      {
-        key: `llm-del-cancel:${name}`,
-        label: "No — keep LLM",
-        value: () => setScreen({ kind: "config-llm-edit", name }),
-      },
-      {
-        key: `llm-del-confirm:${name}`,
-        label: "Yes — remove LLM",
-        value: () => {
+    return (
+      <Confirmation
+        title="Delete LLM?"
+        description={`Remove "${name}" from the configured LLMs?`}
+        cancelLabel="Keep LLM"
+        onCancel={() => setScreen({ kind: "config-llm-edit", name })}
+        confirmLabel={"Remove LLM"}
+        onConfirm={() => {
           if (
             updateConfig({ llms: removeLlm(name) }, `Deleted LLM "${name}".`)
           ) {
             setScreen({ kind: "config-llms" });
           }
-        },
-      },
-    ];
-
-    return (
-      <MenuScreen
-        title="Delete LLM?"
-        description={`Remove "${name}" from the configured LLMs?`}
-        items={items}
+        }}
       />
     );
   };
@@ -3586,7 +3356,8 @@ export function ConfigureApp({
         const enabled = configData.prompts[key];
         const label = PROMPT_LABELS[key];
         return {
-          label: `${label} • ${yesNo(enabled)}`,
+          label,
+          checked: enabled,
           value: () => {
             if (
               updateConfig(
@@ -3660,7 +3431,7 @@ export function ConfigureApp({
 
     return (
       <MenuScreen
-        title="Search Provider"
+        title="Search provider"
         description="Pick which web search provider to use."
         items={items}
       />
@@ -3754,6 +3525,7 @@ export function ConfigureApp({
               promptValue({
                 title: `Update ${activeProviderLabel} ${credentialLabel.toLowerCase()}`,
                 label: credentialLabel,
+                credential: true,
                 initialValue: apiKey ?? "",
                 onSubmit: async (value) => {
                   const nextApiKey = value.trim();
@@ -3782,7 +3554,8 @@ export function ConfigureApp({
         ];
     const items: MenuItem[] = [
       {
-        label: `Enabled • ${yesNo(configData.search.enabled)}`,
+        label: "Enabled",
+        checked: configData.search.enabled,
         value: () => {
           if (
             updateConfig(
@@ -3948,6 +3721,16 @@ export function ConfigureApp({
       const oauthStatus = mcpAuthStatuses[server.name];
       return {
         key: `mcp-server:${server.name}`,
+        detail: [
+          formatMcpScope(server.scope),
+          server.transport.type,
+          oauthStatus && oauthStatus !== "unsupported"
+            ? "OAuth " + oauthStatus
+            : "",
+          "T Test connection",
+        ]
+          .filter(Boolean)
+          .join(" · "),
         label: `Edit ${server.name} • ${formatMcpServerLabel(
           server.transport,
           oauthStatus,
@@ -4006,8 +3789,8 @@ export function ConfigureApp({
 
     return (
       <MenuScreen
-        title="MCP Servers"
-        description="Add, edit, or remove named MCP transports from merged MCP config (global + project overlays)."
+        title="MCP servers"
+        description="Manage global and project servers. Select a server to edit its connection."
         items={items}
         footerHint={(item) =>
           formatMcpFooterHint(item, mcpServers, mcpAuthStatuses)
@@ -4020,6 +3803,13 @@ export function ConfigureApp({
           }
           const status = mcpAuthStatuses[server.name];
           const key = input.toLowerCase();
+          if (key === "t") {
+            await runTask("Checking " + server.name, async () => {
+              mcpManager.reload();
+              setSuccess(await mcpManager.testConnection(server.name));
+            });
+            return;
+          }
           if (key === "d") {
             setScreen({
               kind: "mcp-delete-confirm",
@@ -4049,18 +3839,31 @@ export function ConfigureApp({
     );
   };
 
+  const skillOverlay = skillPreview ? (
+    <DetailPanel
+      pages={[
+        {
+          title: "Skills › " + skillPreview.name,
+          body: [
+            skillPreview.description || "No description provided.",
+            "path" in skillPreview ? skillPreview.path : skillPreview.slug,
+          ].join("\n\n"),
+        },
+      ]}
+      onClose={() => setSkillPreview(null)}
+    />
+  ) : busyMessage ? (
+    <BusyScreen message={busyMessage} />
+  ) : null;
   const renderSkillsMenu = () => {
     const skillItems: MenuItem[] = installedSkills.map((skill) => {
       const folder = folderNameForSkill(skill);
       return {
-        label: `Remove ${skill.name} • ${folder}`,
+        key: "skill:" + folder,
+        label: skill.name + (folder !== skill.name ? " · " + folder : ""),
+        detail: skill.description || "No description provided.",
         boldSubstring: skill.name,
-        value: () =>
-          setScreen({
-            kind: "skills-delete-confirm",
-            folder,
-            displayName: skill.name,
-          }),
+        value: () => setSkillPreview(skill),
       };
     });
 
@@ -4071,7 +3874,7 @@ export function ConfigureApp({
           promptValue({
             title: "Search skills catalog",
             label: "Query",
-            placeholder: "github, playwright, slack...",
+            placeholder: "github, slack...",
             onSubmit: async (value) => {
               const query = value.trim();
               if (query.length < 2) {
@@ -4126,8 +3929,28 @@ export function ConfigureApp({
 
     return (
       <MenuScreen
-        title="Skills"
-        description="Search, install, and remove skills under ~/.hooman/skills."
+        title={"Skills · " + installedSkills.length + " installed"}
+        overlay={skillOverlay}
+        filterable={installedSkills.length > 0}
+        description="Search the catalog or review installed skills."
+        footerHint={(item) =>
+          item?.key?.startsWith("skill:")
+            ? "Enter Details · D Remove · Esc Back"
+            : "↑↓ Move · Enter Select · Esc Back"
+        }
+        onShortcut={(key, item) => {
+          if (key.toLowerCase() !== "d" || !item?.key?.startsWith("skill:"))
+            return;
+          const skill = installedSkills.find(
+            (s) => "skill:" + folderNameForSkill(s) === item.key,
+          );
+          if (skill)
+            setScreen({
+              kind: "skills-delete-confirm",
+              folder: folderNameForSkill(skill),
+              displayName: skill.name,
+            });
+        }}
         items={items}
       />
     );
@@ -4138,16 +3961,14 @@ export function ConfigureApp({
       return null;
     }
     const { name, sourcePath, scope } = screen;
-    const items: MenuItem[] = [
-      {
-        key: `mcp-del-cancel:${name}`,
-        label: "No — keep server",
-        value: () => setScreen({ kind: "mcp" }),
-      },
-      {
-        key: `mcp-del-confirm:${name}`,
-        label: `Yes — remove from ${formatMcpScope(scope)} mcp.json`,
-        value: () => {
+    return (
+      <Confirmation
+        title="Delete MCP server?"
+        description={formatMcpDeleteDescription(name, sourcePath, scope)}
+        cancelLabel="Keep server"
+        onCancel={() => setScreen({ kind: "mcp" })}
+        confirmLabel={`Remove from ${formatMcpScope(scope)} mcp.json`}
+        onConfirm={() => {
           try {
             mcpConfig.removeFromPath(sourcePath, name);
             refresh();
@@ -4158,15 +3979,7 @@ export function ConfigureApp({
             handleActionError(error);
           }
           setScreen({ kind: "mcp" });
-        },
-      },
-    ];
-
-    return (
-      <MenuScreen
-        title="Delete MCP server?"
-        description={formatMcpDeleteDescription(name, sourcePath, scope)}
-        items={items}
+        }}
         onActionError={handleActionError}
       />
     );
@@ -4177,53 +3990,61 @@ export function ConfigureApp({
       return null;
     }
     const { folder, displayName } = screen;
-    const items: MenuItem[] = [
-      {
-        key: `skill-del-cancel:${folder}`,
-        label: "No — keep skill",
-        value: () => setScreen({ kind: "skills" }),
-      },
-      {
-        key: `skill-del-confirm:${folder}`,
-        label: "Yes — uninstall",
-        value: async () => {
+    return (
+      <Confirmation
+        title="Remove skill?"
+        description={`Uninstall "${displayName}" (${folder}) from ~/.hooman/skills?`}
+        cancelLabel="Keep skill"
+        onCancel={() => setScreen({ kind: "skills" })}
+        confirmLabel={"Uninstall"}
+        onConfirm={async () => {
           await runTask(`Removing ${displayName}...`, async () => {
             await skills.delete(folder);
             await refreshSkills("Refreshing installed skills...");
             setSuccess(`Removed skill "${displayName}".`);
           });
           setScreen({ kind: "skills" });
-        },
-      },
-    ];
-
-    return (
-      <MenuScreen
-        title="Remove skill?"
-        description={`Uninstall "${displayName}" (${folder}) from ~/.hooman/skills?`}
-        items={items}
+        }}
       />
     );
   };
 
   const renderSearchResults = () => {
     const items: MenuItem[] = [
-      ...searchResults.map((result) => ({
-        label: truncate(
-          `${result.name} • ${result.installs} installs • ${result.source || result.slug}`,
-          100,
-        ),
-        boldSubstring: result.name,
-        value: () => {
-          const source = result.slug || result.source;
-          void runTask(`Installing ${result.name}...`, async () => {
-            await skills.install(source);
-            await refreshSkills("Refreshing installed skills...");
-            setScreen({ kind: "skills" });
-            setSuccess(`Installed "${result.name}".`);
-          });
-        },
-      })),
+      ...searchResults.map((result) => {
+        const local = installedSkills.find(
+          (skill) =>
+            folderNameForSkill(skill) === result.slug.split("@").at(-1),
+        );
+        return {
+          key: result.slug,
+          detail: [result.source, result.description]
+            .filter(Boolean)
+            .join(" · "),
+          label: truncate(
+            (local ? "Local match · " : "") +
+              result.name +
+              " · " +
+              result.installs.toLocaleString() +
+              " installs",
+            100,
+          ),
+          boldSubstring: result.name,
+          value: () => {
+            if (local) {
+              setSkillPreview(local);
+              return;
+            }
+            const source = result.slug || result.source;
+            void runTask(`Installing ${result.name}...`, async () => {
+              await skills.install(source);
+              await refreshSkills("Refreshing installed skills...");
+              setScreen({ kind: "skills" });
+              setSuccess(`Installed "${result.name}".`);
+            });
+          },
+        };
+      }),
       {
         label: "Back",
         value: () => setScreen({ kind: "skills" }),
@@ -4232,15 +4053,55 @@ export function ConfigureApp({
 
     return (
       <MenuScreen
+        overlay={skillOverlay}
+        footerHint={(item) =>
+          item?.key
+            ? "D Description · Enter " +
+              (installedSkills.some(
+                (skill) =>
+                  folderNameForSkill(skill) === item.key?.split("@").at(-1),
+              )
+                ? "Open local"
+                : "Install") +
+              " · Esc Back"
+            : "Enter Back · Esc Back"
+        }
+        onShortcut={async (key, item) => {
+          if (key.toLowerCase() !== "d") return;
+          const result = searchResults.find(
+            (entry) => entry.slug === item?.key,
+          );
+          if (!result) return;
+          await runTask("Loading " + result.name + "…", async () => {
+            const updated = {
+              ...result,
+              description: await skills.describe(result),
+            };
+            setSearchResults((list) =>
+              list.map((entry) =>
+                entry.slug === result.slug ? updated : entry,
+              ),
+            );
+            setSkillPreview(updated);
+          });
+        }}
         title={`Search Results • "${screen.kind === "skills-search-results" ? screen.query : ""}"`}
-        description="Select a result to install it."
+        description={
+          searchResults.length
+            ? "Enter installs a skill or opens the matching local folder’s details."
+            : "No matches. Go back and try another search."
+        }
         items={items}
       />
     );
   };
 
   const body = (() => {
-    if (busyMessage) {
+    if (
+      busyMessage &&
+      screen.kind !== "skills" &&
+      screen.kind !== "skills-search-results"
+    ) {
       return <BusyScreen message={busyMessage} />;
     }
     if (prompt) {
@@ -4267,33 +4128,6 @@ export function ConfigureApp({
         return renderProviderTypeMenu();
       case "config-provider-openai-api":
         return renderOpenAIApiMenu();
-      case "config-provider-reasoning-effort":
-        return renderOpenAIEnumMenu(
-          "config-provider-reasoning-effort",
-          "effort",
-          `Choose Reasoning effort • ${screen.name}`,
-          'Enables thinking/reasoning. Pick one: "minimal", "low", "medium", "high", or clear to disable. GPT-5 needs "medium"+ to show a summary.',
-          ["minimal", "low", "medium", "high"],
-          "Not set (off) • current",
-        );
-      case "config-provider-reasoning-summary":
-        return renderOpenAIEnumMenu(
-          "config-provider-reasoning-summary",
-          "summary",
-          `Choose Reasoning summary • ${screen.name}`,
-          'Responses API only. Pick one: "auto" (default), "concise", "detailed", or "none".',
-          ["auto", "concise", "detailed", "none"],
-          "Not set (auto) • current",
-        );
-      case "config-provider-reasoning-display":
-        return renderOpenAIEnumMenu(
-          "config-provider-reasoning-display",
-          "display",
-          `Choose Reasoning display • ${screen.name}`,
-          'Bedrock Claude / MiniMax only (not native Anthropic). "summarized" reveals reasoning on newer Bedrock Claude (Opus 4.7+) and switches to adaptive thinking; "omitted" hides it. Clear to keep the enabled+budget scheme.',
-          ["summarized", "omitted"],
-          "Not set • current",
-        );
       case "config-provider-prompt-cache":
         return renderPromptCacheMenu();
       case "config-provider-delete-confirm":
@@ -4314,6 +4148,23 @@ export function ConfigureApp({
         return renderPromptsConfigMenu();
       case "config-tools":
         return renderToolsConfigMenu();
+      case "config-voice":
+        return (
+          <VoiceSettings
+            config={config}
+            page={screen.page}
+            speechField={screen.speechField}
+            openPage={(page, speechField) =>
+              setScreen({ kind: "config-voice", page, speechField })
+            }
+            voiceDraft={voiceDraft}
+            setVoiceDraft={setVoiceDraft}
+            setPrompt={setPrompt}
+            updateConfig={updateConfig}
+            setError={setError}
+            onBack={() => setScreen({ kind: "home" })}
+          />
+        );
       case "config-search":
         return renderSearchConfigMenu();
       case "config-search-provider":
@@ -4347,11 +4198,33 @@ export function ConfigureApp({
         </Box>
       ) : null}
 
-      {body}
+      <SettingsPath.Provider
+        value={
+          screen.kind === "config-voice" && screen.page
+            ? voiceDraft
+              ? "Settings › Voice › Transcription models"
+              : "Settings › Voice"
+            : settingsPath(screen.kind)
+        }
+      >
+        {body}
+      </SettingsPath.Provider>
     </Box>
   );
 }
 
+function settingsPath(kind: Screen["kind"]) {
+  if (kind === "home") return "";
+  if (kind === "config-providers" || kind === "config-llms")
+    return "Settings › Models";
+  if (kind.startsWith("config-provider-"))
+    return "Settings › Models › Providers";
+  if (kind.startsWith("config-llm-")) return "Settings › Models › LLMs";
+  if (kind.startsWith("mcp-")) return "Settings › MCP";
+  if (kind.startsWith("skills-")) return "Settings › Skills";
+  if (kind === "config-search-provider") return "Settings › Search";
+  return "Settings";
+}
 function formatMcpServerLabel(
   transport: Stdio | StreamableHttp | Sse,
   status: McpAuthStatus | undefined,
@@ -4399,16 +4272,16 @@ function formatMcpFooterHint(
 ): string {
   const server = findMcpServerFromMenuItem(item, servers);
   const status = server ? statuses[server.name] : undefined;
-  const parts = ["enter: edit"];
+  const parts = [server ? "Enter Edit" : "Enter Select"];
   if (server && server.transport.type !== "stdio" && status !== "unsupported") {
-    parts.push(status === "authenticated" ? "r: re-auth" : "r: authenticate");
+    parts.push(status === "authenticated" ? "R Sign in again" : "R Sign in");
     if (status === "authenticated" || status === "expired") {
-      parts.push("l: logout");
+      parts.push("L Sign out");
     }
   }
   if (server) {
-    parts.push("d: delete");
+    parts.push("D Delete");
   }
-  parts.push("esc: back", "ctrl+c: exit");
-  return parts.join(" | ");
+  parts.push("Esc Back");
+  return parts.join(" · ");
 }

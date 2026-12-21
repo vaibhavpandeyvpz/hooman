@@ -1,3 +1,5 @@
+import { approvalScope, approvalPreview } from "./presentation.js";
+import { SWITCH_MODE_TOOL } from "../state/tool-approvals.js";
 import type { Manager as McpManager } from "../mcp/index.js";
 import type { ToolApprovalAsk } from "./intervention.js";
 
@@ -19,23 +21,6 @@ function randomRequestId(): string {
 
 function truncateWithEllipsis(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max)}…` : text;
-}
-
-function truncateWithHiddenCharCount(text: string, max: number): string {
-  if (text.length <= max) {
-    return text;
-  }
-  const hidden = text.length - max;
-  return `${text.slice(0, max)}…(${hidden} chars)`;
-}
-
-function inputPreview(input: unknown): string {
-  try {
-    const text = JSON.stringify(input) ?? "null";
-    return truncateWithHiddenCharCount(text, TOOL_ARGS_PREVIEW_LIMIT);
-  } catch {
-    return truncateWithHiddenCharCount(String(input), TOOL_ARGS_PREVIEW_LIMIT);
-  }
 }
 
 /** Reads the `origin` an {@link McpManager}-backed channel job stashes on `appState`. */
@@ -74,9 +59,12 @@ export function readChannelOrigin(rawAgent: {
  * that don't support the capability, are rejected.
  */
 export function createChannelPermissionAsk(
-  manager: McpManager,
+  manager: Pick<
+    McpManager,
+    "supportsChannelPermission" | "requestChannelPermission"
+  >,
 ): ToolApprovalAsk {
-  return async (request, event) => {
+  return async (request, event, deadline) => {
     const origin = readChannelOrigin(event.agent);
     if (!origin?.server) {
       return {
@@ -94,20 +82,29 @@ export function createChannelPermissionAsk(
     }
 
     try {
-      const behavior = await manager.requestChannelPermission(origin.server, {
-        requestId: randomRequestId(),
-        tool: request.toolName,
-        description: truncateWithEllipsis(
-          request.description?.trim() ??
-            `Run tool "${request.toolName}" via channel.`,
-          TOOL_DESCRIPTION_PREVIEW_LIMIT,
-        ),
-        preview: inputPreview(request.input),
-        source: origin.source,
-        user: origin.user,
-        session: origin.session,
-        thread: origin.thread,
-      });
+      const behavior = await manager.requestChannelPermission(
+        origin.server,
+        {
+          requestId: randomRequestId(),
+          tool: request.toolName,
+          description: truncateWithEllipsis(
+            request.description?.trim() ??
+              `Run tool "${request.toolName}" via channel.`,
+            TOOL_DESCRIPTION_PREVIEW_LIMIT,
+          ),
+          preview: approvalPreview(request.input, TOOL_ARGS_PREVIEW_LIMIT),
+          scope:
+            request.toolName === SWITCH_MODE_TOOL
+              ? undefined
+              : approvalScope(request.toolName, request.input),
+          source: origin.source,
+          user: origin.user,
+          session: origin.session,
+          thread: origin.thread,
+        },
+        undefined,
+        deadline?.signal ?? event.agent.cancelSignal,
+      );
 
       if (behavior === "allow_once") {
         return "allow";

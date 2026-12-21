@@ -1,17 +1,19 @@
+import { createTitleModel } from "../sessions/title-model.js";
+import { resolveCredentials } from "../secrets/config.js";
+import { observationPlugin } from "./observations.js";
 import {
   Agent,
   BeforeInvocationEvent,
   HookOrder,
   IntervalTrigger,
   SessionManager,
-  SummarizingConversationManager,
-  type ConversationManager,
   type Plugin,
   type InterventionHandler,
 } from "@strands-agents/sdk";
-import { ContextOffloader } from "@strands-agents/sdk/vended-plugins/context-offloader";
+import { ContextManager } from "@strands-agents/sdk/context-manager";
+import { LocalFileStorage } from "@strands-agents/sdk/storage";
 import type { Tool } from "@strands-agents/sdk";
-import { type Config } from "../config.js";
+import { type CompactionConfig, type Config } from "../config.js";
 import {
   createFilesystemTools,
   clearReadTimeAgentInstructionState,
@@ -19,13 +21,23 @@ import {
 import type { LlmOptions } from "../models/types.js";
 import { FileMemoryStore } from "../memory/index.js";
 import { ToolBasedModelExtractor } from "../memory/model-extractor.js";
-import { modelProviders, type ModelProvider } from "../models/index.js";
+import {
+  modelProviders,
+  type ModelProvider,
+  type ModelSession,
+} from "../models/index.js";
 import { HoomanDefaultModelRetryStrategy } from "./default-retry-strategy.js";
+import { loadCommandHooks } from "./hook-config.js";
+import { createCommandHooks } from "./command-hooks.js";
+import { getCwd } from "../utils/cwd-context.js";
 import type { Manager as McpManager } from "../mcp/index.js";
 import type { System as SystemPrompt } from "../prompts/index.js";
-import { FlatFileStorage } from "../sessions/flat-file-storage.js";
+import {
+  FlatFileStorage,
+  latestSnapshotPath,
+} from "../sessions/flat-file-storage.js";
 import { LazySessionManager } from "../sessions/lazy-session-manager.js";
-import { TolerantFileStorage } from "../sessions/tolerant-file-storage.js";
+import { createSessionSearchTool } from "../tools/search-sessions.js";
 import {
   createSubagentTools,
   createSubagentRegistry,
@@ -43,23 +55,34 @@ import {
   createTimeTools,
   createWebSearchTools,
   createMcpDiscoveryTools,
+  createCredentialSearchTool,
+  createFillCredentialTool,
 } from "../tools/index.js";
+import { createComputerTool } from "../tools/computer.js";
+import { createBrowserTool } from "../tools/browser.js";
 import { createShellTools } from "../shell/index.js";
 import { createSessionModePromptPlugin } from "./session-mode-plugin.js";
+import { createTurnTimePlugin } from "./turn-time-plugin.js";
 import {
   clearAgentSkillsPromptInjectionState,
   createAgentSkillsPlugin,
+  registerAgentSkillsPlugin,
 } from "../skills/index.js";
 import { createPromptCachePlugin } from "./prompt-cache-plugin.js";
-import { createGitignoreGuardPlugin } from "./gitignore-guard-plugin.js";
+import { createToolHistoryRecoveryPlugin } from "./tool-history-recovery.js";
+import { GitignoreGuardIntervention } from "./gitignore-guard-intervention.js";
 import {
   createSessionTitlePlugin,
   type SessionTitleCallback,
 } from "./session-title-plugin.js";
-import { LazyToolRegistry } from "./lazy-tool-registry.js";
+import { createContextStrategies } from "./context-strategies.js";
+import { McpToolCatalog } from "./mcp-tool-catalog.js";
+import {
+  createToolVisibilityPlugin,
+  ToolVisibilityIntervention,
+} from "./tool-visibility-plugin.js";
 import { clearTodoState } from "../state/todos.js";
 import { MODE_STATE_KEY, type SessionMode } from "../state/session-mode.js";
-import { PrefixedMcpTool } from "../mcp/prefixed-mcp-tool.js";
 import { YOLO_STATE_KEY } from "../state/yolo.js";
 import { setLlmModality } from "../state/llm-modality.js";
 import {
@@ -76,16 +99,14 @@ import {
 } from "../utils/paths.js";
 
 const SECTION_BREAK = "\n\n---\n\n";
-const OFFLOADING_MAX_RESULT_TOKENS = 5_000;
-const OFFLOADING_PREVIEW_TOKENS = 2_000;
 const MEMORY_STORE_NAME = "long_term";
 const MEMORY_EXTRACTION_TURNS = 5;
 const MEMORY_MAX_SEARCH_RESULTS = 5;
-const agentConversationManagers = new WeakMap<Agent, ConversationManager>();
 const agentSessionManagers = new WeakMap<Agent, SessionManager>();
 
 type ToolRegistryContext = {
   config: Config;
+  fixedMode: boolean;
   systemPrompt: string;
   createModel: (name?: string) => ReturnType<ModelProvider["create"]>;
   resolveModality: (
@@ -95,17 +116,18 @@ type ToolRegistryContext = {
   manager: McpManager;
 };
 
-async function createToolRegistry({
+function createTools({
   config,
+  fixedMode,
   systemPrompt,
   createModel,
   resolveModality,
   resolveMetadata,
   manager,
-}: ToolRegistryContext): Promise<{
+}: ToolRegistryContext): {
   tools: Tool[];
-  registry: LazyToolRegistry;
-}> {
+  catalog: McpToolCatalog;
+} {
   const tools: Tool[] = [
     ...createTimeTools(),
     ...(config.tools.sleep.enabled ? createSleepTools() : []),
@@ -113,35 +135,39 @@ async function createToolRegistry({
     ...(config.tools.fetch.enabled ? createFetchTools() : []),
     ...(config.tools.filesystem.enabled ? createFilesystemTools() : []),
     ...(config.tools.filesystem.enabled ? createGrepTools() : []),
-    ...(config.tools.shell.enabled ? createShellTools() : []),
+    ...(config.tools.shell.enabled
+      ? [
+          ...createShellTools(),
+          createBrowserTool(),
+          createComputerTool(),
+          createFillCredentialTool(),
+        ]
+      : []),
     ...(config.search.enabled ? createWebSearchTools(config) : []),
+    createCredentialSearchTool(),
     ...createAskUserTools(),
     ...createDesignPreviewTools(),
     ...createExportTools(),
     ...createThinkingTools(),
-    createSwitchModeTool(),
+    ...(fixedMode ? [] : [createSwitchModeTool()]),
   ];
 
-  const registry = new LazyToolRegistry(tools);
-  const discoveryTools = createMcpDiscoveryTools(registry);
-  tools.push(...discoveryTools);
-  registry.add(discoveryTools);
+  const catalog = new McpToolCatalog();
+  tools.push(...createMcpDiscoveryTools(catalog, manager));
 
-  const prefixed = await manager.listPrefixedTools();
-  const prefixedMcpTools = prefixed.filter(
-    (tool): tool is PrefixedMcpTool => tool instanceof PrefixedMcpTool,
-  );
-
-  for (const tool of prefixedMcpTools) {
-    registry.hide(
-      tool,
-      LazyToolRegistry.buildMcpCatalogEntry(
-        tool,
-        tool.server,
-        tool.mcpReadOnlyHint,
-      ),
+  // MCP servers connect in the background; their tools join the catalog as
+  // each server finishes, so startup never waits on them.
+  const syncMcpCatalog = () => {
+    catalog.replace(
+      manager
+        .discoveredTools()
+        .map((tool) =>
+          McpToolCatalog.buildEntry(tool, tool.server, tool.mcpReadOnlyHint),
+        ),
     );
-  }
+  };
+  manager.onDiscoveryChange(syncMcpCatalog);
+  syncMcpCatalog();
 
   if (config.tools.subagents.enabled) {
     const subagentRegistry = createSubagentRegistry(config, {
@@ -158,22 +184,9 @@ async function createToolRegistry({
       resolveMetadata,
     });
     tools.push(...subagentTools);
-    registry.add(subagentTools);
   }
 
-  return { tools, registry };
-}
-
-function attachToolRegistry(agent: Agent, registry: LazyToolRegistry): void {
-  registry.attachAgent(agent as never);
-  (agent as unknown as { _toolRegistry: LazyToolRegistry })._toolRegistry =
-    registry;
-}
-
-export function getAgentConversationManager(
-  agent: Agent,
-): ConversationManager | undefined {
-  return agentConversationManagers.get(agent);
+  return { tools, catalog };
 }
 
 export function getAgentSessionManager(
@@ -193,11 +206,14 @@ export async function create(
     /** Auto-approve tools (CLI `--yolo`, ACP toggle); stored on {@link Agent.appState}. */
     yolo?: boolean;
     mode?: SessionMode;
+    fixedMode?: boolean;
     interventions?: InterventionHandler[];
     /** Notified when the session-title plugin generates a title (e.g. ACP `session_info_update`). */
     onSessionTitle?: SessionTitleCallback;
   },
 ): Promise<Agent> {
+  // Kick off MCP connections first so they overlap with model setup below.
+  mcp.manager.startDiscovery();
   const sessionId = meta.sessionId;
   const userId = meta.userId ?? sessionId;
   // Cache every configured provider so the model can be resolved from the
@@ -238,7 +254,7 @@ export async function create(
     return resolved;
   }
 
-  function createLiveModel(name?: string) {
+  async function createLiveModel(name?: string, session?: ModelSession) {
     const current = resolveLiveLlm(name);
     const provider = providerCache.get(current.provider);
     if (!provider) {
@@ -247,9 +263,11 @@ export async function create(
     const effectiveName =
       name ?? config.resolvedLlms.find((entry) => entry.default)?.name;
     return provider.create(
-      current.providerOptions,
+      await resolveCredentials(current.providerOptions),
       (effectiveName ? effectiveOptions.get(effectiveName) : undefined) ??
         current.llmOptions,
+      config.sessionEffort,
+      session,
     );
   }
 
@@ -267,15 +285,24 @@ export async function create(
     const metadata = await resolveLiveMetadata(name);
     return metadata?.modality;
   }
-  const ctx = createContext(sessionId);
+  const sessionsRoot = sessionsPath();
+  // The SDK captures the initial model for memory extraction. Resolve the
+  // current one at extraction time so a switch can't reopen a retired context.
+  const ctx = createContext(
+    sessionId,
+    config.compaction,
+    sessionsRoot,
+    () => agent.model,
+  );
   const {
     plugins: contextPlugins = [],
-    conversationManager,
+    contextManager,
     sessionManager,
     ...agentContext
   } = ctx;
   const skillsPlugin = createAgentSkillsPlugin();
-  const sessionModePlugin = createSessionModePromptPlugin();
+  const fixedMode = meta.fixedMode ?? false;
+  const sessionModePlugin = createSessionModePromptPlugin(fixedMode);
   // Insert prompt-cache breakpoints for providers that require them (Anthropic,
   // Bedrock). `config.llm` is read per call so runtime model switches apply.
   const promptCachePlugin = createPromptCachePlugin({
@@ -285,20 +312,28 @@ export async function create(
   // session manager's snapshot save persists them).
   const sessionTitlePlugin = createSessionTitlePlugin({
     onTitle: meta.onSessionTitle,
+    createTitleModel: () => {
+      const current = config.llm;
+      return createTitleModel(current, providerCache.get(current.provider)!);
+    },
   });
-  const gitignoreGuardPlugin = createGitignoreGuardPlugin();
 
   async function buildBaseSystemPrompt(): Promise<string> {
     await system.reload();
-    const appendNext = await mcp.manager.listServerInstructions();
+    // Snapshot of servers connected so far; never blocks on pending ones.
+    const appendNext = mcp.manager.discoveredInstructions();
     return [system.content, ...appendNext].filter(Boolean).join(SECTION_BREAK);
   }
 
   const systemPrompt = await buildBaseSystemPrompt();
-  const model = createLiveModel();
+  const model = await createLiveModel(
+    undefined,
+    sessionId ? { sessionId, sessionsRoot } : undefined,
+  );
 
-  const { tools, registry } = await createToolRegistry({
+  const { tools, catalog } = createTools({
     config,
+    fixedMode,
     systemPrompt,
     createModel: (name) => createLiveModel(name),
     resolveModality: (name) => resolveLiveModality(name),
@@ -306,7 +341,34 @@ export async function create(
     manager: mcp.manager,
   });
 
-  const agent = new Agent({
+  const lazySessionManager = contextPlugins.find(
+    (plugin) => plugin instanceof LazySessionManager,
+  );
+  tools.push(
+    createSessionSearchTool(sessionsRoot, (agent) => ({
+      sessionId:
+        sessionManager?.sessionId ?? lazySessionManager?.getSessionId(agent),
+      userId: sessionManager ? userId : agent.appState.get("userId"),
+    })),
+  );
+
+  const cwd = getCwd();
+  const commandHooks = createCommandHooks(
+    loadCommandHooks(cwd),
+    cwd,
+    (agent) => {
+      const id =
+        sessionManager?.sessionId ?? lazySessionManager?.getSessionId(agent);
+      return id
+        ? {
+            sessionId: id,
+            transcript: latestSnapshotPath(sessionsRoot, id),
+          }
+        : {};
+    },
+  );
+
+  const agent: Agent = new Agent({
     name: config.name,
     systemPrompt,
     model,
@@ -319,26 +381,40 @@ export async function create(
     plugins: [
       skillsPlugin,
       sessionModePlugin,
-      promptCachePlugin,
+      createTurnTimePlugin(),
+      createToolHistoryRecoveryPlugin(),
       sessionTitlePlugin,
-      gitignoreGuardPlugin,
+      createToolVisibilityPlugin(catalog),
+      observationPlugin,
+      promptCachePlugin,
       ...contextPlugins,
     ],
-    interventions: meta.interventions ?? [],
+    // Interventions run in order and a deny short-circuits the rest, so the
+    // policy guards go first: blocked calls never reach the approval prompt.
+    interventions: [
+      new ToolVisibilityIntervention(),
+      new GitignoreGuardIntervention(),
+      ...(commandHooks.intervention ? [commandHooks.intervention] : []),
+      ...(meta.interventions ?? []),
+    ],
     tools,
+    // Shell jobs have their own process, output, and readiness lifecycle.
+    backgroundTasks: {
+      agentic: tools.filter(
+        ({ name }) => name === "grep" || name === "web_search",
+      ),
+      never: ["*"],
+    },
     retryStrategy: new HoomanDefaultModelRetryStrategy(),
     printer: print,
-    ...(conversationManager ? { conversationManager } : {}),
+    contextManager,
     ...(sessionManager ? { sessionManager } : {}),
     ...agentContext,
   });
-  if (conversationManager) {
-    agentConversationManagers.set(agent, conversationManager);
-  }
   if (sessionManager) {
     agentSessionManagers.set(agent, sessionManager);
   }
-  attachToolRegistry(agent, registry);
+  registerAgentSkillsPlugin(agent, skillsPlugin);
   await agent.initialize();
   // Seed modality so binary read_file can emit ImageBlocks when the model
   // supports images (refreshed again on model switch / BeforeInvocation).
@@ -349,6 +425,7 @@ export async function create(
     configuredLlmContext(config.llm),
   ).catch(() => null);
   setLlmModality(agent, initialMetadata?.modality);
+  applyContextWindow(agent, initialMetadata);
   agent.addHook(
     BeforeInvocationEvent,
     async (event) => {
@@ -365,30 +442,52 @@ export async function create(
         configuredLlmContext(live),
       ).catch(() => null);
       setLlmModality(event.agent, metadata?.modality);
+      applyContextWindow(agent, metadata);
     },
     { order: HookOrder.SDK_FIRST - 1 },
   );
+  commandHooks.attach(agent);
   return agent;
 }
 
-export function createContext(sessionId?: string): {
+/**
+ * Tells the model its context window from Hooman's LLM metadata so context
+ * utilization (and the `compaction.ratio` trigger) is measured against the
+ * real window instead of the SDK's default for models it does not know.
+ */
+function applyContextWindow(
+  agent: Agent,
+  metadata: ResolvedLlmMetadata | null,
+): void {
+  if (metadata?.context) {
+    agent.model.updateConfig({ contextWindowLimit: metadata.context });
+  }
+}
+
+export function createContext(
+  sessionId: string | undefined,
+  compaction: CompactionConfig,
+  sessionsRoot = sessionsPath(),
+  getModel?: () => Agent["model"],
+): {
   plugins: Plugin[];
-  conversationManager: SummarizingConversationManager;
+  contextManager: ContextManager;
   memoryManager: ReturnType<typeof createMemoryManager>;
   sessionManager?: SessionManager;
 } {
-  const conversationManager = new SummarizingConversationManager({
-    summaryRatio: 0.5,
-    preserveRecentMessages: 5,
+  // Archive on disk so truncated/summarized content stays retrievable via
+  // `retrieve_context` across restarts of a resumed session.
+  const contextManager = new ContextManager({
+    strategies: createContextStrategies(compaction),
+    archive: { storage: new LocalFileStorage(offloadedContentPath()) },
   });
-  const storage = new FlatFileStorage(sessionsPath());
-  const offloadingPlugins = createOffloadingPlugins();
-  const memoryManager = createMemoryManager();
+  const storage = new FlatFileStorage(sessionsRoot);
+  const memoryManager = createMemoryManager(getModel);
 
   if (!sessionId) {
     return {
-      plugins: [...offloadingPlugins, new LazySessionManager({ storage })],
-      conversationManager,
+      plugins: [new LazySessionManager({ storage })],
+      contextManager,
       memoryManager,
     };
   }
@@ -396,28 +495,18 @@ export function createContext(sessionId?: string): {
   const sessionManager = new SessionManager({
     sessionId,
     storage: { snapshot: storage },
+    saveLatestOn: "message",
   });
 
   return {
-    plugins: offloadingPlugins,
+    plugins: [],
     sessionManager,
-    conversationManager,
+    contextManager,
     memoryManager,
   };
 }
 
-function createOffloadingPlugins(): Plugin[] {
-  return [
-    new ContextOffloader({
-      storage: new TolerantFileStorage(offloadedContentPath()),
-      maxResultTokens: OFFLOADING_MAX_RESULT_TOKENS,
-      previewTokens: OFFLOADING_PREVIEW_TOKENS,
-      includeRetrievalTool: true,
-    }),
-  ];
-}
-
-function createMemoryManager() {
+function createMemoryManager(getModel?: () => Agent["model"]) {
   const store = new FileMemoryStore({
     baseDir: memoryPath(),
     name: MEMORY_STORE_NAME,
@@ -427,11 +516,13 @@ function createMemoryManager() {
     writable: true,
     extraction: {
       trigger: new IntervalTrigger({ turns: MEMORY_EXTRACTION_TURNS }),
-      extractor: new ToolBasedModelExtractor(),
+      extractor: new ToolBasedModelExtractor({ getModel }),
     },
   });
 
   return {
     stores: [store],
+    // add_memory: opt in, and return as soon as writes dispatch instead of awaiting them
+    addToolConfig: { waitForWrites: false },
   };
 }

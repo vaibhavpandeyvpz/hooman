@@ -4,6 +4,7 @@ import {
   type FileEdit,
   getFsBackend,
 } from "./index.js";
+import type { Stats } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import {
@@ -311,9 +312,7 @@ async function ensureDirectory(filePath: string): Promise<void> {
   }
 }
 
-async function statFile(
-  filePath: string,
-): Promise<Awaited<ReturnType<typeof fs.stat>>> {
+async function statFile(filePath: string): Promise<Stats> {
   const stat = await fs.stat(filePath);
   if (!stat.isFile()) {
     throw new Error(`Path is not a file: ${filePath}`);

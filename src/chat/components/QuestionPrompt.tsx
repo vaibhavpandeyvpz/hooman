@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Box, Text } from "ink";
+import { Box, Text, useWindowSize } from "ink";
 import SelectInput from "ink-select-input";
 import TextInput from "ink-text-input";
 import type { ChatQuestion } from "../questions.js";
@@ -19,10 +19,11 @@ export function QuestionPrompt({
   onAnswer,
   onDismiss,
 }: QuestionPromptProps) {
+  const { rows } = useWindowSize();
   const [freeTextMode, setFreeTextMode] = useState(false);
   const [freeText, setFreeText] = useState("");
 
-  if (freeTextMode) {
+  if (freeTextMode || question.secret) {
     return (
       <Box flexDirection="column">
         <Text color={theme.primary} bold>
@@ -34,14 +35,16 @@ export function QuestionPrompt({
             value={freeText}
             onChange={setFreeText}
             onSubmit={(value) => {
-              const trimmed = value.trim();
-              if (trimmed) {
-                onAnswer(trimmed);
+              const answer = question.secret ? value : value.trim();
+              setFreeText("");
+              if (answer) {
+                onAnswer(answer);
               } else {
                 onDismiss();
               }
             }}
-            placeholder="Type your answer"
+            mask={question.secret ? "*" : undefined}
+            placeholder={question.secret ? "Enter secret" : "Type your answer"}
           />
         </Box>
         <Box marginTop={1}>
@@ -57,6 +60,7 @@ export function QuestionPrompt({
         {question.question}
       </Text>
       <SelectInput<string>
+        limit={Math.max(2, rows - 11)}
         items={[
           ...question.options.map((option) => ({
             label: option,

@@ -1,5 +1,6 @@
+import { parseVoiceCommand } from "../../core/voice/commands";
 import { createSignal } from "solid-js";
-import { createStore, produce } from "solid-js/store";
+import { createStore, produce, reconcile } from "solid-js/store";
 import type {
   PlanEntry,
   SessionConfigOption,
@@ -80,6 +81,7 @@ export type TranscriptItem =
       title: string;
       toolKind?: string;
       status: ToolCallStatusUi;
+      locations?: { path: string; line?: number | null }[];
       rawInput?: unknown;
       content: ToolCallContent[];
       live: boolean;
@@ -91,6 +93,7 @@ export type TranscriptItem =
       detail?: string;
       options: PermissionOptionInfo[];
       question?: boolean;
+      expiresAt?: number;
       resolvedNote: string | null;
     }
   | {
@@ -136,6 +139,7 @@ type SessionUiState = {
 type SessionRuntime = {
   hiddenToolCalls: Set<string>;
   openStreamId: string | null;
+  assistantMessageId?: string;
   openStreamKind: "assistant" | "thought" | null;
   openUserMessageId: string | null;
   openUserItemId: string | null;
@@ -144,6 +148,7 @@ type SessionRuntime = {
 };
 
 interface State {
+  voice: { active: boolean; text: string; screen?: boolean; live?: boolean };
   route: WebviewRoute;
   planView: PlanEditorStateInfo | null;
   configEditorView: ConfigEditorStateInfo | null;
@@ -197,6 +202,7 @@ function createRuntime(): SessionRuntime {
 }
 
 const [state, setState] = createStore<State>({
+  voice: { active: false, text: "" },
   route: initialRoute,
   planView: null,
   configEditorView: null,
@@ -308,6 +314,7 @@ function breakStream(sessionId: string): void {
     finalizeThought(sessionId, runtime.openStreamId);
   }
   runtime.openStreamId = null;
+  runtime.assistantMessageId = undefined;
   runtime.openStreamKind = null;
   runtime.openUserMessageId = null;
   runtime.openUserItemId = null;
@@ -421,6 +428,8 @@ function userChunkToPart(
   switch (content?.type) {
     case "text":
       return { text: content.text };
+    case "audio":
+      return { text: `[Audio attachment: ${content.mimeType}]` };
     case "image":
       return {
         attachment: {
@@ -466,10 +475,20 @@ function userChunkToPart(
   }
 }
 
-function appendAssistantText(sessionId: string, text: string): void {
+function appendAssistantText(
+  sessionId: string,
+  text: string,
+  messageId?: string,
+): void {
   ensureSession(sessionId);
   const runtime = getRuntime(sessionId);
-  if (runtime.openStreamKind === "thought") {
+  // Steering can start another assistant message without an intervening tool.
+  if (
+    runtime.openStreamKind === "thought" ||
+    (messageId &&
+      runtime.assistantMessageId &&
+      messageId !== runtime.assistantMessageId)
+  ) {
     breakStream(sessionId);
   }
   if (runtime.openStreamKind !== "assistant") {
@@ -478,6 +497,7 @@ function appendAssistantText(sessionId: string, text: string): void {
     runtime.openStreamId = id;
     runtime.openStreamKind = "assistant";
   }
+  if (messageId) runtime.assistantMessageId = messageId;
   const id = runtime.openStreamId!;
   setState(
     "sessions",
@@ -533,6 +553,7 @@ function upsertToolCall(
     title?: string | null;
     kind?: string | null;
     status?: string | null;
+    locations?: { path: string; line?: number | null }[] | null;
     rawInput?: unknown;
     content?: ToolCallContent[] | null;
     _meta?: { [key: string]: unknown } | null;
@@ -563,6 +584,7 @@ function upsertToolCall(
       title: update.title ?? "Tool",
       toolKind: update.kind ?? undefined,
       status: (update.status as ToolCallStatusUi) ?? "pending",
+      locations: update.locations ?? undefined,
       rawInput: update.rawInput,
       content: update.content ?? [],
       live,
@@ -597,6 +619,7 @@ function upsertToolCall(
       if (update.status) {
         item.status = update.status as ToolCallStatusUi;
       }
+      if (update.locations) item.locations = update.locations;
       if (update.rawInput !== undefined) {
         item.rawInput = update.rawInput;
       }
@@ -675,7 +698,11 @@ function handleSessionUpdate(
         break;
       }
       if (update.content?.type === "text") {
-        appendAssistantText(sessionId, update.content.text);
+        appendAssistantText(
+          sessionId,
+          update.content.text,
+          update.messageId ?? undefined,
+        );
       }
       break;
     case "agent_thought_chunk":
@@ -740,6 +767,7 @@ function showPermission(
     detail: msg.detail,
     options: msg.options,
     question: msg.question,
+    expiresAt: msg.expiresAt,
     resolvedNote: null,
   });
 }
@@ -774,6 +802,7 @@ function clearChat(sessionId: string): void {
   const runtime = getRuntime(sessionId);
   runtime.hiddenToolCalls.clear();
   runtime.openStreamId = null;
+  runtime.assistantMessageId = undefined;
   runtime.openStreamKind = null;
   runtime.openUserMessageId = null;
   runtime.openUserItemId = null;
@@ -804,7 +833,8 @@ onHostMessage((msg) => {
       );
       break;
     case "tabs":
-      setState({ tabs: msg.tabs, activeSessionId: msg.activeSessionId });
+      setState("tabs", reconcile(msg.tabs, { key: "sessionId" }));
+      setState("activeSessionId", msg.activeSessionId);
       for (const tab of msg.tabs) {
         ensureSession(tab.sessionId);
         setState(
@@ -909,6 +939,14 @@ onHostMessage((msg) => {
     case "update":
       handleSessionUpdate(msg.sessionId, msg.update);
       break;
+    case "voice":
+      setState("voice", {
+        active: msg.active,
+        text: msg.text,
+        screen: msg.screen,
+        live: msg.live,
+      });
+      break;
     case "promptStart":
       ensureSession(msg.sessionId);
       setState("sessions", msg.sessionId, {
@@ -984,7 +1022,10 @@ onHostMessage((msg) => {
       ]);
       break;
     case "sessions":
-      setState("persistedSessions", msg.sessions);
+      setState(
+        "persistedSessions",
+        reconcile(msg.sessions, { key: "sessionId" }),
+      );
       break;
     case "showSessions":
       setState("sessionsOpen", true);
@@ -1035,6 +1076,10 @@ onHostMessage((msg) => {
 
 post({ type: "ready" });
 
+export function toggleVoice(enabled = !state.voice.active, test = false) {
+  const sessionId = activeSessionId();
+  if (sessionId) post({ type: "voice", sessionId, enabled, test });
+}
 export function submitPrompt(): void {
   const sessionId = activeSessionId();
   if (!sessionId) {
@@ -1043,6 +1088,15 @@ export function submitPrompt(): void {
   ensureSession(sessionId);
   const session = activeSession();
   const trimmed = session.composerText.trim();
+  const voice = parseVoiceCommand(trimmed);
+  if (voice) {
+    setComposerText("");
+    toggleVoice(
+      voice === "toggle" ? undefined : voice !== "off",
+      voice === "test",
+    );
+    return;
+  }
   const attachments = session.attachments.map((attachment) => ({
     ...attachment,
   }));
@@ -1326,8 +1380,9 @@ export function openSessionRow(row: SessionRowInfo): void {
   });
 }
 
-export function deleteSessionRow(row: SessionRowInfo): void {
-  post({ type: "deleteSession", sessionId: row.sessionId, title: row.title });
+export function retrySession(): void {
+  const tab = activeTab();
+  if (tab?.loadError) post({ type: "retrySession", sessionId: tab.sessionId });
 }
 
 export function newChatFromPanel(): void {

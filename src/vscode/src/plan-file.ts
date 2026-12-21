@@ -39,6 +39,7 @@ export async function openFile(
     preserveFocus?: boolean;
     viewColumn?: vscode.ViewColumn;
     preview?: boolean;
+    location?: { line: number; column: number };
     provider?: PlanEditorProvider;
   },
 ): Promise<void> {
@@ -47,6 +48,14 @@ export async function openFile(
     return;
   }
   await vscode.commands.executeCommand("vscode.open", uri, {
+    selection: options?.location
+      ? new vscode.Range(
+          options.location.line - 1,
+          options.location.column - 1,
+          options.location.line - 1,
+          options.location.column - 1,
+        )
+      : undefined,
     preview: options?.preview ?? true,
     preserveFocus: options?.preserveFocus ?? false,
     viewColumn: options?.viewColumn,

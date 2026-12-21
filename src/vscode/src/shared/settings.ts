@@ -1,3 +1,11 @@
+import {
+  LOCAL_CONTEXT_TOKENS,
+  LOCAL_MODEL_PRESETS,
+} from "../../../core/models/local-presets";
+import { googleFields } from "../../../core/models/google-fields";
+import type { Transcription } from "../../../core/transcription/config";
+import type { VoiceSettings } from "../../../core/voice/types";
+
 export type ProviderKind =
   | "anthropic"
   | "azure"
@@ -22,9 +30,6 @@ export type SearchProvider =
   | "serper"
   | "tavily";
 
-export type ReasoningEffort = "minimal" | "low" | "medium" | "high";
-export type ReasoningSummary = "auto" | "concise" | "detailed" | "none";
-export type ReasoningDisplay = "summarized" | "omitted";
 export type GlobalReasoningDisplay = "collapsed" | "full";
 export type OpenAIApi = "chat" | "responses";
 export type McpTransportType = "stdio" | "streamable-http" | "sse";
@@ -32,7 +37,7 @@ export type McpAuthStatus =
   "unsupported" | "authenticated" | "expired" | "unauthenticated";
 
 export type ToolToggleKey =
-  "todo" | "fetch" | "filesystem" | "shell" | "sleep" | "browser" | "subagents";
+  "todo" | "fetch" | "filesystem" | "shell" | "sleep" | "subagents";
 
 export type PromptToggleKey =
   "behaviour" | "communication" | "execution" | "guardrails";
@@ -44,16 +49,13 @@ export type TypedFieldKind =
   | "stringRecord"
   | "optionalBoolean"
   | "openaiApi"
-  | "reasoningEffort"
-  | "reasoningSummary"
-  | "reasoningDisplay"
-  | "bedrockCredentials"
   | "promptCache";
 
 export interface TypedFieldDefinition {
   key: string;
   label: string;
   kind: TypedFieldKind;
+  children?: TypedFieldDefinition[];
   placeholder?: string;
   note?: string;
   sensitive?: boolean;
@@ -64,7 +66,7 @@ export interface ConfigProviderEntryState {
   provider: ProviderKind;
   options: Record<string, unknown>;
   fields: Record<string, string>;
-  usageCount: number;
+  uses: string[];
 }
 
 export interface ConfigLlmEntryState {
@@ -108,6 +110,8 @@ export interface ConfigEditorStateInfo {
   compaction: { ratio: number; keep: number };
   prompts: Record<PromptToggleKey, boolean>;
   tools: Record<ToolToggleKey, boolean>;
+  voice: VoiceSettings;
+  transcriptions: Transcription[];
   search: {
     enabled: boolean;
     provider: SearchProvider;
@@ -152,6 +156,7 @@ export interface SkillInstalledEntryInfo {
 }
 
 export interface SkillSearchResultInfo {
+  description?: string;
   name: string;
   slug: string;
   source: string;
@@ -159,6 +164,8 @@ export interface SkillSearchResultInfo {
 }
 
 export interface SkillsViewStateInfo {
+  error?: string;
+  notice?: string;
   homePath: string;
   installed: SkillInstalledEntryInfo[];
   query: string;
@@ -179,6 +186,8 @@ export type ConfigEditorAction =
       compactionRatio: string;
       compactionKeep: string;
     }
+  | { type: "saveTranscriptions"; transcriptions: Transcription[] }
+  | { type: "saveVoice"; voice: VoiceSettings }
   | { type: "setPromptToggle"; key: PromptToggleKey; value: boolean }
   | { type: "setToolToggle"; key: ToolToggleKey; value: boolean }
   | {
@@ -216,6 +225,7 @@ export type McpEditorAction =
       fields: Record<string, string>;
     }
   | { type: "deleteServer"; name: string }
+  | { type: "testServer"; name: string }
   | { type: "authenticate"; name: string }
   | { type: "logout"; name: string };
 
@@ -223,6 +233,7 @@ export type SkillsViewAction =
   | { type: "refresh" }
   | { type: "search"; query: string }
   | { type: "installSource"; source: string }
+  | { type: "describeSkill"; slug: string }
   | { type: "installSearchResult"; slug: string; name: string }
   | { type: "remove"; folder: string; displayName: string }
   | { type: "openSkill"; path: string };
@@ -293,9 +304,9 @@ export const DEFAULT_MODEL_BY_PROVIDER: Record<ProviderKind, string> = {
   bedrock: "anthropic.claude-sonnet-4-6",
   google: "gemini-3.5-flash",
   groq: "openai/gpt-oss-20b",
-  "llama-cpp": "unsloth/gemma-4-E2B-it-GGUF:Q4_K_M",
+  "llama-cpp": LOCAL_MODEL_PRESETS["llama-cpp"][0].id,
   minimax: "MiniMax-M3",
-  mlx: "mlx-community/gemma-4-e2b-it-OptiQ-4bit",
+  mlx: LOCAL_MODEL_PRESETS.mlx[0].id,
   moonshot: "kimi-k2.7-code",
   ollama: "gemma4:e4b",
   openai: "gpt-5.5",
@@ -326,18 +337,6 @@ export const PROVIDER_FIELD_DEFINITIONS: Record<
       label: "Headers",
       kind: "stringRecord",
       placeholder: '{"x-my-header":"value"}',
-    },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
-    },
-    {
-      key: "reasoningDisplay",
-      label: "Reasoning display",
-      kind: "reasoningDisplay",
-      placeholder: "summarized",
     },
   ],
   azure: [
@@ -378,18 +377,6 @@ export const PROVIDER_FIELD_DEFINITIONS: Record<
       kind: "optionalBoolean",
       placeholder: "false",
     },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
-    },
-    {
-      key: "reasoningSummary",
-      label: "Reasoning summary",
-      kind: "reasoningSummary",
-      placeholder: "auto",
-    },
   ],
   bedrock: [
     {
@@ -405,9 +392,16 @@ export const PROVIDER_FIELD_DEFINITIONS: Record<
       placeholder: "default",
     },
     {
-      key: "credentials",
-      label: "Static credentials",
-      kind: "bedrockCredentials",
+      key: "accessKeyId",
+      label: "Access key ID",
+      sensitive: true,
+      kind: "string",
+    },
+    {
+      key: "secretAccessKey",
+      label: "Secret access key",
+      kind: "string",
+      sensitive: true,
     },
     {
       key: "sessionToken",
@@ -423,32 +417,15 @@ export const PROVIDER_FIELD_DEFINITIONS: Record<
       placeholder: "...",
       sensitive: true,
     },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
-    },
-    {
-      key: "reasoningDisplay",
-      label: "Reasoning display",
-      kind: "reasoningDisplay",
-      placeholder: "summarized",
-    },
   ],
   google: [
+    ...googleFields,
     {
       key: "apiKey",
       label: "API key",
       kind: "string",
       placeholder: "...",
       sensitive: true,
-    },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
     },
   ],
   groq: [
@@ -471,12 +448,6 @@ export const PROVIDER_FIELD_DEFINITIONS: Record<
       kind: "stringRecord",
       placeholder: '{"x-my-header":"value"}',
     },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
-    },
   ],
   "llama-cpp": [
     {
@@ -490,19 +461,25 @@ export const PROVIDER_FIELD_DEFINITIONS: Record<
       key: "context",
       label: "Context size",
       kind: "optionalInteger",
-      placeholder: "8192",
+      placeholder: String(LOCAL_CONTEXT_TOKENS),
     },
     {
-      key: "promptCache",
-      label: "Prompt cache",
+      key: "gpuLayers",
+      label: "GPU layers",
+      kind: "optionalInteger",
+      placeholder: "Auto",
+    },
+    {
+      key: "flashAttention",
+      label: "Flash attention",
       kind: "optionalBoolean",
       placeholder: "true",
     },
     {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
+      key: "promptCache",
+      label: "Prompt cache (memory and disk, off if blank)",
+      kind: "optionalBoolean",
+      placeholder: "false",
     },
   ],
   minimax: [
@@ -519,18 +496,6 @@ export const PROVIDER_FIELD_DEFINITIONS: Record<
       kind: "stringRecord",
       placeholder: '{"x-my-header":"value"}',
     },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
-    },
-    {
-      key: "reasoningDisplay",
-      label: "Reasoning display",
-      kind: "reasoningDisplay",
-      placeholder: "summarized",
-    },
   ],
   mlx: [
     {
@@ -544,18 +509,48 @@ export const PROVIDER_FIELD_DEFINITIONS: Record<
       key: "context",
       label: "Context size",
       kind: "optionalInteger",
-      placeholder: "262144",
+      placeholder: String(LOCAL_CONTEXT_TOKENS),
     },
     {
       key: "promptCache",
       label: "Prompt cache",
       kind: "promptCache",
-    },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
+      placeholder: "yes / no",
+      note: "Blank disables caching unless you set a limit or enable disk snapshots.",
+      children: [
+        {
+          key: "promptCacheMaxEntries",
+          label: "Max cache entries",
+          kind: "optionalInteger",
+          placeholder: "16",
+        },
+        {
+          key: "promptCacheTtl",
+          label: "Idle TTL (seconds)",
+          kind: "optionalInteger",
+          placeholder: "300",
+        },
+        {
+          key: "promptCacheMinTokens",
+          label: "Min cacheable tokens",
+          kind: "optionalInteger",
+          placeholder: "8",
+        },
+        {
+          key: "promptCacheMaxBytes",
+          label: "Memory budget (bytes)",
+          kind: "optionalInteger",
+          placeholder: "Automatic",
+          note: "Zero disables in-memory retention.",
+        },
+        {
+          key: "promptCachePersist",
+          label: "Save text snapshots on disk",
+          kind: "optionalBoolean",
+          placeholder: "no",
+          note: "Enter yes to save unencrypted model state across restarts. Snapshots may contain sensitive chat data.",
+        },
+      ],
     },
   ],
   moonshot: [
@@ -578,12 +573,6 @@ export const PROVIDER_FIELD_DEFINITIONS: Record<
       kind: "stringRecord",
       placeholder: '{"x-my-header":"value"}',
     },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
-    },
   ],
   ollama: [
     {
@@ -591,12 +580,6 @@ export const PROVIDER_FIELD_DEFINITIONS: Record<
       label: "Base URL",
       kind: "string",
       placeholder: "http://127.0.0.1:11434",
-    },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
     },
   ],
   openai: [
@@ -625,18 +608,6 @@ export const PROVIDER_FIELD_DEFINITIONS: Record<
       kind: "openaiApi",
       placeholder: "responses",
     },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
-    },
-    {
-      key: "reasoningSummary",
-      label: "Reasoning summary",
-      kind: "reasoningSummary",
-      placeholder: "auto",
-    },
   ],
   openrouter: [
     {
@@ -658,12 +629,6 @@ export const PROVIDER_FIELD_DEFINITIONS: Record<
       kind: "stringRecord",
       placeholder: '{"HTTP-Referer":"https://example.com","X-Title":"Hooman"}',
     },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "medium",
-    },
   ],
   xai: [
     {
@@ -684,12 +649,6 @@ export const PROVIDER_FIELD_DEFINITIONS: Record<
       label: "Headers",
       kind: "stringRecord",
       placeholder: '{"x-my-header":"value"}',
-    },
-    {
-      key: "reasoningEffort",
-      label: "Reasoning effort",
-      kind: "reasoningEffort",
-      placeholder: "high",
     },
   ],
 };
@@ -717,7 +676,7 @@ export const LLM_FIELD_DEFINITIONS: TypedFieldDefinition[] = [
     key: "context",
     label: "Context size",
     kind: "optionalInteger",
-    placeholder: "32768",
+    placeholder: String(LOCAL_CONTEXT_TOKENS),
   },
 ];
 
@@ -733,7 +692,7 @@ export const LLM_METADATA_FIELD_DEFINITIONS: TypedFieldDefinition[] = [
     key: "metadataContext",
     label: "Metadata context size",
     kind: "optionalInteger",
-    placeholder: "200000",
+    placeholder: String(LOCAL_CONTEXT_TOKENS),
   },
   {
     key: "metadataCostInput",
@@ -796,7 +755,7 @@ export const MCP_STDIO_FIELDS = [
   {
     key: "env",
     label: "Environment variables",
-    placeholder: '{"API_KEY":"..."}',
+    placeholder: '{"API_KEY":"${secret:demo:token}"}',
   },
   {
     key: "cwd",
@@ -811,7 +770,7 @@ export const MCP_REMOTE_BASE_FIELDS = [
   {
     key: "headers",
     label: "Headers",
-    placeholder: '{"Authorization":"Bearer ..."}',
+    placeholder: '{"Authorization":"Bearer ${secret:demo:token}"}',
   },
   {
     key: "oauthEnabled",

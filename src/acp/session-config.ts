@@ -3,7 +3,6 @@ import type { Config } from "../core/config.js";
 import { MODE_DEFINITIONS } from "../core/modes/definitions.js";
 import type { SessionMode } from "../core/modes/schema.js";
 import {
-  currentReasoningEffort,
   REASONING_EFFORT_LEVELS,
   REASONING_EFFORT_OFF,
 } from "../core/utils/reasoning-effort.js";
@@ -57,8 +56,8 @@ export function buildSessionConfigOptions(
     });
   }
 
-  // Reasoning effort applies to the active model's provider. The `off` value
-  // maps to "no reasoning" (see reasoning-effort helpers). Tagged as
+  // Reasoning effort stays in this session. The `off` value
+  // disables optional reasoning (see reasoning-effort helpers). Tagged as
   // `model_config`: per the model-config-category RFD this is a secondary
   // model parameter that clients group alongside the primary `model` selector.
   // https://agentclientprotocol.com/rfds/model-config-category
@@ -66,15 +65,16 @@ export function buildSessionConfigOptions(
     options.push({
       id: CONFIG_ID_EFFORT,
       name: "Reasoning Effort",
-      description: "Reasoning/thinking effort for the active model",
+      description:
+        "Reasoning effort for this session only. Starts off and follows model switches.",
       category: "model_config",
       type: "select",
-      currentValue: currentReasoningEffort(config) ?? REASONING_EFFORT_OFF,
+      currentValue: config.sessionEffort ?? REASONING_EFFORT_OFF,
       options: [
         {
           value: REASONING_EFFORT_OFF,
           name: REASONING_EFFORT_OFF,
-          description: "No reasoning",
+          description: "Disable optional reasoning",
         },
         ...REASONING_EFFORT_LEVELS.map((level) => ({
           value: level,

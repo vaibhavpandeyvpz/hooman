@@ -34,6 +34,7 @@ export default function PlanPanel() {
         <button
           type="button"
           class="flex w-full items-center gap-1.5 px-2.5 py-1.5 text-left text-[12.5px]"
+          aria-expanded={!collapsed()}
           onClick={() => setCollapsed((v) => !v)}
         >
           {collapsed() ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
@@ -71,7 +72,7 @@ export default function PlanPanel() {
                       <SquareCheck size={13} class="text-success" />
                     </Show>
                   </span>
-                  <span>{entry.content}</span>
+                  <span class="min-w-0 wrap-anywhere">{entry.content}</span>
                 </div>
               )}
             </For>

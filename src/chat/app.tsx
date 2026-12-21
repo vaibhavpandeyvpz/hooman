@@ -1,3 +1,15 @@
+import { sessionsPath } from "../core/utils/paths.js";
+import type { ReasoningEffort } from "../core/models/types.js";
+import { commandText, initPrompt } from "../core/prompts/commands.js";
+import {
+  attachmentLabel,
+  mediaName,
+  transcriptMessages,
+} from "../core/sessions/transcript.js";
+import { DetailPanel, type DetailPage } from "./components/DetailPanel.js";
+import { displayToolValue } from "./components/ToolEvent.js";
+import { resolveCredentials } from "../core/secrets/config.js";
+import { theme } from "../core/theme.js";
 import React, {
   useCallback,
   useEffect,
@@ -6,7 +18,8 @@ import React, {
   useState,
 } from "react";
 import fastq from "fastq";
-import { Box, Static, useApp, useInput, useWindowSize } from "ink";
+import { VoiceController } from "../core/voice/controller.js";
+import { Box, Text, Static, useApp, useInput, useWindowSize } from "ink";
 import {
   Message,
   TextBlock,
@@ -20,7 +33,11 @@ import {
 import { createEmptyUsage } from "../core/utils/strands-usage-accumulate.js";
 import type { Config } from "../core/config.js";
 import type { Manager as McpManager } from "../core/mcp/index.js";
-import { modelProviders } from "../core/models/index.js";
+import {
+  modelProviders,
+  modelContextWindow,
+  releaseModelContext,
+} from "../core/models/index.js";
 import {
   subscribeModelDownloadProgress,
   type ModelDownloadProgress,
@@ -40,22 +57,27 @@ import {
   type ResolvedLlmMetadata,
 } from "../core/utils/metadata.js";
 import {
-  currentReasoningEffort,
   nextReasoningEffort,
   parseReasoningEffortArg,
-  readProviderEffort,
   REASONING_EFFORT_LEVELS,
   REASONING_EFFORT_OFF,
-  withReasoningEffort,
 } from "../core/utils/reasoning-effort.js";
-import { formatModeNames, isKnownSessionMode } from "../core/modes/index.js";
+import {
+  formatModeNames,
+  isKnownSessionMode,
+  type KnownSessionMode,
+} from "../core/modes/index.js";
 import type { Registry } from "../core/skills/index.js";
 import { takeFileToolDisplay } from "../core/state/file-tool-display.js";
 import { ChatApprovalController } from "./approvals.js";
 import { ChatQuestionController, type ChatQuestion } from "./questions.js";
 import { ChatTurnSteeringController } from "./steering.js";
 import { BottomChrome } from "./components/BottomChrome.js";
-import { LiveTranscript, TranscriptLine } from "./components/Transcript.js";
+import {
+  LiveTranscript,
+  TranscriptLine,
+  scrollbackCount,
+} from "./components/Transcript.js";
 import { EmptyChatBanner } from "./components/EmptyChatBanner.js";
 import type { ApprovalRequest, ChatLine } from "./types.js";
 import { getTodoViewState, type TodoViewState } from "../core/state/todos.js";
@@ -64,21 +86,24 @@ import {
   type ShellJobViewState,
 } from "../core/state/shell-jobs.js";
 import { getShellJobManager, type ShellJobInfo } from "../core/shell/index.js";
+import { getModeState, type SessionMode } from "../core/state/session-mode.js";
 import {
-  getModeState,
-  setSessionMode,
-  type SessionMode,
-} from "../core/state/session-mode.js";
+  appendSyntheticModeTransition,
+  transitionSessionMode,
+} from "../core/tools/switch-mode.js";
 import { isYoloEnabled, setYoloEnabled } from "../core/state/yolo.js";
-import {
-  getAgentConversationManager,
-  getAgentSessionManager,
-} from "../core/agent/index.js";
+import { getAgentSessionManager } from "../core/agent/index.js";
+import { compactConversation } from "../core/agent/context-strategies.js";
+import { chatVoiceContent, useChatVoice } from "./voice.js";
 import { attachmentPathsToPromptBlocks } from "../core/utils/attachments.js";
 import { isMouseInput } from "./mouse.js";
 import type { PromptSubmission } from "./components/prompt-input/hooks/usePromptInputController.js";
-import { readBundledPrompt } from "../core/prompts/bundled.js";
 import { runWithAgentMemoryScope } from "../core/memory/index.js";
+import {
+  listSkillCommands,
+  skillCommandPrompt,
+  type SkillCommand,
+} from "../core/skills/index.js";
 import type { ChatPicker } from "./components/ChromePicker.js";
 import { listCliSessions } from "../core/sessions/list-cli-sessions.js";
 
@@ -139,13 +164,6 @@ function normalizePromptSubmission(
   };
 }
 
-const INPUT_HINT =
-  "shift/meta+enter or \\+enter: newline | esc/ctrl+c: cancel or exit";
-const INPUT_HINT_WITH_STEERING =
-  "enter on empty input: steer active turn with queued prompts | shift/meta+enter or \\+enter: newline | esc/ctrl+c: cancel or exit";
-
-const INIT_AGENTS_PROMPT = readBundledPrompt("static", "init.md");
-
 function nowId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
@@ -188,14 +206,9 @@ function stringifyUnknown(value: unknown): string {
 }
 
 function blockToFallbackText(block: ContentBlock): string | null {
-  if (block.type === "textBlock") {
-    return block.text;
-  }
-  try {
-    return JSON.stringify(block.toJSON?.() ?? block, null, 2);
-  } catch {
-    return String(block);
-  }
+  if (block.type === "textBlock" || block.type === "reasoningBlock")
+    return block.text ?? null;
+  return null;
 }
 
 function toToolResultText(result: unknown): string {
@@ -210,7 +223,8 @@ function toToolResultText(result: unknown): string {
     if (item.type === "jsonBlock") {
       return stringifyUnknown(item.json);
     }
-    return stringifyUnknown(item);
+    const media = item.type && mediaName({ ...item, type: item.type });
+    return media ? attachmentLabel(media) : stringifyUnknown(item);
   });
   const body = pieces.filter(Boolean).join("\n");
   return body || `Tool finished with status: ${data.status ?? "unknown"}`;
@@ -253,7 +267,7 @@ function buildInitialTranscript(messages: Message[]): ChatLine[] {
     }
   }
 
-  for (const message of messages) {
+  for (const message of transcriptMessages(messages, "labels")) {
     if (message.role === "user") {
       const parts = message.content
         .filter((block) => !(block instanceof ToolResultBlock))
@@ -284,6 +298,7 @@ function buildInitialTranscript(messages: Message[]): ChatLine[] {
           toolName: block.name,
           content: stringifyUnknown(block.input ?? {}),
           resultContent: result ? toToolResultText(result) : undefined,
+          failed: result?.status === "error",
           phase: result ? "done" : "running",
           done: Boolean(result),
         });
@@ -407,6 +422,13 @@ function listModelsText(config: Config): string {
 }
 
 const SLASH_COMMANDS = [
+  { name: "tools", description: "Inspect completed tool calls, newest first." },
+  {
+    name: "status",
+    description: "Show or hide token, cost, tool and MCP details.",
+  },
+  { name: "help", description: "Show keyboard shortcuts and chat commands." },
+  { name: "voice", description: "Toggle mic · /voice on, off, or test" },
   {
     name: "compact",
     description: "Compact conversation history now.",
@@ -421,7 +443,7 @@ const SLASH_COMMANDS = [
   },
   {
     name: "effort",
-    description: "Pick or set the reasoning effort.",
+    description: "Pick reasoning effort for this session only.",
   },
   {
     name: "mode",
@@ -449,21 +471,29 @@ const SLASH_COMMANDS = [
   },
 ] as const;
 
+type SlashCommandItem = { name: string; description: string };
+
+/** Built-in command names; skills can never claim these. */
+const RESERVED_COMMAND_NAMES: ReadonlySet<string> = new Set(
+  SLASH_COMMANDS.map((item) => item.name),
+);
+
 function matchingSlashCommands(
   input: string,
-): Array<(typeof SLASH_COMMANDS)[number]> {
+  commands: readonly SlashCommandItem[],
+): SlashCommandItem[] {
   const trimmed = input.trimStart();
   if (!trimmed.startsWith("/")) {
     return [];
   }
   const query = trimmed.slice(1).toLowerCase();
   if (!query) {
-    return [...SLASH_COMMANDS];
+    return [...commands];
   }
   if (query.includes(" ")) {
     return [];
   }
-  return SLASH_COMMANDS.filter((item) => item.name.startsWith(query));
+  return commands.filter((item) => item.name.startsWith(query));
 }
 
 export function ChatApp({
@@ -483,6 +513,8 @@ export function ChatApp({
 }: ChatAppProps): React.JSX.Element {
   const { exit } = useApp();
   const windowSize = useWindowSize();
+  const [panel, setPanel] = useState<DetailPage[] | null>(null);
+  const [details, setDetails] = useState(false);
   const [input, setInput] = useState("");
   const [running, setRunning] = useState(false);
   const [lines, setLines] = useState<ChatLine[]>(() =>
@@ -547,6 +579,26 @@ export function ChatApp({
     setSessionChromeEpoch((n) => n + 1);
   }, []);
   const [slashHighlightIndex, setSlashHighlightIndex] = useState(0);
+  const [skillCommands, setSkillCommands] = useState<SkillCommand[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void listSkillCommands(agent, RESERVED_COMMAND_NAMES)
+      .then((commands) => {
+        if (!cancelled) {
+          setSkillCommands(commands);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [agent]);
+
+  const allSlashCommands = useMemo<SlashCommandItem[]>(
+    () => [...SLASH_COMMANDS, ...skillCommands],
+    [skillCommands],
+  );
   const [queuedPrompts, setQueuedPrompts] = useState<QueuedPrompt[]>([]);
   const [mcpNeedsAttention, setMcpNeedsAttention] = useState(false);
   const [sessionItems, setSessionItems] = useState<
@@ -581,7 +633,7 @@ export function ChatApp({
   const thoughtStartedAtRef = useRef<number | null>(null);
   const toolLineIdsRef = useRef(new Map<string, string>());
   const pendingToolLineIdsRef = useRef<string[]>([]);
-  // Timestamp of the first output-text delta since the last model request
+  // Timestamp of the first reasoning or text delta since the last model request
   // completed; used to derive output tokens/sec (generation-only, excludes
   // time-to-first-token and inter-request tool time).
   const genStartRef = useRef<number | null>(null);
@@ -697,7 +749,10 @@ export function ChatApp({
 
   const totalTools =
     (agent as Agent & { tools?: unknown[] }).tools?.length ?? 0;
-  const slashCommands = useMemo(() => matchingSlashCommands(input), [input]);
+  const slashCommands = useMemo(
+    () => matchingSlashCommands(input, allSlashCommands),
+    [input, allSlashCommands],
+  );
 
   useEffect(() => {
     setSlashHighlightIndex((i) => {
@@ -957,10 +1012,14 @@ export function ChatApp({
       try {
         const resolved = config.llm;
         const provider = await modelProviders[resolved.provider]!();
-        agent.model = provider.create(
-          resolved.providerOptions,
+        const previousModel = agent.model;
+        agent.model = await provider.create(
+          await resolveCredentials(resolved.providerOptions),
           await resolveEffectiveLlmOptions(resolved),
+          config.sessionEffort,
+          { sessionId, sessionsRoot: sessionsPath() },
         );
+        await releaseModelContext(previousModel);
         // Persist the default-model choice to the shared config so it survives
         // restarts. Only applies when the model exists in the base config
         // (overlay-only models stay session-scoped).
@@ -991,48 +1050,27 @@ export function ChatApp({
         });
       }
     },
-    [agent, appendLine, config, refreshMetadata],
+    [agent, appendLine, config, refreshMetadata, sessionId],
   );
 
   const applyReasoningEffort = useCallback(
-    async (nextEffort: string | undefined, providerName: string) => {
-      const nextProviders = config.providers.map((entry) =>
-        entry.name === providerName
-          ? {
-              ...entry,
-              options: withReasoningEffort(entry.options, nextEffort),
-            }
-          : entry,
-      ) as typeof config.providers;
-      const previousProviders = config.providers;
-      config.update({ providers: nextProviders });
+    async (nextEffort: ReasoningEffort | undefined) => {
+      const previous = config.sessionEffort;
+      config.sessionEffort = nextEffort;
       try {
         const resolved = config.llm;
         const provider = await modelProviders[resolved.provider]!();
-        agent.model = provider.create(
-          resolved.providerOptions,
+        const previousModel = agent.model;
+        agent.model = await provider.create(
+          await resolveCredentials(resolved.providerOptions),
           await resolveEffectiveLlmOptions(resolved),
+          config.sessionEffort,
+          { sessionId, sessionsRoot: sessionsPath() },
         );
-        // Persist the effort change to the shared config (recomputed against the
-        // base provider so its other reasoning keys stay intact). Skips when the
-        // provider only exists in a project overlay.
-        config.persistToDisk((base) =>
-          base.providers.some((entry) => entry.name === providerName)
-            ? {
-                providers: base.providers.map((entry) =>
-                  entry.name === providerName
-                    ? {
-                        ...entry,
-                        options: withReasoningEffort(entry.options, nextEffort),
-                      }
-                    : entry,
-                ) as typeof base.providers,
-              }
-            : null,
-        );
+        await releaseModelContext(previousModel);
         bumpSessionChrome();
       } catch (error) {
-        config.update({ providers: previousProviders });
+        config.sessionEffort = previous;
         bumpSessionChrome();
         appendLine({
           id: nowId(),
@@ -1043,7 +1081,7 @@ export function ChatApp({
         });
       }
     },
-    [agent, appendLine, bumpSessionChrome, config],
+    [agent, appendLine, bumpSessionChrome, config, sessionId],
   );
 
   const cycleReasoningEffort = useCallback(
@@ -1051,23 +1089,9 @@ export function ChatApp({
       if (runningRef.current) {
         return;
       }
-      const active =
-        config.llms.find((entry) => entry.default) ?? config.llms[0];
-      if (!active) {
-        return;
-      }
-      const providerName = active.provider;
-      const providerEntry = config.providers.find(
-        (entry) => entry.name === providerName,
+      await applyReasoningEffort(
+        nextReasoningEffort(config.sessionEffort, direction),
       );
-      if (!providerEntry) {
-        return;
-      }
-      const nextEffort = nextReasoningEffort(
-        readProviderEffort(providerEntry.options),
-        direction,
-      );
-      await applyReasoningEffort(nextEffort, providerName);
     },
     [applyReasoningEffort, config],
   );
@@ -1083,15 +1107,6 @@ export function ChatApp({
             "Wait for the active turn to finish before changing reasoning effort.",
           done: true,
         });
-        return;
-      }
-      const active =
-        config.llms.find((entry) => entry.default) ?? config.llms[0];
-      if (!active) {
-        return;
-      }
-      const providerName = active.provider;
-      if (!config.providers.some((entry) => entry.name === providerName)) {
         return;
       }
       const trimmed = args.trim();
@@ -1112,10 +1127,10 @@ export function ChatApp({
         });
         return;
       }
-      if (parsed.value === currentReasoningEffort(config)) {
+      if (parsed.value === config.sessionEffort) {
         return;
       }
-      await applyReasoningEffort(parsed.value, providerName);
+      await applyReasoningEffort(parsed.value);
     },
     [appendLine, applyReasoningEffort, config],
   );
@@ -1187,11 +1202,21 @@ export function ChatApp({
         });
         return;
       }
-      const prev = getModeState(agent).mode;
-      if (prev === mode) {
+      const result = await transitionSessionMode(
+        agent,
+        mode as KnownSessionMode,
+        {
+          reason: "User selected this mode from the CLI.",
+        },
+      );
+      if (result.already_active) {
         return;
       }
-      setSessionMode(agent, mode);
+      appendSyntheticModeTransition(agent, result);
+      await getAgentSessionManager(agent)?.saveSnapshot({
+        target: agent,
+        isLatest: true,
+      });
       bumpSessionChrome();
     },
     [agent, appendLine, bumpSessionChrome],
@@ -1210,27 +1235,12 @@ export function ChatApp({
       return;
     }
 
-    const conversationManager = getAgentConversationManager(agent);
-    if (!conversationManager) {
-      appendLine({
-        id: nowId(),
-        role: "system",
-        title: "compact",
-        content:
-          "This session does not have a conversation manager to compact.",
-        done: true,
-      });
-      return;
-    }
-
-    const beforeCount = agent.messages.length;
     try {
-      const reduced = await conversationManager.reduce({
+      const { compacted, before, after } = await compactConversation(
         agent,
-        model: agent.model,
-      });
-      const afterCount = agent.messages.length;
-      if (!reduced) {
+        config.compaction.keep,
+      );
+      if (!compacted) {
         appendLine({
           id: nowId(),
           role: "system",
@@ -1250,7 +1260,7 @@ export function ChatApp({
         id: nowId(),
         role: "system",
         title: "compact",
-        content: `Compacted conversation history for future turns (${beforeCount} messages -> ${afterCount}).`,
+        content: `Compacted conversation history for future turns (${before} messages -> ${after}).`,
         done: true,
       });
     } catch (error) {
@@ -1262,7 +1272,7 @@ export function ChatApp({
         done: true,
       });
     }
-  }, [agent, appendLine]);
+  }, [agent, appendLine, config]);
 
   const handleNewCommand = useCallback(() => {
     if (runningRef.current) {
@@ -1350,6 +1360,17 @@ export function ChatApp({
     [appendLine, exit, onResumeSession],
   );
 
+  const [voice] = useState(() => new VoiceController());
+  const voiceContent = useCallback(
+    (text: string) =>
+      chatVoiceContent(
+        voice,
+        agent,
+        text,
+        !!metadataRef.current?.modality?.image,
+      ),
+    [voice, agent],
+  );
   const runTurn = useCallback(
     async (prompt: PromptSubmission) => {
       const trimmed = prompt.text.trim();
@@ -1368,16 +1389,17 @@ export function ChatApp({
       appendLine({
         id: nowId(),
         role: "user",
-        content:
-          prompt.attachments.length > 0
-            ? `${trimmed || "[attachments]"}\n\n${prompt.attachments
-                .map((attachmentPath) => `[attachment] ${attachmentPath}`)
-                .join("\n")}`
-            : trimmed,
+        content: [
+          commandText(trimmed),
+          ...prompt.attachments.map(attachmentLabel),
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
         done: true,
       });
       try {
         clearRetryLine();
+        if (attachmentBlocks.length) voice.session("chat")?.interrupt();
         const streamInput =
           attachmentBlocks.length > 0
             ? [
@@ -1389,11 +1411,17 @@ export function ChatApp({
                   ] as ContentBlock[],
                 }),
               ]
-            : trimmed;
+            : voice.session("chat")
+              ? [new Message({ role: "user", content: voiceContent(trimmed) })]
+              : trimmed;
         await runWithAgentMemoryScope(agent, async () => {
           for await (const event of agent.stream(streamInput)) {
             const e = event as AgentStreamEvent;
             switch (e.type) {
+              case "beforeToolsEvent":
+              case "agentResultEvent":
+                voice.session("chat")?.output(e);
+                break;
               case "contentBlockEvent": {
                 const block = e.contentBlock as {
                   type?: string;
@@ -1421,6 +1449,7 @@ export function ChatApp({
                     title: "tool",
                     toolName: block.name ?? "unknown",
                     content: stringifyUnknown(block.input ?? {}),
+                    startedAt: Date.now(),
                     phase: "running",
                     done: false,
                   });
@@ -1468,6 +1497,8 @@ export function ChatApp({
                     // not JSON
                   }
                   updateLine(toolLineId, {
+                    failed: e.result.status === "error",
+                    finishedAt: Date.now(),
                     phase: "done",
                     done: true,
                     resultContent,
@@ -1483,6 +1514,8 @@ export function ChatApp({
                     content: "",
                     resultContent,
                     fileToolDisplay,
+                    failed: e.result.status === "error",
+                    finishedAt: Date.now(),
                     phase: "done",
                     done: true,
                   });
@@ -1501,6 +1534,12 @@ export function ChatApp({
                     };
                   }
                 ).event;
+                // A steered retry can start a new reply without a tool boundary.
+                if (modelEvent?.type === "modelMessageStartEvent") {
+                  genStartRef.current = null;
+                  finalizeThoughtLine();
+                  finalizeAssistantLine();
+                }
                 if (modelEvent?.type === "modelContentBlockDeltaEvent") {
                   const delta = (
                     modelEvent as {
@@ -1508,6 +1547,7 @@ export function ChatApp({
                     }
                   ).delta;
                   if (delta?.type === "reasoningContentDelta" && delta.text) {
+                    genStartRef.current ??= Date.now();
                     appendThoughtText(delta.text);
                   } else if (delta?.type === "textDelta" && delta.text) {
                     if (genStartRef.current === null) {
@@ -1530,18 +1570,13 @@ export function ChatApp({
                     latencyMs?: number;
                   };
                   const lat = metricsData.latencyMs ?? 0;
-                  // Token meter: every field is additive across every model
-                  // request in the turn. Each request's `usage` is a fresh,
-                  // non-cumulative report from the provider (e.g. Anthropic's
-                  // `input_tokens`/`cache_read_input_tokens`/
-                  // `cache_creation_input_tokens` each describe only that
-                  // call's own prompt breakdown), so every request genuinely
-                  // bills new input/cache tokens even when the underlying
-                  // conversation content overlaps — mirroring Strands'
-                  // `accumulateUsage` (see `strands-usage-accumulate.ts`).
-                  // This is distinct from the context-window gauge, which
-                  // uses the latest request's usage alone to show current
-                  // window consumption.
+                  // Token meter: input/cached-input show the latest request's
+                  // usage (each request resends the full context, so those
+                  // aren't additive — the context gauge already reflects
+                  // overall window consumption). Output tokens are additive
+                  // across every model request in the turn (thinking + tool
+                  // calls + final text each generate new, non-overlapping
+                  // tokens), so they're summed rather than overwritten.
                   const inputTokens = u.inputTokens ?? 0;
                   const outputTokens = u.outputTokens ?? 0;
                   const cacheRead = u.cacheReadInputTokens ?? 0;
@@ -1559,25 +1594,18 @@ export function ChatApp({
                         Math.max((Date.now() - genStart) / 1000, 0.001)
                       : undefined;
                   setUsage((prev) => {
-                    const totalInputTokens = prev.inputTokens + inputTokens;
                     const totalOutputTokens = prev.outputTokens + outputTokens;
-                    const totalCacheRead =
-                      (prev.cacheReadInputTokens ?? 0) + cacheRead;
-                    const totalCacheWrite =
-                      (prev.cacheWriteInputTokens ?? 0) + cacheWrite;
                     return {
-                      inputTokens: totalInputTokens,
+                      inputTokens,
                       outputTokens: totalOutputTokens,
                       totalTokens:
-                        totalInputTokens +
-                        totalCacheRead +
-                        totalCacheWrite +
+                        inputTokens +
+                        cacheRead +
+                        cacheWrite +
                         totalOutputTokens,
-                      ...(hasCacheRead && {
-                        cacheReadInputTokens: totalCacheRead,
-                      }),
+                      ...(hasCacheRead && { cacheReadInputTokens: cacheRead }),
                       ...(hasCacheWrite && {
-                        cacheWriteInputTokens: totalCacheWrite,
+                        cacheWriteInputTokens: cacheWrite,
                       }),
                       latencyMs: prev.latencyMs + lat,
                       tokensPerSecond,
@@ -1607,6 +1635,7 @@ export function ChatApp({
           }
         });
       } catch (error) {
+        voice.session("chat")?.interrupt();
         clearRetryLine();
         // Cancel during model-retry backoff throws AbortError; don't surface it
         // as a turn failure.
@@ -1641,6 +1670,8 @@ export function ChatApp({
       }
     },
     [
+      voice,
+      voiceContent,
       appendAssistantText,
       appendThoughtText,
       appendLine,
@@ -1693,6 +1724,7 @@ export function ChatApp({
         prompt: { ...normalized, text: trimmed },
       };
       setQueuedPrompts((prev) => [...prev, item]);
+      queueRef.current?.resume();
       void queueRef.current?.push(item).catch((error) => {
         if (!mountedRef.current) {
           return;
@@ -1720,6 +1752,18 @@ export function ChatApp({
     }
   }, [prompt, pushPrompt]);
 
+  const { sharing, caption, stopVoice, voiceCommand } = useChatVoice({
+    voice,
+    agent,
+    steering,
+    runningRef,
+    queueRef,
+    review: Boolean(pendingApproval || pendingQuestion || picker),
+    images: !!metadata?.modality?.image,
+    voiceContent,
+    appendLine,
+    pushPrompt,
+  });
   const onSubmit = useCallback(
     (value: PromptSubmission) => {
       if (pendingApproval || pendingQuestion) {
@@ -1739,6 +1783,7 @@ export function ChatApp({
         }
         setQueuedPrompts([]);
         if (steering.queue(queued.map((item) => item.prompt))) {
+          voice.session("chat")?.interrupt();
           appendLine({
             id: nowId(),
             role: "system",
@@ -1754,8 +1799,65 @@ export function ChatApp({
       }
       const command = parseChatCommand(value.text);
       if (command && value.attachments.length === 0) {
+        if (["status", "help", "tools"].includes(command.name)) {
+          if (command.name === "status") setDetails((previous) => !previous);
+          else if (command.name === "tools") {
+            const pages = lines
+              .filter((line) => line.role === "tool" && line.done)
+              .reverse()
+              .map((line) => ({
+                title:
+                  (line.toolName ?? "Tool") + (line.failed ? " · Failed" : ""),
+                body:
+                  "Input\n" +
+                  displayToolValue(line.content) +
+                  "\n\nResult\n" +
+                  displayToolValue(
+                    line.resultContent ??
+                      line.liveOutput ??
+                      "No result reported",
+                  ),
+              }));
+            setPanel(
+              pages.length
+                ? pages
+                : [
+                    {
+                      title: "Tool activity",
+                      body: "No completed calls in this session.",
+                    },
+                  ],
+            );
+          } else
+            setPanel([
+              {
+                title: "Keyboard shortcuts",
+                body: [
+                  "Ctrl+O   Expand or collapse recent tool calls",
+                  "Shift+Tab   Cycle reasoning effort",
+                  "Shift+Enter or \\+Enter   New line",
+                  "Esc   Cancel turn or close picker",
+                  "Enter   Send or queue a message",
+                  "Empty Enter   Steer with queued messages",
+                  "/   Filter a long menu · Ctrl+U Clear",
+                  "",
+                  "Chat commands",
+                  ...SLASH_COMMANDS.map(
+                    (item) => "/" + item.name + "  " + item.description,
+                  ),
+                ].join("\n"),
+              },
+            ]);
+          setInput("");
+          return;
+        }
+        if (command.name === "voice") {
+          voiceCommand(command.args.toLowerCase());
+          setInput("");
+          return;
+        }
         if (command.name === "init") {
-          if (pushPrompt(INIT_AGENTS_PROMPT)) {
+          if (pushPrompt(initPrompt(command.args))) {
             setInput("");
           }
           return;
@@ -1806,6 +1908,12 @@ export function ChatApp({
           setInput("");
           return;
         }
+        if (skillCommands.some((skill) => skill.name === command.name)) {
+          if (pushPrompt(skillCommandPrompt(command.name, command.args))) {
+            setInput("");
+          }
+          return;
+        }
       }
       if (pushPrompt(value)) {
         setInput("");
@@ -1813,6 +1921,9 @@ export function ChatApp({
     },
     [
       appendLine,
+      lines,
+      voice,
+      voiceCommand,
       handleModelCommand,
       handleCompactCommand,
       handleConfigCommand,
@@ -1824,12 +1935,22 @@ export function ChatApp({
       pendingApproval,
       pendingQuestion,
       pushPrompt,
+      skillCommands,
       steering,
     ],
   );
 
   useInput(
     (inputKey, key) => {
+      if (
+        voice.active &&
+        (key.escape || (key.ctrl && inputKey.toLowerCase() === "c"))
+      ) {
+        queueRef.current?.pause();
+        if (runningRef.current) agent.cancel();
+        stopVoice();
+        return;
+      }
       if (isMouseInput(inputKey)) {
         return;
       }
@@ -1874,7 +1995,7 @@ export function ChatApp({
     },
     // Keep active while a turn runs so Esc / Ctrl+C can call `agent.cancel()`.
     // When `running` was false here, keys never reached this handler during streaming.
-    { isActive: !pendingApproval && !pendingQuestion },
+    { isActive: !pendingApproval && !pendingQuestion && !panel },
   );
 
   const elapsedLabel = useMemo(() => {
@@ -1884,23 +2005,15 @@ export function ChatApp({
     return `${String(min).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
   }, [turnElapsedMs]);
 
-  const inputHint =
-    running && queuedPrompts.length > 0 ? INPUT_HINT_WITH_STEERING : INPUT_HINT;
+  const inputHint = running
+    ? queuedPrompts.length
+      ? "Enter on empty line steers · Esc Cancel"
+      : "Enter Queue · Esc Cancel"
+    : windowSize.columns < 62
+      ? "Shift+Enter Newline · /help"
+      : "Shift+Enter Newline · /help Shortcuts · /status Details";
 
-  // Split the transcript at the first not-yet-finalized entry. Everything before
-  // it is final and append-only, so it can be flushed to the terminal scrollback
-  // via <Static> (printed once, never re-rendered). Everything from there on is
-  // the live tail that Ink keeps re-rendering: streaming text, running tools,
-  // active reasoning. Using the done-prefix (rather than per-line `done`)
-  // guarantees Static only ever grows and stays in chronological order even when
-  // tools finish out of order.
-  const committedCount = useMemo(() => {
-    let end = 0;
-    while (end < lines.length && lines[end]?.done) {
-      end += 1;
-    }
-    return end;
-  }, [lines]);
+  const committedCount = useMemo(() => scrollbackCount(lines), [lines]);
   const committedLines = useMemo(
     () => lines.slice(0, committedCount),
     [lines, committedCount],
@@ -1910,11 +2023,8 @@ export function ChatApp({
     [lines, committedCount],
   );
 
-  // Before the first prompt there is nothing in scrollback yet, so grow the live
-  // region to the full viewport and vertically center the banner (with the
-  // composer pinned to the bottom). Once any line exists the region collapses to
-  // its natural height and finished lines flow into the terminal scrollback.
   const isEmpty = lines.length === 0;
+  const contextWindow = modelContextWindow(agent.model, metadata?.context);
 
   return (
     <Box flexDirection="column" width="100%">
@@ -1930,132 +2040,171 @@ export function ChatApp({
           </Box>
         )}
       </Static>
-      <Box
-        flexDirection="column"
-        width="100%"
-        paddingX={1}
-        {...(isEmpty ? { height: Math.max(1, windowSize.rows - 1) } : {})}
-      >
-        {isEmpty ? (
-          <Box flexDirection="column" flexGrow={1} justifyContent="center">
-            <EmptyChatBanner />
-          </Box>
-        ) : null}
+      <Box flexDirection="column" width="100%" paddingX={1}>
+        {isEmpty &&
+          !panel &&
+          !picker &&
+          !slashMenu &&
+          !pendingApproval &&
+          !pendingQuestion && (
+            <EmptyChatBanner model={currentModelLabel(config)} />
+          )}
         <LiveTranscript
+          interactive={
+            !panel &&
+            !picker &&
+            !pendingApproval &&
+            !pendingQuestion &&
+            !slashMenu
+          }
           lines={liveLines}
           assistantName={config.name}
           reasoningDisplay={config.reasoning}
           agent={agent}
         />
-        <BottomChrome
-          config={config}
-          running={running}
-          currentModel={currentModelLabel(config)}
-          reasoningEffort={currentReasoningEffort(config)}
-          yoloOn={isYoloEnabled(agent)}
-          sessionMode={getModeState(agent).mode}
-          elapsedLabel={elapsedLabel}
-          totalTools={totalTools}
-          skillsFound={skillsFound}
-          manager={manager}
-          mcpNeedsAttention={mcpNeedsAttention}
-          usage={usage}
-          contextUsage={
-            metadata?.context !== undefined &&
-            billingMeter.contextUsed !== undefined
-              ? { used: billingMeter.contextUsed, size: metadata.context }
-              : undefined
-          }
-          costUsd={
-            metadata?.costs !== undefined &&
-            !billingMeter.unpriced &&
-            billingMeter.contextUsed !== undefined
-              ? billingMeter.costUsd
-              : undefined
-          }
-          downloadProgress={downloadProgress}
-          todoState={todoState}
-          shellJobs={shellJobState.jobs}
-          pendingStopJob={pendingStopJob}
-          queuedPrompts={queuedPrompts}
-          pendingApproval={Boolean(pendingApproval)}
-          approvalRequest={pendingApproval}
-          pendingQuestion={pendingQuestion}
-          picker={picker}
-          sessionItems={sessionItems}
-          slashCommands={slashCommands}
-          slashHighlightIndex={slashHighlightIndex}
-          input={input}
-          inputHint={inputHint}
-          slashMenu={slashMenu}
-          onApprovalDecision={(decision, reason) =>
-            approvals.decide(decision, reason)
-          }
-          onQuestionAnswer={(answer) => questions.answer(answer)}
-          onQuestionDismiss={() => questions.dismiss()}
-          onModelSelect={(name) => {
-            setPicker(null);
-            void handleModelCommand(name);
-          }}
-          onEffortSelect={(value) => {
-            setPicker(null);
-            void handleEffortCommand(value);
-          }}
-          onYoloSelect={(value) => {
-            setPicker(null);
-            void handleYoloCommand(value);
-          }}
-          onModeSelect={(value) => {
-            setPicker(null);
-            void handleModeCommand(value);
-          }}
-          onSessionSelect={(value) => {
-            setPicker(null);
-            handleResumeSessionCommand(value);
-          }}
-          onTaskSelect={(jobId) => {
-            const job = shellJobState.jobs.find((entry) => entry.id === jobId);
-            if (!job) {
+        {caption ? (
+          <Box height={1}>
+            <Box flexShrink={0}>
+              <Text color={voice.active ? theme.success : theme.warning}>
+                {voice.active ? "● " : ""}
+              </Text>
+              <Text color={voice.active ? theme.secondary : theme.warning}>
+                {voice.active ? "Voice" : "Mic off"}
+                {voice.active && sharing ? " · Screen on" : ""} ·{" "}
+              </Text>
+            </Box>
+            <Box flexShrink={1}>
+              <Text
+                color={voice.active ? theme.secondary : theme.warning}
+                wrap="truncate-start"
+              >
+                {caption.replace(/\s+/g, " ")}
+              </Text>
+            </Box>
+          </Box>
+        ) : null}
+        {panel && !pendingApproval && !pendingQuestion ? (
+          <DetailPanel pages={panel} onClose={() => setPanel(null)} />
+        ) : (
+          <BottomChrome
+            details={details}
+            voiceActive={voice.active}
+            config={config}
+            running={running}
+            currentModel={currentModelLabel(config)}
+            reasoningEffort={config.sessionEffort}
+            yoloOn={isYoloEnabled(agent)}
+            sessionMode={getModeState(agent).mode}
+            elapsedLabel={elapsedLabel}
+            totalTools={totalTools}
+            skillsFound={skillsFound}
+            manager={manager}
+            mcpNeedsAttention={mcpNeedsAttention}
+            usage={usage}
+            contextUsage={
+              contextWindow !== undefined &&
+              billingMeter.contextUsed !== undefined
+                ? { used: billingMeter.contextUsed, size: contextWindow }
+                : undefined
+            }
+            costUsd={
+              metadata?.costs !== undefined &&
+              !billingMeter.unpriced &&
+              billingMeter.contextUsed !== undefined
+                ? billingMeter.costUsd
+                : undefined
+            }
+            downloadProgress={downloadProgress}
+            todoState={todoState}
+            shellJobs={shellJobState.jobs}
+            pendingStopJob={pendingStopJob}
+            queuedPrompts={queuedPrompts}
+            pendingApproval={Boolean(pendingApproval)}
+            approvalRequest={pendingApproval}
+            pendingQuestion={pendingQuestion}
+            picker={picker}
+            sessionItems={sessionItems}
+            slashCommands={slashCommands}
+            slashHighlightIndex={slashHighlightIndex}
+            input={input}
+            inputHint={inputHint}
+            slashMenu={slashMenu}
+            onApprovalDecision={(decision, reason) =>
+              pendingApproval &&
+              approvals.decide(pendingApproval.id, decision, reason)
+            }
+            onQuestionAnswer={(answer) =>
+              pendingQuestion && questions.answer(pendingQuestion.id, answer)
+            }
+            onQuestionDismiss={() =>
+              pendingQuestion && questions.dismiss(pendingQuestion.id)
+            }
+            onModelSelect={(name) => {
+              setPicker(null);
+              void handleModelCommand(name);
+            }}
+            onEffortSelect={(value) => {
+              setPicker(null);
+              void handleEffortCommand(value);
+            }}
+            onYoloSelect={(value) => {
+              setPicker(null);
+              void handleYoloCommand(value);
+            }}
+            onModeSelect={(value) => {
+              setPicker(null);
+              void handleModeCommand(value);
+            }}
+            onSessionSelect={(value) => {
+              setPicker(null);
+              handleResumeSessionCommand(value);
+            }}
+            onTaskSelect={(jobId) => {
+              const job = shellJobState.jobs.find(
+                (entry) => entry.id === jobId,
+              );
+              if (!job) {
+                setPicker(null);
+                setPendingStopJob(null);
+                return;
+              }
+              setPendingStopJob(job);
+              setPicker("stop-task");
+            }}
+            onStopTaskConfirm={(confirm) => {
+              const job = pendingStopJob;
               setPicker(null);
               setPendingStopJob(null);
-              return;
-            }
-            setPendingStopJob(job);
-            setPicker("stop-task");
-          }}
-          onStopTaskConfirm={(confirm) => {
-            const job = pendingStopJob;
-            setPicker(null);
-            setPendingStopJob(null);
-            if (!confirm || !job) {
-              return;
-            }
-            void (async () => {
-              try {
-                await getShellJobManager(agent).stop(job.id);
-                appendLine({
-                  id: nowId(),
-                  role: "system",
-                  title: "tasks",
-                  content: `Stopped ${job.id} (${job.description}).`,
-                  done: true,
-                });
-              } catch (error) {
-                appendLine({
-                  id: nowId(),
-                  role: "system",
-                  title: "tasks",
-                  content: `Failed to stop ${job.id}: ${
-                    error instanceof Error ? error.message : String(error)
-                  }`,
-                  done: true,
-                });
+              if (!confirm || !job) {
+                return;
               }
-            })();
-          }}
-          onInputChange={setInput}
-          onSubmit={onSubmit}
-        />
+              void (async () => {
+                try {
+                  await getShellJobManager(agent).stop(job.id);
+                  appendLine({
+                    id: nowId(),
+                    role: "system",
+                    title: "tasks",
+                    content: `Stopped ${job.id} (${job.description}).`,
+                    done: true,
+                  });
+                } catch (error) {
+                  appendLine({
+                    id: nowId(),
+                    role: "system",
+                    title: "tasks",
+                    content: `Failed to stop ${job.id}: ${
+                      error instanceof Error ? error.message : String(error)
+                    }`,
+                    done: true,
+                  });
+                }
+              })();
+            }}
+            onInputChange={setInput}
+            onSubmit={onSubmit}
+          />
+        )}
       </Box>
     </Box>
   );

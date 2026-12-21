@@ -9,7 +9,7 @@ description: Install the Hooman VS Code extension — full-stack local-first age
 
 ## Requirements
 
-- [Node.js](https://nodejs.org) `>= 24` — `npx` ships with it and is all the extension needs to launch the agent. It downloads [`hoomanjs`](https://www.npmjs.com/package/hoomanjs) on first use.
+- Install the Marketplace build for your platform. It includes a matching Hooman CLI and uses the editor runtime.
 
 ## Install the extension
 
@@ -31,9 +31,9 @@ code --install-extension VPZ.hoomanjs-vscode
 
 1. Click the **Hooman icon** in the activity bar. If `~/.hooman/config.json` is missing, the panel opens a **setup** wizard (same flow as the CLI):
    - pick an inference provider and enter credentials (validated against the provider)
-   - pick a search provider (DuckDuckGo needs no key; others are validated with a test search)
+   - choose **Skip web search** to use the LLM alone, or select a search provider. DuckDuckGo needs no key. Other providers are validated with a test search.
    - write `config.json` with the available chat LLMs for that provider
-2. After setup, chat opens automatically. The extension spawns `npx hoomanjs acp` for you — no separate CLI install required.
+2. After setup, chat opens automatically. The extension starts the bundled `hooman acp` process automatically.
 3. Explore the panel: streaming markdown and Mermaid, tool-call cards, a pinned **Changes** panel with diff/keep/undo, plan checklists, fork/copy on each turn's final reply, turn revert, and slash commands.
 
 Setup defaults to local [llama.cpp](/hooman/guides/configuration/models/llama-cpp/) so you can start without an API key; on Apple Silicon you can choose [MLX](/hooman/guides/configuration/models/mlx/). Hosted providers are in the same wizard. Later, use **Open Settings…** (gear icon) or `hooman config` / `hooman setup` for changes. See [Configuration](/hooman/guides/configuration/) and [Models](/hooman/guides/configuration/models/).
@@ -43,3 +43,10 @@ Setup defaults to local [llama.cpp](/hooman/guides/configuration/models/llama-cp
 - [VS Code guide](/hooman/guides/vscode/) — full feature list, commands, settings, troubleshooting, and building from source.
 - [ACP](/hooman/guides/acp/) — how the extension talks to the agent.
 - [CLI quickstart](/hooman/quickstart-cli/) — prefer a terminal instead?
+
+## Try the built-in features
+
+- In a local desktop window, try `/voice test` before starting [voice chat](/hooman/guides/voice/) with the microphone button. Setup configures audio.cpp with Cohere Transcribe 2.0 Nano for transcription and Pocket TTS with Alba for spoken replies. The CLI and VS Code show download progress when you first use voice. The microphone test downloads Nano (about 544 MB) and the runtime only.
+- Open the gear menu to manage [skills](/hooman/guides/skills/) or [passwords and secrets](/hooman/guides/credentials/).
+- In Agent mode, ask Hooman to inspect a [web page](/hooman/guides/browser/) or a [desktop app](/hooman/guides/computer/).
+- See the [VS Code guide](/hooman/guides/vscode/#work-in-the-editor) for tabs, pickers and plan files.

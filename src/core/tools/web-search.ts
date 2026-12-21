@@ -1,3 +1,4 @@
+import { resolveCredentials } from "../secrets/config.js";
 import { tool } from "@strands-agents/sdk";
 import type { JSONValue, ToolContext } from "@strands-agents/sdk";
 import Firecrawl from "@mendable/firecrawl-js";
@@ -605,9 +606,7 @@ async function searchBrave(
   });
   const body = await response.text();
   if (!response.ok) {
-    throw new Error(
-      `Brave search failed (${response.status} ${response.statusText}): ${body}`,
-    );
+    throw new Error(`Brave search failed (${response.status})`);
   }
   const parsed = JSON.parse(body) as unknown;
   return normalizedOutput("brave", input, normalizeBraveResults(parsed));
@@ -687,9 +686,7 @@ async function searchLiteLLM(
   });
   const body = await response.text();
   if (!response.ok) {
-    throw new Error(
-      `LiteLLM search failed (${response.status} ${response.statusText}): ${body}`,
-    );
+    throw new Error(`LiteLLM search failed (${response.status})`);
   }
   const parsed = JSON.parse(body) as unknown;
   return normalizedOutput("litellm", input, normalizeLiteLLMResults(parsed));
@@ -726,9 +723,7 @@ async function searchSerper(
   });
   const body = await response.text();
   if (!response.ok) {
-    throw new Error(
-      `Serper search failed (${response.status} ${response.statusText}): ${body}`,
-    );
+    throw new Error(`Serper search failed (${response.status})`);
   }
   const parsed = JSON.parse(body) as unknown;
   return normalizedOutput("serper", input, normalizeSerperResults(parsed));
@@ -782,14 +777,14 @@ export function createWebSearchTools(config: Config) {
             : DEFAULT_TIMEOUT_SECONDS * 1000;
         const timeoutSignal = AbortSignal.timeout(searchTimeoutMs);
         const signal = context
-          ? AbortSignal.any([timeoutSignal, context.agent.cancelSignal])
+          ? AbortSignal.any([timeoutSignal, context.cancelSignal])
           : timeoutSignal;
         const provider = config.search.provider;
         if (provider === "duckduckgo") {
           return toJsonValue(await searchDuckDuckGo(input, signal));
         }
+        const { apiKey } = await resolveCredentials(config.search[provider]);
         if (provider === "brave") {
-          const apiKey = config.search.brave.apiKey;
           if (!apiKey) {
             throw new Error(
               "Search provider is brave but search.brave.apiKey is missing.",
@@ -798,7 +793,6 @@ export function createWebSearchTools(config: Config) {
           return toJsonValue(await searchBrave(input, apiKey, signal));
         }
         if (provider === "exa") {
-          const apiKey = config.search.exa.apiKey;
           if (!apiKey) {
             throw new Error(
               "Search provider is exa but search.exa.apiKey is missing.",
@@ -807,7 +801,6 @@ export function createWebSearchTools(config: Config) {
           return toJsonValue(await searchExa(input, apiKey, signal));
         }
         if (provider === "firecrawl") {
-          const apiKey = config.search.firecrawl.apiKey;
           if (!apiKey) {
             throw new Error(
               "Search provider is firecrawl but search.firecrawl.apiKey is missing.",
@@ -816,7 +809,7 @@ export function createWebSearchTools(config: Config) {
           return toJsonValue(await searchFirecrawl(input, apiKey, signal));
         }
         if (provider === "litellm") {
-          const { baseURL, apiKey, tool: searchTool } = config.search.litellm;
+          const { baseURL, tool: searchTool } = config.search.litellm;
           if (!baseURL) {
             throw new Error(
               "Search provider is litellm but search.litellm.baseURL is missing.",
@@ -837,7 +830,6 @@ export function createWebSearchTools(config: Config) {
           );
         }
         if (provider === "serper") {
-          const apiKey = config.search.serper.apiKey;
           if (!apiKey) {
             throw new Error(
               "Search provider is serper but search.serper.apiKey is missing.",
@@ -845,7 +837,6 @@ export function createWebSearchTools(config: Config) {
           }
           return toJsonValue(await searchSerper(input, apiKey, signal));
         }
-        const apiKey = config.search.tavily.apiKey;
         if (!apiKey) {
           throw new Error(
             "Search provider is tavily but search.tavily.apiKey is missing.",

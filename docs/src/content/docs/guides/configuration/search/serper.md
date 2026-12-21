@@ -3,6 +3,8 @@ title: Serper
 description: Configure the serper search provider — options and an example config.
 ---
 
+Examples use [OS secret references](/hooman/guides/credentials/#use-secrets-in-configuration). Create the named entries first or substitute your own references.
+
 Runtime provider id: `serper`. Calls the [Serper](https://serper.dev) Google Search API.
 
 ## Options
@@ -22,7 +24,7 @@ Serper supports the full normalized parameter set: `count` (`num`), `freshness`/
   "search": {
     "enabled": true,
     "provider": "serper",
-    "serper": { "apiKey": "..." }
+    "serper": { "apiKey": "${secret:serper:api-key}" }
   }
 }
 ```

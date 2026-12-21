@@ -1,0 +1,10 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "..",
+    "noEmit": true,
+    // Some tests import webview modules, which are checked without this option.
+    "noUncheckedIndexedAccess": false
+  },
+  "include": ["./**/*.ts", "../src/types/**/*.d.ts"]
+}

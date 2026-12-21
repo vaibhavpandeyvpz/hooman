@@ -61,6 +61,7 @@ export class AcpProcessSupervisor extends EventEmitter {
   async #start(): Promise<void> {
     this.#setState("starting");
     const child = spawn(this.#spec.command, this.#spec.args, {
+      windowsHide: true,
       cwd: this.#spec.cwd,
       env: this.#spec.env as NodeJS.ProcessEnv,
       stdio: ["pipe", "pipe", "pipe"],
@@ -75,7 +76,7 @@ export class AcpProcessSupervisor extends EventEmitter {
       this.emit("stderr", chunk);
     });
 
-    child.on("exit", (code, signal) => {
+    child.on("close", (code, signal) => {
       this.#connection?.dispose();
       this.#connection = null;
       this.#child = null;
@@ -107,6 +108,7 @@ export class AcpProcessSupervisor extends EventEmitter {
       child.once("error", (error) => reject(error));
     });
 
+    const timeout = setTimeout(() => child.kill(), 120_000);
     await Promise.race([
       this.#connection.request("initialize", {
         protocolVersion: 1,
@@ -120,7 +122,7 @@ export class AcpProcessSupervisor extends EventEmitter {
         clientInfo: { name: "hooman-desktop", version: "0.1.0" },
       }),
       exited,
-    ]);
+    ]).finally(() => clearTimeout(timeout));
     this.#restartAttempts = 0;
     this.#setState("ready");
   }
@@ -133,9 +135,13 @@ export class AcpProcessSupervisor extends EventEmitter {
       RESTART_BACKOFF_MS[RESTART_BACKOFF_MS.length - 1];
     this.#restartAttempts += 1;
     setTimeout(() => {
-      this.#starting = null;
+      if (this.#state !== "crashed" || this.#starting) return;
       this.start().catch((error) => this.emit("restartFailed", error));
     }, delay);
+  }
+
+  notify(method: string, params: unknown): void {
+    this.#connection?.notify(method, params);
   }
 
   request<T = unknown>(method: string, params?: unknown): Promise<T> {

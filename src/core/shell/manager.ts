@@ -349,7 +349,9 @@ export class ShellJobManager {
   #require(jobId: string): InternalJob {
     const job = this.#jobs.get(jobId);
     if (!job) {
-      throw new Error(`Unknown shell job "${jobId}"`);
+      throw new Error(
+        `Unknown shell job "${jobId}". ${this.#jobs.size ? "" : "There are no background jobs in this session. "}Run the command with the shell tool using its command argument. Only use a job_id returned by a background shell command in this session.`,
+      );
     }
     return job;
   }

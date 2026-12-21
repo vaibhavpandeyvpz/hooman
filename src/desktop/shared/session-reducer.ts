@@ -167,9 +167,35 @@ export function applySessionUpdate(
   switch (update.sessionUpdate) {
     case "user_message_chunk": {
       const id = update.messageId ?? `user-${state.items.length}`;
+      const { content } = update;
+      // History replay sends the original media blocks. Keep bytes out of the transcript.
+      let text: string;
+      switch (content.type) {
+        case "text":
+          text = content.text;
+          break;
+        case "image":
+          text = "[attachment] image";
+          break;
+        case "resource_link":
+          text = "[attachment] " + content.name;
+          break;
+        case "resource": {
+          const name = content.resource.uri.split("/").at(-1) || "file";
+          try {
+            text = "[attachment] " + decodeURIComponent(name);
+          } catch {
+            text = "[attachment] file";
+          }
+          break;
+        }
+      }
       return {
         ...state,
-        items: appendOrExtendMessage(state.items, "user", id, update.content),
+        items: appendOrExtendMessage(state.items, "user", id, {
+          type: "text",
+          text: content.type === "text" ? text : "\n" + text + "\n",
+        }),
       };
     }
     case "agent_message_chunk": {
@@ -261,18 +287,6 @@ export function resolveEdit(
   };
 }
 
-/** Accept or revert every currently-pending path in one step (e.g. "Keep all" / "Undo all"). */
-export function resolveAllEdits(
-  state: TranscriptState,
-  paths: string[],
-): TranscriptState {
-  const editResets = { ...state.editResets };
-  for (const path of paths) {
-    editResets[path] = state.items.length - 1;
-  }
-  return { ...state, editResets };
-}
-
 /**
  * Files touched by tool-call diffs since each path's last keep/undo,
  * collapsed to one cumulative before/after pair per path (earliest `oldText`,
@@ -292,7 +306,10 @@ export function selectPendingEdits(state: TranscriptState): TrackedEdit[] {
       const existing = byPath.get(diff.path);
       byPath.set(diff.path, {
         path: diff.path,
-        oldText: existing ? existing.oldText : diff.oldText,
+        oldText:
+          existing && existing.newText === diff.oldText
+            ? existing.oldText
+            : diff.oldText,
         newText: diff.newText,
       });
     }

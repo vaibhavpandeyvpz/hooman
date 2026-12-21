@@ -100,8 +100,15 @@ export class SessionCoordinator {
     }
   }
 
+  #clearQueue(sessionId: string) {
+    const queue = this.#queues.get(sessionId);
+    this.#queues.delete(sessionId);
+    for (const entry of queue ?? []) entry.resolve();
+  }
+
   async cancel(sessionId: string): Promise<void> {
-    await this.#supervisor.request("session/cancel", { sessionId });
+    this.#clearQueue(sessionId);
+    this.#supervisor.notify("session/cancel", { sessionId });
   }
 
   /** Custom `_hoomanjs/stop_shell_job`: kill a background shell job by id. */
@@ -141,15 +148,13 @@ export class SessionCoordinator {
   }
 
   async closeSession(sessionId: string): Promise<void> {
-    this.#queues.delete(sessionId);
-    this.#busy.delete(sessionId);
+    this.#clearQueue(sessionId);
     this.#listeners.delete(sessionId);
     await this.#supervisor.request("session/close", { sessionId });
   }
 
   async deleteSession(sessionId: string): Promise<void> {
-    this.#queues.delete(sessionId);
-    this.#busy.delete(sessionId);
+    this.#clearQueue(sessionId);
     this.#listeners.delete(sessionId);
     await this.#supervisor.request("session/delete", { sessionId });
   }

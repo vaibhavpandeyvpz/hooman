@@ -41,7 +41,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
       )}
       {!loading && !config && (
         <p className="p-4 text-[13px] text-muted-foreground">
-          Not configured — run <code>hooman setup</code>.
+          <Button onClick={() => void reload()}>Retry</Button>
         </p>
       )}
       {config && (

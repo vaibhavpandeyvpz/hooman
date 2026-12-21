@@ -1,17 +1,33 @@
-import { createMemo, createSignal, For, Show } from "solid-js";
+const credentialHint =
+  "Use ${secret:service:name} or a literal. Choose Copy reference in Hooman: Manage passwords and secrets.";
+import {
+  Section,
+  Drawer,
+  DrawerActions,
+  SummaryCard,
+  Field,
+  ToggleRow,
+  inputClass,
+  primaryButtonClass,
+  ghostButtonClass,
+  Subsection,
+} from "./SettingsControls";
+import { VoiceSettingsPanel } from "./VoiceSettingsPanel";
+import { createMemo, createSignal, For, Show, type JSX } from "solid-js";
 import {
   ArrowUpRight,
-  Check,
+  Settings2,
+  Mic,
+  Wrench,
+  FileText,
   Cpu,
   FileCode2,
-  Pencil,
   Plus,
   Plug,
   RefreshCw,
   Search,
   Shield,
   Trash2,
-  X,
 } from "lucide-solid";
 import type {
   ConfigLlmEntryState,
@@ -47,11 +63,11 @@ export default function SettingsEditorView(props: { mode: Mode }) {
 
   return (
     <div class="flex h-full min-h-0 flex-col bg-[var(--vscode-editor-background)] text-foreground">
-      <header class="shrink-0 border-b border-border bg-[var(--vscode-sideBar-background)] px-5 py-3">
+      <header class="shrink-0 border-b border-border bg-[var(--vscode-sideBar-background)] px-3 py-2.5 sm:px-5">
         <Header mode={props.mode} />
       </header>
 
-      <div class="scroll-thin min-h-0 flex-1 overflow-y-auto px-5 py-5">
+      <div class="scroll-thin min-h-0 flex-1 overflow-y-auto p-3 sm:p-5">
         <Show when={props.mode === "config" && configState()}>
           {(cfg) => <ConfigModeView state={cfg()} />}
         </Show>
@@ -94,15 +110,23 @@ function Header(props: { mode: Mode }) {
   });
 
   return (
-    <div class="flex items-center justify-between gap-4">
+    <div class="mx-auto flex max-w-4xl items-center justify-between gap-2">
       <div class="min-w-0 flex-1">
-        <div class="truncate text-lg font-semibold">{title()}</div>
-        <div class="truncate text-xs text-muted">{subtitle()}</div>
+        <div class="text-sm font-semibold leading-tight">{title()}</div>
+        <div
+          title={subtitle()}
+          class="mt-0.5 truncate font-mono text-[11px] text-muted"
+        >
+          {subtitle()}
+        </div>
       </div>
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
         <button
           type="button"
-          class={ghostButtonClass}
+          class="btn btn-ghost h-8"
+          disabled={props.mode === "skills" && skillsState()?.busy}
+          aria-label="Refresh"
+          title="Refresh"
           onClick={() => {
             switch (props.mode) {
               case "config":
@@ -117,12 +141,14 @@ function Header(props: { mode: Mode }) {
             }
           }}
         >
-          <RefreshCw size={13} /> Refresh
+          <RefreshCw size={13} /> <span class="hidden sm:inline">Refresh</span>
         </button>
         <Show when={props.mode !== "skills"}>
           <button
             type="button"
-            class={ghostButtonClass}
+            class="btn btn-ghost h-8"
+            aria-label="Open raw"
+            title="Open raw"
             onClick={() => {
               switch (props.mode) {
                 case "config":
@@ -136,7 +162,8 @@ function Header(props: { mode: Mode }) {
               }
             }}
           >
-            <FileCode2 size={13} /> Open raw
+            <FileCode2 size={13} />{" "}
+            <span class="hidden sm:inline">Open raw</span>
           </button>
         </Show>
       </div>
@@ -144,17 +171,63 @@ function Header(props: { mode: Mode }) {
   );
 }
 
+function FilterList<T extends { name: string }>(props: {
+  items: readonly T[];
+  label: string;
+  empty?: JSX.Element;
+  alwaysFilter?: boolean;
+  searchText?: (entry: T) => string;
+  children: (entry: T) => JSX.Element;
+}) {
+  const [query, setQuery] = createSignal("");
+  const matching = createMemo(() => {
+    const needle = query().trim().toLowerCase();
+    return needle
+      ? props.items.filter((item) =>
+          (item.name + " " + (props.searchText?.(item) ?? ""))
+            .toLowerCase()
+            .includes(needle),
+        )
+      : props.items;
+  });
+  return (
+    <>
+      <Show when={props.alwaysFilter || props.items.length >= 6 || query()}>
+        <input
+          type="search"
+          class={inputClass + " mb-2"}
+          aria-label={"Filter " + props.label}
+          placeholder={"Filter " + props.label}
+          value={query()}
+          onInput={(event) => setQuery(event.currentTarget.value)}
+        />
+      </Show>
+      <For
+        each={matching()}
+        fallback={
+          query() ? (
+            <p role="status" class="py-2 text-xs text-muted">
+              No matching {props.label}
+            </p>
+          ) : (
+            props.empty
+          )
+        }
+      >
+        {props.children}
+      </For>
+    </>
+  );
+}
+
 function ConfigModeView(props: {
   state: NonNullable<typeof state.configEditorView>;
 }) {
   const cfg = () => props.state;
+  const [page, setPage] = createSignal("General");
   const [providerDraftName, setProviderDraftName] = createSignal("");
   const [llmDraftName, setLlmDraftName] = createSignal("");
   const [providerType, setProviderType] = createSignal<ProviderKind>("openai");
-  const [searchApiKey, setSearchApiKey] = createSignal("");
-  const [searchBaseUrl, setSearchBaseUrl] = createSignal("");
-  const [searchTool, setSearchTool] = createSignal("");
-
   const [editingProvider, setEditingProvider] =
     createSignal<ConfigProviderEntryState | null>(null);
   const [editingLlm, setEditingLlm] = createSignal<ConfigLlmEntryState | null>(
@@ -162,384 +235,376 @@ function ConfigModeView(props: {
   );
 
   return (
-    <div class="mx-auto flex max-w-6xl flex-col gap-5">
-      <Section title="General" icon={<Cpu size={15} class="text-accent" />}>
-        <div class="grid gap-4 md:grid-cols-2">
-          <Field label="Agent name">
-            <input
-              class={inputClass}
-              value={cfg().appName}
-              onChange={(event) =>
-                sendConfigEditorAction({
-                  type: "saveGeneral",
-                  appName: event.currentTarget.value,
-                  reasoning: cfg().reasoning,
-                  compactionRatio: String(cfg().compaction.ratio),
-                  compactionKeep: String(cfg().compaction.keep),
-                })
-              }
-            />
-          </Field>
-          <Field label="Reasoning display">
-            <select
-              class={inputClass}
-              value={cfg().reasoning}
-              onChange={(event) =>
-                sendConfigEditorAction({
-                  type: "saveGeneral",
-                  appName: cfg().appName,
-                  reasoning: event.currentTarget.value as "collapsed" | "full",
-                  compactionRatio: String(cfg().compaction.ratio),
-                  compactionKeep: String(cfg().compaction.keep),
-                })
-              }
-            >
-              <option value="collapsed">Collapsed</option>
-              <option value="full">Full</option>
-            </select>
-          </Field>
-          <Field label="Compaction ratio">
-            <input
-              class={inputClass}
-              value={String(cfg().compaction.ratio)}
-              onChange={(event) =>
-                sendConfigEditorAction({
-                  type: "saveGeneral",
-                  appName: cfg().appName,
-                  reasoning: cfg().reasoning,
-                  compactionRatio: event.currentTarget.value,
-                  compactionKeep: String(cfg().compaction.keep),
-                })
-              }
-            />
-          </Field>
-          <Field label="Compaction keep">
-            <input
-              class={inputClass}
-              value={String(cfg().compaction.keep)}
-              onChange={(event) =>
-                sendConfigEditorAction({
-                  type: "saveGeneral",
-                  appName: cfg().appName,
-                  reasoning: cfg().reasoning,
-                  compactionRatio: String(cfg().compaction.ratio),
-                  compactionKeep: event.currentTarget.value,
-                })
-              }
-            />
-          </Field>
-        </div>
-      </Section>
-
-      <Section title="Prompts">
-        <div class="grid gap-2 md:grid-cols-2">
-          <For each={Object.entries(PROMPT_LABELS)}>
-            {([key, label]) => {
-              const promptKey = key as
-                "behaviour" | "communication" | "execution" | "guardrails";
-              return (
-                <ToggleRow
-                  label={label}
-                  checked={cfg().prompts[promptKey]}
-                  onChange={(value) =>
-                    sendConfigEditorAction({
-                      type: "setPromptToggle",
-                      key: promptKey,
-                      value,
-                    })
-                  }
-                />
-              );
-            }}
-          </For>
-        </div>
-      </Section>
-
-      <Section title="Tools & search">
-        <div class="grid gap-2 md:grid-cols-2">
-          <For each={Object.entries(cfg().tools)}>
-            {([key, value]) => {
-              const toolKey = key as
-                | "todo"
-                | "fetch"
-                | "filesystem"
-                | "shell"
-                | "sleep"
-                | "browser"
-                | "subagents";
-              return (
-                <ToggleRow
-                  label={key}
-                  checked={Boolean(value)}
-                  onChange={(next) =>
-                    sendConfigEditorAction({
-                      type: "setToolToggle",
-                      key: toolKey,
-                      value: next,
-                    })
-                  }
-                />
-              );
-            }}
-          </For>
-        </div>
-        <div class="mt-4 grid gap-4 md:grid-cols-2">
-          <ToggleRow
-            label="Search enabled"
-            checked={cfg().search.enabled}
-            onChange={(enabled) =>
-              sendConfigEditorAction({
-                type: "saveSearch",
-                enabled,
-                provider: cfg().search.provider,
-                apiKey:
-                  cfg().search.provider === "duckduckgo"
-                    ? ""
-                    : (cfg().search[cfg().search.provider].apiKey ??
-                      searchApiKey()),
-                baseURL: cfg().search.litellm.baseURL ?? searchBaseUrl(),
-                tool: cfg().search.litellm.tool ?? searchTool(),
-              })
-            }
-          />
-          <Field label="Search provider">
-            <select
-              class={inputClass}
-              value={cfg().search.provider}
-              onChange={(event) => {
-                const provider = event.currentTarget.value as SearchProvider;
-                sendConfigEditorAction({
-                  type: "saveSearch",
-                  enabled: cfg().search.enabled,
-                  provider,
-                  apiKey:
-                    provider === "duckduckgo"
-                      ? ""
-                      : (cfg().search[provider].apiKey ?? searchApiKey()) ||
-                        "placeholder",
-                  baseURL: cfg().search.litellm.baseURL,
-                  tool: cfg().search.litellm.tool,
-                });
+    <div class="mx-auto flex max-w-4xl flex-col gap-3">
+      <nav
+        aria-label="Configuration sections"
+        class="grid grid-cols-2 gap-1 rounded-md border border-border bg-background p-1 min-[470px]:grid-cols-4"
+      >
+        <For each={["General", "Models", "Voice", "Tools & search"]}>
+          {(label) => (
+            <button
+              type="button"
+              class="btn min-h-7"
+              classList={{
+                "btn-secondary": page() === label,
+                "btn-ghost": page() !== label,
               }}
+              aria-pressed={page() === label}
+              onClick={() => setPage(label)}
             >
-              <For each={Object.entries(SEARCH_PROVIDER_LABELS)}>
-                {([value, label]) => <option value={value}>{label}</option>}
-              </For>
-            </select>
-          </Field>
-          <Show when={cfg().search.provider !== "duckduckgo"}>
-            <Field
-              label={
-                cfg().search.provider === "litellm" ? "Virtual key" : "API key"
-              }
-            >
+              {label}
+            </button>
+          )}
+        </For>
+      </nav>
+      <Show when={page() === "General"}>
+        <Section
+          title="General"
+          icon={<Settings2 size={15} class="text-accent" />}
+        >
+          <div class="grid gap-3 sm:grid-cols-2">
+            <Field label="Agent name">
               <input
                 class={inputClass}
-                value={
-                  cfg().search.provider === "duckduckgo"
-                    ? ""
-                    : (cfg().search[cfg().search.provider].apiKey ??
-                      searchApiKey())
-                }
-                onInput={(event) => setSearchApiKey(event.currentTarget.value)}
+                value={cfg().appName}
                 onChange={(event) =>
                   sendConfigEditorAction({
-                    type: "saveSearch",
-                    enabled: cfg().search.enabled,
-                    provider: cfg().search.provider,
-                    apiKey: event.currentTarget.value,
-                    baseURL: cfg().search.litellm.baseURL ?? searchBaseUrl(),
-                    tool: cfg().search.litellm.tool ?? searchTool(),
+                    type: "saveGeneral",
+                    appName: event.currentTarget.value,
+                    reasoning: cfg().reasoning,
+                    compactionRatio: String(cfg().compaction.ratio),
+                    compactionKeep: String(cfg().compaction.keep),
                   })
                 }
               />
             </Field>
-          </Show>
-          <Show when={cfg().search.provider === "litellm"}>
-            <>
-              <Field label="Base URL">
-                <input
-                  class={inputClass}
-                  value={cfg().search.litellm.baseURL ?? searchBaseUrl()}
-                  onInput={(event) =>
-                    setSearchBaseUrl(event.currentTarget.value)
-                  }
-                  onChange={(event) =>
-                    sendConfigEditorAction({
-                      type: "saveSearch",
-                      enabled: cfg().search.enabled,
-                      provider: cfg().search.provider,
-                      apiKey: cfg().search.litellm.apiKey ?? searchApiKey(),
-                      baseURL: event.currentTarget.value,
-                      tool: cfg().search.litellm.tool ?? searchTool(),
-                    })
-                  }
-                />
-              </Field>
-              <Field label="Search tool name">
-                <input
-                  class={inputClass}
-                  value={cfg().search.litellm.tool ?? searchTool()}
-                  onInput={(event) => setSearchTool(event.currentTarget.value)}
-                  onChange={(event) =>
-                    sendConfigEditorAction({
-                      type: "saveSearch",
-                      enabled: cfg().search.enabled,
-                      provider: cfg().search.provider,
-                      apiKey: cfg().search.litellm.apiKey ?? searchApiKey(),
-                      baseURL: cfg().search.litellm.baseURL ?? searchBaseUrl(),
-                      tool: event.currentTarget.value,
-                    })
-                  }
-                />
-              </Field>
-            </>
-          </Show>
-        </div>
-      </Section>
-
-      <Section title="Providers" icon={<Plug size={15} class="text-accent" />}>
-        <div class="mb-3 flex items-stretch gap-2">
-          <input
-            class={`${inputClass} max-w-56`}
-            placeholder="New provider name"
-            value={providerDraftName()}
-            onInput={(event) => setProviderDraftName(event.currentTarget.value)}
-          />
-          <select
-            class={`${inputClass} max-w-44`}
-            value={providerType()}
-            onChange={(event) =>
-              setProviderType(event.currentTarget.value as ProviderKind)
-            }
-          >
-            <For each={SUPPORTED_PROVIDER_TYPES}>
-              {(kind) => <option value={kind}>{kind}</option>}
-            </For>
-          </select>
-          <button
-            type="button"
-            class={primaryButtonClass}
-            onClick={() =>
-              setEditingProvider({
-                name: providerDraftName() || "New provider",
-                provider: providerType(),
-                usageCount: 0,
-                options: {},
-                fields: {
-                  name: providerDraftName() || "",
-                  model: DEFAULT_MODEL_BY_PROVIDER[providerType()],
-                },
-              })
-            }
-          >
-            <Plus size={14} /> Add provider
-          </button>
-        </div>
-        <div class="space-y-4">
-          <For each={cfg().providers}>
-            {(provider) => (
-              <SummaryCard
-                title={provider.name}
-                subtitle={`${providerKindLabel(provider.provider)} • ${provider.usageCount} model(s)`}
-                onEdit={() => setEditingProvider(provider)}
-                onDelete={() =>
+            <Field label="Thought display (CLI only)">
+              <select
+                class={inputClass}
+                value={cfg().reasoning}
+                onChange={(event) =>
                   sendConfigEditorAction({
-                    type: "deleteProvider",
-                    name: provider.name,
+                    type: "saveGeneral",
+                    appName: cfg().appName,
+                    reasoning: event.currentTarget.value as
+                      "collapsed" | "full",
+                    compactionRatio: String(cfg().compaction.ratio),
+                    compactionKeep: String(cfg().compaction.keep),
+                  })
+                }
+              >
+                <option value="collapsed">Collapsed</option>
+                <option value="full">Full</option>
+              </select>
+            </Field>
+            <Field label="Compaction ratio">
+              <input
+                class={inputClass}
+                value={String(cfg().compaction.ratio)}
+                onChange={(event) =>
+                  sendConfigEditorAction({
+                    type: "saveGeneral",
+                    appName: cfg().appName,
+                    reasoning: cfg().reasoning,
+                    compactionRatio: event.currentTarget.value,
+                    compactionKeep: String(cfg().compaction.keep),
                   })
                 }
               />
-            )}
-          </For>
-        </div>
-      </Section>
-
-      <Section title="LLMs" icon={<Cpu size={15} class="text-accent" />}>
-        <div class="mb-3 flex items-stretch gap-2">
-          <input
-            class={`${inputClass} min-w-0 max-w-56 flex-1`}
-            placeholder="New LLM name"
-            value={llmDraftName()}
-            onInput={(event) => setLlmDraftName(event.currentTarget.value)}
-          />
-          <button
-            type="button"
-            class={primaryButtonClass}
-            onClick={() =>
-              setEditingLlm({
-                name: llmDraftName() || "New LLM",
-                provider: cfg().providers[0]?.name ?? "",
-                options: {
-                  model: cfg().providers[0]
-                    ? DEFAULT_MODEL_BY_PROVIDER[cfg().providers[0].provider]
-                    : "",
-                  temperature: undefined,
-                  topP: undefined,
-                  maxTokens: undefined,
-                  context: undefined,
-                },
-                metadata: undefined,
-                fields: {
-                  name: llmDraftName() || "",
-                  provider: cfg().providers[0]?.name ?? "",
-                  model: cfg().providers[0]
-                    ? DEFAULT_MODEL_BY_PROVIDER[cfg().providers[0].provider]
-                    : "",
-                  temperature: "",
-                  topP: "",
-                  maxTokens: "",
-                  context: "",
-                  metadataName: "",
-                  metadataContext: "",
-                  metadataCostInput: "",
-                  metadataCostCache: "",
-                  metadataCostOutput: "",
-                  metadataModalityText: "",
-                  metadataModalityImage: "",
-                  metadataModalityPdf: "",
-                  metadataModalityAudio: "",
-                  metadataModalityVideo: "",
-                },
-
-                default: false,
-              })
-            }
-          >
-            <Plus size={14} /> Add LLM
-          </button>
-        </div>
-        <div class="space-y-4">
-          <For each={cfg().llms}>
-            {(llm) => (
-              <SummaryCard
-                title={llm.name}
-                subtitle={`${llm.provider} • ${llm.options.model}`}
-                accent={llm.default ? "Default" : undefined}
-                onEdit={() => setEditingLlm(llm)}
-                onDelete={() => {
-                  if (!llm.default) {
-                    sendConfigEditorAction({
-                      type: "deleteLlm",
-                      name: llm.name,
-                    });
-                  }
-                }}
-                extraAction={{
-                  label: llm.default ? "Default" : "Set default",
-                  onClick: () =>
-                    sendConfigEditorAction({
-                      type: "setDefaultLlm",
-                      name: llm.name,
-                    }),
-                  disabled: llm.default,
-                }}
+            </Field>
+            <Field label="Messages to keep">
+              <input
+                class={inputClass}
+                value={String(cfg().compaction.keep)}
+                onChange={(event) =>
+                  sendConfigEditorAction({
+                    type: "saveGeneral",
+                    appName: cfg().appName,
+                    reasoning: cfg().reasoning,
+                    compactionRatio: String(cfg().compaction.ratio),
+                    compactionKeep: event.currentTarget.value,
+                  })
+                }
               />
-            )}
-          </For>
-        </div>
-      </Section>
+            </Field>
+          </div>
+        </Section>
 
+        <Section
+          title="Prompts"
+          icon={<FileText size={15} class="text-accent" />}
+        >
+          <div class="grid gap-x-4 sm:grid-cols-2">
+            <For each={Object.entries(PROMPT_LABELS)}>
+              {([key, label]) => {
+                const promptKey = key as
+                  "behaviour" | "communication" | "execution" | "guardrails";
+                return (
+                  <ToggleRow
+                    label={label}
+                    checked={cfg().prompts[promptKey]}
+                    onChange={(value) =>
+                      sendConfigEditorAction({
+                        type: "setPromptToggle",
+                        key: promptKey,
+                        value,
+                      })
+                    }
+                  />
+                );
+              }}
+            </For>
+          </div>
+        </Section>
+      </Show>
+      <Show when={page() === "Models"}>
+        <Section
+          title="Providers"
+          icon={<Plug size={15} class="text-accent" />}
+        >
+          <div class="mb-3 flex flex-wrap items-stretch gap-2">
+            <input
+              class={`${inputClass} flex-1 basis-40`}
+              aria-label="New provider name"
+              placeholder="New provider name"
+              value={providerDraftName()}
+              onInput={(event) =>
+                setProviderDraftName(event.currentTarget.value)
+              }
+            />
+            <select
+              class={`${inputClass} flex-1 basis-36`}
+              aria-label="Provider type"
+              value={providerType()}
+              onChange={(event) =>
+                setProviderType(event.currentTarget.value as ProviderKind)
+              }
+            >
+              <For each={SUPPORTED_PROVIDER_TYPES}>
+                {(kind) => (
+                  <option value={kind}>{providerKindLabel(kind)}</option>
+                )}
+              </For>
+            </select>
+            <button
+              type="button"
+              class={primaryButtonClass}
+              onClick={() =>
+                setEditingProvider({
+                  name: "",
+                  provider: providerType(),
+                  uses: [],
+                  options: {},
+                  fields: {
+                    name: providerDraftName().trim(),
+                    model: DEFAULT_MODEL_BY_PROVIDER[providerType()],
+                  },
+                })
+              }
+            >
+              <Plus size={14} /> Add provider
+            </button>
+          </div>
+          <div class="min-w-0">
+            <FilterList
+              label="providers"
+              searchText={(item) => providerKindLabel(item.provider)}
+              items={cfg().providers}
+              empty={
+                <p class="py-2 text-xs text-muted">
+                  Add a provider to configure your first model.
+                </p>
+              }
+            >
+              {(provider) => (
+                <SummaryCard
+                  title={provider.name}
+                  subtitle={`${providerKindLabel(provider.provider)} · ${provider.uses.join(" · ") || "Unused"}`}
+                  onEdit={() => setEditingProvider(provider)}
+                  onDelete={
+                    provider.uses.length
+                      ? undefined
+                      : () =>
+                          sendConfigEditorAction({
+                            type: "deleteProvider",
+                            name: provider.name,
+                          })
+                  }
+                />
+              )}
+            </FilterList>
+          </div>
+        </Section>
+        <Section
+          title="Language models"
+          icon={<Cpu size={15} class="text-accent" />}
+        >
+          <div class="mb-3 flex flex-wrap items-stretch gap-2">
+            <input
+              class={`${inputClass} min-w-0 flex-1 basis-36`}
+              aria-label="New LLM name"
+              placeholder="New LLM name"
+              value={llmDraftName()}
+              onInput={(event) => setLlmDraftName(event.currentTarget.value)}
+            />
+            <button
+              type="button"
+              class={primaryButtonClass}
+              onClick={() =>
+                setEditingLlm({
+                  name: "",
+                  provider: cfg().providers[0]?.name ?? "",
+                  options: {
+                    model: cfg().providers[0]
+                      ? DEFAULT_MODEL_BY_PROVIDER[cfg().providers[0].provider]
+                      : "",
+                    temperature: undefined,
+                    topP: undefined,
+                    maxTokens: undefined,
+                    context: undefined,
+                  },
+                  metadata: undefined,
+                  fields: {
+                    name: llmDraftName().trim(),
+                    provider: cfg().providers[0]?.name ?? "",
+                    model: cfg().providers[0]
+                      ? DEFAULT_MODEL_BY_PROVIDER[cfg().providers[0].provider]
+                      : "",
+                    temperature: "",
+                    topP: "",
+                    maxTokens: "",
+                    context: "",
+                    metadataName: "",
+                    metadataContext: "",
+                    metadataCostInput: "",
+                    metadataCostCache: "",
+                    metadataCostOutput: "",
+                    metadataModalityText: "",
+                    metadataModalityImage: "",
+                    metadataModalityPdf: "",
+                    metadataModalityAudio: "",
+                    metadataModalityVideo: "",
+                  },
+
+                  default: false,
+                })
+              }
+            >
+              <Plus size={14} /> Add LLM
+            </button>
+          </div>
+          <div class="min-w-0">
+            <FilterList
+              label="models"
+              searchText={(item) => item.provider + " " + item.options.model}
+              items={cfg().llms}
+              empty={
+                <p class="py-2 text-xs text-muted">
+                  No language models configured.
+                </p>
+              }
+            >
+              {(llm) => (
+                <SummaryCard
+                  title={llm.name}
+                  subtitle={`${llm.provider} · ${llm.options.model}`}
+                  accent={llm.default ? "Default" : undefined}
+                  onEdit={() => setEditingLlm(llm)}
+                  onDelete={
+                    llm.default
+                      ? undefined
+                      : () => {
+                          sendConfigEditorAction({
+                            type: "deleteLlm",
+                            name: llm.name,
+                          });
+                        }
+                  }
+                  extraAction={
+                    llm.default
+                      ? undefined
+                      : {
+                          label: "Set default",
+                          onClick: () =>
+                            sendConfigEditorAction({
+                              type: "setDefaultLlm",
+                              name: llm.name,
+                            }),
+                        }
+                  }
+                />
+              )}
+            </FilterList>
+          </div>
+        </Section>
+      </Show>
+      <Show when={page() === "Voice"}>
+        <Show
+          when={cfg().scope === "global"}
+          fallback={
+            <Section title="Voice" icon={<Mic size={15} class="text-accent" />}>
+              <p class="mb-3 text-xs text-muted">
+                Configure transcription, voice decisions, spoken replies and
+                window sharing in your global configuration.
+              </p>
+              <button
+                type="button"
+                class={ghostButtonClass}
+                onClick={() =>
+                  sendConfigEditorAction({ type: "openRelatedGlobal" })
+                }
+              >
+                Open global configuration <ArrowUpRight size={13} />
+              </button>
+            </Section>
+          }
+        >
+          <VoiceSettingsPanel
+            value={cfg().voice}
+            models={cfg().transcriptions}
+            providers={cfg().providers}
+          />
+        </Show>
+      </Show>
+      <div
+        classList={{
+          hidden: page() !== "Tools & search",
+          "flex flex-col gap-3": page() === "Tools & search",
+        }}
+      >
+        <Section
+          title="Built-in tools"
+          icon={<Wrench size={15} class="text-accent" />}
+        >
+          <div class="grid gap-x-4 sm:grid-cols-2">
+            <For each={Object.entries(cfg().tools)}>
+              {([key, value]) => {
+                const toolKey = key as
+                  | "todo"
+                  | "fetch"
+                  | "filesystem"
+                  | "shell"
+                  | "sleep"
+                  | "subagents";
+                return (
+                  <ToggleRow
+                    label={key.charAt(0).toUpperCase() + key.slice(1)}
+                    checked={Boolean(value)}
+                    onChange={(next) =>
+                      sendConfigEditorAction({
+                        type: "setToolToggle",
+                        key: toolKey,
+                        value: next,
+                      })
+                    }
+                  />
+                );
+              }}
+            </For>
+          </div>
+        </Section>
+        <SearchSettings search={cfg().search} />
+      </div>
       <Show when={editingProvider()}>
         {(provider) => (
           <ProviderDrawer
@@ -548,14 +613,11 @@ function ConfigModeView(props: {
             onSave={(fields, providerKind) => {
               sendConfigEditorAction({
                 type: "saveProvider",
-                originalName: cfg().providers.some(
-                  (item) => item.name === provider().name,
-                )
-                  ? provider().name
-                  : undefined,
+                originalName: provider().name || undefined,
                 providerType: providerKind,
                 fields,
               });
+              setProviderDraftName("");
               setEditingProvider(null);
             }}
           />
@@ -571,19 +633,125 @@ function ConfigModeView(props: {
             onSave={(fields) => {
               sendConfigEditorAction({
                 type: "saveLlm",
-                originalName: cfg().llms.some(
-                  (item) => item.name === llm().name,
-                )
-                  ? llm().name
-                  : undefined,
+                originalName: llm().name || undefined,
                 fields,
               });
+              setLlmDraftName("");
               setEditingLlm(null);
             }}
           />
         )}
       </Show>
     </div>
+  );
+}
+
+type SearchSettingsState = NonNullable<typeof state.configEditorView>["search"];
+
+function SearchSettings(props: { search: SearchSettingsState }) {
+  const [draft, setDraft] = createSignal<SearchSettingsState>();
+  const current = () => draft() ?? props.search;
+  const provider = () => current().provider;
+  const key = () => {
+    const selected = provider();
+    return selected === "duckduckgo" ? "" : (current()[selected]?.apiKey ?? "");
+  };
+  function update(field: "apiKey" | "baseURL" | "tool", value: string) {
+    const selected = provider();
+    setDraft({
+      ...current(),
+      [selected]: { ...current()[selected], [field]: value },
+    });
+  }
+  function apply() {
+    sendConfigEditorAction({
+      type: "saveSearch",
+      enabled: current().enabled,
+      provider: provider(),
+      apiKey: key().trim(),
+      baseURL: current().litellm.baseURL,
+      tool: current().litellm.tool,
+    });
+    setDraft(undefined);
+  }
+  return (
+    <Section title="Web search" icon={<Search size={15} class="text-accent" />}>
+      <ToggleRow
+        label="Enable web search"
+        checked={current().enabled}
+        onChange={(enabled) => setDraft({ ...current(), enabled })}
+      />
+      <div class="mt-2 grid gap-3 sm:grid-cols-2">
+        <Field label="Search provider">
+          <select
+            class={inputClass}
+            value={provider()}
+            onChange={(event) =>
+              setDraft({
+                ...current(),
+                provider: event.currentTarget.value as SearchProvider,
+              })
+            }
+          >
+            <For each={Object.entries(SEARCH_PROVIDER_LABELS)}>
+              {([value, label]) => <option value={value}>{label}</option>}
+            </For>
+          </select>
+        </Field>
+        <Show when={provider() !== "duckduckgo"}>
+          <Field
+            note={credentialHint}
+            label={provider() === "litellm" ? "Virtual key" : "API key"}
+            error={
+              !key().trim() ? "Enter a key to apply this provider." : undefined
+            }
+          >
+            <input
+              type="password"
+              autocomplete="off"
+              class={inputClass}
+              value={key()}
+              onInput={(e) => update("apiKey", e.currentTarget.value)}
+            />
+          </Field>
+        </Show>
+        <Show when={provider() === "litellm"}>
+          <Field label="Base URL">
+            <input
+              class={inputClass}
+              value={current().litellm.baseURL ?? ""}
+              onInput={(e) => update("baseURL", e.currentTarget.value)}
+            />
+          </Field>
+          <Field label="Search tool name">
+            <input
+              class={inputClass}
+              value={current().litellm.tool ?? ""}
+              onInput={(e) => update("tool", e.currentTarget.value)}
+            />
+          </Field>
+        </Show>
+      </div>
+      <Show when={draft()}>
+        <div class="mt-3 flex justify-end gap-2">
+          <button
+            type="button"
+            class={ghostButtonClass}
+            onClick={() => setDraft(undefined)}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            class={primaryButtonClass}
+            disabled={provider() !== "duckduckgo" && !key().trim()}
+            onClick={apply}
+          >
+            Apply search settings
+          </button>
+        </div>
+      </Show>
+    </Section>
   );
 }
 
@@ -596,14 +764,15 @@ function McpModeView(props: {
     createSignal<McpServerEntryState | null>(null);
 
   return (
-    <div class="mx-auto flex max-w-5xl flex-col gap-5">
+    <div class="mx-auto flex max-w-4xl flex-col gap-3">
       <Section
         title="MCP servers"
         icon={<Shield size={15} class="text-accent" />}
       >
-        <div class="mb-3 flex items-stretch gap-2">
+        <div class="mb-3 flex flex-wrap items-stretch gap-2">
           <input
-            class={`${inputClass} min-w-0 max-w-56 flex-1`}
+            class={`${inputClass} min-w-0 flex-1 basis-36`}
+            aria-label="New server name"
             placeholder="New server name"
             value={serverDraftName()}
             onInput={(event) => setServerDraftName(event.currentTarget.value)}
@@ -613,12 +782,12 @@ function McpModeView(props: {
             class={primaryButtonClass}
             onClick={() =>
               setEditingServer({
-                name: serverDraftName() || "New server",
+                name: "",
                 transportType: "stdio",
                 summary: "stdio",
                 transport: {},
                 fields: {
-                  name: serverDraftName() || "",
+                  name: serverDraftName().trim(),
                   command: "npx",
                   args: "[]",
                   env: "",
@@ -631,13 +800,26 @@ function McpModeView(props: {
             <Plus size={14} /> Add server
           </button>
         </div>
-        <div class="space-y-4">
-          <For each={mcp().servers}>
+        <div class="min-w-0">
+          <FilterList
+            label="servers"
+            searchText={(item) => item.transportType}
+            items={mcp().servers}
+            empty={
+              <p class="py-3 text-xs text-muted">
+                No servers yet. Add a server to connect tools over stdio, HTTP
+                or SSE.
+              </p>
+            }
+          >
             {(server) => (
               <SummaryCard
                 title={server.name}
-                subtitle={`${transportTypeLabel(server.transportType)} • ${server.summary}`}
+                subtitle={`${transportTypeLabel(server.transportType)} · ${server.summary}`}
                 accent={displayMcpAuthStatus(server)}
+                onTest={() =>
+                  sendMcpEditorAction({ type: "testServer", name: server.name })
+                }
                 onEdit={() => setEditingServer(server)}
                 onDelete={() =>
                   sendMcpEditorAction({
@@ -649,7 +831,10 @@ function McpModeView(props: {
                   server.transportType !== "stdio" &&
                   server.authStatus !== "unsupported"
                     ? {
-                        label: "Auth",
+                        label:
+                          server.authStatus === "authenticated"
+                            ? "Reconnect"
+                            : "Sign in",
                         onClick: () =>
                           sendMcpEditorAction({
                             type: "authenticate",
@@ -660,7 +845,7 @@ function McpModeView(props: {
                 }
               />
             )}
-          </For>
+          </FilterList>
         </div>
       </Section>
 
@@ -690,14 +875,11 @@ function McpModeView(props: {
             onSave={(fields, transportType) => {
               sendMcpEditorAction({
                 type: "saveServer",
-                originalName: mcp().servers.some(
-                  (item) => item.name === server().name,
-                )
-                  ? server().name
-                  : undefined,
+                originalName: server().name || undefined,
                 transportType,
                 fields,
               });
+              setServerDraftName("");
               setEditingServer(null);
             }}
           />
@@ -713,195 +895,139 @@ function SkillsModeView(props: {
   const skills = () => props.state;
   const [query, setQuery] = createSignal(skills().query ?? "");
   const [source, setSource] = createSignal("");
-  const [tab, setTab] = createSignal<"installed" | "search">(
-    skills().results.length > 0 || skills().searched ? "search" : "installed",
-  );
-
-  const runSearch = () => {
-    setTab("search");
-    sendSkillsViewAction({ type: "search", query: query() });
-  };
-
   return (
     <div class="mx-auto flex max-w-6xl flex-col gap-5">
-      <div class="flex w-fit items-center gap-1 rounded-lg border border-border bg-panel/30 p-1">
-        <button
-          type="button"
-          class={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-            tab() === "installed"
-              ? "bg-button text-button-foreground"
-              : "text-muted hover:text-foreground"
-          }`}
-          onClick={() => setTab("installed")}
+      <Section
+        title="Search and install"
+        icon={<Search size={15} class="text-accent" />}
+      >
+        <form
+          class="flex flex-wrap items-stretch gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!skills().busy && query().trim().length >= 2)
+              sendSkillsViewAction({ type: "search", query: query().trim() });
+          }}
         >
-          <Plug size={13} /> Installed
-          <Show when={skills().installed.length > 0}>
-            <span class="text-[10px] opacity-80">
-              ({skills().installed.length})
-            </span>
-          </Show>
-        </button>
-        <button
-          type="button"
-          class={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-            tab() === "search"
-              ? "bg-button text-button-foreground"
-              : "text-muted hover:text-foreground"
-          }`}
-          onClick={() => setTab("search")}
-        >
-          <Search size={13} /> Search
-        </button>
-      </div>
-
-      <Show when={tab() === "search"}>
-        <Section
-          title="Search and install"
-          icon={<Search size={15} class="text-accent" />}
-        >
-          <div class="flex items-stretch gap-2">
-            <input
-              class={`${inputClass} min-w-0 flex-1`}
-              placeholder="Search skills catalog"
-              value={query()}
-              onInput={(event) => setQuery(event.currentTarget.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") runSearch();
-              }}
-            />
-            <button
-              type="button"
-              class={`${primaryButtonClass} shrink-0`}
-              onClick={runSearch}
-            >
-              <Search size={14} /> Search
-            </button>
-          </div>
-          <div class="mt-3 flex items-stretch gap-2">
-            <input
-              class={`${inputClass} min-w-0 flex-1`}
-              placeholder="owner/repo, GitHub URL, or local path"
-              value={source()}
-              onInput={(event) => setSource(event.currentTarget.value)}
-            />
-            <button
-              type="button"
-              class={`${primaryButtonClass} shrink-0`}
-              onClick={() =>
-                sendSkillsViewAction({
-                  type: "installSource",
-                  source: source(),
-                })
-              }
-            >
-              <Plus size={14} /> Install from source
-            </button>
-          </div>
-          <Show when={skills().busy && skills().busyMessage}>
-            <div class="mt-3 rounded-lg border border-border bg-panel/40 px-3 py-2 text-sm text-muted">
-              {skills().busyMessage}
-            </div>
-          </Show>
-          <Show
-            when={skills().results.length > 0}
-            fallback={
-              <Show when={!skills().busy && skills().searched}>
-                <div class="mt-4 rounded-lg border border-border bg-panel/25 px-4 py-3 text-sm text-muted">
-                  No skills found for “{skills().query}”.
-                </div>
-              </Show>
-            }
+          <input
+            class={`${inputClass} min-w-0 flex-1 basis-44`}
+            aria-label="Search skills catalog"
+            placeholder="Search catalog (2+ characters)"
+            value={query()}
+            onInput={(event) => setQuery(event.currentTarget.value)}
+          />
+          <button
+            type="submit"
+            disabled={skills().busy || query().trim().length < 2}
+            class={primaryButtonClass}
           >
-            <div class="mt-4 space-y-3">
-              <For each={skills().results}>
-                {(result) => <SkillSearchCard result={result} />}
-              </For>
-            </div>
-          </Show>
-        </Section>
-      </Show>
-
-      <Show when={tab() === "installed"}>
-        <Section
-          title="Installed skills"
-          icon={<Plug size={15} class="text-accent" />}
-        >
-          <Show
-            when={skills().installed.length > 0}
-            fallback={
-              <div class="rounded-lg border border-border bg-panel/25 px-4 py-3 text-sm text-muted">
-                No skills are installed yet.
-              </div>
-            }
-          >
-            <div class="space-y-3">
-              <For each={skills().installed}>
-                {(skill) => (
-                  <InstalledSkillCard
-                    skill={skill}
-                    onRemove={() =>
-                      sendSkillsViewAction({
-                        type: "remove",
-                        folder: skill.folder,
-                        displayName: skill.name,
-                      })
-                    }
-                  />
-                )}
-              </For>
-            </div>
-          </Show>
-        </Section>
-      </Show>
-    </div>
-  );
-}
-
-function SummaryCard(props: {
-  title: string;
-  subtitle: string;
-  accent?: string;
-  onEdit: () => void;
-  onDelete: () => void;
-  extraAction?: { label: string; onClick: () => void; disabled?: boolean };
-}) {
-  return (
-    <div class="rounded-lg border border-border bg-panel/40 p-4">
-      <div class="flex items-start justify-between gap-3">
-        <div class="min-w-0 flex-1">
-          <div class="truncate text-sm font-medium">{props.title}</div>
-          <div class="truncate text-xs text-muted">{props.subtitle}</div>
-          <Show when={props.accent}>
-            <div class="mt-1 truncate text-[11px] text-accent">
-              {props.accent}
-            </div>
-          </Show>
-        </div>
-        <div class="flex shrink-0 items-center gap-2">
-          <Show when={props.extraAction}>
-            {(action) => (
-              <button
-                type="button"
-                class={ghostButtonClass}
-                disabled={action().disabled}
-                onClick={action().onClick}
-              >
-                {action().label}
-              </button>
-            )}
-          </Show>
-          <button type="button" class={ghostButtonClass} onClick={props.onEdit}>
-            <Pencil size={13} /> Edit
+            <Search size={14} /> Search
           </button>
+        </form>
+        <div class="mt-3 flex flex-wrap items-stretch gap-2">
+          <input
+            class={`${inputClass} min-w-0 flex-1 basis-44`}
+            aria-label="Skill source"
+            placeholder="owner/repo, GitHub URL, or local path"
+            value={source()}
+            onInput={(event) => setSource(event.currentTarget.value)}
+          />
           <button
             type="button"
-            class={`${ghostButtonClass} text-error`}
-            onClick={props.onDelete}
+            class={`${primaryButtonClass} shrink-0`}
+            disabled={skills().busy || !source().trim()}
+            onClick={() =>
+              sendSkillsViewAction({
+                type: "installSource",
+                source: source().trim(),
+              })
+            }
           >
-            <Trash2 size={13} /> Delete
+            <Plus size={14} /> Install from source
           </button>
         </div>
-      </div>
+        <Show when={skills().error}>
+          <p
+            role="alert"
+            class="mt-3 whitespace-pre-wrap break-words text-sm text-error"
+          >
+            {skills().error}
+          </p>
+        </Show>
+        <Show when={skills().notice}>
+          <p role="status" class="mt-3 text-sm text-success">
+            {skills().notice}
+          </p>
+        </Show>
+        <Show when={skills().busy && skills().busyMessage}>
+          <div class="mt-3 rounded-lg border border-border bg-panel/40 px-3 py-2 text-sm text-muted">
+            {skills().busyMessage}
+          </div>
+        </Show>
+        <Show
+          when={skills().results.length > 0}
+          fallback={
+            <Show when={!skills().busy && !skills().error && skills().searched}>
+              <div class="mt-4 rounded-lg border border-border bg-panel/25 px-4 py-3 text-sm text-muted">
+                No skills found for “{skills().query}”.
+              </div>
+            </Show>
+          }
+        >
+          <div class="mt-4 space-y-3">
+            <For each={skills().results}>
+              {(result) => (
+                <SkillSearchCard
+                  result={result}
+                  busy={skills().busy}
+                  local={skills().installed.find(
+                    (item) => item.folder === result.slug.split("@").at(-1),
+                  )}
+                />
+              )}
+            </For>
+          </div>
+        </Show>
+      </Section>
+
+      <Section
+        title={"Installed skills · " + skills().installed.length}
+        icon={<Plug size={15} class="text-accent" />}
+      >
+        <Show
+          when={skills().installed.length > 0}
+          fallback={
+            <div class="rounded-lg border border-border bg-panel/25 px-4 py-3 text-sm text-muted">
+              No skills are installed yet.
+            </div>
+          }
+        >
+          <div class="space-y-3">
+            <FilterList
+              label="installed skills"
+              alwaysFilter
+              searchText={(item) =>
+                item.folder + " " + (item.description ?? "")
+              }
+              items={skills().installed}
+            >
+              {(skill) => (
+                <InstalledSkillCard
+                  skill={skill}
+                  busy={skills().busy}
+                  onRemove={() =>
+                    sendSkillsViewAction({
+                      type: "remove",
+                      folder: skill.folder,
+                      displayName: skill.name,
+                    })
+                  }
+                />
+              )}
+            </FilterList>
+          </div>
+        </Show>
+      </Section>
     </div>
   );
 }
@@ -916,6 +1042,20 @@ function ProviderDrawer(props: {
     name: props.provider.fields.name ?? props.provider.name,
   });
   const [kind, setKind] = createSignal<ProviderKind>(props.provider.provider);
+  const fields = createMemo(() =>
+    (PROVIDER_FIELD_DEFINITIONS[kind()] ?? []).flatMap((field) => [
+      field,
+      ...(field.children ?? []),
+    ]),
+  );
+  const drafts = new Map<ProviderKind, Record<string, string>>();
+  function changeKind(next: ProviderKind) {
+    // Never carry credentials or endpoint URLs across provider types.
+    drafts.set(kind(), draft());
+    setDraft({ ...drafts.get(next), name: draft().name ?? "" });
+    setKind(next);
+    setErrors({});
+  }
   const [errors, setErrors] = createSignal<Record<string, string>>({});
 
   const validate = () => {
@@ -923,9 +1063,29 @@ function ProviderDrawer(props: {
     if (!(draft().name ?? "").trim()) {
       next.name = "Name is required.";
     }
-    for (const field of PROVIDER_FIELD_DEFINITIONS[kind()] ?? []) {
+    if (kind() === "bedrock") {
+      const id = draft().accessKeyId?.trim();
+      const secret = draft().secretAccessKey?.trim();
+      if (id && !secret)
+        next.secretAccessKey = "Enter the secret access key for this ID.";
+      if (secret && !id)
+        next.accessKeyId = "Enter the access key ID for this secret.";
+    }
+    if (kind() === "google") {
+      const adc = draft().auth?.trim() === "adc";
+      const apiKey = draft().apiKey?.trim();
+      if (adc && !draft().project?.trim())
+        next.project = "Enter a Vertex AI project for ADC.";
+      if (adc && apiKey) next.auth = "Clear the API key to use ADC.";
+    }
+    for (const field of fields()) {
       const value = (draft()[field.key] ?? "").trim();
-      if (field.key === "apiKey" && !value) {
+      if (
+        field.key === "apiKey" &&
+        !value &&
+        kind() !== "google" &&
+        kind() !== "bedrock"
+      ) {
         next[field.key] = `${field.label} is required.`;
       }
       if (field.kind === "optionalNumber" || field.kind === "optionalInteger") {
@@ -974,7 +1134,7 @@ function ProviderDrawer(props: {
             class={inputClass}
             value={kind()}
             onChange={(event) =>
-              setKind(event.currentTarget.value as ProviderKind)
+              changeKind(event.currentTarget.value as ProviderKind)
             }
           >
             <For each={SUPPORTED_PROVIDER_TYPES}>
@@ -984,11 +1144,19 @@ function ProviderDrawer(props: {
             </For>
           </select>
         </Field>
-        <For each={PROVIDER_FIELD_DEFINITIONS[kind()] ?? []}>
+        <For each={fields()}>
           {(field) => (
             <Field
               label={field.label}
-              note={field.note}
+              note={[
+                field.note,
+                (field.sensitive ||
+                  field.key === "headers" ||
+                  field.key === "accessKeyId") &&
+                  credentialHint,
+              ]
+                .filter(Boolean)
+                .join(" ")}
               error={errors()[field.key]}
             >
               <input
@@ -1130,7 +1298,7 @@ function LlmDrawer(props: {
             </Field>
           )}
         </For>
-        <div class="md:col-span-2 mt-2 border-t border-border pt-3 text-xs font-semibold uppercase tracking-wide text-muted">
+        <div class="md:col-span-2 mt-2 border-t border-border pt-3 text-xs font-semibold  text-muted">
           Metadata overrides
         </div>
         <For each={LLM_METADATA_FIELD_DEFINITIONS}>
@@ -1340,7 +1508,7 @@ function McpDrawer(props: {
             <Field
               label="Environment variables"
               error={errors().env}
-              note='JSON object with string values, e.g. {"API_KEY":"...","DEBUG":"1"}.'
+              note='JSON object with string values, e.g. {"API_KEY":"${secret:demo:token}","DEBUG":"1"}.'
             >
               <input
                 class={inputClassFor(errors().env)}
@@ -1412,7 +1580,7 @@ function RemoteFields(props: {
           <Field
             label="Headers"
             error={props.errors.headers}
-            note='JSON object of request headers, e.g. {"Authorization":"Bearer ..."}'
+            note='JSON object of request headers, e.g. {"Authorization":"Bearer ${secret:demo:token}"}'
           >
             <input
               class={inputClassFor(props.errors.headers)}
@@ -1428,32 +1596,23 @@ function RemoteFields(props: {
         </div>
       </Subsection>
 
-      <Subsection
-        title="OAuth"
-        description="Optional OAuth configuration for remote transports."
-      >
-        <div class="grid gap-3 md:grid-cols-2">
-          <Field
-            label="Enable OAuth"
-            error={props.errors.oauthEnabled}
-            note='Use "yes" to enable OAuth and show client settings.'
-          >
-            <select
-              class={inputClassFor(props.errors.oauthEnabled)}
-              value={props.draft.oauthEnabled ?? "no"}
-              onChange={(event) =>
-                props.setDraft((current) => ({
-                  ...current,
-                  oauthEnabled: event.currentTarget.value,
-                }))
-              }
-            >
-              <option value="no">Disabled</option>
-              <option value="yes">Enabled</option>
-            </select>
-          </Field>
-        </div>
-
+      <Subsection title="OAuth">
+        <ToggleRow
+          label="Enable OAuth"
+          description="Use OAuth to sign in to this server."
+          checked={props.draft.oauthEnabled === "yes"}
+          onChange={(enabled) =>
+            props.setDraft((current) => ({
+              ...current,
+              oauthEnabled: enabled ? "yes" : "no",
+            }))
+          }
+        />
+        <Show when={props.errors.oauthEnabled}>
+          <p role="alert" class="text-[11px] text-error">
+            {props.errors.oauthEnabled}
+          </p>
+        </Show>
         <Show when={props.draft.oauthEnabled === "yes"}>
           <div class="mt-3 space-y-4">
             <Subsection
@@ -1461,7 +1620,7 @@ function RemoteFields(props: {
               description="Used when the remote server requires explicit OAuth client details."
             >
               <div class="grid gap-3 md:grid-cols-2">
-                <Field label="OAuth client ID">
+                <Field label="OAuth client ID" note={credentialHint}>
                   <input
                     class={inputClass}
                     value={props.draft.clientId ?? ""}
@@ -1473,8 +1632,10 @@ function RemoteFields(props: {
                     }
                   />
                 </Field>
-                <Field label="OAuth client secret">
+                <Field label="OAuth client secret" note={credentialHint}>
                   <input
+                    type="password"
+                    autocomplete="off"
                     class={inputClass}
                     value={props.draft.clientSecret ?? ""}
                     onInput={(event) =>
@@ -1534,70 +1695,67 @@ function RemoteFields(props: {
   );
 }
 
-function Drawer(props: {
-  title: string;
-  children: import("solid-js").JSX.Element;
-  onClose: () => void;
+function SkillSearchCard(props: {
+  result: SkillSearchResultInfo;
+  local?: SkillInstalledEntryInfo;
+  busy: boolean;
 }) {
   return (
-    <div class="fixed inset-0 z-50 flex justify-end bg-black/40">
-      <div class="flex h-full w-full max-w-2xl flex-col border-l border-border bg-[var(--vscode-editor-background)] shadow-2xl">
-        <div class="flex items-center justify-between border-b border-border px-5 py-4">
-          <div class="text-sm font-semibold">{props.title}</div>
-          <button
-            type="button"
-            class="rounded-md border border-border p-1.5 hover:bg-panel"
-            onClick={props.onClose}
-          >
-            <X size={14} />
-          </button>
-        </div>
-        <div class="scroll-thin flex-1 overflow-y-auto px-5 py-5">
-          {props.children}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function DrawerActions(props: { onCancel: () => void; onSave: () => void }) {
-  return (
-    <div class="mt-5 flex justify-end gap-2 border-t border-border pt-4">
-      <button type="button" class={ghostButtonClass} onClick={props.onCancel}>
-        Cancel
-      </button>
-      <button type="button" class={primaryButtonClass} onClick={props.onSave}>
-        <Check size={14} /> Save
-      </button>
-    </div>
-  );
-}
-
-function SkillSearchCard(props: { result: SkillSearchResultInfo }) {
-  return (
-    <div class="rounded-lg border border-border bg-panel/40 p-4">
-      <div class="flex items-start justify-between gap-3">
-        <div class="min-w-0 flex-1">
+    <div class="rounded-md border border-border bg-panel/40 p-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="min-w-0 flex-1 basis-40">
           <div class="truncate text-sm font-medium">{props.result.name}</div>
           <div class="truncate text-xs text-muted">
             {props.result.source || props.result.slug}
           </div>
+          <Show
+            when={props.result.description}
+            fallback={
+              <button
+                type="button"
+                class="text-xs text-accent hover:underline"
+                disabled={props.busy}
+                onClick={() =>
+                  sendSkillsViewAction({
+                    type: "describeSkill",
+                    slug: props.result.slug,
+                  })
+                }
+              >
+                Show description
+              </button>
+            }
+          >
+            <p class="mt-1 break-words text-sm">{props.result.description}</p>
+          </Show>
           <div class="mt-1 text-[11px] text-muted">
-            {props.result.installs} installs
+            {props.result.installs.toLocaleString()} installs
           </div>
         </div>
         <button
           type="button"
           class={`${primaryButtonClass} shrink-0`}
+          disabled={props.busy}
           onClick={() =>
-            sendSkillsViewAction({
-              type: "installSearchResult",
-              slug: props.result.slug,
-              name: props.result.name,
-            })
+            props.local
+              ? sendSkillsViewAction({
+                  type: "openSkill",
+                  path: props.local.path,
+                })
+              : sendSkillsViewAction({
+                  type: "installSearchResult",
+                  slug: props.result.slug,
+                  name: props.result.name,
+                })
           }
         >
-          <Plus size={14} /> Install
+          {props.local ? (
+            "Open local match"
+          ) : (
+            <>
+              <Plus size={14} /> Install
+            </>
+          )}
         </button>
       </div>
     </div>
@@ -1606,21 +1764,22 @@ function SkillSearchCard(props: { result: SkillSearchResultInfo }) {
 
 function InstalledSkillCard(props: {
   skill: SkillInstalledEntryInfo;
+  busy: boolean;
   onRemove: () => void;
 }) {
   return (
-    <div class="rounded-lg border border-border bg-panel/40 p-4">
-      <div class="flex items-start justify-between gap-3">
-        <div class="min-w-0 flex-1">
+    <div class="rounded-md border border-border bg-panel/40 p-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="min-w-0 flex-1 basis-40">
           <div class="truncate text-sm font-medium">{props.skill.name}</div>
           <div class="truncate text-xs text-muted">{props.skill.path}</div>
           <Show when={props.skill.description}>
-            <div class="mt-1 line-clamp-3 text-sm text-muted">
+            <div class="mt-1 break-words text-sm text-muted">
               {props.skill.description}
             </div>
           </Show>
         </div>
-        <div class="flex shrink-0 items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <button
             type="button"
             class={ghostButtonClass}
@@ -1636,6 +1795,7 @@ function InstalledSkillCard(props: {
           <button
             type="button"
             class={`${ghostButtonClass} text-error`}
+            disabled={props.busy}
             onClick={props.onRemove}
           >
             <Trash2 size={13} /> Remove
@@ -1652,9 +1812,9 @@ function RelatedFileCard(props: {
   onOpen: () => void;
 }) {
   return (
-    <div class="rounded-lg border border-border bg-panel/40 p-4">
-      <div class="mb-1 text-sm font-medium">{props.label}</div>
-      <div class="min-h-[2.5rem] truncate text-xs leading-5 text-muted">
+    <div class="rounded-md border border-border bg-panel/40 p-3">
+      <div class="mb-1 text-xs font-medium">{props.label}</div>
+      <div class="font-mono text-[11px] leading-4 text-muted [overflow-wrap:anywhere]">
         {props.path ?? "Not available"}
       </div>
       <button
@@ -1668,91 +1828,6 @@ function RelatedFileCard(props: {
     </div>
   );
 }
-
-function Section(props: {
-  title: string;
-  icon?: import("solid-js").JSX.Element;
-  children: import("solid-js").JSX.Element;
-}) {
-  return (
-    <section class="rounded-lg border border-border/80 bg-panel/35 p-5">
-      <div class="mb-4 flex items-center gap-2 text-sm font-medium text-foreground">
-        {props.icon}
-        <span>{props.title}</span>
-      </div>
-      {props.children}
-    </section>
-  );
-}
-
-function Subsection(props: {
-  title: string;
-  description?: string;
-  children: import("solid-js").JSX.Element;
-}) {
-  return (
-    <section class="rounded-lg border border-border/70 bg-panel/25 p-4">
-      <div class="mb-3">
-        <div class="text-sm font-medium text-foreground">{props.title}</div>
-        <Show when={props.description}>
-          <div class="mt-1 text-xs leading-5 text-muted">
-            {props.description}
-          </div>
-        </Show>
-      </div>
-      {props.children}
-    </section>
-  );
-}
-
-function Field(props: {
-  label: string;
-  note?: string;
-  error?: string;
-  children: import("solid-js").JSX.Element;
-}) {
-  return (
-    <label class="flex flex-col gap-1.5">
-      <span class="text-xs font-medium text-foreground">{props.label}</span>
-      {props.children}
-      <Show when={props.error}>
-        <span class="text-[11px] leading-5 text-error">{props.error}</span>
-      </Show>
-      <Show when={!props.error && props.note}>
-        <span class="text-[11px] leading-5 text-muted">{props.note}</span>
-      </Show>
-    </label>
-  );
-}
-
-function ToggleRow(props: {
-  label: string;
-  checked: boolean;
-  onChange: (value: boolean) => void;
-}) {
-  return (
-    <button
-      type="button"
-      class="flex items-center justify-between rounded-lg border border-border bg-panel/30 px-3 py-2 text-sm hover:bg-panel"
-      onClick={() => props.onChange(!props.checked)}
-    >
-      <span class="capitalize">{props.label}</span>
-      <span
-        class={`rounded-md px-2 py-0.5 text-[11px] ${props.checked ? "bg-button text-button-foreground" : "bg-button-secondary text-button-secondary-foreground"}`}
-      >
-        {props.checked ? "Enabled" : "Disabled"}
-      </span>
-    </button>
-  );
-}
-
-/** Shared compact control height for settings toolbar rows (input + adjacent button). */
-const inputClass =
-  "box-border h-8 w-full rounded-md border border-input-border bg-input px-2.5 text-xs leading-none text-input-foreground outline-none focus:border-focus";
-const primaryButtonClass =
-  "btn btn-primary box-border h-8 shrink-0 gap-1.5 px-2.5 text-xs";
-const ghostButtonClass =
-  "btn btn-ghost box-border h-8 shrink-0 gap-1.5 border border-border px-2.5 text-xs hover:bg-panel";
 
 function inputClassFor(error?: string): string {
   return error ? `${inputClass} border-error focus:border-error` : inputClass;
@@ -1792,5 +1867,14 @@ function transportTypeLabel(
 }
 
 function displayMcpAuthStatus(server: McpServerEntryState): string | undefined {
-  return server.authStatus === "unsupported" ? undefined : server.authStatus;
+  switch (server.authStatus) {
+    case "authenticated":
+      return "Signed in";
+    case "expired":
+      return "Sign-in expired";
+    case "unauthenticated":
+      return "Sign-in required";
+    default:
+      return undefined;
+  }
 }

@@ -1,10 +1,33 @@
+import { defaultLocalLlms } from "../../core/models/local-presets";
+import { providerUses } from "../../core/voice/presentation";
+import { defaultTts, validateTts } from "../../core/tts/settings";
+import { decisionProvider } from "../../core/decisions/settings";
+import {
+  BedrockProviderOptionsSchema,
+  GoogleProviderOptionsSchema,
+} from "../../core/models/types";
+import {
+  VoiceOptionsSchema,
+  resolveVoiceSettings,
+  type VoiceSettings,
+} from "../../core/voice/types";
+import {
+  validateTranscriptions,
+  usesProvider,
+  defaultTranscriptions,
+  type Transcription,
+} from "../../core/transcription/config";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdir, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import * as vscode from "vscode";
+import { hoomanHomePath, scopeForPath } from "./settings-paths";
+
+export { scopeForPath } from "./settings-paths";
 import { resolveHoomanLaunch } from "./cli-launch";
 import type {
   ConfigEditorStateInfo,
@@ -78,6 +101,8 @@ type NamedLlmEntry = {
 };
 
 type ConfigJson = JsonObject & {
+  voice?: VoiceSettings;
+  transcriptions?: Transcription[];
   name?: string;
   providers?: NamedProviderEntry[];
   llms?: NamedLlmEntry[];
@@ -147,7 +172,6 @@ const DEFAULT_TOOLS: Record<ToolToggleKey, boolean> = {
   filesystem: true,
   shell: true,
   sleep: true,
-  browser: false,
   subagents: true,
 };
 
@@ -168,49 +192,18 @@ const DEFAULT_SEARCH = {
 };
 
 const DEFAULT_HOME_CONFIG: ConfigJson = {
+  voice: { tts: defaultTts() },
+  transcriptions: defaultTranscriptions(),
   name: "Hooman",
   providers: [
-    { name: "llama.cpp", provider: "llama-cpp", options: {} },
+    {
+      name: "llama.cpp",
+      provider: "llama-cpp",
+      options: { promptCache: true },
+    },
     { name: "mlx", provider: "mlx", options: { promptCache: {} } },
   ],
-  llms: [
-    {
-      name: "Gemma 4 E2B (llama.cpp)",
-      provider: "llama.cpp",
-      options: {
-        model: "unsloth/gemma-4-E2B-it-GGUF:Q4_K_M",
-        context: 131072,
-      },
-      default: false,
-    },
-    {
-      name: "Qwen3.5 2B (llama.cpp)",
-      provider: "llama.cpp",
-      options: {
-        model: "unsloth/Qwen3.5-2B-MTP-GGUF:Q4_K_M",
-        context: 262144,
-      },
-      default: false,
-    },
-    {
-      name: "Gemma 4 E2B (MLX)",
-      provider: "mlx",
-      options: {
-        model: "mlx-community/gemma-4-e2b-it-OptiQ-4bit",
-        context: 131072,
-      },
-      default: false,
-    },
-    {
-      name: "Qwen3.5 2B (MLX)",
-      provider: "mlx",
-      options: {
-        model: "mlx-community/Qwen3.5-2B-OptiQ-4bit",
-        context: 262144,
-      },
-      default: false,
-    },
-  ],
+  llms: defaultLocalLlms(),
   search: structuredClone(DEFAULT_SEARCH),
   prompts: { ...DEFAULT_PROMPTS },
   tools: {
@@ -219,16 +212,22 @@ const DEFAULT_HOME_CONFIG: ConfigJson = {
     filesystem: { enabled: true },
     shell: { enabled: true },
     sleep: { enabled: true },
-    browser: { enabled: false },
     subagents: { enabled: true },
   },
   compaction: { ratio: 0.75, keep: 5 },
   reasoning: "collapsed",
 };
 
-function hoomanHomePath(): string {
-  const override = process.env.HOOMAN_HOME?.trim();
-  return override || join(homedir(), ".hooman");
+export async function ensureTextFile(
+  path: string,
+  scaffold: string,
+): Promise<void> {
+  try {
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, scaffold, { flag: "wx" });
+  } catch {
+    // Already exists.
+  }
 }
 
 export function homeConfigPath(): string {
@@ -255,12 +254,6 @@ export function isHoomanConfigPath(path: string): boolean {
 
 export function isHoomanMcpPath(path: string): boolean {
   return basename(path) === "mcp.json" && basename(dirname(path)) === ".hooman";
-}
-
-export function scopeForPath(path: string): "global" | "project" {
-  return resolve(path).startsWith(resolve(hoomanHomePath()))
-    ? "global"
-    : "project";
 }
 
 export function defaultConfigScaffold(isGlobal: boolean): string {
@@ -326,7 +319,7 @@ function parseNumber(
 function parseOptionalNumber(
   input: string,
   label: string,
-  options: { min?: number; integer?: boolean } = {},
+  options: { min?: number; max?: number; integer?: boolean } = {},
 ): number | undefined {
   const trimmed = input.trim();
   if (!trimmed) {
@@ -455,26 +448,14 @@ function configLlms(doc: ConfigJson): NamedLlmEntry[] {
   );
 }
 
-function configProviderUsageCount(
-  doc: ConfigJson,
-  providerName: string,
-): number {
-  return configLlms(doc).filter((llm) => llm.provider === providerName).length;
+function configProviderUses(doc: ConfigJson, name: string) {
+  return providerUses(name, configLlms(doc), doc.transcriptions, doc.voice);
 }
 
 function providerOptionValue(
   definition: TypedFieldDefinition,
   options: JsonObject,
 ): unknown {
-  if (definition.kind === "reasoningEffort") {
-    return (options.reasoning as JsonObject | undefined)?.effort;
-  }
-  if (definition.kind === "reasoningSummary") {
-    return (options.reasoning as JsonObject | undefined)?.summary;
-  }
-  if (definition.kind === "reasoningDisplay") {
-    return (options.reasoning as JsonObject | undefined)?.display;
-  }
   if (definition.kind === "openaiApi") {
     return options.api;
   }
@@ -485,16 +466,6 @@ function providerFieldMap(entry: NamedProviderEntry): Record<string, string> {
   const options = entry.options ?? {};
   const fields: Record<string, string> = { name: entry.name };
   for (const definition of PROVIDER_FIELD_DEFINITIONS[entry.provider] ?? []) {
-    if (definition.kind === "bedrockCredentials") {
-      fields.accessKeyId =
-        typeof options.accessKeyId === "string" ? options.accessKeyId : "";
-      fields.secretAccessKey =
-        typeof options.secretAccessKey === "string"
-          ? options.secretAccessKey
-          : "";
-      fields.credentials = fields.accessKeyId;
-      continue;
-    }
     if (definition.kind === "stringRecord") {
       fields[definition.key] =
         options[definition.key] && typeof options[definition.key] === "object"
@@ -516,6 +487,10 @@ function providerFieldMap(entry: NamedProviderEntry): Record<string, string> {
         !Array.isArray(promptCache)
           ? (promptCache as JsonObject)
           : {};
+      fields.promptCacheMaxBytes =
+        pool.maxBytes === undefined ? "" : String(pool.maxBytes);
+      fields.promptCachePersist =
+        pool.persist === undefined ? "" : pool.persist ? "yes" : "no";
       fields.promptCacheMaxEntries =
         pool.maxEntries === undefined ? "" : String(pool.maxEntries);
       fields.promptCacheTtl = pool.ttl === undefined ? "" : String(pool.ttl);
@@ -630,11 +605,6 @@ function configStateFromDoc(
       typeof (doc.tools?.sleep as JsonObject | undefined)?.enabled === "boolean"
         ? Boolean((doc.tools?.sleep as JsonObject).enabled)
         : DEFAULT_TOOLS.sleep,
-    browser:
-      typeof (doc.tools?.browser as JsonObject | undefined)?.enabled ===
-      "boolean"
-        ? Boolean((doc.tools?.browser as JsonObject).enabled)
-        : DEFAULT_TOOLS.browser,
     subagents:
       typeof (doc.tools?.subagents as JsonObject | undefined)?.enabled ===
       "boolean"
@@ -698,7 +668,7 @@ function configStateFromDoc(
       provider: provider.provider,
       options: structuredClone(provider.options ?? {}),
       fields: providerFieldMap(provider),
-      usageCount: configProviderUsageCount(doc, provider.name),
+      uses: configProviderUses(doc, provider.name),
     }),
   );
   const llms = configLlms(doc).map((llm): ConfigLlmEntryState => ({
@@ -755,6 +725,8 @@ function configStateFromDoc(
     },
     prompts,
     tools,
+    voice: resolveVoiceSettings(VoiceOptionsSchema.parse(doc.voice ?? {})),
+    transcriptions: doc.transcriptions ?? defaultTranscriptions(),
     search,
     providers,
     llms,
@@ -824,11 +796,31 @@ export function saveConfigToolToggle(
 ): string {
   return updateConfigText(text, (doc) => {
     const tools = { ...(doc.tools ?? {}) };
-    tools[key] = { enabled: value };
+    tools[key] = {
+      ...((tools[key] as JsonObject | undefined) ?? {}),
+      enabled: value,
+    };
     doc.tools = tools;
   });
 }
 
+export function saveConfigTranscriptions(
+  text: string,
+  models: Transcription[],
+) {
+  return updateConfigText(text, (doc) => {
+    validateTranscriptions(models, configProviders(doc));
+    doc.transcriptions = models;
+  });
+}
+export function saveConfigVoice(text: string, voice: VoiceSettings) {
+  return updateConfigText(text, (doc) => {
+    doc.voice = VoiceOptionsSchema.parse(voice);
+    validateTts(doc.voice?.tts, configProviders(doc));
+    if (doc.voice.decision)
+      decisionProvider(doc.voice.decision, configProviders(doc));
+  });
+}
 export function saveConfigSearch(
   text: string,
   updates: {
@@ -865,16 +857,6 @@ export function saveConfigSearch(
     }
     doc.search = search;
   });
-}
-
-function mergeReasoning(options: JsonObject): void {
-  const reasoning = options.reasoning as JsonObject | undefined;
-  if (!reasoning) {
-    return;
-  }
-  if (!Object.values(reasoning).some((value) => value !== undefined)) {
-    delete options.reasoning;
-  }
 }
 
 function applyProviderFields(
@@ -943,53 +925,18 @@ function applyProviderFields(
         }
         break;
       }
-      case "reasoningEffort": {
-        const value = normalizeOptional(raw);
-        const reasoning = {
-          ...((options.reasoning as JsonObject | undefined) ?? {}),
-          effort: value,
-        };
-        options.reasoning = reasoning;
-        break;
-      }
-      case "reasoningSummary": {
-        const value = normalizeOptional(raw);
-        const reasoning = {
-          ...((options.reasoning as JsonObject | undefined) ?? {}),
-          summary: value,
-        };
-        options.reasoning = reasoning;
-        break;
-      }
-      case "reasoningDisplay": {
-        const value = normalizeOptional(raw);
-        const reasoning = {
-          ...((options.reasoning as JsonObject | undefined) ?? {}),
-          display: value,
-        };
-        options.reasoning = reasoning;
-        break;
-      }
-      case "bedrockCredentials": {
-        const accessKeyId = normalizeOptional(fields.accessKeyId);
-        const secretAccessKey = normalizeOptional(fields.secretAccessKey);
-        if ((accessKeyId === undefined) !== (secretAccessKey === undefined)) {
-          throw new Error(
-            "Access key ID and secret access key must be provided together.",
-          );
-        }
-        if (accessKeyId === undefined) {
-          delete options.accessKeyId;
-          delete options.secretAccessKey;
-        } else {
-          options.accessKeyId = accessKeyId;
-          options.secretAccessKey = secretAccessKey;
-        }
-        break;
-      }
       case "promptCache": {
         if (providerType === "mlx") {
           const enabled = parseOptionalBoolean(raw, definition.label);
+          const maxBytes = parseOptionalNumber(
+            fields.promptCacheMaxBytes ?? "",
+            "Memory budget",
+            { integer: true, min: 0, max: Number.MAX_SAFE_INTEGER },
+          );
+          const persist = parseOptionalBoolean(
+            fields.promptCachePersist ?? "",
+            "Save text snapshots on disk",
+          );
           const maxEntries = parseOptionalNumber(
             fields.promptCacheMaxEntries ?? "",
             "Max entries",
@@ -1011,11 +958,15 @@ function applyProviderFields(
             options.promptCache = false;
           } else if (
             enabled === true ||
+            maxBytes !== undefined ||
+            persist === true ||
             maxEntries !== undefined ||
             ttl !== undefined ||
             minTokens !== undefined
           ) {
             const next: JsonObject = {};
+            if (maxBytes !== undefined) next.maxBytes = maxBytes;
+            if (persist !== undefined) next.persist = persist;
             if (maxEntries !== undefined) {
               next.maxEntries = maxEntries;
             }
@@ -1043,7 +994,17 @@ function applyProviderFields(
         break;
     }
   }
-  mergeReasoning(options);
+  if (providerType === "google" || providerType === "bedrock") {
+    const schema =
+      providerType === "google"
+        ? GoogleProviderOptionsSchema
+        : BedrockProviderOptionsSchema;
+    const result = schema.safeParse(options);
+    if (!result.success)
+      throw Error(
+        result.error.issues[0]?.message ?? "Invalid provider configuration.",
+      );
+  }
   return options;
 }
 
@@ -1077,7 +1038,7 @@ export function saveConfigProvider(
       provider: providerType,
       options: applyProviderFields(
         providerType,
-        existing?.options ?? {},
+        existing?.provider === providerType ? existing.options : {},
         fields,
       ),
     };
@@ -1087,17 +1048,32 @@ export function saveConfigProvider(
         )
       : [...providers, nextEntry];
     if (originalName && originalName !== name) {
+      if (doc.voice?.tts?.connection === originalName)
+        doc.voice.tts.connection = name;
+      if (doc.voice?.decision?.provider === originalName)
+        doc.voice.decision.provider = name;
+      if (doc.transcriptions)
+        doc.transcriptions = doc.transcriptions.map((m) =>
+          usesProvider(m, originalName) ? { ...m, provider: name } : m,
+        );
       doc.llms = configLlms(doc).map((llm) =>
         llm.provider === originalName ? { ...llm, provider: name } : llm,
       );
     }
+    validateTts(doc.voice?.tts, configProviders(doc));
+    if (doc.voice?.decision)
+      decisionProvider(doc.voice.decision, configProviders(doc));
+    validateTranscriptions(doc.transcriptions, configProviders(doc));
   });
 }
 
 export function deleteConfigProvider(text: string, name: string): string {
   return updateConfigText(text, (doc) => {
-    if (configLlms(doc).some((llm) => llm.provider === name)) {
-      throw new Error(`Provider "${name}" is still used by one or more LLMs.`);
+    const uses = configProviderUses(doc, name);
+    if (uses.length) {
+      throw new Error(
+        `Provider "${name}" is still used by ${uses.join(", ")}.`,
+      );
     }
     doc.providers = configProviders(doc).filter((entry) => entry.name !== name);
   });
@@ -1505,11 +1481,9 @@ function mcpFieldMap(
 
 export function loadMcpState(path: string, text: string): McpEditorStateInfo {
   const doc = getMcpDoc(text);
-  const currentPath = resolve(path);
-  const globalPath = resolve(homeMcpPath());
+  const isGlobal = scopeForPath(path) === "global";
   const relatedProjectPath = relatedProjectHoomanPath("mcp.json");
-  const relatedPath =
-    currentPath === globalPath ? relatedProjectPath : resolve(homeMcpPath());
+  const relatedPath = isGlobal ? relatedProjectPath : resolve(homeMcpPath());
   const relatedDoc =
     relatedPath && existsSync(relatedPath)
       ? getMcpDoc(readFileSync(relatedPath, "utf8"))
@@ -1528,11 +1502,11 @@ export function loadMcpState(path: string, text: string): McpEditorStateInfo {
       fields: mcpFieldMap(name, transport),
       authStatus: authStatusForServer(name, transport),
       shadows:
-        relatedPath && relatedServers[name] && currentPath !== globalPath
+        relatedPath && relatedServers[name] && !isGlobal
           ? truncate(relatedPath, 90)
           : undefined,
       shadowedBy:
-        relatedPath && relatedServers[name] && currentPath === globalPath
+        relatedPath && relatedServers[name] && isGlobal
           ? truncate(relatedPath, 90)
           : undefined,
     }));
@@ -1541,9 +1515,8 @@ export function loadMcpState(path: string, text: string): McpEditorStateInfo {
     name: basename(path),
     dirty: false,
     scope: scopeForPath(path),
-    relatedGlobalPath: currentPath === globalPath ? undefined : homeMcpPath(),
-    relatedProjectPath:
-      currentPath === globalPath ? relatedProjectPath : undefined,
+    relatedGlobalPath: isGlobal ? undefined : homeMcpPath(),
+    relatedProjectPath: isGlobal ? relatedProjectPath : undefined,
     servers,
   };
 }
@@ -1644,21 +1617,87 @@ export function deleteMcpServer(text: string, name: string): string {
   });
 }
 
-export async function authenticateMcpServer(name: string): Promise<void> {
-  const invocation = await resolveHoomanLaunch(["mcp", "auth", name]);
-  await vscode.window.withProgress(
-    {
-      location: vscode.ProgressLocation.Notification,
-      title: `Hooman: authenticating MCP server “${name}”`,
-      cancellable: false,
-    },
-    async () => {
-      await execFileAsync(invocation.command, invocation.args, {
-        env: invocation.env,
-        maxBuffer: 10 * 1024 * 1024,
-      });
-    },
+/**
+ * Directory to run `hooman mcp auth` from so the CLI's walk-up discovery
+ * finds the same mcp.json the editor is showing.
+ */
+function mcpAuthCwd(mcpPath: string): string {
+  if (scopeForPath(mcpPath) === "project") {
+    return dirname(dirname(resolve(mcpPath)));
+  }
+  return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? homedir();
+}
+
+export async function runMcpServerAction(
+  name: string,
+  mcpPath: string,
+  action: "authenticate" | "testServer",
+): Promise<void> {
+  const test = action === "testServer";
+  const invocation = await resolveHoomanLaunch(
+    test
+      ? ["mcp", "status", "--file", mcpPath, "--test", name]
+      : ["mcp", "auth", name],
   );
+  const title = "Hooman · " + (test ? "Testing " : "Signing in to ") + name;
+  try {
+    await vscode.window.withProgress(
+      {
+        location: vscode.ProgressLocation.Notification,
+        title,
+        cancellable: true,
+      },
+      async (_progress, token) => {
+        const controller = new AbortController();
+        const subscription = token.onCancellationRequested(() =>
+          controller.abort(),
+        );
+        try {
+          const { stdout } = await execFileAsync(
+            invocation.command,
+            invocation.args,
+            {
+              cwd: mcpAuthCwd(mcpPath),
+              env: invocation.env,
+              maxBuffer: 10 * 1024 * 1024,
+              signal: controller.signal,
+            },
+          );
+          if (test) {
+            const result = stdout.trim().split("\n").at(-1);
+            if (!result?.startsWith("Connected to " + name + " · "))
+              throw new Error("Unexpected MCP response");
+            void vscode.window.showInformationMessage(result);
+          }
+        } finally {
+          subscription.dispose();
+        }
+      },
+    );
+  } catch (error) {
+    if (error instanceof Error && error.name === "AbortError") {
+      return;
+    }
+    void vscode.window.showErrorMessage(
+      test
+        ? "Could not connect to " +
+            name +
+            ". Check the server configuration and credentials."
+        : `Hooman: failed to authenticate MCP server “${name}”: ${describeCliError(error)}`,
+    );
+  }
+}
+
+function describeCliError(error: unknown): string {
+  const stderr =
+    error && typeof error === "object" && "stderr" in error
+      ? String((error as { stderr: unknown }).stderr)
+      : "";
+  const match = stderr.match(/^\s*Error: (.+)$/m);
+  if (match?.[1]) {
+    return match[1].trim();
+  }
+  return error instanceof Error ? error.message : String(error);
 }
 
 export function logoutMcpServer(

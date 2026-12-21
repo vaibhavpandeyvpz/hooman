@@ -39,6 +39,9 @@ export type SessionIndexEntry = {
   createdAt: string;
   updatedAt: string;
   title?: string | null;
+  titleSetByUser?: boolean;
+  pinned?: boolean;
+  archived?: boolean;
   /** Logical user from ACP client `_meta` (see `extractAcpClientUserId`). */
   userId?: string | null;
   /** Session-scoped MCP servers requested by the ACP client. */
@@ -131,10 +134,16 @@ async function parseIndex(root: string): Promise<ParsedIndex> {
       folded.delete(record.sessionId);
       continue;
     }
-    folded.set(record.sessionId, {
-      ...folded.get(record.sessionId),
-      ...record,
-    });
+    // Normalize older rename records as they are read; compaction writes the new shape.
+    if ("customTitle" in record && typeof record.customTitle === "string") {
+      record.title = record.customTitle;
+      record.titleSetByUser = true;
+      delete record.customTitle;
+    }
+    const previous = folded.get(record.sessionId);
+    // A generated title may have been in flight when the user renamed the session.
+    if (previous?.titleSetByUser && !record.titleSetByUser) delete record.title;
+    folded.set(record.sessionId, { ...previous, ...record });
   }
   const entries = new Map<string, SessionIndexEntry>();
   for (const [sessionId, entry] of folded) {

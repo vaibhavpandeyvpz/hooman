@@ -1,3 +1,4 @@
+import { transcriptMessages } from "../sessions/transcript.js";
 import {
   AfterInvocationEvent,
   HookOrder,
@@ -5,7 +6,11 @@ import {
   type LocalAgent,
   type Plugin,
 } from "@strands-agents/sdk";
-import { generateSessionTitle } from "../sessions/generate-title.js";
+import {
+  generateSessionTitle,
+  usesSharedTitleModel,
+} from "../sessions/generate-title.js";
+import type { TitleModelFactory } from "../sessions/title-model.js";
 import { getSessionTitle, setSessionTitle } from "../state/session-title.js";
 
 /** Invoked once per session after a generated title lands on appState. */
@@ -17,7 +22,8 @@ export type SessionTitleCallback = (title: string) => void | Promise<void>;
  *
  * - `MessageAddedEvent`: when a real user message (text, no tool results)
  *   lands and no title exists on appState (`hooman.title`), kick off a
- *   side-call to the agent's current model. Runs concurrently with the turn.
+ *   side-call without the chat's reasoning settings. Local adapters finish
+ *   the title first so the two requests share one model initialization.
  * - `AfterInvocationEvent` (order `SDK_FIRST - 1`, i.e. before the session
  *   managers' snapshot-save hooks): await the pending generation and stage
  *   the title on appState, so the turn's own snapshot save persists it into
@@ -34,6 +40,7 @@ export type SessionTitleCallback = (title: string) => void | Promise<void>;
 export function createSessionTitlePlugin(
   options: {
     onTitle?: SessionTitleCallback;
+    createTitleModel?: TitleModelFactory;
     timeoutMs?: number;
   } = {},
 ): Plugin {
@@ -42,7 +49,7 @@ export function createSessionTitlePlugin(
     initAgent(agent: LocalAgent): void {
       let pending: Promise<string | null> | null = null;
 
-      agent.addHook(MessageAddedEvent, (event) => {
+      agent.addHook(MessageAddedEvent, async (event) => {
         if (pending || getSessionTitle(event.agent) !== null) {
           return;
         }
@@ -54,7 +61,8 @@ export function createSessionTitlePlugin(
         if (message.content.some((b) => b.type === "toolResultBlock")) {
           return;
         }
-        const text = message.content
+        const text = [...transcriptMessages([message], "labels")]
+          .flatMap((m) => m.content)
           .filter((b) => b.type === "textBlock")
           .map((b) => b.text)
           .join("\n")
@@ -64,7 +72,9 @@ export function createSessionTitlePlugin(
         }
         pending = generateSessionTitle(event.agent.model, text, {
           timeoutMs: options.timeoutMs,
+          createTitleModel: options.createTitleModel,
         });
+        if (usesSharedTitleModel(event.agent.model)) await pending;
       });
 
       agent.addHook(

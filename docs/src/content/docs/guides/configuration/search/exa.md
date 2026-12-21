@@ -3,6 +3,8 @@ title: Exa
 description: Configure the exa search provider — options and an example config.
 ---
 
+Examples use [OS secret references](/hooman/guides/credentials/#use-secrets-in-configuration). Create the named entries first or substitute your own references.
+
 Runtime provider id: `exa`. Uses the [Exa](https://exa.ai) SDK's neural/auto search with highlights.
 
 ## Options
@@ -22,7 +24,7 @@ Exa supports `count` (`numResults`), `freshness`/`start_date`/`end_date` (mapped
   "search": {
     "enabled": true,
     "provider": "exa",
-    "exa": { "apiKey": "..." }
+    "exa": { "apiKey": "${secret:exa:api-key}" }
   }
 }
 ```

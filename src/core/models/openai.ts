@@ -1,14 +1,22 @@
 import { OpenAIModel } from "@strands-agents/sdk/models/openai";
 import type { OpenAIModelOptions } from "@strands-agents/sdk/models/openai";
 import type { ClientOptions } from "openai";
-import type { LlmOptions, OpenAIProviderOptions } from "./types.js";
+import type {
+  LlmOptions,
+  OpenAIProviderOptions,
+  ReasoningEffort,
+} from "./types.js";
 import { markTotalInclusiveInputUsage } from "../utils/usage.js";
+
+import { supportsNoEffort } from "./reasoning.js";
+import { fetchResponses } from "./openai-responses.js";
 
 export type OpenAIModelParams = OpenAIProviderOptions & LlmOptions;
 
 export function create(
   providerOptions: OpenAIProviderOptions,
   llmOptions: LlmOptions,
+  effort?: ReasoningEffort,
 ): OpenAIModel {
   const clientConfig: ClientOptions | undefined =
     providerOptions.baseURL || providerOptions.headers
@@ -22,29 +30,24 @@ export function create(
         }
       : undefined;
   const api = providerOptions.api ?? "responses";
-  // On the Responses API, reasoning summaries only stream when a `reasoning`
-  // param is sent. `summary` defaults to `auto`; `none` opts out entirely (for
-  // non-reasoning models that reject the parameter). The Chat Completions API
-  // has no equivalent, so we never attach reasoning there.
-  const params = ((): Record<string, unknown> | undefined => {
-    if (api !== "responses") {
-      return undefined;
-    }
-    const summary = providerOptions.reasoning?.summary ?? "auto";
-    const reasoning: Record<string, string> = {};
-    if (providerOptions.reasoning?.effort) {
-      reasoning.effort = providerOptions.reasoning.effort;
-    }
-    if (summary !== "none") {
-      reasoning.summary = summary;
-    }
-    return Object.keys(reasoning).length > 0 ? { reasoning } : undefined;
-  })();
+  const level =
+    effort ?? (supportsNoEffort(llmOptions.model) ? "none" : undefined);
+  const params =
+    api === "responses"
+      ? {
+          reasoning: level
+            ? { effort: level, ...(effort ? { summary: "auto" } : {}) }
+            : undefined,
+        }
+      : { reasoning_effort: level };
   const model = new OpenAIModel({
     api,
     modelId: llmOptions.model,
     ...(providerOptions.apiKey ? { apiKey: providerOptions.apiKey } : {}),
-    ...(clientConfig ? { clientConfig } : {}),
+    clientConfig: {
+      ...clientConfig,
+      ...(api === "responses" ? { fetch: fetchResponses } : {}),
+    },
     ...(llmOptions.temperature !== undefined
       ? { temperature: llmOptions.temperature }
       : {}),
@@ -52,7 +55,7 @@ export function create(
     ...(llmOptions.maxTokens !== undefined
       ? { maxTokens: llmOptions.maxTokens }
       : {}),
-    ...(params ? { params } : {}),
+    params,
   } as OpenAIModelOptions);
   // OpenAI reports `input_tokens` inclusive of `cached_tokens` (Responses
   // API; the Chat Completions path reports no cache detail at all).

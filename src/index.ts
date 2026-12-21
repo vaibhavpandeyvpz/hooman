@@ -76,7 +76,10 @@ export {
 } from "./core/utils/discover-files.js";
 
 export { create as createAgent } from "./core/agent/index.js";
-export { LazyToolRegistry } from "./core/agent/lazy-tool-registry.js";
+export {
+  McpToolCatalog,
+  type ToolCatalogEntry,
+} from "./core/agent/mcp-tool-catalog.js";
 
 export {
   HOOMAN_CHANNEL,
@@ -288,12 +291,20 @@ export {
   type OllamaModelConfig,
 } from "./core/models/ollama/strands-ollama.js";
 export { createContext } from "./core/agent/index.js";
+export {
+  compactConversation,
+  createContextStrategies,
+  type CompactResult,
+} from "./core/agent/context-strategies.js";
+export {
+  flushAgentMemory,
+  runWithAgentMemoryScope,
+} from "./core/memory/index.js";
 export { FlatFileStorage } from "./core/sessions/flat-file-storage.js";
 export {
   LazySessionManager,
   type LazySessionManagerConfig,
 } from "./core/sessions/lazy-session-manager.js";
-export { TolerantFileStorage } from "./core/sessions/tolerant-file-storage.js";
 export {
   latestCliSession,
   listCliSessions,
@@ -408,3 +419,17 @@ export type {
   FileToolDisplay,
   StructuredPatchHunk as FileToolDisplayStructuredPatchHunk,
 } from "./core/state/file-tool-display.js";
+
+export {
+  PasswordService,
+  PasswordError,
+  type PasswordBackend,
+  type PasswordFields,
+  type PasswordField,
+} from "./core/passwords/index.js";
+export { CryptService, CryptError } from "./core/utils/crypt.js";
+export {
+  SecretService,
+  SecretError,
+  type SecretBackend,
+} from "./core/secrets/index.js";

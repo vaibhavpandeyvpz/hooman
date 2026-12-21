@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   ContextWindowOverflowError,
   Model,
@@ -331,13 +332,10 @@ export class StrandsOllamaModel extends Model<OllamaModelConfig> {
             });
             textBlockOpen = false;
           }
-          let toolIndex = 0;
           for (const toolCall of calls) {
             const name = toolCall.function?.name ?? "tool";
             const apiId = (toolCall as { id?: string }).id;
-            const toolUseId =
-              apiId ?? (calls.length > 1 ? `${name}_${toolIndex}` : name);
-            toolIndex += 1;
+            const toolUseId = apiId || randomUUID();
             const argsRaw = toolCall.function?.arguments;
             const inputStr =
               typeof argsRaw === "string"

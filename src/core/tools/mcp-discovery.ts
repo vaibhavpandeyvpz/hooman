@@ -1,14 +1,19 @@
 import { tool } from "@strands-agents/sdk";
 import type { JSONValue, ToolContext } from "@strands-agents/sdk";
 import { z } from "zod";
-import {
-  LazyToolRegistry,
-  type ToolCatalogEntry,
-} from "../agent/lazy-tool-registry.js";
+import type {
+  McpToolCatalog,
+  ToolCatalogEntry,
+} from "../agent/mcp-tool-catalog.js";
 import {
   activateMcpTool,
   getActiveMcpToolNames,
 } from "../state/active-mcp-tools.js";
+import { getModeState } from "../state/session-mode.js";
+import type { Manager as McpManager } from "../mcp/index.js";
+
+/** How long discovery tools wait for MCP servers that are still connecting. */
+const DISCOVERY_WAIT_MS = 5_000;
 
 const SEARCH_TOOLS_SCHEMA = z.object({
   query: z.string().trim().min(1),
@@ -165,7 +170,29 @@ function scoreEntry(
   return { score, why: why.slice(0, 3) };
 }
 
-export function createMcpDiscoveryTools(registry: LazyToolRegistry) {
+/** Waits (bounded) for pending servers, then summarizes any that are not usable. */
+async function settleServers(manager: McpManager): Promise<JSONValue> {
+  await manager.waitForDiscovery(DISCOVERY_WAIT_MS);
+  const servers: Record<string, string[]> = {};
+  for (const state of manager.discoveryStates()) {
+    if (state.status !== "connected") {
+      (servers[state.status] ??= []).push(state.name);
+    }
+  }
+  return servers;
+}
+
+function hasServers(servers: JSONValue): boolean {
+  return Object.keys(servers as Record<string, unknown>).length > 0;
+}
+
+const PENDING_NOTE =
+  "Some MCP servers are not available yet (see `servers`); servers still connecting may add tools shortly, so search again if nothing fits.";
+
+export function createMcpDiscoveryTools(
+  catalog: McpToolCatalog,
+  manager: McpManager,
+) {
   return [
     tool({
       name: "search_tools",
@@ -174,19 +201,24 @@ export function createMcpDiscoveryTools(registry: LazyToolRegistry) {
       inputSchema: SEARCH_TOOLS_SCHEMA,
       callback: async (input, context?: ToolContext) => {
         const agent = context?.agent;
-        const catalog = registry.hidden();
-        if (!agent || catalog.length === 0) {
+        const servers = await settleServers(manager);
+        const status = hasServers(servers)
+          ? { servers, message: PENDING_NOTE }
+          : {};
+        const entries = agent ? catalog.list(getModeState(agent).mode) : [];
+        if (!agent || entries.length === 0) {
           return {
             query: input.query,
             results: [],
             message: "No MCP tools are available to search in this session.",
+            ...status,
           } as JSONValue;
         }
 
         const queryTokens = expandQueryTokens(input.query);
         const activeNames = new Set(getActiveMcpToolNames(agent));
         const limit = input.limit ?? 5;
-        const results = catalog
+        const results = entries
           .map((entry) => {
             const active = activeNames.has(entry.name);
             const scored = scoreEntry(input.query, queryTokens, entry, active);
@@ -205,6 +237,7 @@ export function createMcpDiscoveryTools(registry: LazyToolRegistry) {
         return {
           query: input.query,
           results: results.map((entry) => serializeCatalogEntry(entry)),
+          ...status,
         } as JSONValue;
       },
     }),
@@ -217,31 +250,47 @@ export function createMcpDiscoveryTools(registry: LazyToolRegistry) {
         if (!context) {
           throw new Error("activate_tools requires execution context.");
         }
+        const agent = context.agent;
+        const mode = getModeState(agent).mode;
+        const active = new Set(getActiveMcpToolNames(agent));
+        const isBuiltIn = (name: string) =>
+          !catalog.get(name) && agent.toolRegistry.get(name) !== undefined;
+        const unknown = input.names.some((rawName) => {
+          const name = rawName.trim();
+          return (
+            name &&
+            !active.has(name) &&
+            !isBuiltIn(name) &&
+            !catalog.activatable(name, mode)
+          );
+        });
+        // Only wait on still-connecting servers when a requested tool is not
+        // in the catalog yet; it may belong to one of them.
+        const servers: JSONValue = unknown ? await settleServers(manager) : {};
         const activated: string[] = [];
         const alreadyActive: string[] = [];
         const skipped: Array<{ name: string; reason: string }> = [];
-        const active = new Set(getActiveMcpToolNames(context.agent));
         for (const rawName of input.names) {
           const name = rawName.trim();
           if (!name) {
             continue;
           }
-          if (active.has(name) || registry.isToolRegistered(name)) {
+          if (active.has(name) || isBuiltIn(name)) {
             alreadyActive.push(name);
             continue;
           }
-          const entry = registry.hiddenEntry(name);
-          if (!entry) {
+          if (!catalog.activatable(name, mode)) {
             skipped.push({ name, reason: "Unknown MCP tool." });
             continue;
           }
-          activateMcpTool(context.agent, name);
+          activateMcpTool(agent, name);
           activated.push(name);
         }
         return {
           activated,
           already_active: alreadyActive,
           skipped,
+          ...(skipped.length > 0 && hasServers(servers) ? { servers } : {}),
         } satisfies JSONValue;
       },
     }),

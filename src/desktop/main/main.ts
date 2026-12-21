@@ -1,14 +1,16 @@
 import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
-import { realpath, rm, stat, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
 import type { AcpLaunchSpec } from "../acp-client/index.js";
+import { PendingEdits } from "./pending-edits.js";
 import { ProjectRegistry } from "./project-registry.js";
 import { ManagementClient } from "./management-client.js";
 import { getDefaultCwd, setLastProject } from "./last-project.js";
 import {
+  setupRequest,
   cancelRequest,
   generalSaveRequest,
   llmDeleteRequest,
@@ -29,84 +31,69 @@ import {
   skillsSearchRequest,
   stopShellJobRequest,
   toolToggleRequest,
-  writeFileRequest,
+  resolveEditRequest,
 } from "../shared/ipc-contract.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "..", "..", "..", "..");
 
-/**
- * Dev: `src/desktop/resources/runtime` (staged next to source).
- * Packaged: `<app>/Contents/Resources/runtime` via electron-builder's
- * `extraResources`, at `process.resourcesPath` — never inside the ASAR
- * archive, since the staged Node binary and native modules must execute
- * from real filesystem paths.
- */
-const STAGED_RUNTIME_DIR = app.isPackaged
-  ? path.join(process.resourcesPath, "runtime")
-  : path.join(__dirname, "..", "..", "resources", "runtime");
-const stagedNodeBin = path.join(
-  STAGED_RUNTIME_DIR,
-  process.platform === "win32" ? "node.exe" : "node",
-);
-const stagedCliEntry = path.join(STAGED_RUNTIME_DIR, "app", "dist", "cli.js");
-const hasStagedRuntime =
-  existsSync(stagedNodeBin) && existsSync(stagedCliEntry);
-
-/**
- * Uses the staged runtime (`scripts/stage-runtime.mjs`: a copied Node 24
- * binary + the compiled app + a production-only dependency closure) when
- * present — this is the packaged/production path. Falls back to the repo's
- * dev `tsx` runner only when no staged runtime exists (i.e. `npm run
- * desktop:dev` without having run `stage-runtime` first).
- */
+// Use the compiled checkout during development, including after packaging.
 function launchSpec(
   subcommand: "acp" | "management",
   cwd: string,
 ): AcpLaunchSpec {
-  if (hasStagedRuntime) {
-    return {
-      command: stagedNodeBin,
-      args: [stagedCliEntry, subcommand],
-      cwd,
-      env: {
-        HOME: process.env["HOME"],
-        HOOMAN_HOME: process.env["HOOMAN_HOME"],
-        // Needed to resolve `npx`/`node`/etc. as subprocesses (MCP stdio
-        // servers, the shell tool, and the skills registry's `npx skills`
-        // calls) — carries no secrets, unlike inheriting the full host env.
-        PATH: process.env["PATH"],
-      },
-    };
-  }
-  const tsx = path.join(
-    REPO_ROOT,
-    "node_modules",
-    ".bin",
-    process.platform === "win32" ? "tsx.cmd" : "tsx",
+  const runtime = path.join(process.resourcesPath, "runtime");
+  const command = app.isPackaged
+    ? path.join(runtime, process.platform === "win32" ? "node.exe" : "node")
+    : (process.env.HOOMAN_DESKTOP_NODE ?? "node");
+  const cli = path.join(
+    app.isPackaged ? path.join(runtime, "app") : REPO_ROOT,
+    "dist",
+    "cli.js",
   );
-  return {
-    command: tsx,
-    args: [path.join(REPO_ROOT, "src", "cli.ts"), subcommand],
-    cwd,
-    env: {
-      ...process.env,
-      HOOMAN_X_VSCODE: undefined,
-      NODE_OPTIONS: undefined,
-    },
-  };
+  const env = { ...process.env };
+  for (const key of [
+    "NODE_OPTIONS",
+    "NODE_PATH",
+    "ELECTRON_RUN_AS_NODE",
+    "HOOMAN_X_VSCODE",
+    "HOOMAN_X_DAEMON",
+    "HOOMAN_DESKTOP_NODE",
+  ])
+    delete env[key];
+  env.HOOMAN_X_DESKTOP = "true";
+  if (app.isPackaged) {
+    const key =
+      process.platform === "win32"
+        ? (Object.keys(env).find((k) => k.toLowerCase() === "path") ?? "PATH")
+        : "PATH";
+    env[key] = [runtime, env[key]].filter(Boolean).join(path.delimiter);
+  }
+  return { command, args: [cli, subcommand], cwd, env };
 }
 
 let mainWindow: BrowserWindow | null = null;
 const pendingPermissions = new Map<string, (optionId: string) => void>();
+const pendingEdits = new Map<string, PendingEdits>();
 const sessionUnsubscribers = new Map<string, () => void>();
 
 const registry = new ProjectRegistry(
   (cwd) => launchSpec("acp", cwd),
-  (projectId, params) => {
-    return new Promise<string>((resolve) => {
+  (projectId, params, signal) => {
+    return new Promise<string>((resolve, reject) => {
       const requestId = randomUUID();
-      pendingPermissions.set(requestId, resolve);
+      const cancel = () => {
+        pendingPermissions.delete(requestId);
+        mainWindow?.webContents.send("hooman:permission-cancel", requestId);
+        reject(new Error("Permission request cancelled"));
+      };
+      signal.addEventListener("abort", cancel, { once: true });
+      pendingPermissions.set(requestId, (optionId) => {
+        signal.removeEventListener("abort", cancel);
+        if (params.options.some((option) => option.optionId === optionId))
+          resolve(optionId);
+        else reject(new Error("Unknown permission option"));
+      });
       mainWindow?.webContents.send("hooman:permission-request", {
         requestId,
         projectId,
@@ -117,15 +104,17 @@ const registry = new ProjectRegistry(
 );
 
 /** One global management process (config/MCP/skills are home-scoped, not per-project). */
-const management = new ManagementClient(launchSpec("management", REPO_ROOT));
+const management = new ManagementClient(launchSpec("management", homedir()));
 
 function subscribeIfNeeded(projectId: string, sessionId: string): void {
   const key = `${projectId}:${sessionId}`;
   if (sessionUnsubscribers.has(key)) return;
+  const edits = new PendingEdits();
   const unsubscribe = registry.subscribe(
     projectId,
     sessionId,
     (notification) => {
+      edits.track(notification.update);
       mainWindow?.webContents.send("hooman:acp-notification", {
         projectId,
         method: "session/update",
@@ -133,7 +122,11 @@ function subscribeIfNeeded(projectId: string, sessionId: string): void {
       });
     },
   );
-  sessionUnsubscribers.set(key, unsubscribe);
+  pendingEdits.set(key, edits);
+  sessionUnsubscribers.set(key, () => {
+    pendingEdits.delete(key);
+    unsubscribe();
+  });
 }
 
 function createWindow(): void {
@@ -148,8 +141,11 @@ function createWindow(): void {
       nodeIntegration: false,
     },
   });
+  mainWindow.on("closed", () => {
+    mainWindow = null;
+  });
   const devServerUrl = process.env["HOOMAN_DESKTOP_DEV_SERVER_URL"];
-  if (devServerUrl) {
+  if (!app.isPackaged && devServerUrl) {
     mainWindow.loadURL(devServerUrl);
   } else {
     mainWindow.loadFile(path.join(__dirname, "..", "renderer", "index.html"));
@@ -180,6 +176,10 @@ app.whenReady().then(() => {
   createWindow();
 
   ipcMain.handle("hooman:setup-status", () => management.setupStatus());
+
+  ipcMain.handle("hooman:setup", (_event, raw) =>
+    management.setup(setupRequest.parse(raw)),
+  );
 
   ipcMain.handle("hooman:management-summary", async () => ({
     config: await management.getConfig(),
@@ -380,32 +380,17 @@ app.whenReady().then(() => {
     );
   });
 
-  // Write-back for the Changes panel's "undo" action: restores the
-  // pre-edit baseline (or deletes a file the agent created). Only ever
-  // targets paths this project's own tool calls already wrote to, but the
-  // containment check still guards against an unexpectedly foreign path.
-  ipcMain.handle("hooman:write-file", async (_event, rawRequest) => {
+  ipcMain.handle("hooman:resolve-edit", async (_event, raw) => {
     const {
       projectId,
-      path: targetPath,
-      content,
-    } = writeFileRequest.parse(rawRequest);
+      sessionId,
+      path: target,
+      action,
+    } = resolveEditRequest.parse(raw);
     const project = registry.get(projectId);
-    if (!project) throw new Error(`Unknown project ${projectId}`);
-    const canonicalTarget = existsSync(targetPath)
-      ? await realpath(targetPath)
-      : targetPath;
-    const withinProject =
-      canonicalTarget === project.cwd ||
-      canonicalTarget.startsWith(`${project.cwd}${path.sep}`);
-    if (!withinProject) {
-      throw new Error(`Refusing to write outside the project: ${targetPath}`);
-    }
-    if (content === null) {
-      await rm(canonicalTarget, { force: true });
-    } else {
-      await writeFile(canonicalTarget, content, "utf8");
-    }
+    const edits = pendingEdits.get(`${projectId}:${sessionId}`);
+    if (!project || !edits) throw new Error("Session is closed.");
+    await edits.resolve(project.cwd, target, action);
   });
 
   ipcMain.handle("hooman:set-config-option", async (_event, rawRequest) => {

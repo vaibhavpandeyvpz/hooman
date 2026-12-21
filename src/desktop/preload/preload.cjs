@@ -8,6 +8,7 @@ const { contextBridge, ipcRenderer } = require("electron");
  * again against Zod schemas on the main-process side.
  */
 contextBridge.exposeInMainWorld("hooman", {
+  setup: (input) => ipcRenderer.invoke("hooman:setup", input),
   getSetupStatus: () => ipcRenderer.invoke("hooman:setup-status"),
   getManagementSummary: () => ipcRenderer.invoke("hooman:management-summary"),
   upsertMcpServer: (name, transport) =>
@@ -60,8 +61,13 @@ contextBridge.exposeInMainWorld("hooman", {
       jobId,
     }),
   pickFiles: () => ipcRenderer.invoke("hooman:pick-files"),
-  writeFile: (projectId, path, content) =>
-    ipcRenderer.invoke("hooman:write-file", { projectId, path, content }),
+  resolveEdit: (projectId, sessionId, path, action) =>
+    ipcRenderer.invoke("hooman:resolve-edit", {
+      projectId,
+      sessionId,
+      path,
+      action,
+    }),
   setConfigOption: (projectId, sessionId, configId, value) =>
     ipcRenderer.invoke("hooman:set-config-option", {
       projectId,
@@ -76,6 +82,12 @@ contextBridge.exposeInMainWorld("hooman", {
     ipcRenderer.on("hooman:acp-notification", listener);
     return () =>
       ipcRenderer.removeListener("hooman:acp-notification", listener);
+  },
+  onPermissionCancel: (callback) => {
+    const listener = (_event, id) => callback(id);
+    ipcRenderer.on("hooman:permission-cancel", listener);
+    return () =>
+      ipcRenderer.removeListener("hooman:permission-cancel", listener);
   },
   onPermissionRequest: (callback) => {
     const listener = (_event, payload) => callback(payload);

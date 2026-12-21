@@ -1,125 +1,15 @@
-import { basename, join, resolve } from "node:path";
-import { readFile } from "node:fs/promises";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
+import { basename, dirname } from "node:path";
+import { Registry } from "../../core/skills/registry";
 import * as vscode from "vscode";
 import { confirmModal } from "./confirm";
 import type { OutboundMessage } from "./shared/protocol";
-import type {
-  SkillInstalledEntryInfo,
-  SkillSearchResultInfo,
-  SkillsViewAction,
-  SkillsViewStateInfo,
-} from "./shared/settings";
+import type { SkillsViewAction, SkillsViewStateInfo } from "./shared/settings";
 import { homeSkillsPath } from "./settings-utils";
-
-const execFileAsync = promisify(execFile);
-const NPX_BIN = process.platform === "win32" ? "npx.cmd" : "npx";
-const SKILLS_CLI = "skills@latest";
-const SKILLS_AGENT = "openclaw";
-const SKILLS_API_URL = "https://skills.sh";
-
-function stripAnsi(value: string): string {
-  return value.replace(/\x1b\[[0-9;]*m/g, "");
-}
-
-function parseSkillFrontmatter(
-  content: string,
-  dirName: string,
-): {
-  name: string;
-  description?: string;
-} {
-  const match = content.match(/^---\n([\s\S]*?)\n---/);
-  const block = match?.[1] ?? "";
-  const lines = block.split(/\r?\n/);
-  const values = new Map<string, string>();
-  for (const line of lines) {
-    const keyValue = line.match(/^([A-Za-z0-9_-]+):\s*(.*)$/);
-    if (!keyValue) continue;
-    values.set(keyValue[1]!, keyValue[2]!.trim().replace(/^['"]|['"]$/g, ""));
-  }
-  return {
-    name: values.get("name")?.trim() || dirName,
-    description: values.get("description")?.trim() || undefined,
-  };
-}
-
-async function runNpxSkills(
-  args: string[],
-  cwd: string,
-  timeout = 300_000,
-): Promise<{ stdout: string; stderr: string }> {
-  return execFileAsync(NPX_BIN, ["--yes", SKILLS_CLI, ...args], {
-    cwd,
-    maxBuffer: 20 * 1024 * 1024,
-    timeout,
-    env: { ...process.env, NO_COLOR: "1", FORCE_COLOR: "0" },
-  });
-}
-
-async function listInstalledSkills(): Promise<SkillInstalledEntryInfo[]> {
-  const cwd = resolve(homeSkillsPath(), "..");
-  const result = await runNpxSkills(
-    ["list", "--json", "-a", SKILLS_AGENT],
-    cwd,
-  );
-  const rows = JSON.parse(result.stdout.trim() || "[]") as Array<{
-    name: string;
-    path: string;
-  }>;
-  const items: SkillInstalledEntryInfo[] = [];
-  for (const row of rows) {
-    try {
-      const root = resolve(cwd, row.path);
-      const skillPath = join(root, "SKILL.md");
-      const raw = await readFile(skillPath, "utf8");
-      const folder = basename(root);
-      const meta = parseSkillFrontmatter(raw, folder);
-      items.push({
-        name: meta.name,
-        description: meta.description,
-        path: skillPath,
-        folder,
-      });
-    } catch {
-      continue;
-    }
-  }
-  return items.sort((a, b) => a.name.localeCompare(b.name));
-}
-
-async function searchSkills(query: string): Promise<SkillSearchResultInfo[]> {
-  const trimmed = query.trim();
-  if (!trimmed || trimmed.length < 2) {
-    return [];
-  }
-  const url = `${SKILLS_API_URL}/api/search?q=${encodeURIComponent(trimmed)}&limit=10`;
-  const response = await fetch(url);
-  if (!response.ok) {
-    return [];
-  }
-  const data = (await response.json()) as {
-    skills?: Array<{
-      skillId: string;
-      name: string;
-      installs: number;
-      source: string;
-    }>;
-  };
-  return (data.skills ?? [])
-    .map((skill) => ({
-      name: skill.name,
-      slug: `${skill.source.trim()}@${skill.skillId.trim()}`,
-      source: skill.source || "",
-      installs: skill.installs,
-    }))
-    .sort((a, b) => b.installs - a.installs);
-}
 
 export class HoomanSkillsPanel implements vscode.Disposable {
   static readonly viewType = "hooman.skillsPanel";
 
+  readonly #registry = new Registry(dirname(homeSkillsPath()));
   readonly #context: vscode.ExtensionContext;
   #panel: vscode.WebviewPanel | undefined;
   #state: SkillsViewStateInfo = {
@@ -143,7 +33,7 @@ export class HoomanSkillsPanel implements vscode.Disposable {
   async show(): Promise<void> {
     if (this.#panel) {
       this.#panel.reveal(vscode.ViewColumn.Active, false);
-      await this.#refresh();
+      await this.#onMessage({ type: "refresh" });
       return;
     }
     const panel = vscode.window.createWebviewPanel(
@@ -165,21 +55,30 @@ export class HoomanSkillsPanel implements vscode.Disposable {
     });
     panel.webview.onDidReceiveMessage(
       (message: { type: string; action?: SkillsViewAction }) => {
+        if (message.type === "ready") {
+          void this.#postState();
+          return;
+        }
         void this.#onMessage(message.action);
       },
     );
-    await this.#refresh();
+    await this.#onMessage({ type: "refresh" });
   }
 
   async #onMessage(action: SkillsViewAction | undefined): Promise<void> {
-    if (!action) return;
+    if (!action || this.#state.busy) return;
+    this.#state.error = undefined;
+    this.#state.notice = undefined;
     try {
       switch (action.type) {
         case "refresh":
-          await this.#refresh();
+          await this.#withBusy("Loading installed skills…", () =>
+            this.#refresh(),
+          );
           return;
         case "search": {
           const query = action.query.trim();
+          this.#state.results = [];
           this.#state.query = query;
           this.#state.searched = query.length >= 2;
           if (query.length < 2) {
@@ -190,31 +89,45 @@ export class HoomanSkillsPanel implements vscode.Disposable {
             return;
           }
           await this.#withBusy(`Searching “${query}”…`, async () => {
-            this.#state.results = await searchSkills(query);
+            this.#state.results = await this.#registry.search(query);
+          });
+          return;
+        }
+        case "describeSkill": {
+          const result = this.#state.results.find(
+            (item) => item.slug === action.slug,
+          );
+          if (!result) return;
+          await this.#withBusy("Loading description…", async () => {
+            result.description = await this.#registry.describe(result);
           });
           return;
         }
         case "installSource":
-          await this.#withBusy(`Installing ${action.source}…`, async () => {
-            await runNpxSkills(
-              ["add", action.source.trim(), "-y", "-a", SKILLS_AGENT, "--copy"],
-              resolve(homeSkillsPath(), ".."),
-              600_000,
-            );
+        case "installSearchResult": {
+          const result =
+            action.type === "installSearchResult"
+              ? this.#state.results.find((item) => item.slug === action.slug)
+              : undefined;
+          const source =
+            action.type === "installSource"
+              ? action.source.trim()
+              : result?.slug;
+          if (!source) throw new Error("Choose a skill or enter a source.");
+          await this.#withBusy("Installing skill…", async () => {
+            await this.#registry.install(source);
             await this.#refresh();
+            this.#state.notice = result
+              ? "Installed " + result.name + "."
+              : "Installation complete.";
           });
           return;
-        case "installSearchResult":
-          await this.#withBusy(`Installing ${action.name}…`, async () => {
-            await runNpxSkills(
-              ["add", action.slug, "-y", "-a", SKILLS_AGENT, "--copy"],
-              resolve(homeSkillsPath(), ".."),
-              600_000,
-            );
-            await this.#refresh();
-          });
-          return;
+        }
         case "remove":
+          if (
+            !this.#state.installed.some((item) => item.folder === action.folder)
+          )
+            return;
           if (
             !(await confirmModal(
               `Remove skill "${action.displayName}"?`,
@@ -225,23 +138,22 @@ export class HoomanSkillsPanel implements vscode.Disposable {
             return;
           }
           await this.#withBusy(`Removing ${action.displayName}…`, async () => {
-            await runNpxSkills(
-              ["remove", action.folder, "-y"],
-              resolve(homeSkillsPath(), ".."),
-            );
+            await this.#registry.delete(action.folder);
             await this.#refresh();
+            this.#state.notice = "Removed " + action.displayName + ".";
           });
           return;
         case "openSkill":
+          if (!this.#state.installed.some((item) => item.path === action.path))
+            return;
           await vscode.window.showTextDocument(vscode.Uri.file(action.path), {
             preview: false,
           });
           return;
       }
     } catch (error) {
-      void vscode.window.showErrorMessage(
-        `Hooman: ${error instanceof Error ? stripAnsi(error.message) : String(error)}`,
-      );
+      this.#state.error =
+        error instanceof Error ? error.message : String(error);
       await this.#postState();
     }
   }
@@ -260,9 +172,10 @@ export class HoomanSkillsPanel implements vscode.Disposable {
   }
 
   async #refresh(): Promise<void> {
-    await this.#withBusy("Refreshing skills…", async () => {
-      this.#state.installed = await listInstalledSkills();
-    });
+    this.#state.installed = (await this.#registry.list()).map((item) => ({
+      ...item,
+      folder: basename(dirname(item.path)),
+    }));
   }
 
   async #postState(): Promise<void> {

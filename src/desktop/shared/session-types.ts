@@ -123,8 +123,13 @@ export type TurnUsage = {
 
 export type SessionUpdate =
   | {
+      sessionUpdate: "session_info_update";
+      title?: string | null;
+      updatedAt?: string | null;
+    }
+  | {
       sessionUpdate: "user_message_chunk";
-      content: TextContent;
+      content: PromptContentBlock;
       messageId?: string;
     }
   | {

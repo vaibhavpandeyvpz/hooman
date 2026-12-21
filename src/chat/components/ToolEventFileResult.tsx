@@ -2,7 +2,7 @@ import { Box, Text } from "ink";
 import type * as React from "react";
 import type { ChatLine } from "../types.js";
 import { compactInline, truncLine } from "./shared.js";
-import { Spinner } from "./Spinner.js";
+import { ToolHeading } from "./ToolProgress.js";
 import { theme } from "../../core/theme.js";
 import {
   type FileToolResult,
@@ -23,20 +23,7 @@ export function ToolEventFileResult({
 }: ToolEventFileResultProps): React.ReactNode {
   return (
     <Box flexDirection="column" width="100%">
-      <Text color={theme.warning} bold>
-        Tool
-      </Text>
-      <Text>
-        <Text bold>{result.toolName}</Text>
-        <Text color={theme.muted}>: </Text>
-        <Text>{compactInline(result.path, 160)}</Text>
-      </Text>
-      {line.phase === "running" ? (
-        <Box flexDirection="row">
-          <Spinner type="dots" color={theme.warning} />
-          <Text color={theme.muted}> running...</Text>
-        </Box>
-      ) : null}
+      <ToolHeading line={line} target={compactInline(result.path, 160)} />
       {line.phase === "done" ? <FileToolSummary result={result} /> : null}
       {result.structuredPatch.length > 0 ? (
         <PatchPreview hunks={result.structuredPatch} />

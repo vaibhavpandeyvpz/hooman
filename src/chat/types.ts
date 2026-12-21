@@ -12,6 +12,7 @@ export interface ChatLine {
   toolName?: string;
   phase?: "running" | "done";
   resultContent?: string;
+  failed?: boolean;
   fileToolDisplay?: FileToolDisplay;
   /** Background shell job id when this tool line tracks a managed job. */
   shellJobId?: string;
@@ -34,6 +35,7 @@ export interface ApprovalResolution {
 }
 
 export interface ApprovalRequest {
+  expiresAt: number;
   id: string;
   toolName: string;
   description?: string;

@@ -1,6 +1,5 @@
 import type { Agent, InterventionHandler } from "@strands-agents/sdk";
 import { Config } from "./config.js";
-import type { McpTransport } from "./mcp/types.js";
 import { create as createAgent } from "./agent/index.js";
 import type { SessionTitleCallback } from "./agent/session-title-plugin.js";
 import type { SessionMode } from "./state/session-mode.js";
@@ -17,10 +16,13 @@ import {
 import { createSkillsRegistry } from "./skills/index.js";
 import type { Registry } from "./skills/index.js";
 import { system as createSystemPrompt } from "./prompts/index.js";
+import type { SystemMode } from "./prompts/system.js";
 import { basePath, instructionsMdPath } from "./utils/paths.js";
-import { lookupCommandPath } from "./utils/command-path.js";
+
+import { enableDesktopNotifications } from "./notifications/index.js";
 
 export type BootstrapMeta = {
+  desktopNotifications?: () => boolean;
   userId?: string;
   sessionId?: string;
   /** When true, seeds `hooman.yolo` on the agent appState (auto-approve tools). */
@@ -36,7 +38,7 @@ export type BootstrapMeta = {
   acp?: AcpMeta;
 };
 
-export type BootstrapMode = "default" | "daemon" | "acp";
+export type BootstrapMode = SystemMode;
 
 export type AcpMeta = {
   mcpServers?: NamedMcpTransport[];
@@ -47,6 +49,8 @@ export type AcpMeta = {
    * extension (`HOOMAN_X_VSCODE=true`).
    */
   vscode?: boolean;
+  /** The desktop app also manages and loads local MCP servers. */
+  desktop?: boolean;
   /**
    * Session was created by Hooman's own daemon (`HOOMAN_X_DAEMON=true`).
    * Selects the daemon system prompt/mode only — MCP tools still come
@@ -57,22 +61,6 @@ export type AcpMeta = {
   /** Session working directory used to discover repo-local MCP overlays. */
   cwd?: string;
 };
-
-function defaultBrowserMcpServer(): NamedMcpTransport {
-  const command = lookupCommandPath("bunx") ? "bunx" : "npx";
-  return {
-    name: "playwright",
-    transport: {
-      type: "stdio",
-      command,
-      args: ["@playwright/mcp@latest"],
-    } satisfies McpTransport,
-  };
-}
-
-function defaultRuntimeMcpServers(config: Config): NamedMcpTransport[] {
-  return config.tools.browser.enabled ? [defaultBrowserMcpServer()] : [];
-}
 
 export async function bootstrap(
   mode: BootstrapMode,
@@ -89,11 +77,13 @@ export async function bootstrap(
   // In ACP mode MCP servers are session-scoped (supplied by the client) and
   // the local mcp.json is skipped — unless the client is a trusted first-party
   // surface that asked for the regular local config to load as well.
-  const skipLocalMcpConfig = mode === "acp" && meta.acp?.vscode !== true;
-  const mcpManager = createMcpManager(mcpConfig, skipLocalMcpConfig, [
-    ...defaultRuntimeMcpServers(config),
-    ...(meta.acp?.mcpServers ?? []),
-  ]);
+  const skipLocalMcpConfig =
+    mode === "acp" && meta.acp?.vscode !== true && meta.acp?.desktop !== true;
+  const mcpManager = createMcpManager(
+    mcpConfig,
+    skipLocalMcpConfig,
+    meta.acp?.mcpServers,
+  );
   const mcp = { config: mcpConfig, manager: mcpManager };
   const registry = createSkillsRegistry(basePath());
   const systemPromptMode =
@@ -112,8 +102,11 @@ export async function bootstrap(
     sessionId: meta?.sessionId,
     yolo: meta?.yolo,
     mode: meta?.mode,
+    fixedMode: mode === "exec",
     interventions,
     onSessionTitle: meta?.onSessionTitle,
   });
+  if (meta.desktopNotifications)
+    enableDesktopNotifications(agent, meta.desktopNotifications);
   return { config, agent, mcp, registry };
 }

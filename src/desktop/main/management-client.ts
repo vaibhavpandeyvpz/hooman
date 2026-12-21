@@ -1,3 +1,4 @@
+import type { SetupRequest, SetupStatus } from "../shared/ipc-contract.js";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import {
   NdjsonRpcConnection,
@@ -28,6 +29,7 @@ export class ManagementClient {
 
   async #start(): Promise<void> {
     const child = spawn(this.launchSpec.command, this.launchSpec.args, {
+      windowsHide: true,
       cwd: this.launchSpec.cwd,
       env: this.launchSpec.env as NodeJS.ProcessEnv,
       stdio: ["pipe", "pipe", "pipe"],
@@ -37,7 +39,7 @@ export class ManagementClient {
     child.stderr.on("data", (chunk) =>
       process.stderr.write(`[management] ${chunk}`),
     );
-    child.on("exit", () => {
+    child.on("close", () => {
       this.#connection?.dispose();
       this.#connection = null;
       this.#child = null;
@@ -63,7 +65,11 @@ export class ManagementClient {
       },
     );
 
-    await Promise.race([this.#connection.request("initialize"), exited]);
+    const timeout = setTimeout(() => child.kill(), 120_000);
+    await Promise.race([
+      this.#connection.request("initialize"),
+      exited,
+    ]).finally(() => clearTimeout(timeout));
   }
 
   async #call<T>(method: string, params?: unknown): Promise<T> {
@@ -72,7 +78,11 @@ export class ManagementClient {
     return this.#connection.request<T>(method, params);
   }
 
-  setupStatus(): Promise<{ configured: boolean }> {
+  setup(input: SetupRequest): Promise<void> {
+    return this.#call("setup/complete", input);
+  }
+
+  setupStatus(): Promise<SetupStatus> {
     return this.#call("setup/status");
   }
 

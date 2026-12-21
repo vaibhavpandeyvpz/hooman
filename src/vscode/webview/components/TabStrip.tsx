@@ -2,13 +2,16 @@ import { createEffect, For, Show } from "solid-js";
 import { Loader2, X } from "lucide-solid";
 import { activateTab, closeTab, state } from "../store";
 
+import { createSessionActions, SessionRename } from "./SessionActions";
+
 export default function TabStrip() {
+  const actions = createSessionActions("tab");
   let scroller: HTMLDivElement | undefined;
   const tabRefs = new Map<string, HTMLButtonElement>();
 
   createEffect(() => {
     const activeSessionId = state.activeSessionId;
-    state.tabs.length;
+    void state.tabs.length; // Track tab count changes in this effect.
     queueMicrotask(() => {
       if (!activeSessionId) return;
       const tab = tabRefs.get(activeSessionId);
@@ -22,6 +25,7 @@ export default function TabStrip() {
 
   return (
     <div class="flex shrink-0 items-stretch border-y border-[var(--vscode-editorGroupHeader-tabsBorder,var(--vscode-panel-border,var(--vscode-widget-border,transparent)))] bg-[var(--vscode-editorGroupHeader-tabsBackground,var(--vscode-sideBar-background))]">
+      <actions.Menu />
       <div
         ref={scroller}
         class="scroll-thin min-w-0 flex-1 overflow-x-auto overflow-y-hidden"
@@ -40,10 +44,35 @@ export default function TabStrip() {
                       : "bg-[var(--vscode-tab-inactiveBackground,var(--vscode-editorGroupHeader-tabsBackground,var(--vscode-sideBar-background)))] text-[var(--vscode-tab-inactiveForeground,var(--vscode-descriptionForeground))] hover:bg-[var(--vscode-tab-hoverBackground,var(--vscode-list-hoverBackground,var(--vscode-tab-inactiveBackground,var(--vscode-editorGroupHeader-tabsBackground,var(--vscode-sideBar-background)))))] hover:text-[var(--vscode-tab-hoverForeground,var(--vscode-foreground))]"
                   }`}
                   title={tab.title}
-                  onClick={() => activateTab(tab.sessionId)}
+                  aria-pressed={active()}
+                  onKeyDown={(event) => {
+                    if (event.target !== event.currentTarget) return;
+                    if (event.key === "Delete") closeTab(tab.sessionId);
+                    if (
+                      event.key === "ArrowRight" ||
+                      event.key === "ArrowLeft"
+                    ) {
+                      const offset = event.key === "ArrowRight" ? 1 : -1;
+                      const next =
+                        state.tabs[
+                          (state.tabs.indexOf(tab) +
+                            offset +
+                            state.tabs.length) %
+                            state.tabs.length
+                        ];
+                      if (next) tabRefs.get(next.sessionId)?.focus();
+                    }
+                  }}
+                  onContextMenu={(e) => actions.open(e, tab)}
+                  onDblClick={() => {
+                    if (!tab.pending) actions.rename(tab.sessionId);
+                  }}
+                  onClick={() => {
+                    if (!active()) activateTab(tab.sessionId);
+                  }}
                 >
                   <Show when={active()}>
-                    <span class="absolute inset-x-0 top-0 h-px bg-[var(--vscode-tab-activeBorderTop,var(--vscode-tab-activeBorder,var(--vscode-focusBorder)))]" />
+                    <span class="absolute inset-x-0 top-0 h-0.5 bg-[var(--vscode-tab-activeBorderTop,var(--vscode-tab-activeBorder,var(--color-primary)))]" />
                   </Show>
                   <Show when={tab.busy || tab.loading}>
                     <Loader2
@@ -52,12 +81,22 @@ export default function TabStrip() {
                       aria-label={tab.loading ? "Loading" : "Busy"}
                     />
                   </Show>
-                  <span class="min-w-0 flex-1 truncate text-left leading-none">
-                    {tab.title}
-                  </span>
+                  <Show
+                    when={actions.editing() === tab.sessionId}
+                    fallback={
+                      <span class="min-w-0 flex-1 truncate text-left leading-none">
+                        {tab.title}
+                      </span>
+                    }
+                  >
+                    <SessionRename
+                      target={tab}
+                      done={() => actions.rename(undefined)}
+                    />
+                  </Show>
                   <Show when={tab.unread}>
                     <span
-                      class="h-2 w-2 shrink-0 rounded-full bg-[var(--vscode-tab-unfocusedActiveBorder,var(--vscode-tab-activeBorder,var(--vscode-textLink-foreground)))]"
+                      class="h-2 w-2 shrink-0 rounded-full bg-[var(--vscode-tab-unfocusedActiveBorder,var(--vscode-tab-activeBorder,var(--color-secondary)))]"
                       title="Unread background activity"
                     />
                   </Show>
@@ -70,7 +109,8 @@ export default function TabStrip() {
                     </span>
                   </Show>
                   <span
-                    class="shrink-0 rounded-sm p-0.5 text-inherit opacity-70 hover:bg-[var(--vscode-toolbar-hoverBackground,var(--vscode-list-hoverBackground,transparent))] hover:opacity-100"
+                    title={"Close " + tab.title}
+                    class="shrink-0 rounded-sm p-1 text-inherit opacity-70 hover:bg-[var(--vscode-toolbar-hoverBackground,var(--vscode-list-hoverBackground,transparent))] hover:opacity-100"
                     onClick={(event) => {
                       event.stopPropagation();
                       closeTab(tab.sessionId);

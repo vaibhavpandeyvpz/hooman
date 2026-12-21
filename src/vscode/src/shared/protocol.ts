@@ -68,11 +68,12 @@ export interface CostInfo {
 }
 
 /**
- * Live model-weights download progress (llama.cpp GGUF fetched from the
+ * Live model and voice download progress (files fetched from the
  * Hugging Face Hub on first use), forwarded by the agent as a custom
- * `_hoomanjs/model_download` notification during a prompt turn.
+ * `_hoomanjs/model_download` notification during a prompt turn or voice startup.
  */
 export interface ModelDownloadInfo {
+  source?: "voice";
   status: "downloading" | "done" | "error";
   /** Configured model spec, e.g. `unsloth/gemma-4-E2B-it-GGUF:Q4_K_M`. */
   model: string;
@@ -139,6 +140,8 @@ export interface QueuedPromptInfo {
 
 /** One persisted session row for the webview's Sessions panel. */
 export interface SessionRowInfo {
+  pinned: boolean;
+  archived: boolean;
   sessionId: string;
   cwd: string;
   title: string;
@@ -151,10 +154,13 @@ export interface SessionRowInfo {
 
 /** One open chat tab in the webview. */
 export interface TabInfo {
+  cwd?: string;
+  pending: boolean;
   sessionId: string;
   title: string;
   busy: boolean;
   loading?: boolean;
+  loadError?: string;
   pendingPermissions?: number;
   unread?: boolean;
 }
@@ -166,6 +172,7 @@ export type WebviewRoute =
   | `/plans/${string}`
   | `/config/${string}`
   | `/mcp/${string}`
+  | "/vault"
   | "/skills";
 
 /** State for the custom `.plan.md` surface rendered by the shared webview app. */
@@ -192,6 +199,7 @@ export interface ShellJobInfo {
 
 /** Messages sent from the webview to the extension host. */
 export type InboundMessage =
+  | { type: "voice"; sessionId: string; enabled: boolean; test?: boolean }
   | { type: "ready" }
   | {
       type: "prompt";
@@ -230,11 +238,28 @@ export type InboundMessage =
   | { type: "resolveDropped"; sessionId: string; uris: string[] }
   | { type: "openAttachment"; attachment: AttachmentInfo }
   | { type: "openLink"; href: string }
+  | {
+      type: "checkFileReferences";
+      requestId: number;
+      sessionId: string | null;
+      hrefs: string[];
+    }
   | { type: "listSessions" }
   | { type: "sessionsClosed" }
   | { type: "openSession"; sessionId: string; cwd: string; title: string }
+  | { type: "retrySession"; sessionId: string }
   | { type: "activateTab"; sessionId: string }
   | { type: "closeTab"; sessionId: string }
+  | {
+      type: "updateSession";
+      sessionId: string;
+      title?: string;
+      pinned?: boolean;
+      archived?: boolean;
+    }
+  | { type: "closeOtherTabs"; sessionId: string }
+  | { type: "copySessionText"; text: string }
+  | { type: "refreshSessionRows" }
   | { type: "deleteSession"; sessionId: string; title: string }
   | { type: "newChat" }
   | { type: "forkChat" }
@@ -244,6 +269,7 @@ export type InboundMessage =
   | { type: "refresh" }
   | { type: "configEditorAction"; action: ConfigEditorAction }
   | { type: "mcpEditorAction"; action: McpEditorAction }
+  | { type: "vaultAction"; action: import("./vault").VaultAction }
   | { type: "skillsViewAction"; action: SkillsViewAction }
   | {
       type: "validateOnboardingProvider";
@@ -256,12 +282,20 @@ export type InboundMessage =
       provider: ProviderKind;
       providerOptions: Record<string, string>;
       azureDeployment?: string;
-      searchProvider: SearchProvider;
+      searchProvider: SearchProvider | "disabled";
       searchOptions: Record<string, string>;
     };
 
 /** Messages sent from the extension host to the webview. */
 export type OutboundMessage =
+  | {
+      type: "voice";
+      active: boolean;
+      text: string;
+      screen?: boolean;
+      live?: boolean;
+    }
+  | { type: "fileReferencesChecked"; requestId: number; hrefs: string[] }
   | {
       type: "state";
       sessionId: string;
@@ -275,6 +309,7 @@ export type OutboundMessage =
   | { type: "planState"; state: PlanEditorStateInfo }
   | { type: "configEditorState"; state: ConfigEditorStateInfo }
   | { type: "mcpEditorState"; state: McpEditorStateInfo }
+  | { type: "vaultResult"; result: import("./vault").VaultResult }
   | { type: "skillsViewState"; state: SkillsViewStateInfo }
   | {
       type: "tabs";
@@ -309,6 +344,7 @@ export type OutboundMessage =
       options: PermissionOptionInfo[];
       /** Agent question (`ask_user`) rather than a tool approval; rendered as a question card. */
       question?: boolean;
+      expiresAt?: number;
     }
   | {
       type: "permissionResolved";

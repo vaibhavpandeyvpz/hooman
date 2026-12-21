@@ -96,6 +96,7 @@ export function LlmsTab(props: {
         )}
       </div>
       <LlmDialog
+        key={editing?.name ?? "new"}
         llm={editing}
         providers={providers}
         open={dialogOpen}

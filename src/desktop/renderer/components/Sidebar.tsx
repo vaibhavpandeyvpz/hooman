@@ -63,9 +63,7 @@ export function Sidebar({
       <div className="flex-1 overflow-y-auto p-2 space-y-1">
         {projects.length === 0 && (
           <p className="px-1.5 py-2 text-[12px] text-hooman-muted">
-            {starting
-              ? "Starting a session in your home directory…"
-              : "No folder open yet."}
+            {starting ? "Starting a session…" : "No folder open yet."}
           </p>
         )}
         {projects.map((project) => {
@@ -94,7 +92,7 @@ export function Sidebar({
                   className="min-w-0 flex-1 truncate text-[11px] font-semibold uppercase tracking-wide text-hooman-muted"
                   title={project.cwd}
                 >
-                  {project.cwd.split("/").pop() || project.cwd}
+                  {project.cwd.split(/[\\/]/).pop() || project.cwd}
                 </span>
                 <button
                   type="button"

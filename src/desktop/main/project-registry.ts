@@ -17,6 +17,7 @@ export type PermissionRequester = (
     sessionId: string;
     options: Array<{ optionId: string; name: string }>;
   },
+  signal: AbortSignal,
 ) => Promise<string>;
 
 type Project = {
@@ -54,19 +55,24 @@ export class ProjectRegistry {
     const id = randomUUID();
     const supervisor = new AcpProcessSupervisor(
       this.#launcher(canonical),
-      async (method, params) => {
+      async (method, params, signal) => {
         if (method === "session/request_permission") {
           const p = params as {
             sessionId: string;
             options: Array<{ optionId: string; name: string }>;
           };
-          const optionId = await this.#requestPermission(id, p);
+          const optionId = await this.#requestPermission(id, p, signal);
           return { outcome: { outcome: "selected", optionId } };
         }
         throw new Error(`Unhandled agent request: ${method}`);
       },
     );
-    await supervisor.start();
+    try {
+      await supervisor.start();
+    } catch (error) {
+      supervisor.stop();
+      throw error;
+    }
     const project: Project = {
       id,
       cwd: canonical,

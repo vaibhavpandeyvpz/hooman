@@ -26,7 +26,6 @@ const TOOL_TOGGLES: Array<{ key: string; label: string }> = [
   { key: "filesystem", label: "Filesystem" },
   { key: "shell", label: "Shell" },
   { key: "sleep", label: "Sleep / wait" },
-  { key: "browser", label: "Browser" },
   { key: "subagents", label: "Sub-agents" },
 ];
 

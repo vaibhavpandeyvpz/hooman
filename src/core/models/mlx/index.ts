@@ -1,7 +1,11 @@
+import type { ModelSession } from "../index.js";
 import { StrandsMlxModel } from "./strands-mlx.js";
-import { REASONING_BUDGET_TOKENS } from "../types.js";
 import { markTotalInclusiveInputUsage } from "../../utils/usage.js";
-import type { MlxProviderOptions, LlmOptions } from "../types.js";
+import type {
+  MlxProviderOptions,
+  LlmOptions,
+  ReasoningEffort,
+} from "../types.js";
 
 /**
  * Strands {@link Model} backed by in-process Apple MLX via `mlex.js`
@@ -16,36 +20,31 @@ import type { MlxProviderOptions, LlmOptions } from "../types.js";
 export function create(
   providerOptions: MlxProviderOptions,
   llmOptions: LlmOptions,
+  effort?: ReasoningEffort,
+  session?: ModelSession,
 ): StrandsMlxModel {
-  // Shared `reasoning` semantics: presence enables thinking (`effort`
-  // capping the reasoning span via mlex's reasoningBudgetTokens); omitting
-  // it renders the chat template with thinking off.
-  const reasoning = providerOptions.reasoning;
-  const effort = reasoning?.effort;
   // `undefined`/`null`/`false` all disable caching; an object (even `{}`)
   // enables it. Normalize `null` away since the internal model config only
   // distinguishes `MlxPromptCacheConfig | false`.
   const promptCache = providerOptions.promptCache;
-  const model = new StrandsMlxModel({
-    modelId: llmOptions.model,
-    ...(providerOptions.hfToken ? { hfToken: providerOptions.hfToken } : {}),
-    ...(promptCache !== undefined
-      ? { promptCache: promptCache === null ? false : promptCache }
-      : {}),
-    ...(reasoning !== undefined
-      ? {
-          reasoning: { ...(effort !== undefined ? { effort } : {}) },
-          thoughtBudgetTokens: REASONING_BUDGET_TOKENS[effort ?? "medium"],
-        }
-      : {}),
-    ...(llmOptions.temperature !== undefined
-      ? { temperature: llmOptions.temperature }
-      : {}),
-    ...(llmOptions.topP !== undefined ? { topP: llmOptions.topP } : {}),
-    ...(llmOptions.maxTokens !== undefined
-      ? { maxTokens: llmOptions.maxTokens }
-      : {}),
-  });
+  const model = new StrandsMlxModel(
+    {
+      modelId: llmOptions.model,
+      ...(providerOptions.hfToken ? { hfToken: providerOptions.hfToken } : {}),
+      ...(promptCache !== undefined
+        ? { promptCache: promptCache === null ? false : promptCache }
+        : {}),
+      effort,
+      ...(llmOptions.temperature !== undefined
+        ? { temperature: llmOptions.temperature }
+        : {}),
+      ...(llmOptions.topP !== undefined ? { topP: llmOptions.topP } : {}),
+      ...(llmOptions.maxTokens !== undefined
+        ? { maxTokens: llmOptions.maxTokens }
+        : {}),
+    },
+    session,
+  );
   // mlex usage is OpenAI-style: promptTokens includes cachedTokens.
   markTotalInclusiveInputUsage(model);
   return model;

@@ -5,9 +5,13 @@ description: The ~/.hooman layout and config.json shape, with a guide to every c
 
 Hooman stores its data under `~/.hooman/` (or `$HOOMAN_HOME` when set). The main file is `config.json`: a single top-level `name`, plus one section per configuration area, each covered in its own page below.
 
+Use [credential references](/hooman/guides/credentials/#use-secrets-in-configuration) such as `${secret:openai:api-key}` to keep values in the OS credential store. Create the matching entry with `hooman secret create openai:api-key` or use **Copy reference** in VS Code.
+
 ## First-run setup
 
-When `~/.hooman/config.json` is missing, the CLI (`hooman` / `hooman setup`) and the VS Code chat panel open a shared **setup** wizard: pick an inference provider, validate it (list models), pick a search provider, validate it (test search), then write `config.json` with that provider's available chat LLMs. Prefer setup for creating the file; use `hooman config`, chat `/config`, or VS Code **Open Settings…** afterward for advanced edits (MCP, skills, prompts, tools, extra models).
+When `~/.hooman/config.json` is missing, the CLI (`hooman` / `hooman setup`) and the VS Code chat panel open a shared **setup** wizard. Choose an inference provider, then select **Skip web search** or configure a search provider. The wizard saves your models and search preference. Choose any compatible voice files from [audio.cpp models on Hugging Face](https://huggingface.co/audio-cpp/audio.cpp-gguf) or a local path. Setup configures audio.cpp with Cohere Transcribe 2.0 Nano for transcription and Pocket TTS with Alba for spoken replies. The CLI and VS Code show download progress when you first use voice. Use `hooman config`, chat `/config`, or VS Code **Open Settings…** afterward for advanced edits (MCP, skills, prompts, tools, extra models).
+
+**Skip web search** writes `search.enabled: false`. A hand-written config that omits `search` keeps the DuckDuckGo default. Typed chat requires only `name`, `providers` and `llms`. Leave `voice` and `transcriptions` out unless you want to change their defaults.
 
 Choosing [llama.cpp](/hooman/guides/configuration/models/llama-cpp/) or [MLX](/hooman/guides/configuration/models/mlx/) in setup needs no API key. Opening Settings before setup still scaffolds an in-memory default with both local providers — that path is separate from the wizard.
 
@@ -21,9 +25,11 @@ A non-empty display name for the agent. It's the only required scalar field — 
 }
 ```
 
-## Minimal example
+## Example with local models
 
-A minimal valid `config.json` needs `name`, `providers`, and a non-empty `llms` array; every other section (`search`, `prompts`, `tools`, `compaction`, `reasoning`, `daemon`) is optional and filled in with defaults on load:
+This example follows setup by enabling [llama.cpp prompt caching](/hooman/guides/configuration/models/llama-cpp/#sessions-and-prompt-caching) for both models. Omit `promptCache` or set it to `false` to disable live reuse and local snapshots.
+
+A minimal `config.json` needs `name`, `providers`, and a non-empty `llms` array. This example also shows the optional voice defaults.
 
 ```json
 {
@@ -32,7 +38,7 @@ A minimal valid `config.json` needs `name`, `providers`, and a non-empty `llms` 
     {
       "name": "llama.cpp",
       "provider": "llama-cpp",
-      "options": {}
+      "options": { "promptCache": true }
     }
   ],
   "llms": [
@@ -40,7 +46,8 @@ A minimal valid `config.json` needs `name`, `providers`, and a non-empty `llms` 
       "name": "Gemma 4 E2B (llama.cpp)",
       "provider": "llama.cpp",
       "options": {
-        "model": "unsloth/gemma-4-E2B-it-GGUF:Q4_K_M"
+        "model": "unsloth/gemma-4-E2B-it-GGUF:Q4_K_M",
+        "context": 131072
       },
       "default": false
     },
@@ -48,47 +55,75 @@ A minimal valid `config.json` needs `name`, `providers`, and a non-empty `llms` 
       "name": "Qwen3.5 2B (llama.cpp)",
       "provider": "llama.cpp",
       "options": {
-        "model": "unsloth/Qwen3.5-2B-MTP-GGUF:Q4_K_M"
+        "model": "unsloth/Qwen3.5-2B-GGUF:Q4_K_M",
+        "context": 131072
       },
       "default": false
     }
-  ]
+  ],
+  "transcriptions": [
+    {
+      "name": "Cohere Transcribe 2.0 Nano",
+      "provider": "audio-cpp",
+      "options": {
+        "model": "audio-cpp/audio.cpp-gguf/Cohere-Transcribe-2-GGUF/cohere-transcribe-2.0-nano-q8_0.gguf",
+        "chunkSeconds": 5,
+        "language": "en",
+        "device": "best",
+        "threads": 4
+      },
+      "default": true
+    }
+  ],
+  "voice": {
+    "tts": {
+      "provider": "audio-cpp",
+      "model": "audio-cpp/audio.cpp-gguf/PocketTTS-GGUF/english/pocket-tts-english-q8_0.gguf",
+      "voice": "alba",
+      "voiceFile": "embeddings/{voice}.safetensors",
+      "device": "best",
+      "threads": 4,
+      "streaming": true
+    }
+  }
 }
 ```
 
 ## Configuration reference
 
-| Section                                                | Covers                                                                                                                                                                                               |
-| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Models](/hooman/guides/configuration/models/)         | `providers` / `llms` — credentials, model options, reasoning, and metadata overrides for cost/context tracking.                                                                                      |
-| [Search](/hooman/guides/configuration/search/)         | `search` — enabling `web_search` and picking/configuring a provider.                                                                                                                                 |
-| [Prompts](/hooman/guides/configuration/prompts/)       | `prompts` — toggling bundled harness prompt sections.                                                                                                                                                |
-| [Tools](/hooman/guides/configuration/tools/)           | `tools` — enabling/disabling built-in tools.                                                                                                                                                         |
-| [Compaction](/hooman/guides/configuration/compaction/) | `compaction` — context-compaction tuning.                                                                                                                                                            |
-| [`reasoning`](#global-reasoning-display)               | global reasoning display in the CLI/chat UI (`collapsed` or `full`).                                                                                                                                 |
-| [`daemon`](/hooman/guides/mcp/channels/)               | `daemon` — `sessions.max` (default `10`) and `sessions.timeout` (default `300000` ms) for the ACP session pool, plus `mcproxy.port` (default: ephemeral) for `hooman daemon`'s local MCP tool proxy. |
-| [Instructions](#instructions)                          | `instructions.md` — free-form custom instructions, outside `config.json`.                                                                                                                            |
+| Section                                                  | Covers                                                                                                                                                                                               |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Voice chat](/hooman/guides/voice/#global-configuration) | `transcriptions` selects recognition. `voice.decision` enables routing. `voice.tts` selects synthesis and [speech transport](/hooman/guides/voice/#speech-transport). All are global only.           |
+| [Models](/hooman/guides/configuration/models/)           | `providers` / `llms` — credentials, model options, and metadata overrides for cost/context tracking.                                                                                                 |
+| [Search](/hooman/guides/configuration/search/)           | `search` — enabling `web_search` and picking/configuring a provider.                                                                                                                                 |
+| [Prompts](/hooman/guides/configuration/prompts/)         | `prompts` — toggling bundled harness prompt sections.                                                                                                                                                |
+| [Tools](/hooman/guides/configuration/tools/)             | `tools` — enabling/disabling built-in tools.                                                                                                                                                         |
+| [Compaction](/hooman/guides/configuration/compaction/)   | `compaction` — context-compaction tuning.                                                                                                                                                            |
+| [`reasoning`](#global-reasoning-display)                 | thought display in the CLI (`collapsed` or `full`).                                                                                                                                                  |
+| [`daemon`](/hooman/guides/mcp/channels/)                 | `daemon` — `sessions.max` (default `10`) and `sessions.timeout` (default `300000` ms) for the ACP session pool, plus `mcproxy.port` (default: ephemeral) for `hooman daemon`'s local MCP tool proxy. |
+| [Instructions](#instructions)                            | `instructions.md` — free-form custom instructions, outside `config.json`.                                                                                                                            |
 
 Tool approvals are session-scoped and are **not** persisted in `config.json` — see [Tools](/hooman/guides/tools/#approvals).
 
 ## `~/.hooman` layout
 
-| Path               | Purpose                                                                                                                       |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| `config.json`      | App name, reusable provider configs, model configs, search/prompt/tool flags, compaction, and global reasoning display.       |
-| `instructions.md`  | System instructions used to build the agent prompt.                                                                           |
-| `mcp.json`         | MCP server definitions.                                                                                                       |
-| `mcp-oauth.json`   | Stored OAuth credentials for remote MCP servers.                                                                              |
-| `skills/`          | Installed [skills](/hooman/guides/skills/) (global catalog; project-local skills may also live under `<cwd>/.hooman/skills`). |
-| `bin/`             | Runtime-managed helper binaries (including bootstrapped `rg` for the `grep` tool when system `rg` is unavailable).            |
-| `cache/`           | Runtime caches used by tools and subsystems.                                                                                  |
-| `projects.json`    | Registry mapping each project root to a stable UUID.                                                                          |
-| `projects/<uuid>/` | Per-project storage, scoped to the project (git root, falling back to cwd) the session runs in.                               |
+| Path               | Purpose                                                                                                                                                       |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `config.json`      | App name, reusable provider configs, model configs, search/prompt/tool flags, compaction, and CLI thought display.                                            |
+| `instructions.md`  | System instructions used to build the agent prompt.                                                                                                           |
+| `mcp.json`         | MCP server definitions.                                                                                                                                       |
+| `mcp-oauth.json`   | Stored OAuth credentials for remote MCP servers.                                                                                                              |
+| `hooman.db`        | Local SQLite database for [password entries](/hooman/guides/credentials/#storage-and-recovery). The OS credential store holds secrets and the encryption key. |
+| `skills/`          | Installed [skills](/hooman/guides/skills/) (global catalog; project-local skills may also live under `<cwd>/.hooman/skills`).                                 |
+| `bin/`             | Runtime-managed helper binaries (including bootstrapped `rg` for the `grep` tool when system `rg` is unavailable).                                            |
+| `cache/`           | Runtime caches used by tools and subsystems.                                                                                                                  |
+| `projects.json`    | Registry mapping each project root to a stable UUID.                                                                                                          |
+| `projects/<uuid>/` | Per-project storage, scoped to the project (git root, falling back to cwd) the session runs in.                                                               |
 
 Inside each `projects/<uuid>/` directory:
 
 - `sessions/` — persisted session data (per-session snapshots and the ACP session index at `sessions/acp/sessions.jsonl`)
-- `offloaded-content/` — offloaded tool output (large tool results retrievable via `retrieve_offloaded_content`)
+- `offloaded-content/` — context archive (truncated tool results and summarized history retrievable via `retrieve_context`)
 - `memory/` — durable extracted memory store
 - `attachments/` — saved attachments (e.g. clipboard images)
 - `plans/` — plan-mode markdown documents
@@ -99,7 +134,7 @@ Hooman enables the Strands `ContextOffloader` by default with file-backed storag
 
 ## Global reasoning display
 
-Top-level `reasoning` controls how model thinking is displayed in the chat UI when a provider returns reasoning content.
+Top-level `reasoning` controls how model thinking is displayed in the CLI when a provider returns reasoning content.
 
 | Value       | Default     | Meaning                                                |
 | ----------- | ----------- | ------------------------------------------------------ |
@@ -114,10 +149,7 @@ Example:
 }
 ```
 
-This is separate from provider-level `options.reasoning` on model providers:
-
-- top-level `reasoning` controls **display in the UI**
-- provider-level `options.reasoning` controls **whether/how the model thinks**
+[Reasoning effort](/hooman/guides/configuration/models/#reasoning-options) starts off and only applies to the current session. Provider and model options do not accept a reasoning setting.
 
 ## Instructions
 
@@ -140,7 +172,9 @@ There's no schema — it's plain Markdown/text, appended verbatim (after light H
 4. `AGENTS.md` content, discovered from the git root down to the current directory
 5. `DESIGN.md` content (same walk as `AGENTS.md`, 32k budget, deepest wins) — brand rules for [design mode](/hooman/guides/modes/design/)
 
-Each section is separated by a `---` break. Because the whole template (including your `instructions.md` content) is compiled with Handlebars, you can reference the same variables the built-in prompts use — `{{name}}`, `{{llm.model}}`, `{{environment.datetime}}`, `{{compaction.ratio}}` — and they're substituted with live values from the current session.
+Each section is separated by a `---` break. Because the whole template (including your `instructions.md` content) is compiled with Handlebars, you can reference the same variables the built-in prompts use — `{{name}}`, `{{llm.model}}`, `{{environment.timeZone}}`, `{{compaction.ratio}}` — and they're substituted with live values from the current session.
+
+Hooman adds the current local date and time alongside session mode on each new user turn. This keeps the system prompt stable for caching across providers. Use the [`get_current_time` tool](/hooman/guides/tools/#get_current_time--convert_time) when precise timing matters.
 
 `instructions.md` is a single home-level file: unlike `config.json`/`mcp.json`, it has **no** project-local `.hooman/` overlay. For project-specific guidance that should only apply inside a given repo, use an `AGENTS.md` (and optionally `DESIGN.md`) file at the relevant directory instead — see [repo-local overlays](#repo-local-runtime-overlays) below for how the two mechanisms differ.
 
@@ -161,6 +195,7 @@ For app config (`config.json`):
 - plain objects are deep-merged
 - scalar values are overridden by the nearest file
 - `providers` and `llms` are merged by `name` (nearest entry with the same name replaces inherited entries)
+- Keep `voice` and `transcriptions` out of project files. Choose [transcription](/hooman/guides/voice/#choose-a-transcription-model), [decisions](/hooman/guides/voice/#voice-decisions), [spoken replies](/hooman/guides/voice/#text-to-speech) and [window sharing](/hooman/guides/voice/#voice-settings) in global **Voice** settings.
 
 For MCP config (`mcp.json`):
 
@@ -171,7 +206,7 @@ Notes:
 - Runtime overlays apply to `chat`, `exec`, `daemon`, and `acp` bootstraps.
 - `hooman config` opens the interactive configuration UI; `hooman config --debug` dumps the merged effective `config.json` shape with credential-like values redacted.
 - The config UI (`hooman config` / chat `/config`) and `hooman mcp auth/logout/status` still target home config (`~/.hooman/*`) directly.
-- Keep secrets in home config unless you explicitly want project-scoped credentials.
+- Keep provider credentials out of version control. Home and project configuration files can contain plaintext values. Saving a [named secret](/hooman/guides/credentials/) does not automatically populate a provider field.
 - Skills are additive rather than deep-merged: built-ins, `~/.hooman/skills`, and `<cwd>/.hooman/skills` (when present) are all loaded — see [Skills](/hooman/guides/skills/).
 
 `AGENTS.md` and `DESIGN.md` instruction files are a separate mechanism and are **not** nested under `.hooman/`: they are discovered as bare files walked from the git root down to the current directory (`DESIGN.md` feeds [design mode](/hooman/guides/modes/design/)).

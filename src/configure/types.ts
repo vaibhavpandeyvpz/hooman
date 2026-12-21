@@ -24,9 +24,6 @@ export type Screen =
   | { kind: "config-provider-edit"; name: string }
   | { kind: "config-provider-type"; name: string }
   | { kind: "config-provider-openai-api"; name: string }
-  | { kind: "config-provider-reasoning-effort"; name: string }
-  | { kind: "config-provider-reasoning-summary"; name: string }
-  | { kind: "config-provider-reasoning-display"; name: string }
   | { kind: "config-provider-prompt-cache"; name: string }
   | { kind: "config-provider-delete-confirm"; name: string }
   | { kind: "config-tools" }
@@ -37,6 +34,11 @@ export type Screen =
   | { kind: "config-llm-provider"; name: string }
   | { kind: "config-llm-delete-confirm"; name: string }
   | { kind: "config-prompts" }
+  | {
+      kind: "config-voice";
+      speechField?: string;
+      page?: import("../core/voice/presentation.js").VoiceSection;
+    }
   | { kind: "config-search" }
   | { kind: "config-search-provider" }
   | { kind: "mcp" }
@@ -67,6 +69,7 @@ export type Notice = {
 };
 
 export type PromptState = {
+  credential?: boolean;
   title: string;
   label: string;
   initialValue?: string;
@@ -79,6 +82,11 @@ export type PromptState = {
 export type MenuAction = () => void | Promise<void>;
 
 export type MenuItem = {
+  section?: string;
+  summary?: string;
+  detail?: string;
+  checked?: boolean;
+  choice?: boolean;
   key?: string;
   label: string;
   /** First occurrence in `label` is rendered bold (MCP server name, skill title, etc.). */

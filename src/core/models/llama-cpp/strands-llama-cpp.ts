@@ -1,3 +1,8 @@
+import { randomUUID } from "node:crypto";
+import { extractingMemory } from "../../memory/runtime.js";
+import { contextPool, type ContextPool } from "./context-pool.js";
+import { KvCache } from "./kv-cache.js";
+import type { ModelSession } from "../index.js";
 import {
   ContextWindowOverflowError,
   Model,
@@ -33,8 +38,16 @@ import type {
 } from "node-llama-cpp";
 import { jsonSchemaToGbnf, pruneOptionalNulls } from "./gbnf-schema.js";
 import { resolveModelFile } from "./resolve-model.js";
+import { addWindowsCudaRuntime } from "./windows-cuda.js";
+import {
+  REASONING_BUDGET_TOKENS,
+  type ReasoningEffort,
+  type LlamaCppRuntimeOptions,
+} from "../types.js";
+import { markTotalInclusiveInputUsage } from "../../utils/usage.js";
 
-export interface LlamaCppModelConfig extends BaseModelConfig {
+export interface LlamaCppModelConfig
+  extends BaseModelConfig, LlamaCppRuntimeOptions {
   /**
    * Model spec: local `.gguf` path, `owner/repo` Hugging Face repo (GGUF file
    * auto-detected), or `owner/repo/path/to/file.gguf`.
@@ -47,30 +60,37 @@ export interface LlamaCppModelConfig extends BaseModelConfig {
   /** Context size in tokens (default: adapted to the model and free VRAM/RAM). */
   context?: number;
   /**
-   * Whether turns may reuse the context sequence's KV state evaluated by a
-   * previous turn (default `true`). `false` clears the sequence before each
-   * generation, re-prefilling the full conversation from scratch.
+   * Only `true` enables live KV reuse and project-local snapshots. When
+   * omitted or false, each turn prefills the full conversation.
    */
   promptCache?: boolean;
-  /**
-   * Thinking controls. Presence enables reasoning: the resolved chat wrapper is
-   * configured to allow thought segments (Qwen `thoughts: "auto"`, Gemma 4
-   * `reasoning: true`, Harmony `reasoningEffort` mapped from `effort`). Absence
-   * disables it: wrappers are told to discourage thoughts and the thought-token
-   * budget is forced to `0` so stray thought segments are closed immediately.
-   */
-  reasoning?: { effort?: "minimal" | "low" | "medium" | "high" };
-  /** Cap on thought-segment tokens while reasoning is enabled. */
-  thoughtBudgetTokens?: number;
+  /** Runtime selection for this session. Omission disables thinking. */
+  effort?: ReasoningEffort;
 }
 
 /**
  * Loaded llama.cpp runtimes are expensive (weights in RAM/VRAM), so share them
- * process-wide keyed by resolved GGUF path. Contexts stay per Strands model
- * instance so concurrent agents (e.g. subagents) get independent sequences.
+ * process-wide by backend, layer placement and resolved GGUF path. Keep each
+ * agent's context separate so concurrent agents get independent sequences.
  */
 const llamaRuntimePromises = new Map<string, Promise<Llama>>();
 const loadedModelPromises = new Map<string, Promise<LlamaModel>>();
+
+// A failed load must not poison all future sessions using the same settings.
+function reuseLoad<T>(
+  cache: Map<string, Promise<T>>,
+  key: string,
+  load: () => Promise<T>,
+): Promise<T> {
+  const existing = cache.get(key);
+  if (existing) return existing;
+  const pending = load().catch((error) => {
+    cache.delete(key);
+    throw error;
+  });
+  cache.set(key, pending);
+  return pending;
+}
 
 function extractSystemText(system?: SystemPrompt): string | undefined {
   if (system === undefined) {
@@ -130,7 +150,9 @@ function toolResultToText(block: ToolResultBlock): string {
 function strandsMessagesToHistory(
   messages: Message[],
   systemText: string | undefined,
-): ChatHistoryItem[] {
+  dynamicTrailingBlocks = 0,
+) {
+  let stableUserText = "";
   const history: ChatHistoryItem[] = [];
   if (systemText) {
     history.push({ type: "system", text: systemText });
@@ -151,13 +173,15 @@ function strandsMessagesToHistory(
     const last = history.at(-1);
     if (last?.type === "user") {
       last.text = last.text.length > 0 ? `${last.text}\n${text}` : text;
-    } else {
-      history.push({ type: "user", text });
+      return last.text;
     }
+    history.push({ type: "user", text });
+    return text;
   };
 
   for (const msg of messages) {
-    for (const block of msg.content) {
+    let firstResult = true;
+    for (const [index, block] of msg.content.entries()) {
       if (msg.role === "assistant") {
         if (block.type === "toolUseBlock") {
           const b = block as ToolUseBlock;
@@ -185,22 +209,26 @@ function strandsMessagesToHistory(
           params: use?.input ?? {},
           result: toolResultToText(b),
         };
-        const model = lastModelResponse();
-        if (
-          model.response.filter((item) => typeof item !== "string").length === 0
-        ) {
-          call.startsNewChunk = true;
-        }
-        model.response.push(call);
+        // Calls in the same reply are parallel. A later reply must see the
+        // previous results before it issues another call, even without text.
+        if (firstResult) call.startsNewChunk = true;
+        firstResult = false;
+        lastModelResponse().response.push(call);
         continue;
       }
       const text = contentBlockToText(block);
       if (text !== undefined && text.length > 0) {
-        pushUserText(text);
+        const userText = pushUserText(text);
+        if (
+          msg === messages.at(-1) &&
+          index < msg.content.length - dynamicTrailingBlocks
+        ) {
+          stableUserText = userText;
+        }
       }
     }
   }
-  return history;
+  return { history, stableUserText };
 }
 
 /**
@@ -233,69 +261,188 @@ function strandsToolsToFunctions(
 export class StrandsLlamaCppModel extends Model<LlamaCppModelConfig> {
   private config: LlamaCppModelConfig;
   private chatPromise: Promise<LlamaChat> | undefined;
-  private context: LlamaContext | undefined;
+  private releasing = Promise.resolve();
+  private allocatedTokens?: number;
 
-  constructor(config: LlamaCppModelConfig) {
+  private pool?: ContextPool;
+  private users = 0;
+  private kv?: KvCache;
+  private lifetime = new AbortController();
+
+  constructor(
+    config: LlamaCppModelConfig,
+    private readonly session?: ModelSession,
+  ) {
     super();
     this.config = { ...config };
+    markTotalInclusiveInputUsage(this);
   }
 
   updateConfig(modelConfig: LlamaCppModelConfig): void {
     const chatKey = (c: LlamaCppModelConfig) =>
-      JSON.stringify([c.modelId, c.gpu, c.context, c.reasoning ?? null]);
+      JSON.stringify([
+        c.modelId,
+        c.gpu,
+        c.gpuLayers,
+        c.flashAttention,
+        c.context,
+        c.effort ?? null,
+      ]);
     const before = chatKey(this.config);
     this.config = { ...this.config, ...modelConfig };
     if (chatKey(this.config) !== before) {
       // The chat wrapper bakes in reasoning settings and the context bakes in
       // its size, so drop the lazily-built chat/context and rebuild on the
       // next stream call (loaded weights are cached process-wide).
-      this.chatPromise = undefined;
-      this.context = undefined;
+      void this.releaseContext();
     }
   }
 
   getConfig(): LlamaCppModelConfig {
-    return { ...this.config };
+    const config = { ...this.config };
+    if (this.allocatedTokens !== undefined) {
+      config.contextWindowLimit = Math.min(
+        config.contextWindowLimit ?? Infinity,
+        this.allocatedTokens,
+      );
+    }
+    return config;
   }
 
-  private getChat(): Promise<LlamaChat> {
-    this.chatPromise ??= this.initChat();
-    return this.chatPromise;
+  get hasContext(): boolean {
+    return this.chatPromise !== undefined;
   }
 
-  private async initChat(): Promise<LlamaChat> {
-    const modelId = this.config.modelId;
+  private pin() {
+    this.users++;
+    this.pool?.remove(this);
+    return this.lifetime.signal;
+  }
+
+  private unpin() {
+    if (--this.users === 0 && this.allocatedTokens !== undefined)
+      this.pool?.park(this);
+  }
+
+  /** Free the sequence and native buffers while leaving shared weights loaded. */
+  releaseContext(): Promise<void> {
+    const pending = this.chatPromise;
+    if (!pending) return this.releasing;
+    this.pool?.remove(this);
+    this.lifetime.abort();
+    this.lifetime = new AbortController();
+    this.kv = undefined;
+    this.chatPromise = undefined;
+    this.allocatedTokens = undefined;
+    this.releasing = pending
+      .then((chat) => chat.context.dispose())
+      .catch(() => undefined);
+    return this.releasing;
+  }
+
+  private async getChat(caller: "title" | "chat"): Promise<LlamaChat> {
+    const pending = (this.chatPromise ??= this.initChat(this.config));
+    try {
+      const chat = await pending;
+      if (this.chatPromise === pending)
+        this.allocatedTokens = chat.context.contextSize;
+      return chat;
+    } catch (error) {
+      // Titles run before chat and swallow errors. Share a failed allocation
+      // with the same turn's chat, then allow a new prompt to try again.
+      if (caller === "chat" && this.chatPromise === pending)
+        this.chatPromise = undefined;
+      throw error;
+    }
+  }
+
+  /** The title plugin runs this before the turn takes ownership of the sequence. */
+  async generateTitle(
+    system: string,
+    prompt: string,
+    timeoutMs: number,
+  ): Promise<string> {
+    const lifetime = this.pin();
+    try {
+      const chat = await this.getChat("title");
+      lifetime.throwIfAborted();
+      const { LlamaChat, resolveChatWrapper } = await import("node-llama-cpp");
+      // A separate wrapper lets us disable thinking without changing the chat's
+      // template or allocating another context. The sequence belongs to the chat.
+      const title = new LlamaChat({
+        contextSequence: chat.sequence,
+        chatWrapper: resolveChatWrapper(chat.model, {
+          customWrapperSettings: {
+            qwen: { thoughts: "discourage" },
+            gemma4: { reasoning: false },
+            harmony: { reasoningEffort: "low" },
+          },
+        }),
+      });
+      try {
+        const result = await title.generateResponse(
+          [
+            { type: "system", text: system },
+            { type: "user", text: prompt },
+            { type: "model", response: [] },
+          ],
+          {
+            signal: AbortSignal.any([lifetime, AbortSignal.timeout(timeoutMs)]),
+            budgets: { thoughtTokens: 0 },
+            maxTokens: Math.min(64, this.config.maxTokens ?? 64),
+          },
+        );
+        return result.response;
+      } finally {
+        title.dispose({ disposeSequence: false });
+      }
+    } finally {
+      this.unpin();
+    }
+  }
+
+  private async initChat(config: LlamaCppModelConfig): Promise<LlamaChat> {
+    await this.releasing;
+    const {
+      modelId,
+      gpu = "auto",
+      gpuLayers,
+      flashAttention,
+      context: requested,
+    } = config;
     if (!modelId) {
       throw new ModelError("llama.cpp model is not configured");
     }
-    const { getLlama, LlamaChat, LlamaLogLevel, resolveChatWrapper } =
-      await import("node-llama-cpp");
-    const modelPath = await resolveModelFile(modelId, this.config.hfToken);
-    const gpu = this.config.gpu ?? "auto";
-    const runtimeKey = JSON.stringify(gpu);
-    let llamaPromise = llamaRuntimePromises.get(runtimeKey);
-    if (!llamaPromise) {
-      // Keep llama.cpp's native logging out of the TUI transcript.
-      llamaPromise = getLlama({ gpu, logLevel: LlamaLogLevel.error });
-      llamaRuntimePromises.set(runtimeKey, llamaPromise);
+    if (
+      process.platform === "win32" &&
+      process.arch === "x64" &&
+      (gpu === "auto" || gpu === "cuda")
+    ) {
+      addWindowsCudaRuntime();
     }
-    const llama = await llamaPromise;
-    let modelPromise = loadedModelPromises.get(modelPath);
-    if (!modelPromise) {
-      modelPromise = llama.loadModel({ modelPath });
-      loadedModelPromises.set(modelPath, modelPromise);
-    }
-    const model = await modelPromise;
-    this.context = await model.createContext({
-      ...(this.config.context !== undefined
-        ? { contextSize: this.config.context }
-        : {}),
-    });
+    const {
+      getLlama,
+      LlamaChat,
+      LlamaLogLevel,
+      resolveChatWrapper,
+      InsufficientMemoryError,
+    } = await import("node-llama-cpp");
+    const modelPath = await resolveModelFile(modelId, config.hfToken);
+    const llama = await reuseLoad(
+      llamaRuntimePromises,
+      JSON.stringify(gpu),
+      () => getLlama({ gpu, logLevel: LlamaLogLevel.error }),
+    );
+    const model = await reuseLoad(
+      loadedModelPromises,
+      JSON.stringify([modelPath, gpu, gpuLayers]),
+      () => llama.loadModel({ modelPath, gpuLayers }),
+    );
     // Reasoning on/off lives in the chat template, so resolve the wrapper
     // explicitly (same auto-detection LlamaChat would do) with per-wrapper
-    // thinking settings derived from the shared `reasoning` option.
-    const reasoningEnabled = this.config.reasoning !== undefined;
-    const effort = this.config.reasoning?.effort;
+    // thinking settings derived from the session effort.
+    const { effort } = config;
+    const reasoningEnabled = effort !== undefined;
     const harmonyEffort =
       effort === "high" || effort === "medium" ? effort : "low";
     const chatWrapper = resolveChatWrapper(model, {
@@ -307,22 +454,84 @@ export class StrandsLlamaCppModel extends Model<LlamaCppModelConfig> {
         },
       },
     });
-    return new LlamaChat({
-      contextSequence: this.context.getSequence(),
-      chatWrapper,
-    });
+    const contextOptions = {
+      flashAttention,
+      failedCreationRemedy: false,
+    } as const;
+    this.pool = contextPool(llama);
+    const context = await this.pool.allocate(
+      llama,
+      async (): Promise<LlamaContext> => {
+        try {
+          return await model.createContext({
+            ...contextOptions,
+            contextSize: requested,
+          });
+        } catch (error) {
+          // An unconfigured window already used the runtime estimate.
+          if (
+            requested === undefined ||
+            !(
+              error instanceof InsufficientMemoryError ||
+              (error instanceof Error &&
+                error.message === "Failed to create context")
+            )
+          ) {
+            throw error;
+          }
+          // Let the runtime estimate once with a smaller working batch. If
+          // allocation still fails, propagate the error without shrinking again.
+          return model.createContext({
+            ...contextOptions,
+            contextSize: { max: requested },
+            batchSize: 128,
+          });
+        }
+      },
+    );
+    this.kv = this.session
+      ? new KvCache(this.session, modelPath, config.effort)
+      : undefined;
+    try {
+      return new LlamaChat({
+        contextSequence: context.getSequence(),
+        chatWrapper,
+      });
+    } catch (error) {
+      await context.dispose();
+      throw error;
+    }
   }
 
   async *stream(
     messages: Message[],
     options?: StreamOptions,
   ): AsyncIterable<ModelStreamEvent> {
+    options?.cancelSignal?.throwIfAborted();
+    const lifetime = this.pin();
+    const stop = new AbortController();
+    const signal = AbortSignal.any([
+      lifetime,
+      stop.signal,
+      ...(options?.cancelSignal ? [options.cancelSignal] : []),
+    ]);
+    try {
+      yield* this.streamChat(messages, options, signal, stop);
+    } finally {
+      this.unpin();
+    }
+  }
+
+  private async *streamChat(
+    messages: Message[],
+    options: StreamOptions | undefined,
+    signal: AbortSignal,
+    stop: AbortController,
+  ): AsyncIterable<ModelStreamEvent> {
     let chat: LlamaChat;
     try {
-      chat = await this.getChat();
+      chat = await this.getChat("chat");
     } catch (e) {
-      // Let a failed init (bad model spec, download failure) be retried.
-      this.chatPromise = undefined;
       if (e instanceof ModelError) {
         throw e;
       }
@@ -332,7 +541,9 @@ export class StrandsLlamaCppModel extends Model<LlamaCppModelConfig> {
       });
     }
 
-    if (this.config.promptCache === false) {
+    signal.throwIfAborted();
+    const cacheEnabled = this.config.promptCache === true;
+    if (!cacheEnabled) {
       // Drop the sequence's evaluated KV state so this turn prefills the
       // full conversation from scratch instead of reusing the prior
       // turn's prefix.
@@ -340,8 +551,13 @@ export class StrandsLlamaCppModel extends Model<LlamaCppModelConfig> {
     }
 
     const systemText = extractSystemText(options?.systemPrompt);
-    const history = strandsMessagesToHistory(messages, systemText);
-    if (history.at(-1)?.type === "user") {
+    const { history, stableUserText } = strandsMessagesToHistory(
+      messages,
+      systemText,
+      options?.dynamicTrailingBlocks,
+    );
+    const userTurn = history.at(-1)?.type === "user";
+    if (userTurn) {
       history.push({ type: "model", response: [] });
     }
     const functions = strandsToolsToFunctions(options?.toolSpecs);
@@ -387,16 +603,57 @@ export class StrandsLlamaCppModel extends Model<LlamaCppModelConfig> {
       output: chat.sequence.tokenMeter.usedOutputTokens,
     };
 
+    // Keep the shared system and per-session disk snapshots independent
+    // of the pending user message.
+    if (
+      userTurn &&
+      !extractingMemory.getStore() &&
+      cacheEnabled &&
+      (this.kv || chat.sequence.needsCheckpoints)
+    ) {
+      try {
+        const previous = history.slice(0, -2);
+        const checkpoint = async (initialUserPrompt = "") => {
+          await chat.loadChatAndCompleteUserMessage(previous, {
+            functions,
+            maxTokens: 0,
+            initialUserPrompt,
+            signal,
+          });
+          await chat.sequence.takeCheckpoint();
+        };
+        if (previous.length) {
+          if (this.kv) await this.kv.preload(chat, previous, functions, signal);
+          else await checkpoint();
+        }
+
+        // Hybrid models can only rewind to checkpoints. On the next turn
+        // Strands drops injected text and Qwen drops its thought markers,
+        // invalidating the wrapper's post-prompt checkpoint. Save the stable
+        // user text in memory too, avoiding a second prefill for long inputs.
+        // Short messages cost less to replay than another template render.
+        if (chat.sequence.needsCheckpoints && stableUserText.length >= 512)
+          await checkpoint(stableUserText);
+      } catch {
+        // Some templates cannot render an unfinished user message. The
+        // regular generation path can still render the complete conversation.
+        signal.throwIfAborted();
+      }
+    }
+
     // Budget 0 closes any thought segment as soon as it opens, covering models
     // whose template ignores the wrapper's discourage setting (e.g. DeepSeek
     // R1 distills that always think).
-    const thoughtBudget =
-      this.config.reasoning === undefined ? 0 : this.config.thoughtBudgetTokens;
+    signal.throwIfAborted();
+    const thoughtBudget = this.config.effort
+      ? REASONING_BUDGET_TOKENS[this.config.effort]
+      : 0;
 
     let done = false;
     let failure: unknown;
     const generation = chat
       .generateResponse(history, {
+        signal,
         ...(functions ? { functions } : {}),
         ...(this.config.maxTokens !== undefined
           ? { maxTokens: this.config.maxTokens }
@@ -405,9 +662,7 @@ export class StrandsLlamaCppModel extends Model<LlamaCppModelConfig> {
           ? { temperature: this.config.temperature }
           : {}),
         ...(this.config.topP !== undefined ? { topP: this.config.topP } : {}),
-        ...(thoughtBudget !== undefined
-          ? { budgets: { thoughtTokens: thoughtBudget } }
-          : {}),
+        budgets: { thoughtTokens: thoughtBudget },
         onResponseChunk: (chunk) => {
           if (chunk.type === "segment") {
             if (chunk.segmentType !== "thought" || chunk.text.length === 0) {
@@ -468,12 +723,9 @@ export class StrandsLlamaCppModel extends Model<LlamaCppModelConfig> {
         closeOpenBlocks();
 
         const functionCalls = res.functionCalls ?? [];
-        let toolIndex = 0;
         for (const call of functionCalls) {
           const name = call.functionName;
-          const toolUseId =
-            functionCalls.length > 1 ? `${name}_${toolIndex}` : name;
-          toolIndex += 1;
+          const toolUseId = randomUUID();
           // Drop the `null` markers the GBNF grammar uses for optional keys
           // (see gbnf-schema.ts) so tools receive clean params.
           const params = pruneOptionalNulls(
@@ -515,10 +767,17 @@ export class StrandsLlamaCppModel extends Model<LlamaCppModelConfig> {
           }),
         );
 
-        const inputTokens =
+        const evaluatedTokens =
           chat.sequence.tokenMeter.usedInputTokens - meterBefore.input;
         const outputTokens =
           chat.sequence.tokenMeter.usedOutputTokens - meterBefore.output;
+        // The native meter only counts newly evaluated tokens. Strands uses
+        // the entire prompt length for compaction, including any cached prefix.
+        const cacheReadInputTokens = Math.max(
+          0,
+          chat.sequence.nextTokenIndex - outputTokens - evaluatedTokens,
+        );
+        const inputTokens = evaluatedTokens + cacheReadInputTokens;
         push(
           new ModelMetadataEvent({
             type: "modelMetadataEvent",
@@ -526,6 +785,7 @@ export class StrandsLlamaCppModel extends Model<LlamaCppModelConfig> {
               inputTokens,
               outputTokens,
               totalTokens: inputTokens + outputTokens,
+              ...(cacheReadInputTokens > 0 ? { cacheReadInputTokens } : {}),
             },
           }),
         );
@@ -538,17 +798,21 @@ export class StrandsLlamaCppModel extends Model<LlamaCppModelConfig> {
         wake?.();
       });
 
-    while (!done || queue.length > 0) {
-      if (queue.length > 0) {
-        yield queue.shift()!;
-        continue;
+    try {
+      while (!done || queue.length > 0) {
+        if (queue.length > 0) {
+          yield queue.shift()!;
+          continue;
+        }
+        await new Promise<void>((resolve) => {
+          wake = resolve;
+        });
+        wake = undefined;
       }
-      await new Promise<void>((resolve) => {
-        wake = resolve;
-      });
-      wake = undefined;
+    } finally {
+      if (!done) stop.abort();
+      await generation;
     }
-    await generation;
 
     if (failure !== undefined) {
       const msg = failure instanceof Error ? failure.message : String(failure);

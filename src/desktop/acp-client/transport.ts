@@ -26,6 +26,7 @@ type IncomingMessage = {
 export type AgentRequestHandler = (
   method: string,
   params: unknown,
+  signal: AbortSignal,
 ) => Promise<unknown>;
 
 export type NdjsonRpcEvents = {
@@ -42,6 +43,7 @@ export type NdjsonRpcEvents = {
  */
 export class NdjsonRpcConnection extends EventEmitter {
   #nextId = 1;
+  #incoming = new Map<number, AbortController>();
   #pending = new Map<
     number,
     { resolve: (value: unknown) => void; reject: (error: Error) => void }
@@ -56,6 +58,7 @@ export class NdjsonRpcConnection extends EventEmitter {
   ) {
     super();
     this.#writable = writable;
+    writable.on("error", () => this.dispose());
     this.#agentRequestHandler = agentRequestHandler;
     const rl = readline.createInterface({ input: readable });
     rl.on("line", (line) => this.#handleLine(line));
@@ -86,6 +89,11 @@ export class NdjsonRpcConnection extends EventEmitter {
       );
       return;
     }
+    if (message.method === "$/cancel_request") {
+      const params = message.params as { requestId: number };
+      this.#incoming.get(params.requestId)?.abort();
+      return;
+    }
     if (message.method !== undefined) {
       this.emit("notification", message.method, message.params);
     }
@@ -96,10 +104,18 @@ export class NdjsonRpcConnection extends EventEmitter {
     method: string,
     params: unknown,
   ): Promise<void> {
+    const controller = new AbortController();
+    this.#incoming.set(id, controller);
     try {
-      const result = await this.#agentRequestHandler(method, params);
+      const result = await this.#agentRequestHandler(
+        method,
+        params,
+        controller.signal,
+      );
+      if (controller.signal.aborted) return;
       this.#write({ jsonrpc: "2.0", id, result } as JsonRpcResponse);
     } catch (error) {
+      if (controller.signal.aborted) return;
       this.#write({
         jsonrpc: "2.0",
         id,
@@ -112,6 +128,8 @@ export class NdjsonRpcConnection extends EventEmitter {
         "requestError",
         error instanceof Error ? error : new Error(String(error)),
       );
+    } finally {
+      this.#incoming.delete(id);
     }
   }
 
@@ -141,5 +159,7 @@ export class NdjsonRpcConnection extends EventEmitter {
       reject(new Error("Connection closed"));
     }
     this.#pending.clear();
+    for (const controller of this.#incoming.values()) controller.abort();
+    this.#incoming.clear();
   }
 }

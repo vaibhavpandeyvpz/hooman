@@ -42,6 +42,8 @@ export class TerminalBackend implements vscode.Disposable {
       cwd: request.cwd ?? undefined,
       env,
       shell: false,
+      // ACP terminals have no stdin channel; an open pipe makes tools like rg wait for input.
+      stdio: ["ignore", "pipe", "pipe"],
       detached: process.platform !== "win32",
       windowsHide: true,
     });

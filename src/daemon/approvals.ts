@@ -1,3 +1,4 @@
+import { approvalPreview } from "../core/approvals/presentation.js";
 import type {
   PermissionOption,
   PermissionOptionKind,
@@ -28,14 +29,6 @@ function pickOptionByKind(
 
 function truncate(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max)}…` : text;
-}
-
-function inputPreview(input: unknown): string {
-  try {
-    return truncate(JSON.stringify(input) ?? "null", TOOL_ARGS_PREVIEW_LIMIT);
-  } catch {
-    return truncate(String(input), TOOL_ARGS_PREVIEW_LIMIT);
-  }
 }
 
 /**
@@ -77,7 +70,7 @@ async function relayToolApproval(
   registry: DaemonSessionRegistry,
   sessionId: string,
   request: RequestPermissionRequest,
-  _signal: AbortSignal,
+  signal: AbortSignal,
 ): Promise<RequestPermissionResponse> {
   const origin = registry.originForAcpSession(sessionId);
   if (!origin?.server) {
@@ -89,24 +82,34 @@ async function relayToolApproval(
   }
   try {
     const { name, description } = extractToolMeta(request);
-    const behavior = await manager.requestChannelPermission(origin.server, {
-      requestId: crypto.randomUUID(),
-      tool: name,
-      description,
-      preview: inputPreview(request.toolCall.rawInput),
-      source: origin.source,
-      user: origin.user,
-      session: origin.session,
-      thread: origin.thread,
-    });
+    const behavior = await manager.requestChannelPermission(
+      origin.server,
+      {
+        requestId: crypto.randomUUID(),
+        tool: name,
+        description,
+        preview: approvalPreview(
+          request.toolCall.rawInput,
+          TOOL_ARGS_PREVIEW_LIMIT,
+        ),
+        scope:
+          typeof request._meta?.["hoomanjs/approval_scope"] === "string"
+            ? request._meta["hoomanjs/approval_scope"]
+            : undefined,
+        source: origin.source,
+        user: origin.user,
+        session: origin.session,
+        thread: origin.thread,
+      },
+      undefined,
+      signal,
+    );
     if (behavior === "allow_once") {
       const optionId = pickOptionByKind(request.options, "allow_once");
       return optionId ? selected(optionId) : CANCELLED;
     }
     if (behavior === "allow_always") {
-      const optionId =
-        pickOptionByKind(request.options, "allow_always") ??
-        pickOptionByKind(request.options, "allow_once");
+      const optionId = pickOptionByKind(request.options, "allow_always");
       return optionId ? selected(optionId) : CANCELLED;
     }
     return CANCELLED;

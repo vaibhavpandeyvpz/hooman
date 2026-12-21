@@ -1,3 +1,5 @@
+import { LOCAL_MODEL_PRESETS } from "../models/local-presets.js";
+import { resolveCredentials } from "../secrets/config.js";
 /**
  * Prefetch model ids from provider-specific list endpoints (or curated
  * local defaults). Used by VS Code onboarding and available to other
@@ -43,6 +45,8 @@ export type PrefetchedModel = {
 export type PrefetchModelsOptions = {
   provider: PrefetchProviderId;
   apiKey?: string;
+  project?: string;
+  location?: string;
   baseURL?: string;
   region?: string;
   accessKeyId?: string;
@@ -66,9 +70,9 @@ export const DEFAULT_PREFETCH_MODEL_BY_PROVIDER: Record<
   bedrock: "anthropic.claude-sonnet-4-6",
   google: "gemini-3.5-flash",
   groq: "openai/gpt-oss-20b",
-  "llama-cpp": "unsloth/gemma-4-E2B-it-GGUF:Q4_K_M",
+  "llama-cpp": LOCAL_MODEL_PRESETS["llama-cpp"][0].id,
   minimax: "MiniMax-M3",
-  mlx: "mlx-community/gemma-4-e2b-it-OptiQ-4bit",
+  mlx: LOCAL_MODEL_PRESETS.mlx[0].id,
   moonshot: "kimi-k2.7-code",
   ollama: "gemma4:e4b",
   openai: "gpt-5.5",
@@ -82,6 +86,9 @@ export const DEFAULT_PREFETCH_MODEL_BY_PROVIDER: Record<
 export function defaultPrefetchedModel(
   provider: PrefetchProviderId,
 ): PrefetchedModel {
+  if (provider === "llama-cpp" || provider === "mlx") {
+    return { ...LOCAL_MODEL_PRESETS[provider][0] };
+  }
   const id = DEFAULT_PREFETCH_MODEL_BY_PROVIDER[provider];
   const curated = CURATED_DISPLAY_NAMES[provider]?.[id];
   return { id, displayName: curated ?? humanizeModelId(id) };
@@ -121,8 +128,11 @@ export function hasPrefetchCredentials(
         options.baseURL?.trim() &&
         options.azureDeployment?.trim(),
       );
-    case "anthropic":
     case "google":
+      return (
+        Boolean(options.apiKey?.trim()) !== Boolean(options.project?.trim())
+      );
+    case "anthropic":
     case "groq":
     case "minimax":
     case "moonshot":
@@ -148,6 +158,7 @@ export async function resolvePrefetchModels(
   switch (options.provider) {
     case "llama-cpp":
     case "mlx":
+      return prefetchProviderModels(options);
     case "bedrock":
       return prefetchProviderModels({
         ...options,
@@ -177,6 +188,12 @@ export async function resolvePrefetchModels(
       }
       return prefetchProviderModels(options);
     }
+    case "google":
+      if (Boolean(options.apiKey?.trim()) === Boolean(options.project?.trim()))
+        throw Error(
+          "Provide a Developer API key or a Vertex AI project ID for ADC.",
+        );
+      return prefetchProviderModels(options);
     default: {
       if (!options.apiKey?.trim()) {
         throw new Error("API key is required.");
@@ -195,12 +212,6 @@ export async function resolvePrefetchModels(
 const CURATED_DISPLAY_NAMES: Partial<
   Record<PrefetchProviderId, Record<string, string>>
 > = {
-  "llama-cpp": {
-    "unsloth/gemma-4-E2B-it-GGUF:Q4_K_M": "Gemma 4 E2B (llama.cpp)",
-  },
-  mlx: {
-    "mlx-community/gemma-4-e2b-it-OptiQ-4bit": "Gemma 4 E2B (MLX)",
-  },
   bedrock: {
     "anthropic.claude-sonnet-4-6": "Claude Sonnet 4.6",
   },
@@ -214,6 +225,7 @@ const CURATED_DISPLAY_NAMES: Partial<
 export async function prefetchProviderModels(
   options: PrefetchModelsOptions,
 ): Promise<PrefetchedModel[]> {
+  options = await resolveCredentials(options);
   const preferred =
     options.preferredModel?.trim() ||
     DEFAULT_PREFETCH_MODEL_BY_PROVIDER[options.provider];
@@ -222,34 +234,10 @@ export async function prefetchProviderModels(
 
   switch (provider) {
     case "llama-cpp":
-      return finalizePrefetchModels(
-        provider,
-        [
-          {
-            id: "unsloth/gemma-4-E2B-it-GGUF:Q4_K_M",
-            displayName: "Gemma 4 E2B (llama.cpp)",
-          },
-          {
-            id: "unsloth/Qwen3.5-2B-MTP-GGUF:Q4_K_M",
-            displayName: "Qwen3.5 2B (llama.cpp)",
-          },
-        ],
-        preferred,
-        limit,
-      );
     case "mlx":
       return finalizePrefetchModels(
         provider,
-        [
-          {
-            id: "mlx-community/gemma-4-e2b-it-OptiQ-4bit",
-            displayName: "Gemma 4 E2B (MLX)",
-          },
-          {
-            id: "mlx-community/Qwen3.5-2B-OptiQ-4bit",
-            displayName: "Qwen3.5 2B (MLX)",
-          },
-        ],
+        LOCAL_MODEL_PRESETS[provider].map((model) => ({ ...model })),
         preferred,
         limit,
       );
@@ -286,7 +274,12 @@ export async function prefetchProviderModels(
     case "google":
       return finalizePrefetchModels(
         provider,
-        await listGoogleModels(options.apiKey?.trim() ?? "", options.signal),
+        options.project
+          ? await listVertexModels(options)
+          : await listGoogleModels(
+              options.apiKey?.trim() ?? "",
+              options.signal,
+            ),
         preferred,
         limit,
       );
@@ -358,7 +351,9 @@ async function finalizePrefetchModels(
   preferred: string,
   limit: number,
 ): Promise<PrefetchedModel[]> {
-  await ensureModelsDevCatalog();
+  const local =
+    provider === "ollama" || provider === "mlx" || provider === "llama-cpp";
+  if (!local) await ensureModelsDevCatalog();
   const hint = modelsDevProviderHint(provider);
   const requireCatalogLlm = requiresModelsDevLlmCheck(provider);
   const filtered: PrefetchedModel[] = [];
@@ -366,6 +361,7 @@ async function finalizePrefetchModels(
   for (const model of models) {
     const info = await resolveModelsDevModelInfo(model.id, hint, {
       exact: true,
+      cacheOnly: local,
     });
     if (info) {
       if (!info.isChatLlm) {
@@ -384,7 +380,14 @@ async function finalizePrefetchModels(
     filtered.push(model);
   }
 
-  const prioritized = prioritize(filtered, preferred, limit);
+  // Ollama lists installed models. Never synthesize an uninstalled default.
+  const prioritized = prioritize(
+    filtered,
+    provider === "ollama" && !filtered.some((m) => m.id === preferred)
+      ? ""
+      : preferred,
+    limit,
+  );
   // Re-check preferred inserts against models.dev for hosted providers.
   if (!requireCatalogLlm) {
     return prioritized;
@@ -564,6 +567,32 @@ async function listAnthropicModels(
     .filter((row): row is PrefetchedModel => row !== null);
 }
 
+async function listVertexModels({
+  project,
+  location,
+  signal,
+}: PrefetchModelsOptions) {
+  const { googleClient } = await import("../models/google-client.js");
+  const client = googleClient({ auth: "adc", project, location });
+  const models = await client.models.list({
+    config: {
+      queryBase: true,
+      pageSize: 100,
+      abortSignal: signal,
+      httpOptions: { timeout: FETCH_TIMEOUT_MS },
+    },
+  });
+  const result: PrefetchedModel[] = [];
+  for await (const model of models) {
+    const id = model.name?.split("/").pop();
+    if (id?.startsWith("gemini-") && !looksLikeNonLlmId(id))
+      result.push({ id, displayName: model.displayName || id });
+  }
+  if (!result.length)
+    throw Error("No Gemini chat models were listed. Check Vertex AI access.");
+  return result;
+}
+
 async function listGoogleModels(
   apiKey: string,
   signal?: AbortSignal,
@@ -571,14 +600,17 @@ async function listGoogleModels(
   if (!apiKey) {
     throw new Error("API key is required.");
   }
-  const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models`;
   const json = await fetchJson<{
     models?: Array<{
       name?: string;
       displayName?: string;
       supportedGenerationMethods?: string[];
     }>;
-  }>(url, { headers: { Accept: "application/json" }, signal });
+  }>(url, {
+    headers: { "x-goog-api-key": apiKey, Accept: "application/json" },
+    signal,
+  });
   const rows = Array.isArray(json.models) ? json.models : [];
   return rows
     .map((row) => {
@@ -646,10 +678,7 @@ async function fetchJson<T>(
       signal: controller.signal,
     });
     if (!response.ok) {
-      const body = await response.text().catch(() => "");
-      throw new Error(
-        `Model list failed (${response.status})${body ? `: ${body.slice(0, 200)}` : ""}`,
-      );
+      throw new Error(`Model list failed (${response.status})`);
     }
     return (await response.json()) as T;
   } finally {

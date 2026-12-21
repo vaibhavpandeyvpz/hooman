@@ -1,8 +1,7 @@
 import { Box, Text } from "ink";
 import { useEffect, useState } from "react";
 import type { ChatLine } from "../types.js";
-import { formatToolArgs } from "./shared.js";
-import { Spinner } from "./Spinner.js";
+import { ToolHeading } from "./ToolProgress.js";
 import { theme } from "../../core/theme.js";
 import { peekShellJobManager } from "../../core/shell/index.js";
 
@@ -41,7 +40,6 @@ function truncateTail(text: string, maxChars: number): string {
  * active.
  */
 export function ShellToolEvent({ line, agent }: ShellToolEventProps) {
-  const args = formatToolArgs(line.content)[0] ?? "";
   const jobId =
     line.shellJobId ??
     extractJobId(line.resultContent) ??
@@ -106,19 +104,7 @@ export function ShellToolEvent({ line, agent }: ShellToolEventProps) {
 
   return (
     <Box flexDirection="column" width="100%">
-      <Text color={theme.warning} bold>
-        Tool
-      </Text>
-      <Text>
-        <Text bold>{line.toolName ?? "shell"}</Text>
-        <Text>{args ? `: ${args}` : ""}</Text>
-      </Text>
-      {line.phase === "running" ? (
-        <Box flexDirection="row">
-          <Spinner type="dots" color={theme.warning} />
-          <Text color={theme.muted}> running...</Text>
-        </Box>
-      ) : null}
+      <ToolHeading line={line} />
       {jobId ? (
         <Text color={theme.secondary}>
           {jobActive ? "background" : "stopped"} · {jobId}

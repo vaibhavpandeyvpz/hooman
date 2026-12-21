@@ -1,4 +1,5 @@
 import * as cp from "node:child_process";
+import { resolve } from "node:path";
 import { Readable, Writable } from "node:stream";
 import * as vscode from "vscode";
 import {
@@ -20,9 +21,7 @@ import type {
   ModelRetryNotification,
 } from "./shared/protocol";
 
-/** `../package.json` relative to the compiled `out/acp-client.js`, i.e. this sub-package's manifest. */
-const EXTENSION_VERSION = (require("../package.json") as { version: string })
-  .version;
+import { version as EXTENSION_VERSION } from "../package.json";
 
 /** Prefer Simple Browser; fall back to the system browser. Live reload is SSE. */
 async function openDesignPreview(
@@ -42,6 +41,15 @@ async function openDesignPreview(
   }
 }
 
+async function askSecret(question: string, signal: AbortSignal) {
+  const answer = await vscode.window.showInputBox(
+    { title: "Hooman secret input", prompt: question, password: true },
+    cancellationTokenFromSignal(signal),
+  );
+  if (!answer || signal.aborted) return {};
+  return { answer };
+}
+
 /**
  * Owns the `hooman acp` child process and the ACP client-role connection to
  * it. There is a single agent process for the whole extension lifetime;
@@ -57,6 +65,13 @@ export class HoomanAcpClient implements vscode.Disposable {
   readonly onSessionUpdate = this.#onSessionUpdate.event;
 
   /** Custom `_hoomanjs/model_download` notifications (model weights download progress). */
+  readonly #onVoice = new vscode.EventEmitter<
+    import("../../core/voice/types").VoiceEvent & {
+      sessionId: string;
+      generation: string;
+    }
+  >();
+  readonly onVoice = this.#onVoice.event;
   readonly #onModelDownload =
     new vscode.EventEmitter<ModelDownloadNotification>();
   readonly onModelDownload = this.#onModelDownload.event;
@@ -65,8 +80,8 @@ export class HoomanAcpClient implements vscode.Disposable {
   readonly #onModelRetry = new vscode.EventEmitter<ModelRetryNotification>();
   readonly onModelRetry = this.#onModelRetry.event;
 
-  readonly #onDidExit = new vscode.EventEmitter<void>();
-  readonly onDidExit = this.#onDidExit.event;
+  readonly #onDidDisconnect = new vscode.EventEmitter<string>();
+  readonly onDidDisconnect = this.#onDidDisconnect.event;
 
   readonly fs = new FsBackend();
   readonly terminal: TerminalBackend;
@@ -87,18 +102,26 @@ export class HoomanAcpClient implements vscode.Disposable {
     if (this.#starting) {
       return this.#starting;
     }
-    this.#starting = this.#start().catch((error) => {
-      this.#starting = null;
+    const starting = this.#start().catch((error) => {
+      if (this.#starting === starting) this.#starting = null;
       throw error;
     });
-    return this.#starting;
+    this.#starting = starting;
+    return starting;
   }
 
   async #start(): Promise<ClientContext> {
+    const localAlerts =
+      !vscode.env.remoteName && vscode.env.uiKind === vscode.UIKind.Desktop;
     const { command, args, env, shell } = await resolveHoomanLaunch(
-      ["acp"],
-      this.outputChannel,
+      localAlerts ? ["acp"] : ["acp", "--quiet"],
     );
+    if (localAlerts && process.platform === "darwin") {
+      env.HOOMAN_X_VSCODE_NOTIFICATION_APP = resolve(
+        vscode.env.appRoot,
+        "../../..",
+      );
+    }
     this.outputChannel.info(
       `Starting Hooman ACP agent: ${command} ${args.join(" ")}`,
     );
@@ -136,14 +159,18 @@ export class HoomanAcpClient implements vscode.Disposable {
         `[hooman acp] ${chunk.toString("utf8").trimEnd()}`,
       );
     });
-    child.on("exit", (code, signal) => {
-      this.outputChannel.info(
-        `Hooman ACP agent exited (code=${code ?? "null"}, signal=${signal ?? "null"})`,
-      );
+    const disconnect = (message: string) => {
+      if (this.#process !== child) return;
       this.#process = null;
       this.#connection = null;
       this.#starting = null;
-      this.#onDidExit.fire();
+      this.#agentInfo = null;
+      this.#onDidDisconnect.fire(message);
+    };
+    child.on("exit", (code, signal) => {
+      const detail = `code=${code ?? "null"}, signal=${signal ?? "null"}`;
+      this.outputChannel.info(`Hooman ACP agent exited (${detail})`);
+      disconnect(`The Hooman agent process exited (${detail}).`);
     });
 
     const stream = ndJsonStream(
@@ -185,9 +212,23 @@ export class HoomanAcpClient implements vscode.Disposable {
         (params) => params as { sessionId: string; url: string },
         async (ctx) => openDesignPreview(ctx.params.url),
       )
+      .onRequest(
+        "_hoomanjs/ask_secret_v2",
+        (params) => params as { question: string },
+        (ctx) => askSecret(ctx.params.question, ctx.signal),
+      )
       .onNotification(methods.client.session.update, (ctx) => {
         this.#onSessionUpdate.fire(ctx.params);
       })
+      .onNotification(
+        "_hoomanjs/voice",
+        (p) =>
+          p as import("../../core/voice/types").VoiceEvent & {
+            sessionId: string;
+            generation: string;
+          },
+        (ctx) => this.#onVoice.fire(ctx.params),
+      )
       .onNotification(
         "_hoomanjs/model_download",
         (params) => params as ModelDownloadNotification,
@@ -203,8 +244,9 @@ export class HoomanAcpClient implements vscode.Disposable {
         },
       );
 
-    this.#connection = clientApp.connect(stream);
-    const agent = this.#connection.agent;
+    const connection = clientApp.connect(stream);
+    this.#connection = connection;
+    const agent = connection.agent;
 
     try {
       this.#agentInfo = await Promise.race([
@@ -213,11 +255,45 @@ export class HoomanAcpClient implements vscode.Disposable {
           clientCapabilities: {
             fs: { readTextFile: true, writeTextFile: true },
             terminal: true,
+            _meta: { "hoomanjs/ask_secret_v2": true },
           },
           clientInfo: { name: "hoomanjs-vscode", version: EXTENSION_VERSION },
         }),
         startupFailure,
       ]);
+      connection.signal.throwIfAborted();
+      connection.signal.addEventListener(
+        "abort",
+        () => {
+          if (this.#process !== child) return;
+          this.outputChannel.warn(
+            `Hooman ACP connection closed (pid=${child.pid}): ${String(connection.signal.reason)}`,
+          );
+          disconnect(
+            "The connection to the Hooman agent closed. Reopen the chat to resume it.",
+          );
+          if (
+            child.exitCode === null &&
+            child.signalCode === null &&
+            !child.killed
+          ) {
+            child.kill();
+          }
+        },
+        { once: true },
+      );
+      if (localAlerts) {
+        const reportFocus = ({ focused }: vscode.WindowState) => {
+          void agent
+            .notify("_hoomanjs/window_focus", { focused })
+            .catch((error) =>
+              this.outputChannel.debug(`Window focus update failed: ${error}`),
+            );
+        };
+        const listener = vscode.window.onDidChangeWindowState(reportFocus);
+        child.once("exit", () => listener.dispose());
+        reportFocus(vscode.window.state);
+      }
       startupSettled = true;
     } catch (error) {
       startupSettled = true;
@@ -235,15 +311,17 @@ export class HoomanAcpClient implements vscode.Disposable {
   dispose(): void {
     this.terminal.dispose();
     this.#onSessionUpdate.dispose();
+    this.#onVoice.dispose();
     this.#onModelDownload.dispose();
     this.#onModelRetry.dispose();
-    this.#onDidExit.dispose();
-    if (this.#process && !this.#process.killed) {
-      this.#process.kill();
-    }
+    this.#onDidDisconnect.dispose();
+    const child = this.#process;
     this.#process = null;
+    this.#connection?.close();
     this.#connection = null;
     this.#starting = null;
+    this.#agentInfo = null;
+    if (child && !child.killed) child.kill();
   }
 }
 

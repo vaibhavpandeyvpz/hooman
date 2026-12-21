@@ -7,6 +7,27 @@ import { z } from "zod";
  * requirement. The renderer never receives anything not modeled here.
  */
 
+export const setupRequest = z.object({
+  provider: z.string().min(1),
+  providerOptions: z.record(z.string(), z.string()),
+});
+export type SetupRequest = z.infer<typeof setupRequest>;
+export type SetupStatus = {
+  configured: boolean;
+  providers: Array<{
+    id: string;
+    label: string;
+    fields: Array<{
+      key: string;
+      label: string;
+      placeholder?: string;
+      sensitive?: boolean;
+      required?: boolean;
+    }>;
+    defaults: Record<string, string>;
+  }>;
+};
+
 export const openProjectRequest = z.object({ cwd: z.string().min(1) });
 export type OpenProjectRequest = z.infer<typeof openProjectRequest>;
 
@@ -63,13 +84,10 @@ export const stopShellJobRequest = projectSessionRequest.extend({
 });
 export type StopShellJobRequest = z.infer<typeof stopShellJobRequest>;
 
-export const writeFileRequest = z.object({
-  projectId: z.string().min(1),
+export const resolveEditRequest = projectSessionRequest.extend({
   path: z.string().min(1),
-  /** `null` deletes the file (undoing a create). */
-  content: z.string().nullable(),
+  action: z.enum(["keep", "undo"]),
 });
-export type WriteFileRequest = z.infer<typeof writeFileRequest>;
 
 export const setConfigOptionRequest = z.object({
   projectId: z.string().min(1),
@@ -138,15 +156,7 @@ export const promptToggleRequest = z.object({
 export type PromptToggleRequest = z.infer<typeof promptToggleRequest>;
 
 export const toolToggleRequest = z.object({
-  key: z.enum([
-    "todo",
-    "fetch",
-    "filesystem",
-    "shell",
-    "sleep",
-    "browser",
-    "subagents",
-  ]),
+  key: z.enum(["todo", "fetch", "filesystem", "shell", "sleep", "subagents"]),
   value: z.boolean(),
 });
 export type ToolToggleRequest = z.infer<typeof toolToggleRequest>;

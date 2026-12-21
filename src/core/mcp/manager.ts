@@ -1,11 +1,20 @@
+import { resolveValues } from "../secrets/config.js";
+import { PROMPT_TIMEOUT_MS } from "../approvals/prompt-deadline.js";
+import { SWITCH_MODE_TOOL } from "../state/tool-approvals.js";
 import { McpClient } from "@strands-agents/sdk";
 import { PrefixedMcpTool } from "./prefixed-mcp-tool.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
-import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
-import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
-import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
+import {
+  SSEClientTransport,
+  StreamableHTTPClientTransport,
+  UnauthorizedError,
+  type Transport,
+} from "@modelcontextprotocol/client";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+import type {
+  CallToolResult,
+  Tool as WireTool,
+} from "@modelcontextprotocol/sdk/types.js";
+import type { Tool } from "@strands-agents/sdk";
 import lodash from "lodash";
 import { z } from "zod";
 import { Config, type NamedMcpTransport } from "./config.js";
@@ -75,6 +84,7 @@ export type ChannelSubscriptionHandle = {
 };
 
 type ChannelPermissionRequest = {
+  scope?: string;
   requestId: string;
   tool: string;
   description: string;
@@ -104,6 +114,50 @@ export type ServerAuthStatus = {
   status: "unsupported" | "authenticated" | "expired" | "unauthenticated";
 };
 
+export type ServerDiscoveryStatus =
+  "connecting" | "connected" | "failed" | "unauthorized";
+
+export type ServerDiscoveryState = {
+  name: string;
+  status: ServerDiscoveryStatus;
+  toolCount: number;
+  error?: string;
+};
+
+type ServerDiscovery = {
+  status: ServerDiscoveryStatus;
+  tools: PrefixedMcpTool[];
+  instructions?: string;
+  error?: string;
+  ready: Promise<void>;
+};
+
+function formatServerInstructions(
+  server: string,
+  instructions: string,
+): string {
+  return [`MCP server "${server}" instructions:`, "", instructions].join("\n");
+}
+
+/**
+ * Records `annotations.readOnlyHint` from every raw `tools/list` response the
+ * client receives, so the Strands `listTools()` call (which drops annotations)
+ * does not need a second `tools/list` round-trip just to read the hints.
+ */
+function trackReadOnlyHints(client: McpClient): Map<string, boolean> {
+  const hints = new Map<string, boolean>();
+  const raw = client.client;
+  const listTools = raw.listTools.bind(raw);
+  raw.listTools = async (...args: Parameters<typeof listTools>) => {
+    const result = await listTools(...args);
+    for (const tool of result.tools) {
+      hints.set(tool.name, tool.annotations?.readOnlyHint === true);
+    }
+    return result;
+  };
+  return hints;
+}
+
 function isOAuthRemoteTransport(
   transport: McpTransport,
 ): transport is StreamableHttp | Sse {
@@ -123,29 +177,72 @@ function isOAuthRemoteTransport(
   return !hasAuthHeader;
 }
 
+// Discovery constructs clients synchronously. Read vault entries only when
+// connecting this server, so an unavailable key cannot break other servers.
+export function configuredTransport(
+  name: string,
+  spec: McpTransport,
+  oauth: McpOAuthService,
+): Transport {
+  const values = spec.type === "stdio" ? spec.env : spec.headers;
+  if (
+    !values ||
+    !Object.values(values).some((value) => value.includes("${secret:"))
+  )
+    return transportFor(name, spec, oauth);
+  let active: Transport | undefined;
+  let closed = false;
+  return {
+    get sessionId() {
+      return active?.sessionId;
+    },
+    setProtocolVersion(version) {
+      active?.setProtocolVersion?.(version);
+    },
+    async start() {
+      const resolved = await resolveValues(values);
+      if (closed) throw Error("MCP connection closed.");
+      active = transportFor(name, spec, oauth, resolved);
+      active.onmessage = (message, extra) => this.onmessage?.(message, extra);
+      active.onerror = (error) => this.onerror?.(error);
+      active.onclose = () => this.onclose?.();
+      await active.start();
+    },
+    async send(message, options) {
+      if (!active) throw Error("MCP transport is not connected.");
+      await active.send(message, options);
+    },
+    async close() {
+      closed = true;
+      await active?.close();
+    },
+  };
+}
+
 function transportFor(
   name: string,
   spec: McpTransport,
   oauth: McpOAuthService,
+  values?: Record<string, string>,
 ): Transport {
   switch (spec.type) {
     case "stdio":
       return new StdioClientTransport({
         command: spec.command,
         args: spec.args,
-        env: spec.env,
+        env: values ?? spec.env,
         cwd: spec.cwd,
         stderr: "ignore",
       });
     case "streamable-http": {
-      const headers = spec.headers;
+      const headers = values ?? spec.headers;
       return new StreamableHTTPClientTransport(new URL(spec.url), {
         authProvider: oauth.getProvider(name, spec),
         requestInit: headers ? { headers } : undefined,
       });
     }
     case "sse": {
-      const headers = spec.headers;
+      const headers = values ?? spec.headers;
       return new SSEClientTransport(new URL(spec.url), {
         authProvider: oauth.getProvider(name, spec),
         requestInit: headers ? { headers } : undefined,
@@ -205,6 +302,14 @@ function readAttachmentsFromParams(params: unknown): string[] {
 export class Manager {
   private instances: Map<string, McpClient> | null = null;
   private readonly oauth: McpOAuthService;
+  private readonly readOnlyHints = new WeakMap<
+    McpClient,
+    Map<string, boolean>
+  >();
+  private readonly pendingConnects = new WeakMap<McpClient, Promise<void>>();
+  private discoveries = new Map<string, ServerDiscovery>();
+  private discoveryEnabled = false;
+  private readonly discoveryListeners = new Set<() => void>();
   private readonly permissions = new Map<
     string,
     {
@@ -252,24 +357,180 @@ export class Manager {
     const previous = this.instances;
     const next = new Map<string, McpClient>();
     const transports = [
-      ...(this.acp ? [] : this.config.list()),
+      ...(this.acp
+        ? []
+        : this.config.list().map((server) => ({ ...server, local: true }))),
       // Session-scoped servers override local config entries on name conflicts.
-      ...this.servers,
+      ...this.servers.map((server) => ({ ...server, local: false })),
     ];
-    for (const { name, transport } of transports) {
-      next.set(
-        name,
-        new McpClient({
-          transport: transportFor(name, transport, this.oauth),
-        }),
-      );
+    for (const { name, transport, local } of transports) {
+      const client = new McpClient({
+        applicationName: "Hooman",
+        transport: local
+          ? configuredTransport(name, transport, this.oauth)
+          : transportFor(name, transport, this.oauth),
+      });
+      this.readOnlyHints.set(client, trackReadOnlyHints(client));
+      next.set(name, client);
     }
     this.instances = next;
+    this.discoveries = new Map();
     if (previous?.size) {
       for (const client of previous.values()) {
         void client.disconnect().catch(() => {});
       }
     }
+    if (this.discoveryEnabled) {
+      this.startDiscovery();
+      if (next.size === 0) {
+        // Nothing new to discover, but listeners must still drop the
+        // previous clients' tools.
+        this.emitDiscoveryChange();
+      }
+    }
+  }
+
+  /**
+   * Connects every configured server in the background (one connect and one
+   * `tools/list` each) and caches its tools and instructions. Idempotent;
+   * after {@link reload} the new clients are discovered automatically. Failed
+   * servers are not retried until the next {@link reload}.
+   */
+  public startDiscovery(): void {
+    if (this.instances === null) {
+      this.reload();
+    }
+    this.discoveryEnabled = true;
+    let started = false;
+    for (const [name, client] of this.instances!) {
+      if (!this.discoveries.has(name)) {
+        this.discoveries.set(name, this.discover(name, client));
+        started = true;
+      }
+    }
+    if (started) {
+      this.emitDiscoveryChange();
+    }
+  }
+
+  public discoveryStates(): ServerDiscoveryState[] {
+    return [...this.discoveries.entries()].map(([name, entry]) => ({
+      name,
+      status: entry.status,
+      toolCount: entry.tools.length,
+      ...(entry.error ? { error: entry.error } : {}),
+    }));
+  }
+
+  /** Prefixed tools from servers whose discovery has completed. */
+  public discoveredTools(): PrefixedMcpTool[] {
+    return [...this.discoveries.values()].flatMap((entry) => entry.tools);
+  }
+
+  /** Server instructions from servers whose discovery has completed. */
+  public discoveredInstructions(): string[] {
+    return [...this.discoveries.entries()].flatMap(([name, entry]) =>
+      entry.instructions
+        ? [formatServerInstructions(name, entry.instructions)]
+        : [],
+    );
+  }
+
+  /** Notified whenever a server's discovery state changes or after a reload. */
+  public onDiscoveryChange(listener: () => void): () => void {
+    this.discoveryListeners.add(listener);
+    return () => {
+      this.discoveryListeners.delete(listener);
+    };
+  }
+
+  /**
+   * Resolves once every in-flight discovery has settled, or after
+   * `timeoutMs` (when given), whichever comes first.
+   */
+  public async waitForDiscovery(timeoutMs?: number): Promise<void> {
+    const pending = [...this.discoveries.values()]
+      .filter((entry) => entry.status === "connecting")
+      .map((entry) => entry.ready);
+    if (pending.length === 0) {
+      return;
+    }
+    const settled = Promise.all(pending).then(() => undefined);
+    if (timeoutMs === undefined) {
+      return settled;
+    }
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, timeoutMs);
+      timer.unref?.();
+      void settled.finally(() => {
+        clearTimeout(timer);
+        resolve();
+      });
+    });
+  }
+
+  private discover(name: string, client: McpClient): ServerDiscovery {
+    const entry: ServerDiscovery = {
+      status: "connecting",
+      tools: [],
+      ready: Promise.resolve(),
+    };
+    entry.ready = (async () => {
+      try {
+        await this.connectClient(client);
+        const hints = this.readOnlyHints.get(client);
+        const wrap = (tools: Tool[]) =>
+          tools.map(
+            (tool) =>
+              new PrefixedMcpTool(name, tool, hints?.get(tool.name) === true),
+          );
+        entry.tools = wrap(await client.listTools());
+        client.onToolsChanged = (_previous, tools) => {
+          if (this.discoveries.get(name) !== entry) {
+            return;
+          }
+          entry.tools = wrap(tools);
+          this.emitDiscoveryChange();
+        };
+        entry.instructions = client.serverInstructions?.trim() || undefined;
+        entry.status = "connected";
+      } catch (error) {
+        entry.status =
+          error instanceof UnauthorizedError ? "unauthorized" : "failed";
+        entry.error = error instanceof Error ? error.message : String(error);
+      }
+      if (this.discoveries.get(name) !== entry) {
+        // Superseded by reload()/disconnect() while connecting; make sure the
+        // late connection does not leak a child process or HTTP session.
+        void client.disconnect().catch(() => {});
+        return;
+      }
+      this.emitDiscoveryChange();
+    })();
+    return entry;
+  }
+
+  private emitDiscoveryChange(): void {
+    for (const listener of [...this.discoveryListeners]) {
+      try {
+        listener();
+      } catch {}
+    }
+  }
+
+  /** `client.connect()` with concurrent callers sharing one in-flight attempt. */
+  private connectClient(client: McpClient): Promise<void> {
+    if (client.connectionState === "connected") {
+      return Promise.resolve();
+    }
+    let pending = this.pendingConnects.get(client);
+    if (!pending) {
+      pending = client.connect().finally(() => {
+        this.pendingConnects.delete(client);
+      });
+      this.pendingConnects.set(client, pending);
+    }
+    return pending;
   }
 
   public async disconnect(): Promise<void> {
@@ -283,6 +544,8 @@ export class Manager {
       pending.reject(new Error(`Pending question "${key}" cancelled.`));
     }
     this.asks.clear();
+    this.discoveryEnabled = false;
+    this.discoveries = new Map();
     const toClose = this.instances;
     this.instances = null;
     if (!toClose?.size) {
@@ -375,8 +638,27 @@ export class Manager {
     if (!client) {
       throw new Error(`MCP server "${name}" is not configured.`);
     }
-    await client.connect();
+    await this.connectClient(client);
     return client;
+  }
+
+  public async testConnection(name: string): Promise<string> {
+    try {
+      const tools = await this.listServerTools(name);
+      return (
+        "Connected to " +
+        name +
+        " · " +
+        tools.length +
+        (tools.length === 1 ? " tool" : " tools")
+      );
+    } catch {
+      throw new Error(
+        "Cannot connect to " +
+          name +
+          ". Check the server configuration and credentials.",
+      );
+    }
   }
 
   /**
@@ -385,10 +667,10 @@ export class Manager {
    * proxy so daemon-hosted ACP sessions never open a second connection to a
    * server the daemon already holds open for channel notifications.
    */
-  public async listServerTools(name: string): Promise<Tool[]> {
+  public async listServerTools(name: string): Promise<WireTool[]> {
     const client = await this.requireConnectedClient(name);
     const wire = await client.client.listTools();
-    return wire.tools;
+    return wire.tools as WireTool[];
   }
 
   /** Raw MCP `tools/call` for one configured server's single already-connected client. */
@@ -400,45 +682,19 @@ export class Manager {
     const client = await this.requireConnectedClient(name);
     return client.client.callTool(
       params,
-      undefined,
       signal ? { signal } : undefined,
     ) as Promise<CallToolResult>;
   }
 
   /**
    * Lists tools from every configured MCP client with names prefixed by a
-   * slugified server config key (see {@link PrefixedMcpTool}).
+   * slugified server config key (see {@link PrefixedMcpTool}), waiting for
+   * discovery to finish. Unreachable servers contribute no tools.
    */
   public async listPrefixedTools(): Promise<PrefixedMcpTool[]> {
-    if (this.instances === null) {
-      this.reload();
-    }
-    const map = this.instances!;
-    const batches = await Promise.all(
-      [...map.entries()].map(async ([server, client]) => {
-        try {
-          await client.connect();
-          const wire = await client.client.listTools();
-          const readOnly = new Map(
-            wire.tools.map((t) => [
-              t.name,
-              t.annotations?.readOnlyHint === true,
-            ]),
-          );
-          const strandsTools = await client.listTools();
-          return strandsTools.map(
-            (t) =>
-              new PrefixedMcpTool(server, t, readOnly.get(t.name) === true),
-          );
-        } catch (error) {
-          if (error instanceof UnauthorizedError) {
-            return [];
-          }
-          return [];
-        }
-      }),
-    );
-    return batches.flat();
+    this.startDiscovery();
+    await this.waitForDiscovery();
+    return this.discoveredTools();
   }
 
   /**
@@ -451,8 +707,7 @@ export class Manager {
     const map = this.instances!;
     const rows = await Promise.all(
       [...map.entries()].map(async ([server, client]) => {
-        const connected = await client
-          .connect()
+        const connected = await this.connectClient(client)
           .then(() => true)
           .catch(() => false);
         if (!connected) {
@@ -463,9 +718,7 @@ export class Manager {
           return "";
         }
 
-        return [`MCP server "${server}" instructions:`, "", instructions].join(
-          "\n",
-        );
+        return formatServerInstructions(server, instructions);
       }),
     );
     return rows.filter(Boolean);
@@ -490,8 +743,7 @@ export class Manager {
     const unsubs: Array<() => void> = [];
     const subscriptions: ChannelSubscription[] = [];
     for (const [server, client] of map.entries()) {
-      const connected = await client
-        .connect()
+      const connected = await this.connectClient(client)
         .then(() => true)
         .catch(() => false);
       if (!connected) {
@@ -514,20 +766,15 @@ export class Manager {
 
       if (supportsPermission) {
         const schema = z.object({
-          method: z.literal(HOOMAN_CHANNEL_PERMISSION_METHOD),
-          params: z.object({
-            request_id: z.string().min(1),
-            behavior: z.enum(["allow_once", "allow_always", "deny"]),
-          }),
+          request_id: z.string().min(1),
+          behavior: z.enum(["allow_once", "allow_always", "deny"]),
         });
-        const handler = (notification: {
-          params?: {
-            request_id?: string;
-            behavior?: ChannelPermissionBehavior;
-          };
+        const handler = (params: {
+          request_id?: string;
+          behavior?: ChannelPermissionBehavior;
         }) => {
-          const requestId = notification.params?.request_id?.trim();
-          const behavior = notification.params?.behavior;
+          const requestId = params.request_id?.trim();
+          const behavior = params.behavior;
           if (!requestId || !behavior) {
             return;
           }
@@ -540,31 +787,32 @@ export class Manager {
           clearTimeout(pending.timer);
           pending.resolve(behavior);
         };
-        client.client.setNotificationHandler(schema, handler);
+        client.client.setNotificationHandler(
+          HOOMAN_CHANNEL_PERMISSION_METHOD,
+          { params: schema },
+          handler,
+        );
         unsubs.push(() => {
-          client.client.setNotificationHandler(schema, () => {});
+          client.client.removeNotificationHandler(
+            HOOMAN_CHANNEL_PERMISSION_METHOD,
+          );
         });
       }
 
       if (supportsAsk) {
         const schema = z.object({
-          method: z.literal(HOOMAN_CHANNEL_ASK_METHOD),
-          params: z.object({
-            request_id: z.string().min(1),
-            option_id: z.string().optional(),
-            answer: z.string().optional(),
-            dismissed: z.boolean().optional(),
-          }),
+          request_id: z.string().min(1),
+          option_id: z.string().optional(),
+          answer: z.string().optional(),
+          dismissed: z.boolean().optional(),
         });
-        const handler = (notification: {
-          params?: {
-            request_id?: string;
-            option_id?: string;
-            answer?: string;
-            dismissed?: boolean;
-          };
+        const handler = (params: {
+          request_id?: string;
+          option_id?: string;
+          answer?: string;
+          dismissed?: boolean;
         }) => {
-          const requestId = notification.params?.request_id?.trim();
+          const requestId = params.request_id?.trim();
           if (!requestId) {
             return;
           }
@@ -575,11 +823,11 @@ export class Manager {
           }
           this.asks.delete(key);
           clearTimeout(pending.timer);
-          if (notification.params?.dismissed) {
+          if (params.dismissed) {
             pending.resolve({ kind: "dismissed" });
             return;
           }
-          const optionId = notification.params?.option_id?.trim();
+          const optionId = params.option_id?.trim();
           if (optionId) {
             const index = Number.parseInt(optionId.replace("answer_", ""), 10);
             const label = pending.options[index];
@@ -588,16 +836,20 @@ export class Manager {
               return;
             }
           }
-          const answer = notification.params?.answer?.trim();
+          const answer = params.answer?.trim();
           if (answer) {
             pending.resolve({ kind: "answered", answer });
           } else {
             pending.resolve({ kind: "dismissed" });
           }
         };
-        client.client.setNotificationHandler(schema, handler);
+        client.client.setNotificationHandler(
+          HOOMAN_CHANNEL_ASK_METHOD,
+          { params: schema },
+          handler,
+        );
         unsubs.push(() => {
-          client.client.setNotificationHandler(schema, () => {});
+          client.client.removeNotificationHandler(HOOMAN_CHANNEL_ASK_METHOD);
         });
       }
 
@@ -609,15 +861,7 @@ export class Manager {
         subscriptions.push({ server, channel });
 
         const method = `notifications/${channel}`;
-        const schema = z.object({
-          method: z.literal(method),
-          params: z.unknown().optional(),
-        });
-        const handler = (notification: {
-          method: string;
-          params?: unknown;
-        }) => {
-          const { params } = notification;
+        const handler = (params: unknown) => {
           const prompt = this.toChannelPrompt(params);
           if (!prompt) {
             return;
@@ -636,9 +880,13 @@ export class Manager {
             },
           });
         };
-        client.client.setNotificationHandler(schema, handler);
+        client.client.setNotificationHandler(
+          method,
+          { params: z.unknown() },
+          handler,
+        );
         unsubs.push(() => {
-          client.client.setNotificationHandler(schema, () => {});
+          client.client.removeNotificationHandler(method);
         });
       }
     }
@@ -661,8 +909,7 @@ export class Manager {
     if (!client) {
       return false;
     }
-    const connected = await client
-      .connect()
+    const connected = await this.connectClient(client)
       .then(() => true)
       .catch(() => false);
     if (!connected) {
@@ -676,7 +923,10 @@ export class Manager {
   public async requestChannelPermission(
     server: string,
     request: ChannelPermissionRequest,
-    timeoutMs = 120_000,
+    timeoutMs: number = request.tool === SWITCH_MODE_TOOL
+      ? PROMPT_TIMEOUT_MS.switchMode
+      : PROMPT_TIMEOUT_MS.permission,
+    signal?: AbortSignal,
   ): Promise<ChannelPermissionBehavior> {
     if (this.instances === null) {
       this.reload();
@@ -699,10 +949,19 @@ export class Manager {
       throw new Error("requestId is required.");
     }
     const key = `${server}:${requestId}`;
+    if (signal?.aborted) return "deny";
     if (this.permissions.has(key)) {
       throw new Error(`Permission request "${requestId}" is already pending.`);
     }
 
+    const onAbort = () => {
+      const pending = this.permissions.get(key);
+      if (!pending) return;
+      this.permissions.delete(key);
+      clearTimeout(pending.timer);
+      pending.resolve("deny");
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
     const response = new Promise<ChannelPermissionBehavior>(
       (resolve, reject) => {
         const timer = setTimeout(() => {
@@ -726,16 +985,23 @@ export class Manager {
           `MCP client for "${server}" cannot send notifications.`,
         );
       }
-      await sender.notification({
+      const sent = sender.notification({
         method: "notifications/hooman/channel/permission_request",
         params: {
           request_id: requestId,
           tool_name: request.tool,
           description: request.description,
-          input_preview: request.preview,
+          input_preview: request.scope
+            ? "Always saves permission for " +
+              request.scope +
+              "\n" +
+              request.preview
+            : request.preview,
           options: [
             { id: "allow_once", label: "Allow once" },
-            { id: "allow_always", label: "Always allow" },
+            ...(request.scope
+              ? [{ id: "allow_always", label: "Always allow" }]
+              : []),
             { id: "deny", label: "Deny" },
           ],
           meta: {
@@ -746,7 +1012,7 @@ export class Manager {
           },
         },
       });
-      return await response;
+      return await Promise.race([response, sent.then(() => response)]);
     } catch (error) {
       const pending = this.permissions.get(key);
       if (pending) {
@@ -754,6 +1020,8 @@ export class Manager {
         this.permissions.delete(key);
       }
       throw error;
+    } finally {
+      signal?.removeEventListener("abort", onAbort);
     }
   }
 
@@ -765,8 +1033,7 @@ export class Manager {
     if (!client) {
       return false;
     }
-    const connected = await client
-      .connect()
+    const connected = await this.connectClient(client)
       .then(() => true)
       .catch(() => false);
     if (!connected) {
@@ -788,7 +1055,7 @@ export class Manager {
     request: ChannelAskRequest,
     options: { timeoutMs?: number; signal?: AbortSignal } = {},
   ): Promise<ChannelAskOutcome> {
-    const timeoutMs = options.timeoutMs ?? 120_000;
+    const timeoutMs = options.timeoutMs ?? PROMPT_TIMEOUT_MS.question;
     if (this.instances === null) {
       this.reload();
     }
@@ -810,6 +1077,7 @@ export class Manager {
       throw new Error("requestId is required.");
     }
     const key = `${server}:${requestId}`;
+    if (options.signal?.aborted) return { kind: "dismissed" };
     if (this.asks.has(key)) {
       throw new Error(`Ask request "${requestId}" is already pending.`);
     }
@@ -854,7 +1122,7 @@ export class Manager {
           `MCP client for "${server}" cannot send notifications.`,
         );
       }
-      await sender.notification({
+      const sent = sender.notification({
         method: "notifications/hooman/channel/ask_request",
         params: {
           request_id: requestId,
@@ -871,7 +1139,7 @@ export class Manager {
           },
         },
       });
-      return await response;
+      return await Promise.race([response, sent.then(() => response)]);
     } catch (error) {
       const pending = this.asks.get(key);
       if (pending) {

@@ -13,6 +13,7 @@ hooman acp
 
 - ACP session metadata is indexed in the active project's `sessions/acp/sessions.jsonl` — an append-only JSONL patch log (last record wins per session id, deletes are tombstones) holding only protocol-facing metadata: `cwd`, title, client user id, session-scoped MCP servers, vscode flag, yolo/mode/model.
 - Conversation history is **not** duplicated there: the Strands `SessionManager` snapshot (`sessions/<session-id>/snapshot_latest.json`) is the single source of truth for messages, restored during `agent.initialize()` on `session/load`/`resume` and saved on every turn.
+- Closing a session releases its llama.cpp context. Hooman allows up to 2.5 seconds for memory extraction. Idle sessions can also release their context under GPU memory pressure. Setup enables llama.cpp prompt caching with `"promptCache": true` in provider options. Omitting it disables reuse in memory and on disk. See [sessions and prompt caching](/hooman/guides/configuration/models/llama-cpp/#sessions-and-prompt-caching).
 - ACP loads MCP servers passed on `session/new` and `session/load`, and skips the local `mcp.json` by default — unless the ACP process was started by the official VS Code extension with `HOOMAN_X_VSCODE=true`, in which case the local MCP config (home + repo overlays) loads as usual on top of any session-scoped servers.
 - `session/new` and `session/load` support `_meta.userId`.
 - Session mode is advertised as a session config option (`mode`: `agent`, `plan`, `ask`, or `design`) — see [Session mode](/hooman/guides/cli/#session-mode). Yolo is a separate boolean option, not a mode value.
@@ -21,12 +22,12 @@ hooman acp
 
 Hooman advertises ACP [session config options](https://agentclientprotocol.com/protocol/v1/session-config-options) so clients can render pickers without hardcoding Hooman-specific UI:
 
-| Id       | Name             | Category       | Type      | Purpose                                                                      |
-| -------- | ---------------- | -------------- | --------- | ---------------------------------------------------------------------------- |
-| `model`  | Model            | `model`        | `select`  | Active named LLM from `config.json`.                                         |
-| `effort` | Reasoning Effort | `model_config` | `select`  | `off` / `minimal` / `low` / `medium` / `high` for the active model.          |
-| `mode`   | Session Mode     | `mode`         | `select`  | `agent` / `plan` / `ask` / `design` — tool surface and permission behaviour. |
-| `yolo`   | Yolo             | `model_config` | `boolean` | Auto-approve tool calls without prompting (default `false`).                 |
+| Id       | Name             | Category       | Type      | Purpose                                                                              |
+| -------- | ---------------- | -------------- | --------- | ------------------------------------------------------------------------------------ |
+| `model`  | Model            | `model`        | `select`  | Active named LLM from `config.json`.                                                 |
+| `effort` | Reasoning Effort | `model_config` | `select`  | `off` / `minimal` / `low` / `medium` / `high` for this session only (default `off`). |
+| `mode`   | Session Mode     | `mode`         | `select`  | `agent` / `plan` / `ask` / `design` — tool surface and permission behaviour.         |
+| `yolo`   | Yolo             | `model_config` | `boolean` | Auto-approve tool calls without prompting (default `false`).                         |
 
 `effort` and `yolo` use the `model_config` category so clients group them with secondary model controls alongside the primary Model selector, not as peers of Session Mode. Clients should keep any legacy `modes` field in sync with `mode` during the protocol transition.
 
@@ -53,21 +54,38 @@ Each turn ends with a `usage_update` carrying:
 
 ## Ask-user questions
 
-The built-in `ask_user` tool is presented as a `session/request_permission` request whose options are the answer choices plus Dismiss, tagged `_meta["hoomanjs/ask_user"]` so clients like the VS Code extension can render a question-styled card instead of the generic shield permission card. See [Tools](/hooman/guides/tools/#across-surfaces).
+An ordinary `ask_user` question is presented as a `session/request_permission` request whose options are the answer choices plus Dismiss, tagged `_meta["hoomanjs/ask_user"]` so clients like the VS Code extension can render a question-styled card instead of the generic shield permission card. See [Tools](/hooman/guides/tools/#across-surfaces).
+
+[Masked prompts](/hooman/guides/credentials/#masked-prompts) take a separate path. The VS Code client advertises `clientCapabilities._meta["hoomanjs/ask_secret_v2"] = true` and handles `_hoomanjs/ask_secret_v2` with `sessionId` and `question`. A compatible client must collect masked input and return the answer privately to the agent process. Keep request and response logging off for this exchange. Without the capability, the tool reports that masked input is unavailable.
 
 ## Custom methods
 
 Hooman also exposes a small set of `_hoomanjs/*` extensions used by the VS Code client (and available to other clients that opt in):
 
-| Method                     | Purpose                                                                                                   |
-| -------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `_hoomanjs/rewind_session` | Turn revert: splice agent history back to a prior user turn's in-memory checkpoint (`messageId`).         |
-| `_hoomanjs/model_download` | Notification stream for local llama.cpp weight downloads (progress for the download strip in VS Code).    |
-| `_hoomanjs/stop_shell_job` | Stop a [background shell job](/hooman/guides/tools/#shell) by `jobId` (used by the VS Code Stop control). |
+| Method                     | Purpose                                                                                                             |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `_hoomanjs/voice`          | Start or stop [voice capture](/hooman/guides/voice/) on the ACP host and receive session-scoped events.             |
+| `_hoomanjs/ask_secret_v2`  | Request masked input from an opted-in client.                                                                       |
+| `_hoomanjs/browser/open`   | Ask the client to open a preview URL. This is separate from the [browser automation tool](/hooman/guides/browser/). |
+| `_hoomanjs/model_retry`    | Report retry countdowns and attempts for a session.                                                                 |
+| `_hoomanjs/update_session` | Update a saved session by `sessionId` with optional `title`, `pinned` and `archived` fields.                        |
+| `_hoomanjs/window_focus`   | Notify the agent of client window focus using `focused` for desktop notification handling.                          |
+| `_hoomanjs/rewind_session` | Turn revert: splice agent history back to a prior user turn's in-memory checkpoint (`messageId`).                   |
+| `_hoomanjs/model_download` | Notification stream for local llama.cpp weight downloads (progress for the download strip in VS Code).              |
+| `_hoomanjs/stop_shell_job` | Stop a [background shell job](/hooman/guides/tools/#shell) by `jobId` (used by the VS Code Stop control).           |
 
 Background shell job lifecycle updates are also pushed on tool/`session/update` traffic under `_meta["hoomanjs/shell_job"]` so clients can render an active-jobs strip without polling.
 
 Rewind only works for turns that still have an in-memory checkpoint (not for replayed history). The VS Code extension pairs it with restoring workspace file edits from that turn onward — see [VS Code](/hooman/guides/vscode/).
+
+### Voice capture
+
+Check `agentCapabilities._meta["hoomanjs/voice"]` before enabling [voice](/hooman/guides/voice/). The microphone runs on the ACP host. No audio crosses stdio. VS Code enables capture only for local desktop sessions.
+
+1. After a user gesture, request `_hoomanjs/voice` with `sessionId`, `action: "start"` and a fresh `generation` string. Add `test: true` for one test utterance.
+2. Match notifications on the same method to both identifiers. Show status, speech and partial events transiently. Ignore empty events and reset on error.
+3. Skip test transcripts and finals with `command` set to `cancel` or `off`. The server handles these controls. Send each other final exactly once through `session/prompt`, using `_meta["hoomanjs/steer"]` during an active turn.
+4. Send `action: "stop"` with the same identifiers to end capture. Close the connection on client exit.
 
 ## Building an ACP client
 

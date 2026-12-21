@@ -1,6 +1,7 @@
 import type { ChannelOrigin } from "../../core/approvals/channel-ask.js";
 
 const MAX_FIELD_LEN = 256;
+const ORIGIN_KEYS = ["server", "source", "user", "session", "thread"] as const;
 
 function sanitize(raw: unknown): string | undefined {
   if (typeof raw !== "string") {
@@ -30,14 +31,14 @@ export function extractAcpPromptOrigin(
     return undefined;
   }
   const entry = raw as Record<string, unknown>;
-  const origin: ChannelOrigin = {
-    server: sanitize(entry.server),
-    source: sanitize(entry.source),
-    user: sanitize(entry.user),
-    session: sanitize(entry.session),
-    thread: sanitize(entry.thread),
-  };
-  return Object.values(origin).some((value) => value !== undefined)
-    ? origin
-    : undefined;
+  // Omit absent fields entirely: the origin is stored in agent appState, which
+  // rejects `undefined` values as unserializable.
+  const origin: ChannelOrigin = {};
+  for (const key of ORIGIN_KEYS) {
+    const value = sanitize(entry[key]);
+    if (value !== undefined) {
+      origin[key] = value;
+    }
+  }
+  return Object.keys(origin).length > 0 ? origin : undefined;
 }

@@ -10,3 +10,7 @@ export { createTimeTools } from "./time.js";
 export { createTodoTools } from "./todo.js";
 export { createWebSearchTools } from "./web-search.js";
 export { createMcpDiscoveryTools } from "./mcp-discovery.js";
+export {
+  createCredentialSearchTool,
+  createFillCredentialTool,
+} from "./credentials/index.js";

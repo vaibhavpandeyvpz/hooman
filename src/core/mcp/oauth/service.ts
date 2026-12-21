@@ -1,7 +1,4 @@
-import {
-  auth,
-  type OAuthClientProvider,
-} from "@modelcontextprotocol/sdk/client/auth.js";
+import { auth, type OAuthClientProvider } from "@modelcontextprotocol/client";
 import { openExternalBrowser } from "../../utils/browser.js";
 import type { Sse, StreamableHttp } from "../types.js";
 import { startCallbackServer, type CallbackServer } from "./callback-server.js";

@@ -7,12 +7,24 @@ The `compaction` block tunes how the agent's conversation history gets compacted
 
 ## Fields
 
-| Field   | Type   | Default | Notes                                                                                               |
-| ------- | ------ | ------- | --------------------------------------------------------------------------------------------------- |
-| `ratio` | number | `0.75`  | Target fraction of context window to occupy after compaction. Must be `0..1`.                       |
-| `keep`  | number | `5`     | Minimum number of recent turns/message groups to preserve verbatim. Must be a non-negative integer. |
+| Field   | Type   | Default | Notes                                                                                                              |
+| ------- | ------ | ------- | ------------------------------------------------------------------------------------------------------------------ |
+| `ratio` | number | `0.75`  | Context-window utilization at which older history is summarized (e.g. `0.75` = 75% full). Must be `0..1`.          |
+| `keep`  | number | `5`     | Number of most recent messages always kept verbatim, by automatic compaction and `/compact`. Non-negative integer. |
 
 Compaction can also be triggered manually mid-session with `/compact` in `chat` — see [Chat commands](/hooman/guides/cli/#chat-commands).
+
+## How context is managed
+
+Hooman uses the Strands Agents context manager with this pipeline:
+
+1. **Large tool results are truncated as they arrive.** Results over ~5,000 tokens are replaced by a ~2,000-token preview.
+2. **Older history is summarized** once context utilization reaches `ratio`, keeping the last `keep` messages verbatim.
+3. If the model still reports a context-window overflow, the pipeline re-runs and a final emergency truncation step frees space.
+
+Original content is archived under `offloaded-content/` in the project storage directory. Truncated or summarized blocks end in `[ref: <id>]`, and the agent can read the original back with the `retrieve_context` tool.
+
+Utilization is measured against the model's context window as known to the SDK. For models it does not know (for example many local or custom endpoints), a default window is assumed; overflow recovery still applies.
 
 ## Example configs
 

@@ -18,7 +18,7 @@ Or `/mode` → **ask** in chat / VS Code.
 
 - Read-oriented: filesystem reads, grep, fetch, web search, skills, MCP discovery
 - Subagents for read-only exploration (`research`, `code-review`, `quality-analyst`)
-- No `shell`, `create_directory`, or `move_file`
+- No file writes or edits (`edit_file`, `edit_multiple_files`, `create_directory`, `move_file`) and no `shell`
 - `switch_mode` remains available when the answer requires a different posture:
   - **plan** — need a written plan on disk
   - **design** — HTML design artifacts

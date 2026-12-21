@@ -12,8 +12,7 @@ export class SessionConfig extends Config {
   }
 
   /**
-   * Persist an explicit user preference (e.g. the default model, reasoning
-   * effort) to the shared base config file. The change is derived from — and
+   * Persist an explicit user preference (e.g. the default model) to the shared base config file. The change is derived from — and
    * written to — a freshly loaded base config without project overlays, so the
    * session's ephemeral overrides and any overlay-provided values never leak
    * into the shared file. The live session's in-memory state is updated

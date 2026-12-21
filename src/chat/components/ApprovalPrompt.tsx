@@ -1,4 +1,5 @@
-import { Box, Text } from "ink";
+import { approvalScope } from "../../core/approvals/presentation.js";
+import { Box, Text, useWindowSize } from "ink";
 import SelectInput from "ink-select-input";
 import { modeDisplayName } from "../../core/approvals/intervention.js";
 import { SWITCH_MODE_TOOL } from "../../core/state/tool-approvals.js";
@@ -10,11 +11,11 @@ type ApprovalPromptProps = {
   onDecision: (decision: ApprovalDecision, reason?: string) => void;
 };
 
-const PLAN_PREVIEW_LINES = 12;
-
 function PlanPreview({ preview }: { preview: string }) {
+  const { rows } = useWindowSize();
+  const limit = Math.max(1, Math.min(12, rows - 13));
   const lines = preview.split("\n");
-  const shown = lines.slice(0, PLAN_PREVIEW_LINES);
+  const shown = lines.slice(0, limit);
   const hidden = lines.length - shown.length;
   return (
     <Box
@@ -82,7 +83,7 @@ function SwitchModeApprovalPrompt({
         }}
       />
       <Box marginTop={1}>
-        <Text color={theme.muted}>up/down - choose - enter select</Text>
+        <Text color={theme.muted}>↑↓ Choose · Enter Confirm</Text>
       </Box>
     </Box>
   );
@@ -97,16 +98,27 @@ export function ApprovalPrompt({ request, onDecision }: ApprovalPromptProps) {
 
   return (
     <Box flexDirection="column">
+      {request && (
+        <>
+          <Text bold color={theme.warning}>
+            Approve {request.toolName}?
+          </Text>
+          <Text wrap="truncate-end">{request.inputPreview}</Text>
+          <Text color={theme.warning}>
+            Always allow · {approvalScope(request.toolName, request.input)}
+          </Text>
+        </>
+      )}
       <SelectInput<ApprovalDecision>
         items={[
-          { label: "Allow", value: "allow" },
-          { label: "Always", value: "always" },
+          { label: "Allow once", value: "allow" },
+          { label: "Always allow", value: "always" },
           { label: "Deny", value: "reject" },
         ]}
         onSelect={(item) => onDecision(item.value)}
       />
       <Box marginTop={1}>
-        <Text color={theme.muted}>up/down - choose - enter select</Text>
+        <Text color={theme.muted}>↑↓ Choose · Enter Confirm</Text>
       </Box>
     </Box>
   );

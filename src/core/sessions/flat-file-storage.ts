@@ -1,4 +1,7 @@
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { deleteMlxSnapshot } from "../models/mlx/snapshots.js";
+import { deleteSessionKv } from "../models/llama-cpp/kv-cache.js";
+import { randomUUID } from "node:crypto";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { TITLE_STATE_KEY } from "../state/session-title.js";
 import { join } from "node:path";
 import type {
@@ -7,6 +10,10 @@ import type {
   SnapshotManifest,
   SnapshotStorage,
 } from "@strands-agents/sdk";
+
+export function latestSnapshotPath(baseDir: string, sessionId: string): string {
+  return join(baseDir, sessionId, "snapshot_latest.json");
+}
 
 /**
  * Snapshot storage with a flat per-session layout:
@@ -25,7 +32,19 @@ export class FlatFileStorage implements SnapshotStorage {
     await mkdir(join(this.sessionDir(params.location.sessionId)), {
       recursive: true,
     });
-    await writeFile(path, JSON.stringify(params.snapshot, null, 2), "utf8");
+    // Publish only complete snapshots, including when the process is killed mid-save.
+    const tempPath = `${path}.${randomUUID()}.tmp`;
+    try {
+      await writeFile(
+        tempPath,
+        JSON.stringify(params.snapshot, null, 2),
+        "utf8",
+      );
+      await rename(tempPath, path);
+    } catch (error) {
+      await rm(tempPath, { force: true }).catch(() => {});
+      throw error;
+    }
   }
 
   async loadSnapshot(params: {
@@ -104,6 +123,10 @@ export class FlatFileStorage implements SnapshotStorage {
   }
 
   async deleteSession(params: { sessionId: string }): Promise<void> {
+    await Promise.all([
+      deleteSessionKv(this.baseDir, params.sessionId),
+      deleteMlxSnapshot(this.baseDir, params.sessionId),
+    ]);
     await rm(this.sessionDir(params.sessionId), {
       recursive: true,
       force: true,
@@ -135,6 +158,6 @@ export class FlatFileStorage implements SnapshotStorage {
         `snapshot_${snapshotId}.json`,
       );
     }
-    return join(this.sessionDir(location.sessionId), "snapshot_latest.json");
+    return latestSnapshotPath(this.baseDir, location.sessionId);
   }
 }

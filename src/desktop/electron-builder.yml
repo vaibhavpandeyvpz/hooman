@@ -1,34 +1,28 @@
 appId: com.vaibhavpandey.hooman.desktop
 productName: Hooman
-extraMetadata:
-  main: dist/main/main.js
+icon: ../vscode/media/icon.png
 directories:
-  output: src/desktop/release
+  output: release
 files:
-  - src/desktop/dist/**
+  - dist/**
   - package.json
 extraResources:
-  - from: src/desktop/resources/runtime
-    to: runtime
+  - from: resources
+    to: .
+    filter:
+      - runtime/**/*
+afterPack: scripts/after-pack.cjs
 mac:
   target:
-    - target: dmg
-      arch: [universal]
-    - target: zip
-      arch: [universal]
+    - dmg
+    - zip
   category: public.app-category.developer-tools
   hardenedRuntime: true
-  # Signing/notarization identity is intentionally not configured here — it
-  # requires an Apple Developer ID and notarization credentials this
-  # environment does not have. See plan Phase 7.
 win:
   target:
-    - target: nsis
-      arch: [x64]
+    - nsis
 linux:
   target:
-    - target: AppImage
-      arch: [x64]
-    - target: deb
-      arch: [x64]
+    - AppImage
+    - deb
   category: Development

@@ -1,3 +1,4 @@
+import { attachmentLabel, mediaName } from "../../core/sessions/transcript.js";
 import type { ToolCallContent } from "@agentclientprotocol/sdk";
 import type { FileToolDisplay } from "../../core/state/file-tool-display.js";
 
@@ -56,7 +57,9 @@ function blocksToText(content: unknown): string | undefined {
     } else if (block?.type === "jsonBlock") {
       parts.push(JSON.stringify(block.json, null, 2));
     } else {
-      return undefined; // media or unknown block: fall back to full JSON
+      const name = block?.type && mediaName({ ...block, type: block.type });
+      if (!name) return undefined;
+      parts.push(attachmentLabel(name));
     }
   }
   return parts.join("\n");

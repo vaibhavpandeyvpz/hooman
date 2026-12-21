@@ -64,7 +64,7 @@ export default function QueuePanel() {
                       {item.attachments!.length}
                     </span>
                   </Show>
-                  <div class="flex shrink-0 items-center gap-0.5 opacity-0 group-hover:opacity-100">
+                  <div class="flex shrink-0 items-center gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
                     <button
                       type="button"
                       class="rounded p-1 text-muted hover:bg-panel hover:text-foreground"

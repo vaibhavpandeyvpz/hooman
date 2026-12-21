@@ -1,5 +1,14 @@
+import {
+  formatCostUsd,
+  formatTokenCount,
+} from "../../core/utils/usage-format.js";
+import { phaseLabel, disposeReasonLabel } from "./format.js";
+import {
+  DetailPanel,
+  type DetailPage,
+} from "../../chat/components/DetailPanel.js";
 import { useEffect, useState } from "react";
-import { Box, Text, useInput, useStdout } from "ink";
+import { Box, Text, useInput, useWindowSize } from "ink";
 import { theme } from "../../core/theme.js";
 import type { DaemonDashboardStore } from "../dashboard/store.js";
 import type { DaemonDashboardSnapshot } from "../dashboard/types.js";
@@ -44,9 +53,21 @@ export function DaemonDashboardApp({ store, onQuit }: DaemonDashboardAppProps) {
   );
   const [focusedLane, setFocusedLane] = useState(1);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
-  const { stdout } = useStdout();
-  const columns = stdout?.columns ?? 100;
-  const rows = stdout?.rows ?? 30;
+  const { columns, rows } = useWindowSize();
+  const [cursor, setCursor] = useState<{
+    externalKey: string;
+    disposedAt?: number;
+  } | null>(null);
+  const [detail, setDetail] = useState<DetailPage | null>(null);
+  const current = laneCards(snapshot, LANES[focusedLane]!);
+  const selected = Math.max(
+    0,
+    current.findIndex(
+      (card) =>
+        card.externalKey === cursor?.externalKey &&
+        card.disposedAt === cursor?.disposedAt,
+    ),
+  );
 
   useEffect(() => {
     const unsubscribe = store.subscribe(() => setSnapshot(store.snapshot()));
@@ -58,14 +79,72 @@ export function DaemonDashboardApp({ store, onQuit }: DaemonDashboardAppProps) {
   }, [store]);
 
   useInput((input, key) => {
-    if (input === "q" || (key.ctrl && input === "c")) {
+    if (detail) return;
+    const card = current[selected];
+    if (key.return && card) {
+      setDetail({
+        title: card.title || card.externalKey,
+        body: [
+          "Session " + card.externalKey,
+          card.acpSessionId && "ACP " + card.acpSessionId,
+          [
+            card.status === "in_progress"
+              ? phaseLabel(card.phase)
+              : card.status,
+            card.toolLabel,
+          ]
+            .filter(Boolean)
+            .join(" · "),
+          "Queued " + card.queueDepth,
+          card.usage &&
+            "Tokens · " +
+              card.usage.inputTokens +
+              " in · " +
+              card.usage.outputTokens +
+              " out",
+          card.usage.contextSize &&
+            "Context · " +
+              formatTokenCount(card.usage.contextUsed ?? 0) +
+              " / " +
+              formatTokenCount(card.usage.contextSize),
+          card.usage.tokensPerSecond !== undefined &&
+            "Speed · " + card.usage.tokensPerSecond.toFixed(1) + " tokens/s",
+          card.usage.costUsd !== undefined &&
+            "Cost · " + formatCostUsd(card.usage.costUsd),
+          card.promptPreview && "\nPrompt\n" + card.promptPreview,
+          card.streamPreview && "\nLatest output\n" + card.streamPreview,
+          card.errorMessage,
+          card.disposeReason && disposeReasonLabel(card.disposeReason),
+        ]
+          .filter(Boolean)
+          .join("\n"),
+      });
+      return;
+    }
+    if (input.toLowerCase() === "q" || (key.ctrl && input === "c")) {
       onQuit();
       return;
     }
-    if (input === "l") {
+    if (input.toLowerCase() === "l") {
       setShowDiagnostics((prev) => !prev);
       return;
     }
+    if (key.upArrow || key.downArrow) {
+      const next =
+        current[
+          Math.max(
+            0,
+            Math.min(current.length - 1, selected + (key.upArrow ? -1 : 1)),
+          )
+        ];
+      if (next)
+        setCursor({
+          externalKey: next.externalKey,
+          disposedAt: next.disposedAt,
+        });
+      return;
+    }
+    if (key.leftArrow || key.rightArrow) setCursor(null);
     if (key.leftArrow) {
       setFocusedLane((prev) => (prev + LANES.length - 1) % LANES.length);
     } else if (key.rightArrow) {
@@ -73,20 +152,29 @@ export function DaemonDashboardApp({ store, onQuit }: DaemonDashboardAppProps) {
     }
   });
 
+  if (detail)
+    return <DetailPanel pages={[detail]} onClose={() => setDetail(null)} />;
   const wide = columns >= WIDE_COLUMNS;
   const diagnosticRows = showDiagnostics
-    ? Math.min(8, snapshot.diagnostics.length + 1)
+    ? Math.min(
+        Math.max(1, rows - 15),
+        6,
+        Math.max(1, snapshot.diagnostics.length),
+      )
     : 0;
-  const headerFooterRows = 7;
-  const availableRows = Math.max(4, rows - headerFooterRows - diagnosticRows);
-  const maxVisiblePerLane = Math.max(1, Math.floor(availableRows / 4));
+  const availableRows = rows - 8 - (showDiagnostics ? diagnosticRows + 3 : 0);
+  const compact = availableRows < 5;
+  const maxVisiblePerLane = Math.max(
+    1,
+    Math.floor(availableRows / (compact ? 2 : 4)),
+  );
 
   return (
     <Box flexDirection="column" width={columns}>
       <Header snapshot={snapshot} />
       {wide ? (
         <Box flexDirection="row" gap={1}>
-          {LANES.map((lane) => (
+          {LANES.map((lane, index) => (
             <Lane
               key={lane}
               title={LANE_TITLES[lane]}
@@ -95,27 +183,22 @@ export function DaemonDashboardApp({ store, onQuit }: DaemonDashboardAppProps) {
               now={snapshot.now}
               width={Math.floor(columns / 3) - 1}
               maxVisible={maxVisiblePerLane}
-              selectedKey={undefined}
+              compact={compact}
+              selectedIndex={index === focusedLane ? selected : undefined}
             />
           ))}
         </Box>
       ) : (
         <Box flexDirection="column">
-          <Text color={theme.muted}>
-            {LANES.map((lane, index) => {
-              const active = index === focusedLane;
-              const label = `${LANE_TITLES[lane]} (${laneCards(snapshot, lane).length})`;
-              return active ? `[${label}]  ` : `${label}  `;
-            }).join("")}
-          </Text>
           <Lane
             title={LANE_TITLES[LANES[focusedLane]!]}
             accent={LANE_ACCENTS[LANES[focusedLane]!]}
             cards={laneCards(snapshot, LANES[focusedLane]!)}
             now={snapshot.now}
             width={columns - 1}
-            maxVisible={maxVisiblePerLane * 2}
-            selectedKey={undefined}
+            maxVisible={maxVisiblePerLane}
+            compact={compact}
+            selectedIndex={selected}
           />
         </Box>
       )}
@@ -129,13 +212,14 @@ export function DaemonDashboardApp({ store, onQuit }: DaemonDashboardAppProps) {
           <Text bold color={theme.muted}>
             Diagnostics
           </Text>
-          {snapshot.diagnostics
-            .slice(-diagnosticRows + 1)
-            .map((line, index) => (
-              <Text key={index} color={theme.muted} wrap="truncate-end">
-                {line}
-              </Text>
-            ))}
+          {!snapshot.diagnostics.length && (
+            <Text color={theme.muted}>No diagnostics yet</Text>
+          )}
+          {snapshot.diagnostics.slice(-diagnosticRows).map((line, index) => (
+            <Text key={index} color={theme.muted} wrap="truncate-end">
+              {line}
+            </Text>
+          ))}
         </Box>
       ) : null}
       <Footer showingDiagnostics={showDiagnostics} />

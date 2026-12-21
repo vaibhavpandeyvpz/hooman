@@ -7,11 +7,13 @@ import type {
 } from "@strands-agents/sdk";
 import { Agent, tool } from "@strands-agents/sdk";
 import type { Model } from "@strands-agents/sdk";
+import { closingSignal, extractingMemory } from "./runtime.js";
 import { z } from "zod";
 import { readBundledPrompt } from "../prompts/bundled.js";
 
 type Options = {
   model?: Model;
+  getModel?: () => Model;
   systemPrompt?: string;
 };
 
@@ -20,11 +22,11 @@ const DEFAULT_SYSTEM_PROMPT = readBundledPrompt("static", "memory.md");
 const MAX_MEMORY_ENTRIES = 5;
 
 export class ToolBasedModelExtractor implements Extractor {
-  private readonly model?: Model;
+  private readonly getModel: () => Model | undefined;
   private readonly systemPrompt: string;
 
   constructor(options: Options = {}) {
-    this.model = options.model;
+    this.getModel = options.getModel ?? (() => options.model);
     this.systemPrompt = options.systemPrompt ?? DEFAULT_SYSTEM_PROMPT;
   }
 
@@ -32,7 +34,9 @@ export class ToolBasedModelExtractor implements Extractor {
     messages: MessageData[],
     context?: ExtractorContext,
   ): Promise<ExtractionResult[]> {
-    const model = this.model ?? context?.defaultModel;
+    const cancelSignal = closingSignal.getStore();
+    if (cancelSignal?.aborted) return [];
+    const model = this.getModel() ?? context?.defaultModel;
     if (!model) {
       throw new Error(
         "ToolBasedModelExtractor: no model configured and no default model available",
@@ -75,14 +79,17 @@ export class ToolBasedModelExtractor implements Extractor {
       printer: false,
     });
 
-    await extractor.invoke(
-      `Extract durable facts from this transcript.\n\n${transcript}`,
-      {
-        limits: {
-          turns: 4,
-          outputTokens: 512,
+    await extractingMemory.run(true, () =>
+      extractor.invoke(
+        `Extract durable facts from this transcript.\n\n${transcript}`,
+        {
+          cancelSignal,
+          limits: {
+            turns: 4,
+            outputTokens: 512,
+          },
         },
-      },
+      ),
     );
 
     return [...remembered.values()];

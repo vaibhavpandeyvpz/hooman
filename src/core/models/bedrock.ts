@@ -7,22 +7,14 @@ import type {
   LlmOptions,
   ReasoningEffort,
 } from "./types.js";
-import { REASONING_BUDGET_TOKENS } from "./types.js";
+import { claudeThinking } from "./reasoning.js";
 
 export type BedrockLlmParams = BedrockProviderOptions & LlmOptions;
-
-// `output_config.effort` (adaptive path) only accepts low/medium/high.
-const OUTPUT_CONFIG_EFFORT: Record<ReasoningEffort, "low" | "medium" | "high"> =
-  {
-    minimal: "low",
-    low: "low",
-    medium: "medium",
-    high: "high",
-  };
 
 export function create(
   providerOptions: BedrockProviderOptions,
   llmOptions: LlmOptions,
+  effort?: ReasoningEffort,
 ): BedrockModel {
   const clientConfig: BedrockRuntimeClientConfig = {};
   if (providerOptions.accessKeyId && providerOptions.secretAccessKey) {
@@ -38,30 +30,10 @@ export function create(
       profile: providerOptions.profile.trim(),
     });
   }
-  // Enable thinking whenever `reasoning` is configured; effort defaults to
-  // `medium`. Setting `display` switches to the `adaptive` scheme (required by
-  // newer Bedrock Claude, e.g. Opus 4.7+, which omit reasoning by default) and
-  // uses `output_config.effort` instead of a fixed `budget_tokens`. Otherwise
-  // Converse requires an explicit thinking budget.
-  const reasoning = providerOptions.reasoning;
-  const effort = reasoning ? (reasoning.effort ?? "medium") : undefined;
-  const additionalRequestFields = ((): Record<string, unknown> | undefined => {
-    if (effort === undefined) {
-      return undefined;
-    }
-    if (reasoning?.display !== undefined) {
-      return {
-        thinking: { type: "adaptive", display: reasoning.display },
-        output_config: { effort: OUTPUT_CONFIG_EFFORT[effort] },
-      };
-    }
-    return {
-      thinking: {
-        type: "enabled",
-        budget_tokens: REASONING_BUDGET_TOKENS[effort],
-      },
-    };
-  })();
+  const additionalRequestFields = /claude/i.test(llmOptions.model)
+    ? claudeThinking(llmOptions.model, effort)
+    : undefined;
+  const sendSamplingControls = !effort || !additionalRequestFields;
   return new BedrockModel({
     modelId: llmOptions.model,
     region: providerOptions.region ?? "us-west-2",
@@ -72,10 +44,12 @@ export function create(
     ...(providerOptions.apiKey !== undefined
       ? { apiKey: providerOptions.apiKey }
       : {}),
-    ...(llmOptions.temperature !== undefined
+    ...(sendSamplingControls && llmOptions.temperature !== undefined
       ? { temperature: llmOptions.temperature }
       : {}),
-    ...(llmOptions.topP !== undefined ? { topP: llmOptions.topP } : {}),
+    ...(sendSamplingControls && llmOptions.topP !== undefined
+      ? { topP: llmOptions.topP }
+      : {}),
     ...(llmOptions.maxTokens !== undefined
       ? { maxTokens: llmOptions.maxTokens }
       : {}),
