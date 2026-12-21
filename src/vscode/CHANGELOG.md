@@ -2,6 +2,11 @@
 
 All notable changes to the Hooman VS Code extension are documented in this file.
 
+## [1.73.2]
+
+- Fixed a first-message failure on MLX where chat and session titles could start downloading the same model. Both now share one model load. Titles run with reasoning off and leave the chat prompt cache untouched.
+- Concurrent Hooman sessions now coordinate Hugging Face cache writes for MLX, llama.cpp and audio.cpp. This prevents errors when two downloads try to rename the same `.incomplete` file.
+
 ## [1.73.1]
 
 - With `promptCache` enabled, llama.cpp can reuse long user prompts on hybrid models such as Qwen3.5 even when session instructions change between turns.
