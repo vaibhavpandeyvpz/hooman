@@ -2,6 +2,12 @@
 
 All notable changes to the Hooman VS Code extension are documented in this file.
 
+## [1.76.0]
+
+- Hooman Desktop now opens live design previews beside the chat. Use the globe to browse a site or local development server, or expand the preview to fill the workspace.
+- Open a terminal in the active Desktop project with Ctrl + backtick (Command + backtick on macOS). Switch between shells, search scrollback and hide the panel while commands run.
+- Custom ACP clients must handle `open_in_browser` instead of `_hoomanjs/browser/open`. If the client cannot open a design preview, Hooman reports the error without launching the system browser.
+
 ## [1.75.1]
 
 - Fixed chat tabs cutting off the bottoms of letters such as “g” and “y” in VS Code and desktop.
