@@ -8,6 +8,18 @@ const { contextBridge, ipcRenderer, webUtils } = require("electron");
  * again against Zod schemas on the main-process side.
  */
 contextBridge.exposeInMainWorld("hooman", {
+  terminal: (request) => ipcRenderer.invoke("hooman:terminal", request),
+  onTerminal: (callback) => {
+    const listener = (_, event) => callback(event);
+    ipcRenderer.on("hooman:terminal-event", listener);
+    return () => ipcRenderer.removeListener("hooman:terminal-event", listener);
+  },
+  browser: (request) => ipcRenderer.invoke("hooman:browser", request),
+  onBrowser: (callback) => {
+    const listener = (_, event) => callback(event);
+    ipcRenderer.on("hooman:browser-event", listener);
+    return () => ipcRenderer.removeListener("hooman:browser-event", listener);
+  },
   action: (request) => ipcRenderer.invoke("hooman:action", request),
   onShowChat: (callback) => {
     const listener = (_event, target) => callback(target);

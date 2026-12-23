@@ -1,5 +1,9 @@
 appId: com.vaibhavpandey.hooman.desktop
 productName: Hooman
+# node-pty uses Node-API and is installed on the target OS and architecture.
+npmRebuild: false
+asarUnpack:
+  - node_modules/node-pty/**/*
 directories:
   output: release
 files:

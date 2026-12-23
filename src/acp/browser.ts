@@ -1,35 +1,24 @@
 import type { AgentContext } from "@agentclientprotocol/sdk";
-import {
-  openExternalBrowser,
-  type BrowserPreviewBackend,
-} from "../core/utils/browser.js";
+import type { BrowserPreviewBackend } from "../core/utils/browser.js";
 
-export const ACP_BROWSER_OPEN_METHOD = "_hoomanjs/browser/open";
+export const OPEN_IN_BROWSER = "open_in_browser";
 
-type BrowserOpenParams = {
+export type OpenInBrowserParams = {
   sessionId: string;
   url: string;
 };
 
-/**
- * Preview backend for ACP: prefers the client's Simple Browser method when
- * available, otherwise falls back to the OS default browser.
- * Live reload is handled by the preview server (SSE), not a separate reload RPC.
- */
+/** The client owns the browser. The preview server handles live reload. */
 export function createAcpBrowserPreviewBackend(
-  client: AgentContext,
+  client: Pick<AgentContext, "request">,
   sessionId: string,
 ): BrowserPreviewBackend {
   return {
     async open(url: string) {
-      try {
-        await client.request(ACP_BROWSER_OPEN_METHOD, {
-          sessionId,
-          url,
-        } satisfies BrowserOpenParams);
-      } catch {
-        await openExternalBrowser(url);
-      }
+      await client.request(OPEN_IN_BROWSER, {
+        sessionId,
+        url,
+      } satisfies OpenInBrowserParams);
     },
   };
 }

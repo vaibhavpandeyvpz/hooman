@@ -22,24 +22,7 @@ import type {
 } from "./shared/protocol";
 
 import { version as EXTENSION_VERSION } from "../package.json";
-
-/** Prefer Simple Browser; fall back to the system browser. Live reload is SSE. */
-async function openDesignPreview(
-  url: string,
-): Promise<{ url: string; via: string }> {
-  try {
-    await vscode.commands.executeCommand("simpleBrowser.show", url);
-    return { url, via: "simpleBrowser" };
-  } catch {
-    try {
-      await vscode.commands.executeCommand("simpleBrowser.api.open", url);
-      return { url, via: "simpleBrowser.api" };
-    } catch {
-      await vscode.env.openExternal(vscode.Uri.parse(url));
-      return { url, via: "openExternal" };
-    }
-  }
-}
+import { OPEN_IN_BROWSER, type OpenInBrowserParams } from "../../acp/browser";
 
 async function askSecret(question: string, signal: AbortSignal) {
   const answer = await vscode.window.showInputBox(
@@ -208,9 +191,15 @@ export class HoomanAcpClient implements vscode.Disposable {
         await this.terminal.kill(ctx.params);
       })
       .onRequest(
-        "_hoomanjs/browser/open",
-        (params) => params as { sessionId: string; url: string },
-        async (ctx) => openDesignPreview(ctx.params.url),
+        OPEN_IN_BROWSER,
+        (params) => params as OpenInBrowserParams,
+        async ({ params }) => {
+          await vscode.commands.executeCommand(
+            "simpleBrowser.show",
+            params.url,
+          );
+          return {};
+        },
       )
       .onRequest(
         "_hoomanjs/ask_secret_v2",

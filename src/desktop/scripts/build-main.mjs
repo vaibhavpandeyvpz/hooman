@@ -1,5 +1,12 @@
 import { build } from "esbuild";
-import { cpSync } from "node:fs";
+import { chmodSync, cpSync, existsSync } from "node:fs";
+
+// The node-pty npm archive can lose the execute bit on macOS. Fix it
+// before development launch and before electron-builder signs the app.
+if (process.platform === "darwin") {
+  const helper = `node_modules/node-pty/prebuilds/darwin-${process.arch}/spawn-helper`;
+  if (existsSync(helper)) chmodSync(helper, 0o755);
+}
 
 await build({
   entryPoints: [
@@ -11,7 +18,7 @@ await build({
   bundle: true,
   platform: "node",
   target: "node24",
-  external: ["electron", "zod"],
+  external: ["electron", "zod", "node-pty"],
   format: "esm",
   sourcemap: true,
 });

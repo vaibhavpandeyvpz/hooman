@@ -1,4 +1,11 @@
-import type { SetupRequest, SetupStatus } from "../shared/ipc-contract.js";
+import type {
+  SetupRequest,
+  SetupStatus,
+  TerminalRequest,
+  TerminalEvent,
+  BrowserRequest,
+  BrowserEvent,
+} from "../shared/ipc-contract.js";
 import type {
   PromptContentBlock,
   SessionConfigOption,
@@ -52,6 +59,10 @@ export type SecretRequest = {
 };
 
 export type HoomanBridge = {
+  terminal: (request: TerminalRequest) => Promise<void>;
+  onTerminal: (callback: (event: TerminalEvent) => void) => () => void;
+  browser: (request: BrowserRequest) => Promise<void>;
+  onBrowser: (callback: (event: BrowserEvent) => void) => () => void;
   onSecretRequest: (callback: (request: SecretRequest) => void) => () => void;
   respondToSecret: (requestId: string, answer?: string) => void;
   action: <T = void>(request: Record<string, unknown>) => Promise<T>;

@@ -271,7 +271,7 @@ export async function closeProject(folder: Project) {
     !(await confirm(
       "Close " +
         basename(folder.cwd) +
-        " and its tabs? Saved history will remain on disk.",
+        " and its tabs? This ends its terminals. Saved history will remain on disk.",
     ))
   )
     return;

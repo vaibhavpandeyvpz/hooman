@@ -16,6 +16,8 @@ import {
   GitFork,
   ListTree,
   Terminal,
+  Globe,
+  SquareTerminal,
   MessageSquare,
   X,
   type LucideIcon,
@@ -29,6 +31,7 @@ import {
   state,
 } from "../../vscode/webview/store";
 import { chooseProject, navigate, newChat, run } from "./controller";
+import { toggleBrowser, toggleTerminal, newShell } from "./panes";
 
 export const destinations = [
   ["Skills", "/skills", Sparkles],
@@ -130,6 +133,33 @@ export function actions(): Action[] {
       key: "L",
     },
     { label: "Toggle sidebar", icon: PanelLeft, run: toggleSidebar, key: "B" },
+    {
+      label: "Toggle browser",
+      icon: Globe,
+      run: () => {
+        focusChat();
+        setInspector(undefined);
+        toggleBrowser();
+      },
+      disabled: !state.activeSessionId,
+    },
+    {
+      label: "Toggle terminal",
+      icon: SquareTerminal,
+      key: "`",
+      run: () => {
+        run(navigate("/chat"));
+        toggleTerminal();
+      },
+    },
+    {
+      label: "New terminal",
+      icon: SquareTerminal,
+      run: () => {
+        run(navigate("/chat"));
+        newShell();
+      },
+    },
     {
       label: "Session details",
       icon: PanelRight,

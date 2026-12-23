@@ -9,6 +9,8 @@ import {
 } from "solid-js";
 import {
   FileDiff,
+  Globe,
+  SquareTerminal,
   GitFork,
   ListTree,
   LockKeyhole,
@@ -64,6 +66,14 @@ import {
   modifier,
   setInspector,
 } from "./workspace";
+import Browser from "./Browser";
+import {
+  activeShell,
+  browserOpen,
+  terminalOpen,
+  toggleBrowser,
+  toggleTerminal,
+} from "./panes";
 
 const views = {
   status: "Session details",
@@ -423,6 +433,25 @@ export default function Chat(props: { commands: HostCommand[] }) {
             <GitFork size={16} />
           </button>
           <button
+            class="icon"
+            title="Toggle browser"
+            aria-expanded={browserOpen() && !inspector()}
+            onClick={() => {
+              if (!inspector() || !browserOpen()) toggleBrowser();
+              setInspector(undefined);
+            }}
+          >
+            <Globe size={16} />
+          </button>
+          <button
+            class="icon"
+            title={`Toggle terminal (${modifier}+\`)`}
+            aria-expanded={terminalOpen() && !!activeShell()}
+            onClick={toggleTerminal}
+          >
+            <SquareTerminal size={17} />
+          </button>
+          <button
             class="icon relative"
             title={`Chat activity (${modifier}+I)`}
             aria-expanded={!!inspector()}
@@ -435,7 +464,11 @@ export default function Chat(props: { commands: HostCommand[] }) {
           </button>
         </div>
       </div>
-      <div class="flex min-h-0 flex-1" ref={area} inert={state.sessionsOpen}>
+      <div
+        class="chat-area relative flex min-h-0 flex-1"
+        ref={area}
+        inert={state.sessionsOpen}
+      >
         <div
           class="flex min-w-0 flex-1"
           classList={{ hidden: narrow() && !!inspector() }}
@@ -449,6 +482,12 @@ export default function Chat(props: { commands: HostCommand[] }) {
         </div>
         <Show when={inspector()}>
           <Inspector />
+        </Show>
+        <Show
+          when={!inspector() && browserOpen() && state.activeSessionId}
+          keyed
+        >
+          {(id) => <Browser sessionId={id} />}
         </Show>
       </div>
       <SessionsPanel />

@@ -27,7 +27,13 @@ import {
   nativeImage,
 } from "electron";
 import type { AcpLaunchSpec } from "../acp-client/index.js";
-import { closePreview, showPreview } from "./design-preview.js";
+import {
+  browserAction,
+  closeBrowser,
+  closeBrowsers,
+  showPreview,
+} from "./browser.js";
+import { terminalAction, closeTerminals } from "./terminal.js";
 import { notifyChat, dismissAlert } from "./notifications.js";
 import { PendingEdits } from "./pending-edits.js";
 import { ProjectRegistry } from "./project-registry.js";
@@ -35,6 +41,8 @@ import { ManagementClient } from "./management-client.js";
 import { getDefaultCwd, setLastProject } from "./last-project.js";
 import {
   setupRequest,
+  browserRequest,
+  terminalRequest,
   cancelRequest,
   openProjectRequest,
   projectOnlyRequest,
@@ -170,8 +178,9 @@ const registry = new ProjectRegistry(
   requestSecret,
   async (projectId, sessionId, url) => {
     const key = projectId + ":" + sessionId;
-    if (mainWindow && sessionUnsubscribers.has(key))
-      await showPreview(mainWindow, key, url);
+    if (!mainWindow || !sessionUnsubscribers.has(key))
+      throw Error("Cannot open a preview for a closed chat.");
+    await showPreview(mainWindow, key, url);
   },
 );
 
@@ -207,7 +216,7 @@ function subscribeIfNeeded(projectId: string, sessionId: string): void {
     dismissAlert(key);
     for (const pending of pendingSecrets.values())
       if (pending.key === key) pending.finish();
-    closePreview(key);
+    if (mainWindow) closeBrowser(mainWindow, key);
     pendingEdits.delete(key);
     unsubscribe();
   });
@@ -247,6 +256,19 @@ function createWindow(): void {
   mainWindow.on("focus", () => registry.focus(true));
   mainWindow.on("blur", () => registry.focus(false));
   if (process.platform !== "darwin") Menu.setApplicationMenu(null);
+  const window = mainWindow;
+  const resetPanes = () => {
+    closeTerminals();
+    closeBrowsers(window);
+  };
+  window.on("close", resetPanes);
+  window.webContents.on("render-process-gone", resetPanes);
+  window.webContents.on(
+    "did-start-navigation",
+    ({ isMainFrame, isSameDocument }) => {
+      if (isMainFrame && !isSameDocument) resetPanes();
+    },
+  );
   mainWindow.on("closed", () => {
     mainWindow = null;
   });
@@ -282,6 +304,33 @@ const connected = new WeakSet<object>();
 app.whenReady().then(() => {
   createWindow();
   registerActions();
+
+  ipcMain.handle("hooman:terminal", (event, raw) => {
+    const host = mainWindow?.webContents;
+    if (!host || event.sender !== host || event.senderFrame !== host.mainFrame)
+      throw Error("Invalid terminal sender.");
+    const request = terminalRequest.parse(raw);
+    const project = registry.get(request.projectId);
+    if (!project) {
+      if (request.type === "start") throw Error("This project is closed.");
+      return;
+    }
+    terminalAction(request, project.cwd, (message) => {
+      if (!host.isDestroyed()) host.send("hooman:terminal-event", message);
+    });
+  });
+  ipcMain.handle("hooman:browser", (event, raw) => {
+    if (
+      !mainWindow ||
+      event.sender !== mainWindow.webContents ||
+      event.senderFrame !== mainWindow.webContents.mainFrame
+    )
+      throw Error("Invalid browser sender.");
+    const request = browserRequest.parse(raw);
+    const key = request.projectId + ":" + request.sessionId;
+    if (!sessionUnsubscribers.has(key)) return;
+    return browserAction(mainWindow, key, request);
+  });
 
   ipcMain.handle("hooman:setup-status", () => management.setupStatus());
 
@@ -348,6 +397,7 @@ app.whenReady().then(() => {
       sessionUnsubscribers.get(key)?.();
       sessionUnsubscribers.delete(key);
     }
+    closeTerminals(projectId);
     registry.closeProject(projectId);
   });
 

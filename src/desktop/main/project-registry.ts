@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { realpath } from "node:fs/promises";
+import { OPEN_IN_BROWSER } from "../../acp/browser.js";
 import {
   AcpProcessSupervisor,
   SessionCoordinator,
@@ -91,7 +92,7 @@ export class ProjectRegistry {
               signal,
             );
           if (
-            method === "_hoomanjs/browser/open" &&
+            method === OPEN_IN_BROWSER &&
             "url" in params &&
             typeof params.url === "string"
           ) {

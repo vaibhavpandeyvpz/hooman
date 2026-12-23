@@ -69,7 +69,7 @@ Design-only tools (hidden in agent / ask / plan — switch with `switch_mode` fi
 
 | Tool                                     | Args (summary)                                                                                                               | Role                                                                                                                                                    |
 | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `preview_design` / `stop_design_preview` | `path` (HTML entry)                                                                                                          | Hot-reload localhost preview (VS Code Simple Browser or OS browser). Auto-approved when `path` is under `.hooman/design/`                               |
+| `preview_design` / `stop_design_preview` | `path` (HTML entry)                                                                                                          | Hot-reload localhost preview (Desktop pane, VS Code Simple Browser or CLI system browser). Auto-approved when `path` is under `.hooman/design/`         |
 | `export_design`                          | `path`, `format` (`images` / `pdf` / `images-to-pdf` / `pptx` / `figma` / `figma-deck` / `sketch`), optional `out` / `title` | `images` → `reviews/` for visual QA; delivery formats write under `<html-dir>/export/` by default. Auto-approved when `path` is under `.hooman/design/` |
 
 Also available in design mode (and every other mode):

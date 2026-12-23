@@ -27,7 +27,13 @@ While the window is unfocused, Hooman sends system notifications for completed t
 
 Use the paperclip to attach files and the folder icon beside it to attach directories. You can also drop files or folders onto the composer or paste an image. When Hooman requests a secret, a masked field replaces the composer for that chat. Save to vault submits the value to the local credential store. Escape dismisses the request. Switching chats clears the password field and preserves the ordinary draft.
 
-Local design previews open in a separate sandboxed window and refresh when files change. Closing a chat closes its preview.
+Use the globe in the chat toolbar to open the browser. Enter an HTTP or HTTPS URL, or a local address such as `localhost:3000`. Back, forward, reload and expand are in the browser toolbar. The globe hides the page without closing it. The close button discards the page and its temporary session.
+
+Design previews open in this pane and refresh when files change. Each chat has its own isolated browser. A preview can navigate only within its local origin. Typing a different origin into the address bar opens a fresh browser session. Pages have no Hooman bridge or Node access. Pop-ups, downloads and permission requests are blocked. Closing a chat closes its browser.
+
+Use the terminal icon or **Ctrl + backtick** (**Command + backtick** on macOS) to open a shell in the active project. The + button creates another terminal. Drag the upper edge to resize, and use the magnifier to search scrollback. Enter and Shift+Enter move between matches. Hide keeps commands running. The trash button ends the selected shell. Closing a project ends its terminals.
+
+On Windows, the terminal uses PowerShell 7 from Program Files if installed and falls back to Windows PowerShell. On macOS and Linux it uses your default shell. Commands run with your normal user permissions. Input and output stay separate from chat and agent jobs.
 
 Use Ctrl+O to open a folder, Ctrl+N for a chat, Ctrl+H for history, Ctrl+W to close a tab, Ctrl+B to toggle the sidebar and Ctrl+, for settings. Ctrl+1 through Ctrl+9 select a tab. On macOS use Command. Ctrl+Tab and Ctrl+Shift+Tab cycle through tabs. Ctrl+/ shows shortcuts. Resize the sidebar by dragging its edge or focusing the divider and pressing an arrow key. Double-click to reset its width. The sidebar remembers its width and appearance preferences locally.
 

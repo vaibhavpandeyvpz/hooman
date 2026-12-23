@@ -55,6 +55,58 @@ export type ProjectSessionRequest = z.infer<typeof projectSessionRequest>;
 export const projectOnlyRequest = z.object({ projectId: z.string().min(1) });
 export type ProjectOnlyRequest = z.infer<typeof projectOnlyRequest>;
 
+const size = {
+  cols: z.int().min(2).max(1000),
+  rows: z.int().min(1).max(500),
+};
+export const terminalRequest = z.intersection(
+  projectOnlyRequest.extend({ id: z.uuid() }),
+  z.discriminatedUnion("type", [
+    z.object({ type: z.literal("start"), ...size }),
+    z.object({ type: z.literal("resize"), ...size }),
+    z.object({ type: z.literal("input"), data: z.string().max(1048576) }),
+    z.object({ type: z.literal("ack"), length: z.int().positive() }),
+    z.object({ type: z.literal("kill") }),
+  ]),
+);
+export type TerminalRequest = z.infer<typeof terminalRequest>;
+export type TerminalEvent = { id: string } & (
+  { data: string } | { exitCode: number }
+);
+
+export const browserRequest = z.intersection(
+  projectSessionRequest,
+  z.discriminatedUnion("type", [
+    z.object({ type: z.literal("navigate"), url: z.string().max(8192) }),
+    z.object({ type: z.enum(["back", "forward", "reload", "close"]) }),
+    z.object({
+      type: z.literal("layout"),
+      bounds: z
+        .object({
+          x: z.int().nonnegative(),
+          y: z.int().nonnegative(),
+          width: z.int().positive(),
+          height: z.int().positive(),
+        })
+        .nullable(),
+    }),
+  ]),
+);
+export type BrowserRequest = z.infer<typeof browserRequest>;
+export type BrowserPage = {
+  url: string;
+  back: boolean;
+  forward: boolean;
+  loading: boolean;
+  design: boolean;
+  error?: string;
+};
+export type BrowserEvent = {
+  key: string;
+  page?: BrowserPage;
+  reveal?: boolean;
+};
+
 const MAX_ATTACHMENT_BASE64_LENGTH = 30_000_000; // ~22MB decoded, generous for a single image/file attachment
 
 export const promptContentBlockSchema = z.discriminatedUnion("type", [

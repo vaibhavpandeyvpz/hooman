@@ -14,8 +14,68 @@ import { test } from "node:test";
 import { performVaultAction } from "../src/vscode/src/vault-actions.js";
 import { settingsDocument } from "../src/desktop/main/settings.js";
 import { PendingEdits } from "../src/desktop/main/pending-edits.js";
+import { browserUrl } from "../src/desktop/main/browser-url.js";
+import {
+  terminalRequest,
+  browserRequest,
+} from "../src/desktop/shared/ipc-contract.js";
 import { NdjsonRpcConnection } from "../src/desktop/acp-client/transport.js";
 import type { SessionUpdate } from "../src/desktop/shared/session-types.js";
+
+test("Browser addresses and agent previews have distinct trust boundaries", () => {
+  assert.equal(browserUrl("https://example.org/").protocol, "https:");
+  assert.equal(browserUrl("http://127.0.0.1:4321/path", true).port, "4321");
+  for (const url of [
+    "file:///tmp/test",
+    "javascript:alert(1)",
+    "data:text/html,hi",
+    "https://user:pass@example.org",
+    "invalid",
+  ])
+    assert.throws(() => browserUrl(url));
+  for (const url of [
+    "https://example.org",
+    "http://localhost:3000",
+    "https://127.0.0.1:4321",
+    "http://127.0.0.1",
+    "http://127.0.0.1:4321@example.org",
+  ])
+    assert.throws(() => browserUrl(url, true));
+  assert.equal(
+    browserRequest.safeParse({
+      type: "layout",
+      projectId: "p",
+      sessionId: "s",
+      bounds: { x: -4, y: 0, width: 40, height: 10 },
+    }).success,
+    false,
+  );
+});
+
+test("Only the host selects the project directory and shell", () => {
+  const start = {
+    type: "start",
+    id: crypto.randomUUID(),
+    projectId: "p",
+    cols: 80,
+    rows: 24,
+  };
+  assert.deepEqual(
+    terminalRequest.parse({ ...start, cwd: "elsewhere", shell: "custom" }),
+    start,
+  );
+  for (const bad of [
+    { rows: 0 },
+    { cols: 100000 },
+    { id: "" },
+    { type: "input" },
+    { type: "ack", length: -1 },
+  ])
+    assert.equal(
+      terminalRequest.safeParse({ ...start, ...bad }).success,
+      false,
+    );
+});
 
 test("Undo follows recorded agent edits and preserves intervening user edits", async (context) => {
   const root = await realpath(

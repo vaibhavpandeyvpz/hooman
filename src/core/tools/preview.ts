@@ -4,11 +4,7 @@ import { fileURLToPath } from "node:url";
 import { tool } from "@strands-agents/sdk";
 import type { JSONValue, ToolContext } from "@strands-agents/sdk";
 import { z } from "zod";
-import {
-  createOsBrowserPreviewBackend,
-  getBrowserPreviewBackend,
-  setBrowserPreviewBackend,
-} from "../utils/browser.js";
+import { getBrowserPreviewBackend } from "../utils/browser.js";
 import { getCwd } from "../utils/cwd-context.js";
 import {
   isResolvedPathInsideDir,
@@ -74,7 +70,7 @@ export function createDesignPreviewTools() {
     tool({
       name: PREVIEW_DESIGN_TOOL_NAME,
       description:
-        "Start a localhost hot-reload preview for an HTML design artifact and open it in the browser (VS Code Simple Browser when available, otherwise the system browser). Serves the artifact folder on a random port. Auto-approved for paths under .hooman/design/.",
+        "Start a localhost hot-reload preview for an HTML design artifact and open it in the host's browser. Serves the artifact folder on a random port. Auto-approved for paths under .hooman/design/.",
       inputSchema: z.object({
         path: previewPathSchema,
       }),
@@ -99,18 +95,19 @@ export function createDesignPreviewTools() {
           }
           await access(localPath);
 
-          const root = previewRootForHtmlFile(localPath);
-          const server =
-            getPreviewServer(root) ?? (await createPreviewServer(root, 0));
+          const backend = getBrowserPreviewBackend(context?.agent);
+          if (!backend) throw new Error("No preview browser is configured.");
 
+          const root = previewRootForHtmlFile(localPath);
+          const existing = getPreviewServer(root);
+          const server = existing ?? (await createPreviewServer(root, 0));
           const url = server.urlFor(localPath);
-          const agent = context?.agent;
-          const backend =
-            getBrowserPreviewBackend(agent) ?? createOsBrowserPreviewBackend();
-          if (agent && !getBrowserPreviewBackend(agent)) {
-            setBrowserPreviewBackend(agent, backend);
+          try {
+            await backend.open(url);
+          } catch (error) {
+            if (!existing) await server.close();
+            throw error;
           }
-          await backend.open(url);
 
           return toJsonValue({
             status: "ok",

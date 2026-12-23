@@ -836,17 +836,135 @@ try {
           name: "preview_design",
           arguments: { path: ".hooman/design/smoke/index.html" },
         });
-        const opened = app.waitForEvent("window", { timeout: 15000 });
         await composer.fill("Preview the sample page");
         await composer.press("Enter");
-        const preview = await opened;
-        await preview.getByText("Local preview").waitFor({ timeout: 5000 });
-        assert.ok(
-          await preview.evaluate(() => !window.hooman && !window.require),
+        const address = page.getByLabel("Browser address");
+        await address.waitFor({ timeout: 15000 });
+        const inspectPage = () =>
+          app.evaluate(async ({ BrowserWindow }) => {
+            const [host] = BrowserWindow.getAllWindows();
+            const guest = host.contentView.children.find(
+              (view) => view.webContents && view.getVisible(),
+            );
+            if (!guest || guest.webContents.isLoading()) return null;
+            return guest.webContents.executeJavaScript(
+              "({ text: document.body?.innerText, isolated: !window.hooman && !window.require, width: innerWidth })",
+            );
+          });
+        const waitForPage = async (text) => {
+          const until = Date.now() + 10000;
+          while (Date.now() < until) {
+            const info = await inspectPage();
+            if (info?.text?.includes(text)) {
+              assert.ok(info.isolated && info.width > 100);
+              return;
+            }
+            await delay(100);
+          }
+          assert.fail("Embedded page did not display " + text);
+        };
+        await waitForPage("Local preview");
+        await page.setViewportSize({ width: 1184, height: 761 });
+        await page.getByTitle("Expand browser").click();
+        await page.getByTitle("Restore browser").click();
+        await waitForPage("Local preview");
+        if (process.env.HOOMAN_SCREENSHOTS) {
+          // Native child views are excluded from renderer screenshots.
+          const png = await app.evaluate(async ({ BrowserWindow }) => {
+            const [host] = BrowserWindow.getAllWindows();
+            const guest = host.contentView.children.find(
+              (view) => view.getVisible() && view.webContents,
+            );
+            return (await guest.webContents.capturePage())
+              .toPNG()
+              .toString("base64");
+          });
+          await writeFile(
+            path.join(process.env.HOOMAN_SCREENSHOTS, "browser.png"),
+            Buffer.from(png, "base64"),
+          );
+        }
+        assert.equal(
+          await app.evaluate(
+            ({ BrowserWindow }) => BrowserWindow.getAllWindows().length,
+          ),
+          1,
         );
-        await preview.close();
+        await writeFile(
+          path.join(designDir, "index.html"),
+          "<h1>Refreshed preview</h1>",
+        );
+        await waitForPage("Refreshed preview");
+        const previewUrl = await address.inputValue();
+        await app.evaluate(({ BrowserWindow }, url) => {
+          const [host] = BrowserWindow.getAllWindows();
+          const guest = host.contentView.children.find(
+            (view) => view.getVisible() && view.webContents,
+          );
+          return guest.webContents.executeJavaScript(
+            "location.assign(" + JSON.stringify(url) + ")",
+          );
+        }, endpoint);
+        await delay(200);
+        assert.equal(await address.inputValue(), previewUrl);
+        await waitForPage("Refreshed preview");
+        await page.getByTitle("Toggle browser").click();
+        await address.waitFor({ state: "hidden" });
+        await page.getByTitle("Toggle browser").click();
+        await waitForPage("Refreshed preview");
+        await address.fill(endpoint + "/api/tags");
+        await address.press("Enter");
+        await waitForPage(model);
+        await page.getByTitle("Close browser").click();
+        await address.waitFor({ state: "hidden" });
         await composer.waitFor({ timeout: 10000 });
-        console.log("Isolated local design preview passed");
+        console.log(
+          "Isolated embedded design preview, live reload and navigation passed",
+        );
+
+        await page.getByTitle("Toggle terminal", { exact: false }).click();
+        // xterm's hidden IME textarea may have zero size before first output.
+        const shell = page.locator(".xterm.focus");
+        await shell.waitFor({ timeout: 10000 });
+        await page.keyboard.type("echo terminal-ok > terminal-check.txt");
+        await page.keyboard.press("Enter");
+        const deadline = Date.now() + 30000;
+        const marker = path.join(cwd, "terminal-check.txt");
+        while (
+          Date.now() < deadline &&
+          !(await readFile(marker).catch(() => null))?.length
+        )
+          await delay(100);
+        assert.match(
+          (await readFile(marker, "utf8")).replaceAll("\0", ""),
+          /terminal-ok/,
+        );
+        await shot("terminal");
+        await page.keyboard.press("Control+f");
+        const searchShell = page.getByLabel("Find in terminal");
+        await searchShell.fill("terminal-ok", { timeout: 3000 });
+        await searchShell.press("Enter");
+        await searchShell.press("Escape");
+        await shell.waitFor({ timeout: 3000 });
+        await page.getByLabel("Resize terminal").press("ArrowUp");
+        await page.getByTitle("New terminal").click();
+        assert.equal(await page.locator(".xterm").count(), 2);
+        await page.getByTitle("Kill terminal").click();
+        await page.getByTitle("Hide terminal").click();
+        await page.keyboard.press("Control+Backquote");
+        await shell.waitFor({ timeout: 5000 });
+        assert.equal(await page.locator(".xterm").count(), 1);
+        await page.keyboard.type("exit");
+        await page.keyboard.press("Enter");
+        await page
+          .locator(".xterm-rows")
+          .getByText(/Shell exited/)
+          .first()
+          .waitFor({ timeout: 10000 });
+        await page.getByTitle("Kill terminal").click();
+        console.log(
+          "Interactive project shell, multiple terminals and exit passed",
+        );
       }
       assert.deepEqual(errors, []);
       assert.equal(await page.locator('[role="alert"]').count(), 0);

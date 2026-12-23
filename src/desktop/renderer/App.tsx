@@ -1,4 +1,4 @@
-import { For, Show, onCleanup, onMount, type JSX } from "solid-js";
+import { For, Show, lazy, onCleanup, onMount, type JSX } from "solid-js";
 import { diffLines } from "diff";
 import { LoaderCircle, X } from "lucide-solid";
 import type { HostCommand } from "../../vscode/webview/components/Composer";
@@ -35,6 +35,7 @@ import {
 import Sidebar from "./Sidebar";
 import Palette from "./Palette";
 import Chat from "./Chat";
+import { listenBrowser, shells, chatKey } from "./panes";
 import {
   actions,
   modifier,
@@ -45,6 +46,8 @@ import {
   shortcuts,
   setShortcuts,
 } from "./workspace";
+
+const TerminalDock = lazy(() => import("./TerminalDock"));
 
 function Modal(props: {
   title: string;
@@ -310,6 +313,11 @@ function Dialogs() {
 export default function App() {
   onMount(() => {
     onCleanup(
+      listenBrowser((key) => {
+        if (key === chatKey()) setInspector(undefined);
+      }),
+    );
+    onCleanup(
       window.hooman.onShowChat(({ projectId, sessionId, requestId }) => {
         if (!revealNotification(projectId, sessionId, requestId)) return;
         setPalette(false);
@@ -407,6 +415,9 @@ export default function App() {
           <Show when={state.route === "/chat"} fallback={<ChatApp />}>
             <Chat commands={commands} />
           </Show>
+        </Show>
+        <Show when={shells().length > 0}>
+          <TerminalDock />
         </Show>
       </main>
       <Show when={pending()}>
