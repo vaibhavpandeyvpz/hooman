@@ -31,7 +31,7 @@ nsis:
   installerHeaderIcon: build/icon.ico
   uninstallerIcon: build/icon.ico
 linux:
-  icon: ../vscode/media/icon.png
+  icon: build/icon.png
   target:
     - AppImage
     - deb

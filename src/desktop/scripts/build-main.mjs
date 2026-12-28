@@ -23,4 +23,4 @@ await build({
   sourcemap: true,
 });
 cpSync("preload", "dist/preload", { recursive: true });
-cpSync("../vscode/media/icon.png", "dist/main/icon.png");
+cpSync("build/icon.png", "dist/main/icon.png");
