@@ -2,6 +2,22 @@
 
 All notable changes to the Hooman VS Code extension are documented in this file.
 
+## [1.77.0]
+
+### Before upgrading
+
+- **MCP** — Add `"$schema": "https://agent-plugins.org/schemas/1.1.0/mcp.schema.json"` to each `mcp.json`. Set each server’s `type` to `stdio`, `streamable-http` or `sse` and move OAuth settings to `extensions["com.vaibhavpandey.hooman"].oauth`. See the [MCP examples](https://vaibhavpandey.com/hooman/guides/mcp/).
+- **Hooks** — Replace `version: 1` with `"$schema": "https://agent-plugins.org/schemas/1.1.0/hooks.schema.json"` and group handlers in arrays by event. Update scripts for the [new event payloads](https://vaibhavpandey.com/hooman/guides/configuration/hooks/#updating-older-hooks). Return `deny` to block a tool and leave stdout empty to proceed.
+- **Project trust** — Review project hooks and MCP servers before enabling them. Use Workspace Trust in VS Code, `/trust` in Desktop or terminal chat, or `hooman project trust` in the CLI. Start a new session or restart the daemon. The old `trustedProjects` list in `hooks.json` no longer grants access.
+- **Voice gateways** — For OpenAI-compatible endpoints, save the base URL and credentials under **Models → Providers → OpenAI**. Select that connection in **Transcription** or **Voice** and check the model ID and transport.
+
+### What’s new
+
+- Save provider credentials once and manage separate defaults for LLMs, decisions, transcription and voice in the CLI, VS Code and Desktop. TypeSafe is available for decisions, Deepgram for transcription and ElevenLabs for voice. Voice settings link directly to **Models → Voice**.
+- Install [Agent Plugins](https://vaibhavpandey.com/hooman/guides/plugins/) with skills, MCP servers, hooks and read-only subagents. Use `hooman plugin` to manage installations or `/plugins` to list them in chat.
+- Use `/goal` in chat or `--goal` on the command line to have an LLM review task results and request another attempt. Choose a judge under **Models → LLMs**.
+- Retrieve archived tool output in forked sessions and subagents. Desktop also remembers when you decline project trust.
+
 ## [1.76.0]
 
 - Hooman Desktop now opens live design previews beside the chat. Use the globe to browse a site or local development server, or expand the preview to fill the workspace.
