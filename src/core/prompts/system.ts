@@ -22,6 +22,7 @@ const { compile } = handlebars;
 const STATIC_PROMPT_FILES = [
   "identity.md",
   "environment.md",
+  "attribution.md",
   "todo.md",
   "thinking.md",
   "ask-user.md",

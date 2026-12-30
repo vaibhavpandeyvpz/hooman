@@ -18,6 +18,8 @@ Use the purpose prefixes above unless the repository documents a different conve
 
 ## Commit messages
 
+Follow the system prompt's attribution instructions for your own contributions. Preserve other co-authors and keep commit trailers together. Never change Git settings, install hooks, or rewrite history to add attribution.
+
 Use `<type>[optional scope][!]: <description>`. The colon and following space are required. Write a short, imperative description. Use `feat` for features and `fix` for bug fixes; types such as `docs`, `test`, `ci`, `refactor`, and `chore` are common commit types, not requirements of the specification or necessarily branch types. The branch type describes the overall work; each commit describes its own change. For example, a `feat/` branch can contain a focused `test:` commit.
 
 - `feat: add OAuth callback`
