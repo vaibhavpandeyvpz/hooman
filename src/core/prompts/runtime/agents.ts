@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { getCwd } from "../../utils/cwd-context.js";
 import { candidateWalkUpPaths } from "../../utils/discover-files.js";
 
 const AGENTS_FILENAME = "AGENTS.md";
@@ -18,7 +19,7 @@ export type AgentInstructionResolution = {
 };
 
 export function candidateAgentInstructionPaths(
-  cwd: string = process.cwd(),
+  cwd: string = getCwd(),
 ): string[] {
   return candidateWalkUpPaths(AGENTS_FILENAME, cwd);
 }
@@ -29,7 +30,7 @@ function isWithinDirectory(baseDir: string, candidatePath: string): boolean {
 }
 
 function discoverAgentInstructionFiles(
-  cwd: string = process.cwd(),
+  cwd: string = getCwd(),
 ): AgentsInstructionFile[] {
   const discovered: AgentsInstructionFile[] = [];
   for (const path of candidateAgentInstructionPaths(cwd)) {
@@ -88,7 +89,7 @@ function renderAgentInstructionFiles(
   return didTruncate ? `${AGENTS_TRUNCATION_MARKER}\n${rendered}` : rendered;
 }
 
-export function readAgentInstructions(cwd: string = process.cwd()): string {
+export function readAgentInstructions(cwd: string = getCwd()): string {
   return renderAgentInstructionFiles(discoverAgentInstructionFiles(cwd));
 }
 
@@ -99,7 +100,7 @@ export function resolveAgentInstructionsForFile(
     excludePaths?: readonly string[];
   },
 ): AgentInstructionResolution {
-  const cwd = resolve(options?.cwd ?? process.cwd());
+  const cwd = resolve(options?.cwd ?? getCwd());
   const target = resolve(filePath);
   const startDir = dirname(target);
   if (!isWithinDirectory(cwd, startDir) || startDir === cwd) {

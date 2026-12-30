@@ -239,6 +239,7 @@ const ConfigOverlaySchema = z
   })
   .strict();
 
+export type ConfigInput = z.input<typeof ConfigSchema>;
 export type ConfigData = z.infer<typeof ConfigSchema>;
 type ConfigOverlay = z.infer<typeof ConfigOverlaySchema>;
 export type ProviderConfig = ProviderOptions;
@@ -544,7 +545,7 @@ export class Config {
     writeFileSync(this.path, JSON.stringify(this.data, null, 2), "utf8");
   }
 
-  public tryUpdate(partial: Partial<ConfigData>): ConfigUpdateResult {
+  public tryUpdate(partial: Partial<ConfigInput>): ConfigUpdateResult {
     const parsed = ConfigSchema.safeParse({ ...this.data, ...partial });
     if (!parsed.success) {
       return { ok: false, error: formatValidationError(parsed.error) };
@@ -554,7 +555,7 @@ export class Config {
     return { ok: true };
   }
 
-  public update(partial: Partial<ConfigData>): void {
+  public update(partial: Partial<ConfigInput>): void {
     const result = this.tryUpdate(partial);
     if (!result.ok) {
       throw new Error(result.error);

@@ -1,0 +1,85 @@
+---
+import { Code } from "astro:components";
+const base = import.meta.env.BASE_URL;
+const example = `import { exec } from "hoomanjs/sdk";
+
+const { text } = await exec(
+  "How do I run the tests?",
+  { mode: "ask" },
+);
+
+console.log(text);`;
+---
+
+<section id="sdk" class="wrap block-section" aria-labelledby="sdk-title">
+  <div>
+    <div class="eyebrow">JavaScript &amp; TypeScript</div>
+    <h2 id="sdk-title">Build with the agent SDK</h2>
+    <p>
+      Bring Hooman into a code review tool or a Node.js script. Use your local
+      model, stream answers and decide which tool calls to approve.
+    </p>
+    <p>
+      On Node.js 24+, run <code>npm install hoomanjs</code>.
+    </p>
+    <a class="link" href={`${base}/guides/sdk/`}>
+      Read the SDK guide →
+    </a>
+  </div>
+  <div class="sample">
+    <div class="filename">review.mjs</div>
+    <Code code={example} lang="js" theme="github-dark" />
+  </div>
+</section>
+
+<style>
+  #sdk {
+    display: grid;
+    grid-template-columns: 1fr 1.08fr;
+    align-items: center;
+    gap: clamp(28px, 5vw, 76px);
+  }
+  p {
+    margin-bottom: 18px;
+  }
+  code {
+    color: var(--hooman-info);
+  }
+  .sample {
+    min-width: 0;
+    border: var(--hooman-border-strong);
+    border-radius: var(--hooman-radius-lg);
+    background: var(--hooman-ink-900);
+    overflow: hidden;
+  }
+  .filename {
+    padding: 12px 20px;
+    color: var(--hooman-info);
+    border-bottom: var(--hooman-border);
+    font:
+      14px ui-monospace,
+      monospace;
+  }
+  .sample :global(pre) {
+    margin: 0;
+    padding: 20px;
+    background: transparent !important;
+    font-size: clamp(13px, 1.2vw, 16px);
+    line-height: 1.7;
+    overflow-x: auto;
+  }
+  @media (max-width: 900px) {
+    #sdk {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 420px) {
+    .sample :global(pre) {
+      padding: 16px 12px;
+      font-size: 12px;
+    }
+    .filename {
+      padding-inline: 12px;
+    }
+  }
+</style>

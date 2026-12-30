@@ -131,14 +131,17 @@ export function applyCliModelAndEffort(
     );
   }
 
-  if (options.effort === undefined) {
-    return;
-  }
-  const parsed = parseReasoningEffortArg(options.effort);
+  if (options.effort !== undefined)
+    config.sessionEffort = cliReasoningEffort(options.effort);
+}
+
+export function cliReasoningEffort(effort?: string) {
+  if (effort === undefined) return undefined;
+  const parsed = parseReasoningEffortArg(effort);
   if (!parsed) {
     throw new Error(
-      `Unknown reasoning effort "${options.effort}". Use off, minimal, low, medium, or high.`,
+      `Unknown reasoning effort "${effort}". Use off, minimal, low, medium, or high.`,
     );
   }
-  config.sessionEffort = parsed.value;
+  return parsed.value;
 }

@@ -9,10 +9,12 @@ import { discoverWalkUpFiles } from "../utils/discover-files.js";
 import { APP_FOLDER, basePath } from "../utils/paths.js";
 import { isProjectTrusted } from "../utils/project-registry.js";
 
-export type HookEventName = keyof typeof schema.properties.hooks.properties;
-export const hookEvents = Object.keys(
-  schema.properties.hooks.properties,
-) as HookEventName[];
+// Infer the literal names here so the public declaration needs no JSON import.
+function eventNames<T extends object>(events: T) {
+  return Object.keys(events) as (keyof T)[];
+}
+export const hookEvents = eventNames(schema.properties.hooks.properties);
+export type HookEventName = (typeof hookEvents)[number];
 
 type Definition = {
   command: string;

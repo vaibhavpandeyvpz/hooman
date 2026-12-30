@@ -15,6 +15,7 @@ import {
 import { ContextManager } from "@strands-agents/sdk/context-manager";
 import { LocalFileStorage } from "@strands-agents/sdk/storage";
 import type { Tool } from "@strands-agents/sdk";
+import type { Skill } from "@strands-agents/sdk/vended-plugins/skills";
 import { type CompactionConfig, type Config } from "../config.js";
 import {
   createFilesystemTools,
@@ -206,6 +207,8 @@ export async function create(
   mcp: { manager: McpManager },
   print: boolean = false,
   meta: {
+    instructions?: string;
+    skills?: readonly Skill[];
     userId?: string;
     sessionId?: string;
     /** Auto-approve tools (CLI `--yolo`, ACP toggle); stored on {@link Agent.appState}. */
@@ -309,6 +312,7 @@ export async function create(
   } = ctx;
   const skillsPlugin = createAgentSkillsPlugin(
     meta.plugins?.flatMap((plugin) => plugin.skills),
+    meta.skills,
   );
   const fixedMode = meta.fixedMode ?? false;
   const sessionModePlugin = createSessionModePromptPlugin(fixedMode);
@@ -331,7 +335,9 @@ export async function create(
     await system.reload();
     // Snapshot of servers connected so far; never blocks on pending ones.
     const appendNext = mcp.manager.discoveredInstructions();
-    return [system.content, ...appendNext].filter(Boolean).join(SECTION_BREAK);
+    return [system.content, ...appendNext, meta.instructions]
+      .filter(Boolean)
+      .join(SECTION_BREAK);
   }
 
   const systemPrompt = await buildBaseSystemPrompt();

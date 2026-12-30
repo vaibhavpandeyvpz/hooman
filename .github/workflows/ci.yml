@@ -53,6 +53,9 @@ jobs:
       - name: Build root
         run: npm run build
 
+      - name: Test the public JavaScript and TypeScript SDK
+        run: npm run test:sdk
+
       - name: Compile VS Code extension
         working-directory: src/vscode
         run: npm run compile

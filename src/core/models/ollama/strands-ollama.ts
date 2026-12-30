@@ -230,15 +230,10 @@ function toolCallsSnapshotKey(
 
 export class StrandsOllamaModel extends Model<OllamaModelConfig> {
   private config: OllamaModelConfig;
-  private readonly client: Ollama;
 
   constructor(config: OllamaModelConfig) {
     super();
     this.config = { ...config };
-    this.client = new Ollama({
-      host:
-        this.config.host ?? process.env.OLLAMA_HOST ?? "http://127.0.0.1:11434",
-    });
   }
 
   updateConfig(modelConfig: OllamaModelConfig): void {
@@ -281,10 +276,27 @@ export class StrandsOllamaModel extends Model<OllamaModelConfig> {
       request.keep_alive = this.config.keepAlive;
     }
 
+    // Bind cancellation to this request only. Ollama's client.abort() affects
+    // all streams on that client and cannot stop a pending initial response.
+    const signal = options?.cancelSignal;
+    const client = new Ollama({
+      host:
+        this.config.host ?? process.env.OLLAMA_HOST ?? "http://127.0.0.1:11434",
+      ...(signal && {
+        fetch: (input, init) =>
+          fetch(input, {
+            ...init,
+            signal: init?.signal
+              ? AbortSignal.any([signal, init.signal])
+              : signal,
+          }),
+      }),
+    });
     let stream: AsyncIterable<ChatResponse>;
     try {
-      stream = await this.client.chat({ ...request, stream: true });
+      stream = await client.chat({ ...request, stream: true });
     } catch (e) {
+      signal?.throwIfAborted();
       const msg = e instanceof Error ? e.message : String(e);
       if (msg.toLowerCase().includes("context") || msg.includes("token")) {
         throw new ContextWindowOverflowError(msg);

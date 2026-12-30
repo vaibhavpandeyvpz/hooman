@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { getCwd } from "../../utils/cwd-context.js";
 import { candidateWalkUpPaths } from "../../utils/discover-files.js";
 
 const DESIGN_FILENAME = "DESIGN.md";
@@ -16,15 +17,11 @@ export type DesignSystemResolution = {
   content: string;
 };
 
-export function candidateDesignSystemPaths(
-  cwd: string = process.cwd(),
-): string[] {
+export function candidateDesignSystemPaths(cwd: string = getCwd()): string[] {
   return candidateWalkUpPaths(DESIGN_FILENAME, cwd);
 }
 
-function discoverDesignSystemFiles(
-  cwd: string = process.cwd(),
-): DesignSystemFile[] {
+function discoverDesignSystemFiles(cwd: string = getCwd()): DesignSystemFile[] {
   const discovered: DesignSystemFile[] = [];
   for (const path of candidateDesignSystemPaths(cwd)) {
     if (!existsSync(path)) {
@@ -84,9 +81,7 @@ function renderDesignSystemFiles(files: readonly DesignSystemFile[]): string {
  * Discover and render `DESIGN.md` files from git root → cwd (same walk as
  * `AGENTS.md`). Empty string when none exist.
  */
-export function readDesignSystemInstructions(
-  cwd: string = process.cwd(),
-): string {
+export function readDesignSystemInstructions(cwd: string = getCwd()): string {
   const body = renderDesignSystemFiles(discoverDesignSystemFiles(cwd));
   if (!body) {
     return "";
@@ -95,7 +90,7 @@ export function readDesignSystemInstructions(
 }
 
 export function resolveDesignSystemInstructions(
-  cwd: string = process.cwd(),
+  cwd: string = getCwd(),
 ): DesignSystemResolution {
   const files = discoverDesignSystemFiles(cwd);
   return {

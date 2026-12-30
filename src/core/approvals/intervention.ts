@@ -27,34 +27,20 @@ import {
   type PromptDeadline,
 } from "./prompt-deadline.js";
 
+import type {
+  ToolApprovalDecision,
+  ToolApprovalResult,
+  ToolApprovalRequest,
+} from "../interaction.js";
+
+export type {
+  ToolApprovalDecision,
+  ToolApprovalResult,
+  ToolApprovalRequest,
+  SwitchModeApprovalAction,
+} from "../interaction.js";
+
 const PLAN_PREVIEW_MAX_BYTES = 8 * 1024;
-
-export type ToolApprovalDecision = "allow" | "always";
-
-export type ToolApprovalResult =
-  ToolApprovalDecision | "reject" | { decision: "reject"; reason?: string };
-
-export type SwitchModeApprovalAction = "switch" | "start_fresh_plan";
-
-export type ToolApprovalRequest = {
-  toolName: string;
-  description?: string;
-  input: unknown;
-  inputPreview: string;
-  prompt: string;
-  /**
-   * Human-facing preview of the artifact being acted on (e.g. the drafted plan
-   * when leaving plan via {@link SWITCH_MODE_TOOL}). Frontends may render this
-   * above the approve/decline choices.
-   */
-  preview?: string;
-  /** Current session mode id when approving {@link SWITCH_MODE_TOOL}. */
-  currentMode?: string;
-  /** Target mode id from {@link SWITCH_MODE_TOOL} input. */
-  targetMode?: string;
-  /** Human-visible operation represented by this switch request. */
-  switchModeAction?: SwitchModeApprovalAction;
-};
 
 type ToolApprovalCallbacks = {
   onPromptStart?: (

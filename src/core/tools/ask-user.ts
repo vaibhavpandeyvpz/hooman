@@ -9,53 +9,18 @@ import { z } from "zod";
 
 import { notifyAttention } from "../notifications/index.js";
 
+import type { AskUserResponse, AskUserBackend } from "../interaction.js";
+
+export type {
+  AskUserRequest,
+  AskUserResponse,
+  AskUserBackend,
+} from "../interaction.js";
+
 export const ASK_USER_TOOL_NAME = "ask_user";
 
 const MIN_OPTIONS = 2;
 const MAX_OPTIONS = 6;
-
-/**
- * Optional per-agent ask-user backend.
- *
- * When a frontend has an interactive human available (chat TUI, exec with a
- * TTY, an ACP client), it registers a backend here and the `ask_user` tool
- * routes questions through it, blocking the tool call until the user answers
- * or dismisses. When no backend is registered (daemon mode, non-interactive
- * exec, subagents), the tool reports that no user is available so the model
- * can proceed autonomously.
- */
-export type AskUserRequest = {
-  /** The question to present to the user. */
-  question: string;
-  /** 2–6 answer choices, in display order. */
-  options: string[];
-  /** Request masked text entry instead of choices. */
-  secret?: boolean;
-  /** Tool-use id of the `ask_user` call, for frontends that key UI on it. */
-  toolUseId?: string;
-  /** Turn cancel signal; backends should resolve as dismissed on abort. */
-  signal?: AbortSignal;
-  expiresAt?: number;
-};
-
-export type AskUserResponse =
-  | {
-      kind: "answered";
-      /** One of {@link AskUserRequest.options} or free text typed by the user. */
-      answer: string;
-    }
-  | { kind: "dismissed" }
-  /**
-   * The backend exists but could not reach a user for this particular call
-   * (e.g. a channel job whose originating server does not relay questions).
-   * Reported to the model the same as having no backend at all.
-   */
-  | { kind: "unavailable" };
-
-export type AskUserBackend = {
-  supportsSecret?: boolean;
-  ask(request: AskUserRequest): Promise<AskUserResponse>;
-};
 
 /** Keyed by the Strands agent instance so backends are never serialized. */
 const backends = new WeakMap<object, AskUserBackend>();

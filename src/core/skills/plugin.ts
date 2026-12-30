@@ -39,9 +39,10 @@ export function createAgentSkillSources(): SkillSource[] {
 
 export function createAgentSkillsPlugin(
   pluginSkills: readonly Skill[] = [],
+  sessionSkills: readonly Skill[] = [],
 ): AgentSkills {
   return new AgentSkills({
-    skills: [...pluginSkills, ...createAgentSkillSources()],
+    skills: [...pluginSkills, ...createAgentSkillSources(), ...sessionSkills],
     stateKey: AGENT_SKILLS_STATE_KEY,
   });
 }

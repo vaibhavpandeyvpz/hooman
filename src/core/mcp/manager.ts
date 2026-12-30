@@ -479,10 +479,16 @@ export class Manager {
    * Resolves once every in-flight discovery has settled, or after
    * `timeoutMs` (when given), whichever comes first.
    */
-  public async waitForDiscovery(timeoutMs?: number): Promise<void> {
-    const pending = [...this.discoveries.values()]
-      .filter((entry) => entry.status === "connecting")
-      .map((entry) => entry.ready);
+  public async waitForDiscovery(
+    timeoutMs?: number,
+    names?: ReadonlySet<string>,
+  ): Promise<void> {
+    const pending = [...this.discoveries]
+      .filter(
+        ([name, entry]) =>
+          (!names || names.has(name)) && entry.status === "connecting",
+      )
+      .map(([, entry]) => entry.ready);
     if (pending.length === 0) {
       return;
     }

@@ -5,6 +5,7 @@ import {
   type as osType,
   version as osVersion,
 } from "node:os";
+import { getCwd } from "../utils/cwd-context.js";
 
 type EnvironmentPromptContext = {
   cwd: string;
@@ -57,7 +58,7 @@ function detectTimeZone(): string {
 
 /** Keep the system prefix stable. The turn-time plugin supplies the clock. */
 export function getEnvironmentPromptContext(): EnvironmentPromptContext {
-  const cwd = process.cwd();
+  const cwd = getCwd();
   return {
     cwd,
     platform: detectPlatform(),

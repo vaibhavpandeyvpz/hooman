@@ -3,12 +3,14 @@
   <h1>Hooman</h1>
   <p><strong>Your coding agent. Your hardware.</strong></p>
   <p>Run AI models on your computer to edit code, run tests and review changes.<br />
-  Open source under MIT. No Hooman account, subscription or telemetry.</p>
+  Use the desktop app or embed Hooman in JavaScript and TypeScript.<br />
+  Open source under MIT. Local models need no account or API key.</p>
   <p>
     <strong><a href="https://vaibhavpandey.com/hooman/#download">Download Hooman Desktop</a></strong> ·
     <a href="https://vaibhavpandey.com/hooman/getting-started/">Getting started</a> ·
     <a href="https://marketplace.visualstudio.com/items?itemName=VPZ.hoomanjs-vscode">VS Code</a> ·
-    <a href="#terminal">Terminal</a>
+    <a href="#terminal">Terminal</a> ·
+    <a href="#agent-sdk">Agent SDK</a>
   </p>
 </div>
 
@@ -34,6 +36,23 @@ Choose the installer for your computer. Desktop includes the Hooman CLI and its 
 4. Switch to **Agent** mode and try “Find an edge case the tests miss. Add a test for it, run it and show me the diff.” Review the commands and keep or undo the file changes.
 
 Configuration and sessions live under `~/.hooman`. Hooman uses the OS credential store for named secrets and the password encryption key. You can also [connect Ollama, a private endpoint or a hosted provider](https://vaibhavpandey.com/hooman/guides/configuration/models/). Hosted inference, web search and remote tools send requests to the services you choose.
+
+## Agent SDK
+
+Build a code review tool, a project assistant or a test runner with the same local models as Hooman Desktop. Install `hoomanjs` in a Node.js 24+ project with `npm install hoomanjs`. If you haven’t chosen a model yet, run `npx hooman setup`.
+
+Save this as `review.mjs` and run `node review.mjs` in your project.
+
+```js
+import { exec } from "hoomanjs/sdk";
+
+const { text } = await exec("How do I run the tests in this project?", {
+  mode: "ask",
+});
+console.log(text);
+```
+
+Use `create()` for follow-up questions, streamed responses and custom tools. Hooman declines requests that need approval unless you supply an approval callback. [Read the SDK guide](https://vaibhavpandey.com/hooman/guides/sdk/).
 
 ## Other ways to run Hooman
 

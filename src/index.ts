@@ -1,6 +1,8 @@
 // Flat public API for implementation consumers. UI and client-protocol entry
 // points stay internal to the CLI package surface.
 
+export * from "./sdk/index.js";
+
 export { bootstrap } from "./core/index.js";
 export type { AcpMeta, BootstrapMeta, BootstrapMode } from "./core/index.js";
 

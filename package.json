@@ -1,7 +1,7 @@
 {
   "name": "hoomanjs",
   "version": "1.77.1",
-  "description": "Local-first AI coding agent for your terminal. Edit code and run tests with llama.cpp or MLX on your own hardware. No API key required.",
+  "description": "Local-first AI coding agent and Node.js SDK. Run Hooman in your terminal or build agents with JavaScript and TypeScript. Local models need no API key.",
   "author": {
     "name": "Vaibhav Pandey",
     "email": "contact@vaibhavpandey.com"
@@ -26,6 +26,7 @@
     "llm",
     "local-first",
     "mcp",
+    "sdk",
     "skills",
     "strands"
   ],
@@ -40,6 +41,10 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./sdk": {
+      "types": "./dist/sdk/index.d.ts",
+      "import": "./dist/sdk/index.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -49,6 +54,7 @@
   ],
   "scripts": {
     "lint": "eslint .",
+    "test:sdk": "node --test --test-timeout=60000 tests/sdk.test.mjs && tsc --ignoreConfig --strict --noEmit --module nodenext --target es2024 tests/sdk.types.mts",
     "build": "tsc -p tsconfig.json && node scripts/copy-bundled-assets.mjs",
     "bundle:cli": "npm run build && node scripts/bundle-cli.mjs",
     "clean": "rm -rf dist",
@@ -110,6 +116,7 @@
     "@ai-sdk/xai": "^3.0.156",
     "@anthropic-ai/sdk": "^0.137.0",
     "@aws-sdk/client-bedrock-runtime": "^3.1187.0",
+    "@aws-sdk/client-s3": "^3.1187.0",
     "@deepgram/sdk": "^5.24.0",
     "@echogarden/rnnoise-wasm": "^0.2.0",
     "@elevenlabs/elevenlabs-js": "^2.85.0",

@@ -20,9 +20,19 @@ import type { SystemMode } from "./prompts/system.js";
 import { basePath, instructionsMdPath } from "./utils/paths.js";
 
 import { enableDesktopNotifications } from "./notifications/index.js";
-import { resolvePlugins, pluginServers } from "./plugins/index.js";
+import {
+  resolvePlugins,
+  pluginServers,
+  type AgentPlugin,
+} from "./plugins/index.js";
+import type { Skill } from "@strands-agents/sdk/vended-plugins/skills";
 
 export type BootstrapMeta = {
+  /** Additional instructions retained when the system prompt is rebuilt. */
+  instructions?: string;
+  mcpServers?: readonly NamedMcpTransport[];
+  plugins?: readonly AgentPlugin[];
+  skills?: readonly Skill[];
   desktopNotifications?: () => boolean;
   userId?: string;
   sessionId?: string;
@@ -86,7 +96,15 @@ export async function bootstrap(
     mode === "acp" && meta.acp?.vscode !== true && meta.acp?.desktop !== true;
   const plugins =
     skipLocalMcpConfig || meta.acp?.daemon ? [] : resolvePlugins(meta.acp?.cwd);
-  const supplied = meta.acp?.mcpServers ?? [];
+  for (const plugin of meta.plugins ?? []) {
+    if (plugins.some((item) => item.manifest.name === plugin.manifest.name))
+      throw new Error("Duplicate plugin: " + plugin.manifest.name);
+    plugins.push(plugin);
+  }
+  const supplied = [
+    ...(meta.acp?.mcpServers ?? []),
+    ...(meta.mcpServers ?? []),
+  ];
   const mcpManager = createMcpManager(mcpConfig, skipLocalMcpConfig, [
     ...supplied,
     ...(plugins.length
@@ -107,6 +125,8 @@ export async function bootstrap(
     ...(meta.createInterventions?.({ manager: mcpManager }) ?? []),
   ];
   const agent = await createAgent(config, system, mcp, print, {
+    instructions: meta.instructions,
+    skills: meta.skills,
     plugins,
     workspaceRoots,
     userId: meta?.userId ?? meta?.sessionId,
@@ -116,6 +136,10 @@ export async function bootstrap(
     fixedMode: mode === "exec",
     interventions,
     onSessionTitle: meta?.onSessionTitle,
+  }).catch(async (error) => {
+    // Model setup can fail after MCP discovery has started.
+    await mcpManager.disconnect().catch(() => {});
+    throw error;
   });
   if (meta.desktopNotifications)
     enableDesktopNotifications(agent, meta.desktopNotifications);

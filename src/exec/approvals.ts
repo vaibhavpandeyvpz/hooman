@@ -2,8 +2,7 @@ import { ExecProgress } from "./progress.js";
 import { approvalScope } from "../core/approvals/presentation.js";
 import { createInterface } from "node:readline/promises";
 import { stdin, stdout } from "node:process";
-import { HoomanToolApprovalIntervention } from "../core/approvals/intervention.js";
-import type { ToolApprovalResult } from "../core/approvals/intervention.js";
+import type { ApproveTool, ToolApprovalResult } from "../sdk/index.js";
 import { SWITCH_MODE_TOOL } from "../core/state/tool-approvals.js";
 
 function canPromptForApproval(): boolean {
@@ -45,30 +44,28 @@ async function promptForApproval(
   }
 }
 
-export function createToolApprovalIntervention(progress = new ExecProgress()) {
-  return new HoomanToolApprovalIntervention({
-    ask: async (request, _event, deadline) => {
-      if (request.toolName === SWITCH_MODE_TOOL) {
-        return {
-          decision: "reject",
-          reason: "Session mode cannot be changed during hooman exec.",
-        };
-      }
-      if (!canPromptForApproval()) {
-        return {
-          decision: "reject",
-          reason: `Tool "${request.toolName}" requires approval, but no interactive terminal is available.`,
-        };
-      }
-      return progress.prompt(() =>
-        promptForApproval(
-          request.toolName,
-          request.description,
-          request.inputPreview,
-          approvalScope(request.toolName, request.input),
-          deadline.signal,
-        ),
-      );
-    },
-  });
+export function createExecApproval(progress = new ExecProgress()): ApproveTool {
+  return async (request, deadline) => {
+    if (request.toolName === SWITCH_MODE_TOOL) {
+      return {
+        decision: "reject",
+        reason: "Session mode cannot be changed during hooman exec.",
+      };
+    }
+    if (!canPromptForApproval()) {
+      return {
+        decision: "reject",
+        reason: `Tool "${request.toolName}" requires approval, but no interactive terminal is available.`,
+      };
+    }
+    return progress.prompt(() =>
+      promptForApproval(
+        request.toolName,
+        request.description,
+        request.inputPreview,
+        approvalScope(request.toolName, request.input),
+        deadline.signal,
+      ),
+    );
+  };
 }

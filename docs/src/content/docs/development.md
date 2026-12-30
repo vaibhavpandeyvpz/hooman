@@ -8,7 +8,8 @@ description: Repository layout, build/typecheck commands, and the release workfl
 | Path                              | Purpose                                                                                                                                               |
 | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/cli.ts`                      | CLI entrypoint (Commander + Ink). Compiles to `dist/cli.js`, exposed as the `hooman` bin.                                                             |
-| `src/index.ts`                    | Public library API exported by the npm package.                                                                                                       |
+| `src/index.ts`                    | Root exports for the SDK and lower-level library API.                                                                                                 |
+| `src/sdk/`                        | Public `hoomanjs/sdk` session API used by `hooman exec`.                                                                                              |
 | `src/core/`                       | Core configuration, memory, state, context, and skills registry.                                                                                      |
 | `src/core/agent/`                 | Agent bootstrap and invocation loop.                                                                                                                  |
 | `src/core/tools/`                 | Built-in tool definitions (filesystem, web_search, fetch, design export/preview, etc.).                                                               |
@@ -67,7 +68,7 @@ npm run typecheck
 npm run build
 ```
 
-There is no test framework configured in this repository — verification is build-based. Smoke-test the built CLI with `node dist/cli.js --help`.
+After building, run `npm run test:sdk`. It checks the package exports, the compiled CLI and a strict TypeScript consumer. The integration tests use a temporary profile and a local HTTP fixture. Run `node dist/cli.js --help` to inspect the built CLI.
 
 ## This site
 
@@ -84,7 +85,7 @@ It's deployed to GitHub Pages by `.github/workflows/docs.yml` on pushes to `main
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on every push and pull request to `main` (and manual dispatch): root + VS Code `npm ci`, typecheck for both packages, `npx prettier . --check`, root `npm run build`, and VS Code `npm run compile`.
+The CI workflow runs on pushes and pull requests to `main`. It builds the root package, runs the SDK tests, checks ESLint and Prettier, and verifies the desktop and VS Code clients.
 
 ## Release workflow
 

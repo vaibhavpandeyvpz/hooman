@@ -1,5 +1,6 @@
 import { realpathSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
+import { getCwd } from "./utils/cwd-context.js";
 import { mcpFileRestriction } from "./mcp/trust.js";
 import { Config, type ConfigOptions } from "./config.js";
 import { Config as McpConfig } from "./mcp/config.js";
@@ -14,7 +15,7 @@ export type RuntimeConfigSources = {
 function overlayPathsFor(
   filename: string,
   primaryPath: string,
-  cwd: string = process.cwd(),
+  cwd: string = getCwd(),
 ): string[] {
   const primaryResolved = resolve(primaryPath);
   return discoverWalkUpFiles(join(APP_FOLDER, filename), cwd)
@@ -34,9 +35,7 @@ export function mcpOverlayPaths(cwd: string): string[] {
   return overlayPathsFor(basename(path), path, folder);
 }
 
-export function runtimeConfigOptions(
-  cwd: string = process.cwd(),
-): ConfigOptions {
+export function runtimeConfigOptions(cwd: string = getCwd()): ConfigOptions {
   const path = configJsonPath();
   return {
     overlayPaths: overlayPathsFor(basename(path), path, cwd),
@@ -44,7 +43,7 @@ export function runtimeConfigOptions(
 }
 
 export function runtimeConfigSources(
-  cwd: string = process.cwd(),
+  cwd: string = getCwd(),
 ): RuntimeConfigSources {
   const configPath = configJsonPath();
   const mcpPath = mcpJsonPath();
@@ -62,12 +61,12 @@ export function runtimeConfigSources(
   };
 }
 
-export function createRuntimeConfig(cwd: string = process.cwd()): Config {
+export function createRuntimeConfig(cwd: string = getCwd()): Config {
   return new Config(configJsonPath(), runtimeConfigOptions(cwd));
 }
 
 export function createRuntimeMcpConfig(
-  cwd: string = process.cwd(),
+  cwd: string = getCwd(),
   workspaceRoots?: readonly string[],
 ): McpConfig {
   const path = mcpJsonPath();
@@ -79,7 +78,7 @@ export function createRuntimeMcpConfig(
 }
 
 // Only construct this when a user explicitly opens the editor. Never attach it to a manager.
-export function createMcpEditorConfig(cwd: string = process.cwd()): McpConfig {
+export function createMcpEditorConfig(cwd: string = getCwd()): McpConfig {
   const path = mcpJsonPath();
   return new McpConfig(path, {
     overlayPaths: () => mcpOverlayPaths(cwd),

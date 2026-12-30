@@ -44,6 +44,7 @@ export default defineConfig({
           label: "Start Here",
           items: [
             { label: "Getting Started", slug: "getting-started" },
+            { label: "Agent SDK", slug: "guides/sdk" },
             { label: "CLI", slug: "quickstart-cli" },
             { label: "Docker", slug: "guides/docker" },
             { label: "VS Code", slug: "quickstart-vscode" },
