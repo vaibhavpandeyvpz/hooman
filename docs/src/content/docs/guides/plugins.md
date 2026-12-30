@@ -102,7 +102,7 @@ Supply `server.mjs` in the plugin root for this example. Local commands run from
 
 ### Portable hooks
 
-A plugin's `hooks.json` uses the [portable hook format](https://agent-plugins.org/specification). The separate [Hooman command hook file](/hooman/guides/configuration/hooks/) keeps its existing configuration and decisions.
+A plugin's `hooks.json` uses the [portable hook format](https://agent-plugins.org/specification). The same schema, event inputs and decisions apply to [home and trusted project hooks](/hooman/guides/configuration/hooks/).
 
 ```json
 {
@@ -121,9 +121,9 @@ console.log(
 );
 ```
 
-Each invocation starts a fresh process in the plugin root with one JSON object on stdin. The common fields are `session_id`, `cwd` and `hook_event_name`. Return a single valid JSON result or leave stdout empty for no opinion. Hooman limits each handler to 10 seconds and 256 KiB per output stream.
+Each invocation starts a fresh process in the plugin root with one JSON object on stdin. The common fields are `session_id`, `cwd` and `hook_event_name`. Return a single valid JSON result or leave stdout empty for no opinion. The default timeout is 10 seconds. Hooman limits each output stream to 256 KiB.
 
-Hooks receive the MCP SDK's default subprocess environment plus `PLUGIN_ROOT` and `PLUGIN_DATA`. Hooman invokes every enabled handler for the event with the same input. A failed or malformed response contributes no decision. Hooman checks each queued user message separately before combining accepted messages for the model. Delegated subagents share tool hooks with the root agent. Session, prompt and stop hooks stay on the root agent.
+Hooks receive the MCP SDK's default subprocess environment plus `PLUGIN_ROOT` and `PLUGIN_DATA`. Hooman invokes every enabled handler for the event with the same input. A failed or malformed response contributes no decision by default. See [Hooman extensions](/hooman/guides/configuration/hooks/#hooman-extensions) for timeout and failure settings. Hooman checks each queued user message separately before combining accepted messages for the model. Delegated subagents share tool hooks with the root agent. Session, prompt and stop hooks stay on the root agent.
 
 | Event              | Result                                                                                 |
 | ------------------ | -------------------------------------------------------------------------------------- |

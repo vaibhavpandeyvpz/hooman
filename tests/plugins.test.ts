@@ -29,7 +29,7 @@ import {
   PluginRegistry,
   pluginServers,
 } from "../src/core/plugins/index.js";
-import { PluginHooks, pluginsFor } from "../src/core/plugins/hooks.js";
+import { CommandHooks, hooksFor } from "../src/core/agent/command-hooks.js";
 import hookSchema from "../src/core/plugins/schemas/hooks.schema.json" with { type: "json" };
 import {
   ChatTurnSteeringController,
@@ -416,7 +416,7 @@ test("stdio discovery, immutable revisions and persistent data", async (t) => {
     manager.startDiscovery();
     await manager.waitForDiscovery(8000);
     assert.equal(manager.discoveredTools()[0]?.wireName, "sample");
-    const hooks = new PluginHooks(
+    const hooks = new CommandHooks(
       registry.resolve()[0]!.handlers,
       dir,
       () => "root",
@@ -587,7 +587,7 @@ test("steering decisions apply to individual submissions before batching", async
   `,
   );
   await registry.install(src, { trust: true });
-  const runtime = new PluginHooks(
+  const runtime = new CommandHooks(
     registry.resolve()[0]!.handlers,
     dir,
     () => "id",
@@ -640,7 +640,7 @@ test("delegation runs only tool hooks and an allow cannot bypass a later guard",
   await registry.install(src, { trust: true });
   const { handlers } = registry.resolve()[0]!;
   const warnings: string[] = [];
-  const runtime = new PluginHooks(
+  const runtime = new CommandHooks(
     handlers,
     dir,
     () => "id",
@@ -677,7 +677,7 @@ test("delegation runs only tool hooks and an allow cannot bypass a later guard",
       model: new Script(),
       tools,
       printer: false,
-      interventions: [pluginsFor(root)!, ...(guarded ? [guard] : [])],
+      interventions: [hooksFor(root)!, ...(guarded ? [guard] : [])],
     });
     await child.invoke("internal delegation");
     assert.equal(calls, guarded ? 0 : 1);
@@ -737,7 +737,7 @@ for (const decision of ["allow", "deny"]) {
         },
       }),
     ];
-    const runtime = new PluginHooks(plugin.handlers, dir, () => "id", tools);
+    const runtime = new CommandHooks(plugin.handlers, dir, () => "id", tools);
     const agent = new Agent({
       model,
       tools,

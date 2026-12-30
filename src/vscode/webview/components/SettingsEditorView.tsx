@@ -330,6 +330,31 @@ function ConfigModeView(props: {
           </div>
         </Section>
 
+        <Show when={cfg().projectTrust}>
+          {(project) => (
+            <Section
+              title="Project"
+              icon={<Shield size={15} class="text-accent" />}
+            >
+              <p class="break-all px-2 font-mono text-xs text-muted">
+                {project().root}
+              </p>
+              <ToggleRow
+                label="Trust this project"
+                description="Allow project hooks to run commands as you, read prompts and approve tool calls in new sessions."
+                checked={project().trusted}
+                onChange={(trusted) =>
+                  sendConfigEditorAction({
+                    type: "setProjectTrust",
+                    root: project().root,
+                    trusted,
+                  })
+                }
+              />
+            </Section>
+          )}
+        </Show>
+
         <Section
           title="Prompts"
           icon={<FileText size={15} class="text-accent" />}

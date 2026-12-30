@@ -1,4 +1,4 @@
-import { basename } from "node:path";
+import { basename, dirname } from "node:path";
 import * as vscode from "vscode";
 import { confirmDelete } from "./confirm";
 import type { ConfigEditorAction, McpEditorAction } from "./shared/settings";
@@ -23,6 +23,7 @@ import {
   loadMcpState,
   logoutMcpServer,
   openTextFile,
+  saveProjectTrust,
   saveConfigGeneral,
   saveConfigLlm,
   saveConfigPromptToggle,
@@ -35,6 +36,16 @@ import {
   scopeForPath,
   setDefaultConfigLlm,
 } from "./settings-utils";
+
+function configProjectFolder(document: vscode.TextDocument) {
+  if (document.uri.scheme !== "file") return undefined;
+  if (scopeForPath(document.uri.fsPath) === "project")
+    return isHoomanConfigPath(document.uri.fsPath)
+      ? dirname(dirname(document.uri.fsPath))
+      : undefined;
+  const folder = vscode.workspace.workspaceFolders?.[0]?.uri;
+  return folder?.scheme === "file" ? folder.fsPath : undefined;
+}
 
 function reportEditorError(error: unknown) {
   void vscode.window.showErrorMessage(
@@ -181,6 +192,13 @@ export class HoomanConfigEditorProvider
           }
         }
         return;
+      case "setProjectTrust":
+        saveProjectTrust(
+          configProjectFolder(document),
+          action.root,
+          action.trusted,
+        );
+        return;
       case "saveGeneral":
         await this.#replaceDocumentText(
           document,
@@ -308,7 +326,11 @@ export class HoomanConfigEditorProvider
       return;
     }
     const state: ConfigEditorStateInfo = {
-      ...loadConfigState(document.uri.fsPath, document.getText()),
+      ...loadConfigState(
+        document.uri.fsPath,
+        document.getText(),
+        configProjectFolder(document),
+      ),
       dirty: document.isDirty,
     };
     const route: Extract<WebviewRoute, `/config/${string}`> =

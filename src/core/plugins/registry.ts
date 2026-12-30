@@ -16,7 +16,8 @@ import { z } from "zod";
 import { basePath } from "../utils/paths.js";
 import { getCwd } from "../utils/cwd-context.js";
 import { findGitRoot } from "../utils/discover-files.js";
-import { contained, loadPlugin, type Plugin } from "./loader.js";
+import { contained } from "./paths.js";
+import { loadPlugin, type Plugin } from "./loader.js";
 
 const installation = z.strictObject({
   name: z.string(),

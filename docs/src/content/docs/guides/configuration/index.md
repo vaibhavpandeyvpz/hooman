@@ -111,13 +111,14 @@ Tool approvals are session-scoped and are **not** persisted in `config.json` —
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `config.json`      | App name, reusable provider configs, model configs, search/prompt/tool flags, compaction, and CLI thought display.                                            |
 | `instructions.md`  | System instructions used to build the agent prompt.                                                                                                           |
+| `hooks.json`       | [Command hooks](/hooman/guides/configuration/hooks/) in the Agent Plugins format.                                                                             |
 | `mcp.json`         | MCP server definitions.                                                                                                                                       |
 | `mcp-oauth.json`   | Stored OAuth credentials for remote MCP servers.                                                                                                              |
 | `hooman.db`        | Local SQLite database for [password entries](/hooman/guides/credentials/#storage-and-recovery). The OS credential store holds secrets and the encryption key. |
 | `skills/`          | Installed [skills](/hooman/guides/skills/) (global catalog; project-local skills may also live under `<cwd>/.hooman/skills`).                                 |
 | `bin/`             | Runtime-managed helper binaries (including bootstrapped `rg` for the `grep` tool when system `rg` is unavailable).                                            |
 | `cache/`           | Runtime caches used by tools and subsystems.                                                                                                                  |
-| `projects.json`    | Registry mapping each project root to a stable UUID.                                                                                                          |
+| `projects.json`    | Registry mapping each project root to its stable UUID and [hook trust setting](/hooman/guides/configuration/hooks/#trust-a-project).                          |
 | `projects/<uuid>/` | Per-project storage, scoped to the project (git root, falling back to cwd) the session runs in.                                                               |
 
 Inside each `projects/<uuid>/` directory:
@@ -128,7 +129,7 @@ Inside each `projects/<uuid>/` directory:
 - `attachments/` — saved attachments (e.g. clipboard images)
 - `plans/` — plan-mode markdown documents
 
-`sessions`, `memory`, `attachments`, and `plans` are scoped per project rather than shared globally. On first use in a working directory, Hooman resolves the project root (the nearest git root, falling back to the cwd), mints a UUID for it, and records the mapping in `~/.hooman/projects.json`. Config and MCP resolution are unaffected by this — see the overlays below.
+`sessions`, `memory`, `attachments`, and `plans` are scoped per project rather than shared globally. On first use in a working directory, Hooman resolves the project root (the nearest git root, falling back to the cwd), mints a UUID for it, and records the mapping in `~/.hooman/projects.json`. Each entry stores `id` and `trusted`. Existing UUIDs are preserved and trust defaults to `false`. Config and MCP resolution are unaffected by this — see the overlays below.
 
 Hooman enables the Strands `ContextOffloader` by default with file-backed storage under the project-scoped `~/.hooman/projects/<uuid>/offloaded-content`, so large tool results can be previewed in-context and retrieved later without bloating the active conversation window.
 

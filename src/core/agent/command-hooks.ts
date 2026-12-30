@@ -1,213 +1,310 @@
 import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { getDefaultEnvironment } from "@modelcontextprotocol/client/stdio";
 import {
+  AfterInvocationEvent,
+  AfterModelCallEvent,
   AfterToolCallEvent,
-  AgentResultEvent,
   BeforeInvocationEvent,
   BeforeToolCallEvent,
   HookOrder,
   InterventionActions,
   InterventionHandler,
+  Message,
+  TextBlock,
+  type ContentBlock,
   type LocalAgent,
+  type Tool,
+  type Plugin,
 } from "@strands-agents/sdk";
-import { z } from "zod";
-import type { CommandHook, HookEventName } from "./hook-config.js";
+import {
+  parseHookResult,
+  type HookEventName,
+  type HookHandler,
+} from "./hook-config.js";
+import { toolProfile } from "../plugins/tool-profile.js";
 
-const startedSessionKey = "hooman.hooks.startedSession";
-type ToolCall = Pick<BeforeToolCallEvent, "toolUse">;
-type HookEvent = ToolCall & Pick<BeforeToolCallEvent, "agent">;
-type SessionContext = { sessionId?: string; transcript?: string };
-
-const decisionSchema = z.discriminatedUnion("decision", [
-  z.strictObject({ decision: z.literal("proceed") }),
-  z.strictObject({
-    decision: z.literal("block"),
-    reason: z.string().trim().min(1).max(1000),
-  }),
-]);
-
-function execute(
-  hook: CommandHook,
-  cwd: string,
-  payload: object,
-): Promise<string> {
+function invoke(handler: HookHandler, payload: string): Promise<string> {
   return new Promise((resolve, reject) => {
-    const input = JSON.stringify(payload);
     const child = execFile(
-      hook.command,
-      hook.args,
+      handler.command,
+      handler.args,
       {
-        cwd,
+        cwd: handler.root,
+        env: { ...getDefaultEnvironment(), ...handler.env },
         shell: false,
         windowsHide: true,
-        timeout: hook.timeoutMs,
+        timeout: handler.timeoutMs,
         killSignal: "SIGKILL",
-        maxBuffer: 64 * 1024,
+        maxBuffer: 256 * 1024,
+        encoding: "buffer",
       },
       (error, stdout) => {
         if (error) {
-          // Node's error message can contain the configured args and hook stderr.
-          reject(
-            new Error(
-              error.killed
-                ? "command timed out or was killed"
-                : `command failed (${error.code ?? "unknown error"})`,
+          reject(Error(error.killed ? "timed out" : "command failed"));
+          return;
+        }
+        try {
+          resolve(
+            new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+              stdout,
             ),
           );
-        } else {
-          resolve(stdout.trim());
+        } catch {
+          reject(Error("invalid UTF-8"));
         }
       },
     );
-    child.stdin?.on("error", () => {
-      // A hook is allowed to exit without reading the payload.
-    });
-    child.stdin?.end(input + "\n");
+    child.stdin?.on("error", () => {});
+    child.stdin?.end(payload);
   });
 }
 
-export function createCommandHooks(
-  hooks: CommandHook[],
-  cwd: string,
-  session: (agent: LocalAgent) => SessionContext,
-  warn: (message: string) => void = console.warn,
-): {
-  attach: (agent: LocalAgent) => void;
-  intervention: InterventionHandler | undefined;
-} {
-  const forEvent = (name: HookEventName) =>
-    hooks.filter((hook) => hook.event === name);
-  async function dispatch(
-    event: HookEventName,
-    agent: LocalAgent,
-    extra?: object,
-    call?: HookEvent,
-  ): Promise<string | undefined> {
-    for (const hook of forEvent(event)) {
-      if (
-        hook.match &&
-        (!call || !hook.match.tools.includes(call.toolUse.name))
-      )
-        continue;
-      try {
-        const stdout = await execute(hook, cwd, {
-          version: 1,
-          event,
-          hookId: hook.id,
-          cwd,
-          ...session(agent),
-          ...extra,
-          ...(call && {
-            tool: {
-              name: call.toolUse.name,
-              callId: call.toolUse.toolUseId,
-              ...(hook.includeToolInput && { input: call.toolUse.input }),
-            },
-          }),
-        });
-        if (event === "PreToolUse" && stdout) {
-          let decision: z.output<typeof decisionSchema>;
-          try {
-            decision = decisionSchema.parse(JSON.parse(stdout));
-          } catch {
-            throw new Error("invalid decision JSON on stdout");
-          }
-          if (decision.decision === "block") return decision.reason;
-        }
-      } catch (error) {
-        const reason = error instanceof Error ? error.message : "unknown error";
-        warn(`Hooks: ${hook.id}: ${reason}`);
-        if (hook.onError === "block")
-          return `Hook ${hook.id} failed: ${reason}`;
-      }
-    }
+const allowed = new WeakMap<BeforeToolCallEvent, string>();
+export function hookAllows(event: BeforeToolCallEvent) {
+  return (
+    allowed.has(event) && allowed.get(event) === JSON.stringify(event.toolUse)
+  );
+}
+
+const rootHooks = new WeakMap<LocalAgent, CommandHooks>();
+export function hooksFor(agent: LocalAgent) {
+  return rootHooks.get(agent);
+}
+
+// Fan out the same input to local and plugin handlers before combining decisions.
+export class CommandHooks extends InterventionHandler implements Plugin {
+  override readonly name = "hooman:command-hooks";
+  override readonly onError = "deny" as const;
+  private readonly fallbackId = randomUUID();
+  private readonly attempted = new WeakMap<
+    object,
+    Map<string, BeforeToolCallEvent>
+  >();
+  private readonly builtins: ReadonlySet<Tool>;
+  constructor(
+    private readonly handlers: HookHandler[],
+    private readonly cwd: string,
+    private readonly sessionId: (agent: LocalAgent) => string | undefined,
+    builtins: readonly Tool[],
+    private readonly warn: (message: string) => void = console.warn,
+  ) {
+    super();
+    this.builtins = new Set(builtins);
   }
 
-  const beforeTool = forEvent("PreToolUse").length > 0;
-  const intervention = beforeTool
-    ? new (class extends InterventionHandler {
-        override readonly name = "hooman:command-hooks";
-        override async beforeToolCall(event: BeforeToolCallEvent) {
-          const reason = await dispatch(
-            "PreToolUse",
-            event.agent,
-            undefined,
-            event,
-          );
-          return reason
-            ? InterventionActions.deny(reason)
-            : InterventionActions.proceed();
-        }
-      })()
-    : undefined;
+  has(event: HookEventName) {
+    return this.handlers.some((handler) => handler.event === event);
+  }
 
-  function attach(agent: LocalAgent): void {
-    const start = forEvent("SessionStart").length > 0;
-    const submit = forEvent("UserPromptSubmit").length > 0;
-    if (start || submit) {
-      // Strands reuses the request context for internal continuations.
+  private async run(
+    event: HookEventName,
+    agent: LocalAgent,
+    extra: { tool_name?: string; [key: string]: unknown } = {},
+  ) {
+    const payload = JSON.stringify({
+      hook_event_name: event,
+      session_id: this.sessionId(agent) ?? this.fallbackId,
+      cwd: this.cwd,
+      ...extra,
+    });
+    const outcomes = await Promise.all(
+      this.handlers
+        .filter(
+          (h) =>
+            h.event === event &&
+            (!h.tools ||
+              (extra.tool_name && h.tools.includes(extra.tool_name))),
+        )
+        .map(async (handler) => {
+          try {
+            return parseHookResult(event, await invoke(handler, payload));
+          } catch {
+            const message = `${handler.source} failed or returned invalid output.`;
+            this.warn(message);
+            if (handler.onError === "block")
+              return { decision: "deny" as const, reason: message };
+            return;
+          }
+        }),
+    );
+    return {
+      context: outcomes.flatMap((o) =>
+        o && "additional_context" in o ? [o.additional_context] : [],
+      ),
+      denied: outcomes.flatMap((o) =>
+        o && "decision" in o && o.decision === "deny" ? [o.reason] : [],
+      ),
+      allow: outcomes.some(
+        (o) => o && "decision" in o && o.decision === "allow",
+      ),
+      resume: outcomes.flatMap((o) =>
+        o && "decision" in o && o.decision === "continue" ? [o.reason] : [],
+      ),
+    };
+  }
+
+  async submit(agent: LocalAgent, blocks: ContentBlock[]) {
+    if (!this.has("UserPromptSubmit")) return [];
+    const prompt = blocks
+      .filter((b) => b.type === "textBlock")
+      .map((b) => b.text)
+      .join("\n");
+    const result = await this.run("UserPromptSubmit", agent, { prompt });
+    if (result.denied.length) throw Error(result.denied.join("\n"));
+    return result.context;
+  }
+
+  override async beforeToolCall(
+    event: BeforeToolCallEvent,
+  ): Promise<
+    | ReturnType<typeof InterventionActions.proceed>
+    | ReturnType<typeof InterventionActions.deny>
+  > {
+    if (this.has("PostToolUse")) {
+      let calls = this.attempted.get(event.invocationState);
+      if (!calls)
+        this.attempted.set(event.invocationState, (calls = new Map()));
+      calls.set(event.toolUse.toolUseId, event);
+    }
+    if (this.has("PreToolUse")) {
+      const use = event.toolUse;
+      const result = await this.run("PreToolUse", event.agent, {
+        tool_name: use.name,
+        tool_use_id: use.toolUseId,
+        tool_input: use.input ?? {},
+        tool_profile: toolProfile(event, this.builtins),
+      });
+      if (result.denied.length)
+        return InterventionActions.deny(result.denied.join("\n"));
+      if (result.allow) allowed.set(event, JSON.stringify(use));
+    }
+    return InterventionActions.proceed();
+  }
+
+  override async afterToolCall(
+    event: AfterToolCallEvent,
+  ): Promise<
+    | ReturnType<typeof InterventionActions.proceed>
+    | ReturnType<typeof InterventionActions.transform>
+  > {
+    const { agent } = event;
+    const calls = this.attempted.get(event.invocationState);
+    const use = event.toolUse;
+    const before = calls?.get(use.toolUseId);
+    calls?.delete(use.toolUseId);
+    if (
+      !before ||
+      before.cancel ||
+      !event.tool ||
+      event.retry ||
+      agent.cancelSignal.aborted
+    )
+      return InterventionActions.proceed();
+    const { context } = await this.run("PostToolUse", agent, {
+      tool_name: use.name,
+      tool_use_id: use.toolUseId,
+      tool_input: use.input ?? {},
+      tool_result: event.result.toJSON().toolResult,
+      tool_profile: toolProfile(event, this.builtins, event.result),
+    });
+    if (!context.length) return InterventionActions.proceed();
+    return InterventionActions.transform(() => {
+      for (const value of context)
+        event.result.content.push(new TextBlock(value));
+    });
+  }
+
+  // Only the root registers this as an SDK plugin. Subagents use the same
+  // intervention handler for tool calls without treating delegation as user input.
+  initAgent(agent: LocalAgent) {
+    rootHooks.set(agent, this);
+    if (this.has("SessionStart") || this.has("UserPromptSubmit")) {
       const submitted = new WeakSet<object>();
+      const sessionKey = "hooman.hooks.startedSession";
       agent.addHook(BeforeInvocationEvent, async (event) => {
+        // Internal continuations share a request, including Stop and goal retries.
         const request = event.invocationContext ?? event.invocationState;
         if (submitted.has(request)) return;
         submitted.add(request);
-        if (start) {
-          // Persist across restores, including sessions sharing a lazy agent.
-          const id = session(agent).sessionId ?? true;
-          const previous = agent.appState.get(startedSessionKey);
+        const messages = event.messages;
+        const index = messages.findLastIndex(
+          (message) => message.role === "user",
+        );
+        const user = messages[index];
+        // Reject before Strands appends any input, including attachments, to history.
+        const context = user
+          ? await this.submit(
+              agent,
+              messages.flatMap((message) =>
+                message.role === "user" ? message.content : [],
+              ),
+            )
+          : [];
+        if (this.has("SessionStart")) {
+          const id = this.sessionId(agent) ?? this.fallbackId;
+          const previous = agent.appState.get(sessionKey);
           if (previous !== id) {
-            agent.appState.set(startedSessionKey, id);
-            if (previous !== undefined || !agent.messages.length) {
-              await dispatch("SessionStart", agent);
-            }
+            if (previous !== undefined || !agent.messages.length)
+              context.unshift(
+                ...(await this.run("SessionStart", agent)).context,
+              );
+            agent.appState.set(sessionKey, id);
           }
         }
-        // Interrupt and checkpoint resumes carry no new user messages.
+        if (!context.length) return;
+        const extra = context.map((value) => new TextBlock(value));
+        if (user)
+          messages[index] = new Message({
+            ...user,
+            content: [...user.content, ...extra],
+          });
+        else messages.push(new Message({ role: "user", content: extra }));
+      });
+    }
+    if (!this.has("Stop")) return;
+    let completed = false;
+    const continuationKey = "hooman.hooks.continuation";
+    const continued = new WeakSet<object>();
+    agent.addHook(BeforeInvocationEvent, (event) => {
+      completed = false;
+      // A lazy session restore may have replaced appState since we set resume.
+      if (continued.has(event.invocationState))
+        agent.appState.set(continuationKey, true);
+      else if (event.messages.length) agent.appState.delete(continuationKey);
+    });
+    agent.addHook(
+      AfterModelCallEvent,
+      (event) => {
+        const reason = event.stopData?.stopReason;
+        completed =
+          !event.retry && (reason === "endTurn" || reason === "stopSequence");
+      },
+      { order: HookOrder.SDK_LAST },
+    );
+    agent.addHook(
+      AfterInvocationEvent,
+      async (event) => {
         if (
-          submit &&
-          event.messages.some((message) => message.role === "user")
-        ) {
-          await dispatch("UserPromptSubmit", agent);
+          !completed ||
+          event.resume !== undefined ||
+          agent.cancelSignal.aborted
+        )
+          return;
+        const active = agent.appState.get(continuationKey) === true;
+        const result = await this.run("Stop", agent, {
+          continuation_active: active,
+        });
+        if (!result.resume.length || agent.cancelSignal.aborted) return;
+        if (active) {
+          this.warn("Hook Stop continuation limit reached.");
+          return;
         }
-      });
-    }
-    if (forEvent("Stop").length) {
-      // Only the final response yields control, after any goal retries.
-      agent.addHook(AgentResultEvent, async ({ agent, result }) => {
-        if (
-          result.stopReason === "endTurn" ||
-          result.stopReason === "stopSequence"
-        ) {
-          await dispatch("Stop", agent);
-        }
-      });
-    }
-    if (forEvent("PostToolUse").length) {
-      const attempted = new WeakMap<object, Map<string, BeforeToolCallEvent>>();
-      agent.addHook(
-        BeforeToolCallEvent,
-        (event) => {
-          let calls = attempted.get(event.invocationState);
-          if (!calls) {
-            calls = new Map();
-            attempted.set(event.invocationState, calls);
-          }
-          calls.set(event.toolUse.toolUseId, event);
-        },
-        { order: HookOrder.SDK_FIRST },
-      );
-      agent.addHook(AfterToolCallEvent, async (event) => {
-        const calls = attempted.get(event.invocationState);
-        const before = calls?.get(event.toolUse.toolUseId);
-        calls?.delete(event.toolUse.toolUseId);
-        const outcome =
-          event.result.status === "success"
-            ? "success"
-            : before?.cancel || event.agent.cancelSignal.aborted
-              ? "cancelled"
-              : "error";
-        await dispatch("PostToolUse", event.agent, { outcome }, event);
-      });
-    }
+        agent.appState.set(continuationKey, true);
+        continued.add(event.invocationState);
+        event.resume = result.resume.join("\n");
+      },
+      { order: HookOrder.SDK_LAST },
+    );
   }
-  return { attach, intervention };
 }

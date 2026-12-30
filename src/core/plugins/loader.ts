@@ -7,24 +7,24 @@ import {
   realpathSync,
   statSync,
 } from "node:fs";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { join, resolve } from "node:path";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { Skill } from "@strands-agents/sdk/vended-plugins/skills";
 import type { NamedMcpTransport } from "../mcp/config.js";
 import {
-  HOOMAN_NAMESPACE,
   McpTransportSchema,
   mcpServerEntries,
   mcpOAuth,
   type McpTransport,
 } from "../mcp/types.js";
-import { hookEvents, type HookEventName } from "../agent/hook-config.js";
+import { parseHookHandlers, type HookHandler } from "../agent/hook-config.js";
+import { HOOMAN_NAMESPACE } from "./constants.js";
+import { checked, contained, executable } from "./paths.js";
 import {
   parseSubagentMarkdown,
   type SubagentSource,
 } from "../subagents/registry.js";
 import manifest from "./schemas/plugin.schema.json" with { type: "json" };
-import hooks from "./schemas/hooks.schema.json" with { type: "json" };
 
 type Manifest = {
   name: string;
@@ -32,42 +32,18 @@ type Manifest = {
   displayName?: string;
   description?: string;
 };
-type Executable = { command: string; args?: string[] };
-export type PluginHandler = {
-  plugin: string;
-  event: HookEventName;
-  root: string;
-  command: string;
-  args: string[];
-  env: Record<string, string>;
-};
 export type Plugin = {
   manifest: Manifest;
   skills: Skill[];
   subagents: SubagentSource[];
   servers: NamedMcpTransport[];
-  handlers: PluginHandler[];
+  handlers: HookHandler[];
   diagnostics: string[];
 };
 
 // Compile once, from the bundled schemas. Never resolve a package-supplied URL.
 const ajv = new Ajv2020({ ownProperties: true });
 const validManifest = ajv.compile<Manifest>(manifest);
-ajv.addSchema(hooks);
-const validHandler = ajv.compile<Executable>({
-  $ref: hooks.$id + "#/$defs/handler",
-});
-
-export function contained(root: string, path: string): string {
-  const rel = relative(root, path);
-  if (isAbsolute(rel) || rel === ".." || rel.startsWith(".." + sep))
-    throw Error("Path escapes its root");
-  return path;
-}
-
-function checked(root: string, path: string): string {
-  return contained(root, realpathSync(contained(root, path)));
-}
 
 function object(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -83,26 +59,6 @@ function read(root: string, file: string) {
   const json: unknown = JSON.parse(readText(root, file));
   if (!object(json)) throw Error("Expected a JSON object");
   return json;
-}
-
-function config(root: string, file: string, id: string, key: string) {
-  const json = read(root, file);
-  const entries = json[key];
-  if (json.$schema !== id || !object(entries) || Object.keys(json).length !== 2)
-    throw Error(`Expected $schema "${id}" and ${key} only`);
-  return entries;
-}
-
-function executable(root: string, command: string) {
-  if (command.includes("\0")) throw Error("Invalid executable");
-  if (command.startsWith("./")) {
-    const path = checked(root, resolve(root, command));
-    if (!statSync(path).isFile()) throw Error("Expected an executable file");
-    return path;
-  }
-  if (!/^[^\s/\\:]+$/.test(command) || command === "." || command === "..")
-    throw Error("Expected a bare executable or ./path");
-  return command;
 }
 
 // Model-visible identifiers must survive both skill validation and MCP slugification.
@@ -289,31 +245,12 @@ export function loadPlugin(
     });
   if (files.includes("hooks.json"))
     attempt("hooks.json", () => {
-      const entries = config(root, "hooks.json", hooks.$id, "hooks");
-      for (const [event, handlers] of Object.entries(entries)) {
-        const key = hookEvents.find((item) => item === event);
-        if (!key || !Array.isArray(handlers) || !handlers.length) {
-          diagnostics.push(
-            `hooks.json/${event}: unknown event or empty handler list`,
-          );
-          continue;
-        }
-        handlers.forEach((handler, index) =>
-          attempt(`hooks.json/${event}/${index}`, () => {
-            if (!validHandler(handler))
-              throw Error(ajv.errorsText(validHandler.errors));
-            prepareData();
-            plugin.handlers.push({
-              plugin: name,
-              event: key,
-              root,
-              command: executable(root, handler.command),
-              args: (handler.args ?? []).map(expand),
-              env,
-            });
-          }),
-        );
-      }
+      plugin.handlers = parseHookHandlers(
+        read(root, "hooks.json"),
+        root,
+        (message) => diagnostics.push(`hooks.json/${message}`),
+        { name, env, prepareData, expand },
+      );
     });
   return plugin;
 }

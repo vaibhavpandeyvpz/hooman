@@ -1,5 +1,5 @@
 import { bindSpeechGate } from "../voice/action-gate.js";
-import { pluginsFor } from "../plugins/hooks.js";
+import { hooksFor } from "./command-hooks.js";
 import { InterventionActions, Message, TextBlock } from "@strands-agents/sdk";
 import type {
   AfterModelCallEvent,
@@ -172,17 +172,17 @@ export class ChatTurnSteeringIntervention extends SteeringHandler {
     | Promise<ReturnType<typeof InterventionActions.proceed>> {
     // At this boundary any preceding tool uses already have their tool results.
     if (!this.controller.hasPending) return InterventionActions.proceed();
-    const plugins = pluginsFor(event.agent);
-    if (plugins?.has("UserPromptSubmit")) {
+    const hooks = hooksFor(event.agent);
+    if (hooks?.has("UserPromptSubmit")) {
       // Each queued submission has its own decision, before UI formatting or batching.
       const pending = this.controller.drainPrompts();
       return Promise.all(
         pending.map(async (blocks) => {
           try {
-            const extra = await plugins.submit(event.agent, blocks);
+            const extra = await hooks.submit(event.agent, blocks);
             return [[...blocks, ...extra.map((text) => new TextBlock(text))]];
           } catch (error) {
-            console.warn("Plugin denied steering request:", error);
+            console.warn("Hook denied steering request:", error);
             return [];
           }
         }),

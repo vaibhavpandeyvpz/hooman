@@ -4,7 +4,18 @@ import {
   resolveVoiceSettings,
   type VoiceSettings as VoiceOptions,
 } from "../src/core/voice/types.js";
-import type { Config } from "../src/core/config.js";
+import { Config } from "../src/core/config.js";
+import { ConfigureApp } from "../src/configure/app.js";
+import {
+  Config as McpConfig,
+  createMcpManager,
+} from "../src/core/mcp/index.js";
+import { createSkillsRegistry } from "../src/core/skills/index.js";
+import { runWithCwd } from "../src/core/utils/cwd-context.js";
+import { isProjectTrusted } from "../src/core/utils/project-registry.js";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { EmptyChatBanner } from "../src/chat/components/EmptyChatBanner.js";
 import { DetailPanel } from "../src/chat/components/DetailPanel.js";
 import {
@@ -534,4 +545,33 @@ test("voice settings show active options at terminal widths", async () => {
     await frame(view("context", { controls: true }), 80, 24),
     /Paused/,
   );
+});
+
+test("General toggles project trust from the terminal", async (t) => {
+  const cwd = realpathSync(mkdtempSync(join(tmpdir(), "hooman-trust-ui-")));
+  const old = process.env.HOOMAN_HOME;
+  process.env.HOOMAN_HOME = join(cwd, "home");
+  t.after(() => {
+    if (old === undefined) delete process.env.HOOMAN_HOME;
+    else process.env.HOOMAN_HOME = old;
+    rmSync(cwd, { recursive: true, force: true });
+  });
+  await runWithCwd(cwd, async () => {
+    const config = new Config(join(cwd, "config.json"));
+    const mcpConfig = new McpConfig(join(cwd, "mcp.json"));
+    const mcpManager = createMcpManager(mcpConfig);
+    const skills = createSkillsRegistry(cwd);
+    t.mock.method(skills, "list", async () => []);
+    const app = h(ConfigureApp, {
+      config,
+      mcpConfig,
+      mcpManager,
+      skills,
+      onExit: noop,
+    });
+    const screen = await frame(app, 100, 32, ["\r", "/", "trust", "\r"]);
+    assert.match(screen, /Trust this project/);
+    assert.ok(screen.includes(cwd), screen);
+    assert.ok(isProjectTrusted(cwd), screen);
+  });
 });

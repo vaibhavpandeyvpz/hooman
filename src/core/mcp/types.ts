@@ -2,10 +2,9 @@ import { validateHeaderName, validateHeaderValue } from "node:http";
 import { isIPv4 } from "node:net";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { z } from "zod";
+import { HOOMAN_NAMESPACE } from "../plugins/constants.js";
 import mcp from "../plugins/schemas/mcp.schema.json" with { type: "json" };
 import { McpOAuthConfigSchema, type McpOAuthConfig } from "./oauth/types.js";
-
-export const HOOMAN_NAMESPACE = "com.vaibhavpandey.hooman";
 
 export type McpExtensions = Record<string, Record<string, unknown>> & {
   [HOOMAN_NAMESPACE]?: Record<string, unknown> & { oauth?: McpOAuthConfig };

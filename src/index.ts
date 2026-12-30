@@ -42,6 +42,10 @@ export {
 } from "./core/utils/paths.js";
 export {
   currentProjectRoot,
+  isProjectTrusted,
+  listProjects,
+  projectTrust,
+  setProjectTrust,
   projectId,
   projectPath,
   projectRegistryPath,

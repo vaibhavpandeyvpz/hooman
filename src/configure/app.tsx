@@ -33,6 +33,11 @@ import type {
   SkillListEntry,
   SkillSearchResult,
 } from "../core/skills/registry.js";
+import { getCwd } from "../core/utils/cwd-context.js";
+import {
+  projectTrust,
+  setProjectTrust,
+} from "../core/utils/project-registry.js";
 import { instructionsMdPath } from "../core/utils/paths.js";
 import { BusyScreen } from "./components/BusyScreen.js";
 import { Confirmation, MenuScreen } from "./components/MenuScreen.js";
@@ -1622,7 +1627,7 @@ export function ConfigureApp({
       {
         section: "Preferences",
         label: "General",
-        summary: "Name, prompts and tools",
+        summary: "Name, prompts and project trust",
         value: () => setScreen({ kind: "config-general" }),
       },
       {
@@ -1689,6 +1694,8 @@ export function ConfigureApp({
   };
 
   const renderGeneralMenu = () => {
+    const cwd = getCwd();
+    const project = projectTrust(cwd);
     const enabledPrompts = Object.values(configData.prompts).filter(
       Boolean,
     ).length;
@@ -1801,6 +1808,24 @@ export function ConfigureApp({
         },
       },
       {
+        key: "project-trust",
+        section: "Project",
+        label: "Trust this project",
+        detail: project.root,
+        checked: project.trusted,
+        value: () => {
+          const { trusted } = setProjectTrust(
+            !project.trusted,
+            cwd,
+            project.root,
+          );
+          refresh();
+          setSuccess(
+            `Project hooks ${trusted ? "enabled" : "disabled"} for new sessions.`,
+          );
+        },
+      },
+      {
         label: "Back",
         value: () => setScreen({ kind: "home" }),
       },
@@ -1809,7 +1834,12 @@ export function ConfigureApp({
     return (
       <MenuScreen
         title="General"
-        description="Manage app-wide settings loaded from ~/.hooman/config.json."
+        description="Manage app preferences and project trust."
+        footerHint={(item) =>
+          item?.key === "project-trust"
+            ? "Trusted project hooks can run commands as you, read prompts and approve tool calls in new sessions."
+            : "↑↓ Move · Enter Select · Esc Back"
+        }
         items={items}
         onActionError={handleActionError}
       />

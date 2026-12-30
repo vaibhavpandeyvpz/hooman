@@ -1,4 +1,8 @@
 import {
+  projectTrust,
+  setProjectTrust,
+} from "../../core/utils/project-registry.js";
+import {
   editMcpExtensions,
   emptyMcpFile,
   mcpOAuth,
@@ -699,8 +703,22 @@ function configStateFromDoc(
 export function loadConfigState(
   path: string,
   text: string,
+  cwd?: string,
 ): ConfigEditorStateInfo {
-  return configStateFromDoc(path, getConfigDoc(text));
+  const state = configStateFromDoc(path, getConfigDoc(text));
+  if (cwd) state.projectTrust = projectTrust(cwd);
+  return state;
+}
+
+// A renderer can echo the displayed root, but only the host chooses the directory.
+export function saveProjectTrust(
+  cwd: string | undefined,
+  root: string,
+  trusted: boolean,
+): void {
+  if (!cwd || typeof root !== "string")
+    throw Error("Open a project before changing trust.");
+  setProjectTrust(trusted, cwd, root);
 }
 
 function updateConfigText(

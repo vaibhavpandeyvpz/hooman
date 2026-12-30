@@ -1,69 +1,102 @@
 ---
 title: Hooks
-description: Run local commands when a session starts, a prompt arrives, a tool runs or a response ends.
+description: Run commands on session, prompt and tool events using the Agent Plugins format.
 ---
 
-Put command hooks in `~/.hooman/hooks.json` (or `$HOOMAN_HOME/hooks.json`). Hooman uses the five [Agent Plugins event names](https://agent-plugins.org/specification) for its main agent. The configuration, payloads and decisions described here use Hooman’s own version 1 command format. Hooman loads hooks when it creates the agent.
+Put `hooks.json` in `~/.hooman/` or `$HOOMAN_HOME`. Home, trusted project and [plugin hooks](/hooman/guides/plugins/#portable-hooks) use the same [Agent Plugins 1.1.0 schema](https://agent-plugins.org/schemas/1.1.0/hooks.schema.json) and [event protocol](https://agent-plugins.org/specification).
+
+For example, put `review.mjs` next to this file to check proposed tool calls.
 
 ```json
 {
-  "version": 1,
-  "trustedProjects": ["/home/me/projects/my-app"],
+  "$schema": "https://agent-plugins.org/schemas/1.1.0/hooks.schema.json",
   "hooks": {
-    "format-after-edit": {
-      "event": "PostToolUse",
-      "match": { "tools": ["edit_file", "write_file"] },
-      "command": "/home/me/bin/format-after-edit",
-      "includeToolInput": true
+    "PreToolUse": [{ "command": "node", "args": ["review.mjs"] }]
+  }
+}
+```
+
+**review.mjs**
+
+```js
+import { readFileSync } from "node:fs";
+
+const { tool_name } = JSON.parse(readFileSync(0, "utf8"));
+if (tool_name === "shell") {
+  console.log(
+    JSON.stringify({ decision: "deny", reason: "Use file tools instead." }),
+  );
+}
+```
+
+Each command runs in the directory containing its `hooks.json`. Use a bare executable name or a file starting with `./` inside that directory. Arguments are passed separately without a shell. Only plugins expand `${PLUGIN_ROOT}` and `${PLUGIN_DATA}` in arguments.
+
+## Trust a project
+
+Project hooks are off by default. Run `hooman project trust` from the project to enable them or `hooman project untrust` to revoke trust. Use `hooman project list` to see all registered roots and their status.
+
+In `hooman config`, VS Code or Desktop, open **General → Trust this project**. Check the displayed root before enabling the switch. All three interfaces save the setting immediately in `~/.hooman/projects.json`. Start a new session for changes to take effect.
+
+Hooman keeps the same project ID when you change trust. A registry entry looks like this.
+
+```json
+{
+  "projects": {
+    "/home/me/projects/my-app": {
+      "id": "139515e2-e1f9-452a-b93a-ef52221800c5",
+      "trusted": true
     }
   }
 }
 ```
 
-`command` must be an absolute executable path. `args` defaults to `[]`; arguments are passed as-is, without a shell or event-data substitution. Hooks run in the agent's working directory as the Hooman process user. They are not sandboxed and can access session files and the inherited environment. Only enable commands you trust.
+**Trust grants permission to run project code as your user.** Review hook commands before granting trust and after repository updates. Hooks can receive prompts, tool inputs and results. A `PreToolUse` handler can satisfy a discretionary approval. Revoking trust leaves existing sessions and their loaded handlers running until you close them.
 
-## Project overlays
+Hooman loads the home file, then adds handlers from each trusted `.hooman/hooks.json` between the Git root and the working directory. Outside Git, the working directory is the project root. Each handler is independent. There are no ID-based overrides. A malformed file is skipped. A bad event or handler leaves valid siblings active.
 
-Add the absolute Git root (or the working directory outside Git) to `trustedProjects` in the **home file** to enable that checkout's hooks. Untrusted project files are ignored entirely. Trusting a checkout grants it the ability to run commands whenever the configured events fire, including after repository updates.
+## Events and decisions
 
-Hooman loads the home file first, then trusted `.hooman/hooks.json` files from the Git root down to the working directory. IDs are the keys inside `hooks`. An existing ID overrides fields recursively; arrays and scalars replace. A new ID adds a hook. Invalid overrides warn and keep the last valid definition; invalid new hooks are skipped. Set `enabled: false` to disable a rule explicitly.
+Each handler reads one JSON object from stdin with `hook_event_name`, `session_id` and the agent’s absolute working directory in `cwd`. Leave stdout empty for no opinion, or return one JSON object. Every matching handler receives the same input. Completion order does not affect decisions.
+
+| Event              | Additional input                                         | Accepted output                                                |
+| ------------------ | -------------------------------------------------------- | -------------------------------------------------------------- |
+| `SessionStart`     | None                                                     | `{"additional_context":"…"}` once per new session              |
+| `UserPromptSubmit` | `prompt`                                                 | Additional context or `{"decision":"deny","reason":"…"}`       |
+| `PreToolUse`       | `tool_name`, `tool_use_id`, `tool_input`, `tool_profile` | `{"decision":"allow"}` or `{"decision":"deny","reason":"…"}`   |
+| `PostToolUse`      | Tool fields plus `tool_result`                           | `{"additional_context":"…"}`                                   |
+| `Stop`             | `continuation_active`                                    | `{"decision":"continue","reason":"…"}` for one additional turn |
+
+Denial wins across all handlers. An allow cannot bypass mandatory confirmations or built-in guards. Delegated subagents share the two tool events. Session, prompt and stop events run on the root agent.
+
+## Hooman extensions
+
+Optional handler settings belong under `extensions["com.vaibhavpandey.hooman"]`. For example, this home or project hook runs only for edits and blocks the call if the review fails.
 
 ```json
 {
-  "version": 1,
+  "$schema": "https://agent-plugins.org/schemas/1.1.0/hooks.schema.json",
   "hooks": {
-    "format-after-edit": { "timeoutMs": 15000 }
+    "PreToolUse": [
+      {
+        "command": "node",
+        "args": ["check-edit.mjs"],
+        "extensions": {
+          "com.vaibhavpandey.hooman": {
+            "match": { "tools": ["edit_file", "write_file"] },
+            "timeoutMs": 5000,
+            "onError": "block"
+          }
+        }
+      }
+    ]
   }
 }
 ```
 
-## Events and payloads
+- `timeoutMs` accepts 1–60000 and defaults to 10000. Output is limited to 256 KiB per stream.
+- `onError` defaults to `"warn"`. Only `PreToolUse` accepts `"block"` for launch failures, timeouts, unsuccessful exits or invalid output.
+- Home and project handlers also support `enabled: false` and exact `match.tools` filters on tool events. Plugin handlers run for every occurrence of their event.
 
-Each matching command receives one JSON object on stdin, followed by EOF. Common fields are `version`, `event`, `hookId`, `cwd`, `sessionId`, and `transcript`. The session fields are included when there is a persisted session. The `transcript` path points to Hooman's `snapshot_latest.json`. It may be missing on the first turn or lag behind the current turn. `Stop` runs after the session save hook.
+## Updating older hooks
 
-| Event              | When it fires                                                                            | Additional fields                                                       |
-| ------------------ | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `SessionStart`     | Once before the first prompt of a new session                                            | None                                                                    |
-| `UserPromptSubmit` | When a new user prompt starts a turn, excluding internal retries and interrupt responses | None                                                                    |
-| `PreToolUse`       | After built-in guards and before tool approval and execution                             | `tool.name`, `tool.callId` and optionally `tool.input`                  |
-| `PostToolUse`      | When an individual tool call returns an outcome, including background completion         | The same tool fields plus `outcome` (`success`, `error` or `cancelled`) |
-| `Stop`             | When the agent finishes a response normally, after any internal retries                  | None                                                                    |
-
-`match.tools` is a list of exact tool names and applies only to individual tool-call events. Tool input is excluded unless `includeToolInput` is `true`. Raw tool outputs and prompts are not sent.
-
-Only `PreToolUse` can change execution. Exit successfully with no output or print `{"decision":"proceed"}` to keep normal approval behavior. Print `{"decision":"block","reason":"Generated files should not be edited"}` to block the call. A hook cannot approve the tool. For other events, stdout is ignored.
-
-`timeoutMs` defaults to 5000 and accepts 1–60000. Command failures and invalid decision JSON warn by default. Set `onError: "block"` on a `PreToolUse` hook to block on those errors. Matching hooks run in config order per event. A blocking decision stops that event's remaining command hooks.
-
-## Migrating existing hooks
-
-Update the `event` field in each rule and any script that checks `event` on stdin. Hooman warns and skips rules that still use Strands class names.
-
-| Previous name           | New name           | Timing                                                             |
-| ----------------------- | ------------------ | ------------------------------------------------------------------ |
-| `BeforeToolCallEvent`   | `PreToolUse`       | Unchanged                                                          |
-| `AfterToolCallEvent`    | `PostToolUse`      | Unchanged                                                          |
-| `BeforeInvocationEvent` | `UserPromptSubmit` | Fires for new prompts only. Use `SessionStart` for one-time setup. |
-| `AfterInvocationEvent`  | `Stop`             | Fires on normal completion only.                                   |
-
-Remove rules for `AfterToolsEvent` and `InterruptEvent`. Neither has a direct equivalent.
+Replace `version: 1` with the exact `$schema` above and group commands in arrays by event. Update scripts to read the portable fields. Tool input is always present on tool events. The old `hookId`, `transcript`, `includeToolInput` and `outcome` fields are gone. Replace `block` decisions with `deny` and use empty stdout in place of `proceed`. Review project trust separately in `projects.json`.

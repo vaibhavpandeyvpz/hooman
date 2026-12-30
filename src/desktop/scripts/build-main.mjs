@@ -20,6 +20,10 @@ await build({
   target: "node24",
   external: ["electron", "zod", "node-pty"],
   format: "esm",
+  // Bundled CommonJS dependencies such as proper-lockfile require Node builtins.
+  banner: {
+    js: 'import { createRequire as nodeRequire } from "node:module"; const require = nodeRequire(import.meta.url);',
+  },
   sourcemap: true,
 });
 cpSync("preload", "dist/preload", { recursive: true });

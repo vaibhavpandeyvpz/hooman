@@ -19,7 +19,7 @@ import {
 } from "../state/tool-approvals.js";
 import { isYoloEnabled } from "../state/yolo.js";
 import { getAllowlist } from "./allowlist.js";
-import { pluginAllows } from "../plugins/hooks.js";
+import { hookAllows } from "../agent/command-hooks.js";
 
 import {
   PROMPT_TIMEOUT_MS,
@@ -221,7 +221,7 @@ export class HoomanToolApprovalIntervention extends InterventionHandler {
     if (
       !isSwitchMode &&
       (isYoloEnabled(event.agent) ||
-        pluginAllows(event) ||
+        hookAllows(event) ||
         INTERNAL_ALWAYS_ALLOWED.has(toolName) ||
         isImplicitlyAllowed(toolName, event.toolUse.input, currentMode) ||
         getAllowlist().isAllowed(toolName, event.toolUse.input))

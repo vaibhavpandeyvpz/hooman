@@ -28,6 +28,11 @@ const entry = z.object({
 const common = z.object({ type: z.enum(["refresh", "openRaw"]) });
 const configAction = z.union([
   common,
+  z.strictObject({
+    type: z.literal("setProjectTrust"),
+    root: z.string().min(1),
+    trusted: z.boolean(),
+  }),
   z.object({
     type: z.literal("saveGeneral"),
     appName: z.string(),
@@ -131,10 +136,13 @@ function restore<T>(data: T, prior: unknown): T {
   return copy;
 }
 
-export function updateConfig(text: string, raw: unknown) {
+export function updateConfig(text: string, raw: unknown, cwd?: string) {
   const a = configAction.parse(raw);
   const prior = doc.loadConfigState(doc.homeConfigPath(), text);
   switch (a.type) {
+    case "setProjectTrust":
+      doc.saveProjectTrust(cwd, a.root, a.trusted);
+      return text;
     case "saveGeneral":
       return doc.saveConfigGeneral(text, a);
     case "setPromptToggle":
@@ -202,7 +210,7 @@ export function settingsDocument(
       ? "{}"
       : doc.defaultMcpScaffold();
   let text = before;
-  if (config) text = updateConfig(text, raw);
+  if (config) text = updateConfig(text, raw, cwd);
   else {
     const a = mcpAction.parse(raw);
     const { servers } = doc.loadMcpDocument(file, text, cwd);
@@ -230,7 +238,7 @@ export function settingsDocument(
     }
   }
   const state = config
-    ? doc.loadConfigState(file, text)
+    ? doc.loadConfigState(file, text, cwd)
     : doc.loadMcpDocument(file, text, cwd);
   if (
     text !== before ||

@@ -145,6 +145,18 @@ See the [Modes overview](/hooman/guides/modes/). In `chat`, `/mode` switches bet
 
 `--model` selects a named entry from `config.json` `llms` (and persists it as the default when that entry exists in the home config). `--effort` sets the initial effort for this invocation only. New and resumed chats start off by default. Use `/effort` to change it for the current session, even if you switch models. Titles never inherit chat effort.
 
+## `hooman project`
+
+Manage [project hook trust](/hooman/guides/configuration/hooks/#trust-a-project). Run these commands inside the project. Hooman uses the nearest Git root, or the current directory outside Git.
+
+```bash
+hooman project list       # Show registered roots and trust status
+hooman project trust      # Enable this project's hooks for new sessions
+hooman project untrust    # Disable them for new sessions
+```
+
+You can also use **General → Trust this project** in `hooman config`, VS Code or Desktop. Trust allows project hooks to run commands as your user. Review the hooks before enabling them.
+
 ## `hooman sessions`
 
 List and inspect saved CLI sessions for the current project.

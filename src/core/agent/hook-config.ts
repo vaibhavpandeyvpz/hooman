@@ -1,159 +1,201 @@
 import { readFileSync, realpathSync } from "node:fs";
-import { isAbsolute, join } from "node:path";
+import { dirname, join } from "node:path";
+import { Ajv2020 } from "ajv/dist/2020.js";
 import { z } from "zod";
-import { discoverWalkUpFiles, findGitRoot } from "../utils/discover-files.js";
+import { HOOMAN_NAMESPACE } from "../plugins/constants.js";
+import { executable } from "../plugins/paths.js";
+import schema from "../plugins/schemas/hooks.schema.json" with { type: "json" };
+import { discoverWalkUpFiles } from "../utils/discover-files.js";
 import { APP_FOLDER, basePath } from "../utils/paths.js";
+import { isProjectTrusted } from "../utils/project-registry.js";
 
-const filename = "hooks.json";
-export const hookEvents = [
-  "SessionStart",
-  "UserPromptSubmit",
-  "PreToolUse",
-  "PostToolUse",
-  "Stop",
-] as const;
+export type HookEventName = keyof typeof schema.properties.hooks.properties;
+export const hookEvents = Object.keys(
+  schema.properties.hooks.properties,
+) as HookEventName[];
 
-export type HookEventName = (typeof hookEvents)[number];
+type Definition = {
+  command: string;
+  args?: string[];
+  extensions?: Record<string, Record<string, unknown>>;
+};
+type PluginContext = {
+  name: string;
+  env: Record<string, string>;
+  prepareData: () => void;
+  expand: (value: string) => string;
+};
+export type HookHandler = {
+  source: string;
+  event: HookEventName;
+  root: string;
+  command: string;
+  args: string[];
+  env: Record<string, string>;
+  timeoutMs: number;
+  onError: "warn" | "block";
+  tools?: string[];
+};
 
-const absolutePath = z.string().refine(isAbsolute, "Expected an absolute path");
-const hookSchema = z
-  .strictObject({
-    event: z.enum(hookEvents),
-    enabled: z.boolean().default(true),
-    match: z
-      .strictObject({ tools: z.array(z.string().min(1)).min(1) })
-      .optional(),
-    includeToolInput: z.boolean().default(false),
-    command: absolutePath,
-    args: z.array(z.string()).default([]),
-    timeoutMs: z.int().min(1).max(60_000).default(5_000),
-    onError: z.enum(["warn", "block"]).default("warn"),
-  })
-  .superRefine((hook, ctx) => {
-    const { event } = hook;
-    const toolCall = event === "PreToolUse" || event === "PostToolUse";
-    if (hook.match && !toolCall) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["match"],
-        message: "Only supported on individual tool calls",
-      });
-    }
-    if (hook.includeToolInput && !toolCall) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["includeToolInput"],
-        message: "Only supported on individual tool calls",
-      });
-    }
-    if (hook.onError === "block" && event !== "PreToolUse") {
-      ctx.addIssue({
-        code: "custom",
-        path: ["onError"],
-        message: "Only PreToolUse can block",
-      });
-    }
-  });
-
-export type CommandHook = z.output<typeof hookSchema> & { id: string };
-
-const layerSchema = z.strictObject({
-  version: z.literal(1),
-  hooks: z.record(z.string(), z.unknown()).optional(),
+// Validate the document, event lists and individual handlers separately so
+// an invalid entry never suppresses valid siblings (Agent Plugins §7.3.2).
+const ajv = new Ajv2020({ ownProperties: true }).addSchema(schema);
+const validEnvelope = ajv.compile<{ hooks: Record<string, unknown> }>({
+  type: schema.type,
+  properties: {
+    ...schema.properties,
+    hooks: { type: schema.properties.hooks.type },
+  },
+  required: schema.required,
+  additionalProperties: schema.additionalProperties,
 });
-const homeSchema = layerSchema.extend({
-  trustedProjects: z.array(absolutePath).optional(),
+const validHandler = ajv.compile<Definition>({
+  $ref: schema.$id + "#/$defs/handler",
+});
+const limits = z.object({
+  timeoutMs: z.int().min(1).max(60_000).default(10_000),
+  onError: z.enum(["warn", "block"]).default("warn"),
+});
+const localSettings = limits.extend({
+  enabled: z.boolean().optional(),
+  match: z
+    .strictObject({ tools: z.array(z.string().min(1)).min(1) })
+    .optional(),
 });
 
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function merge(base: unknown, overlay: unknown): unknown {
-  if (!isObject(base) || !isObject(overlay)) return overlay;
-  return Object.fromEntries([
-    ...Object.entries(base),
-    ...Object.entries(overlay).map(([key, value]) => [
-      key,
-      merge(Object.hasOwn(base, key) ? base[key] : undefined, value),
-    ]),
-  ]);
-}
-
-function canonical(path: string): string | undefined {
-  try {
-    return realpathSync(path);
-  } catch {
-    return undefined;
+export function parseHookHandlers(
+  input: unknown,
+  root: string,
+  warn: (message: string) => void,
+  plugin?: PluginContext,
+): HookHandler[] {
+  if (!validEnvelope(input))
+    throw Error(
+      `Expected $schema "${schema.$id}" and hooks only. ${ajv.errorsText(validEnvelope.errors)}`,
+    );
+  const handlers: HookHandler[] = [];
+  for (const [name, list] of Object.entries(input.hooks)) {
+    const event = hookEvents.find((key) => key === name);
+    if (!event || !Array.isArray(list) || !list.length) {
+      warn(`${name}: unknown event or empty handler list`);
+      continue;
+    }
+    for (const [index, item] of list.entries()) {
+      const label = `${event}/${index}`;
+      try {
+        if (!validHandler(item))
+          throw Error(ajv.errorsText(validHandler.errors));
+        const data = item.extensions?.[HOOMAN_NAMESPACE] ?? {};
+        // Plugins must deliver each occurrence to every handler. Only local
+        // configuration can select which handlers apply to a tool.
+        const settings: z.output<typeof localSettings> = plugin
+          ? limits.parse(data)
+          : localSettings.parse(data);
+        if (settings.enabled === false) continue;
+        const tools = settings.match?.tools;
+        if (tools && event !== "PreToolUse" && event !== "PostToolUse")
+          throw Error("match.tools requires a tool event");
+        if (settings.onError === "block" && event !== "PreToolUse")
+          throw Error("Only PreToolUse supports onError block");
+        const command = executable(root, item.command);
+        plugin?.prepareData();
+        const args = item.args ?? [];
+        handlers.push({
+          source: plugin
+            ? `Plugin ${plugin.name}/${label}`
+            : join(root, "hooks.json") + "/" + label,
+          event,
+          root,
+          command,
+          args: plugin ? args.map(plugin.expand) : args,
+          env: plugin?.env ?? {},
+          timeoutMs: settings.timeoutMs,
+          onError: settings.onError,
+          tools,
+        });
+      } catch (error) {
+        warn(
+          `${label}: ${error instanceof Error ? error.message : "invalid handler"}`,
+        );
+      }
+    }
   }
+  return handlers;
+}
+
+type HookResult =
+  | { additional_context: string }
+  | { decision: "allow" }
+  | { decision: "deny" | "continue"; reason: string };
+
+const outputs = Object.fromEntries(
+  hookEvents.map((event) => {
+    const key = event[0]!.toLowerCase() + event.slice(1) + "Output";
+    return [
+      event,
+      ajv.compile<HookResult>({ $ref: schema.$id + "#/$defs/" + key }),
+    ] as const;
+  }),
+);
+
+export function parseHookResult(
+  event: HookEventName,
+  output: string,
+): HookResult | undefined {
+  if (/^[ \t\r\n]*$/.test(output)) return;
+  const value: unknown = JSON.parse(output);
+  if (!outputs[event]!(value)) throw Error("Invalid hook result");
+  return value;
 }
 
 export function loadCommandHooks(
   cwd: string,
-  homePath = join(basePath(), filename),
   warn: (message: string) => void = console.warn,
-): CommandHook[] {
-  const definitions = new Map<string, { raw: unknown; hook: CommandHook }>();
-  const apply = (path: string, hooks: Record<string, unknown> = {}) => {
-    for (const [id, patch] of Object.entries(hooks)) {
-      if (!/^[\w.-]+$/.test(id)) {
-        warn(`Hooks: ${path}: invalid hook ID ${JSON.stringify(id)}`);
-        continue;
-      }
-      const raw = merge(definitions.get(id)?.raw, patch);
-      const parsed = hookSchema.safeParse(raw);
-      if (!parsed.success) {
-        const issues = parsed.error.issues.map(
-          (issue) => `${issue.path.join(".") || "rule"}: ${issue.message}`,
-        );
-        warn(`Hooks: ${path}: ${id}: ${issues.join("; ")}`);
-        continue;
-      }
-      definitions.set(id, { raw, hook: { id, ...parsed.data } });
-    }
-  };
-  function read<S extends typeof homeSchema | typeof layerSchema>(
-    path: string,
-    schema: S,
-  ): z.output<S> | undefined {
+): HookHandler[] {
+  const home = join(basePath(), "hooks.json");
+  const handlers: HookHandler[] = [];
+  let homeFile: string | undefined;
+  function load(path: string, project: boolean) {
+    const report = (message: string) => warn(`Hooks: ${path}: ${message}`);
     try {
-      const parsed = schema.safeParse(JSON.parse(readFileSync(path, "utf8")));
-      if (parsed.success) return parsed.data as z.output<S>;
-      warn(
-        `Hooks: ${path}: ${parsed.error.issues.map((issue) => `${issue.path.join(".") || "file"}: ${issue.message}`).join("; ")}`,
-      );
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-        warn(
-          `Hooks: could not read ${path} (${error instanceof SyntaxError ? "invalid JSON" : "read error"})`,
-        );
+      const resolved = realpathSync(path);
+      if (!project) homeFile = resolved;
+      if (project && resolved === homeFile) return;
+      if (project && resolved !== path) {
+        report("Skipping symlinked project configuration");
+        return;
       }
+      const json: unknown = JSON.parse(
+        new TextDecoder("utf-8", { fatal: true }).decode(
+          readFileSync(resolved),
+        ),
+      );
+      handlers.push(...parseHookHandlers(json, dirname(resolved), report));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT")
+        report(
+          error instanceof SyntaxError
+            ? "Invalid JSON"
+            : error instanceof Error
+              ? error.message
+              : "Read error",
+        );
     }
-    return undefined;
   }
-  const home = read(homePath, homeSchema);
-  if (home) apply(homePath, home.hooks);
-
-  const workdir = canonical(cwd) ?? cwd;
-  const project = findGitRoot(workdir);
-  if (home?.trustedProjects?.some((path) => canonical(path) === project)) {
-    const homeCanonical = canonical(homePath);
+  load(home, false);
+  let workdir: string;
+  try {
+    workdir = realpathSync(cwd);
+  } catch {
+    return handlers;
+  }
+  if (isProjectTrusted(workdir)) {
     for (const path of discoverWalkUpFiles(
-      join(APP_FOLDER, filename),
+      join(APP_FOLDER, "hooks.json"),
       workdir,
     )) {
-      const resolved = canonical(path);
-      if (!resolved || resolved === homeCanonical) continue;
-      // Do not read hook config symlinked outside the trusted checkout.
-      if (resolved !== path) {
-        warn(`Hooks: skipping symlinked project configuration ${path}`);
-        continue;
-      }
-      const layer = read(path, layerSchema);
-      if (layer) apply(path, layer.hooks);
+      load(path, true);
     }
   }
-  return [...definitions.values()]
-    .map(({ hook }) => hook)
-    .filter(({ enabled }) => enabled);
+  return handlers;
 }

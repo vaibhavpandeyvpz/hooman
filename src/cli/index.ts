@@ -11,6 +11,7 @@ import { registerConfig } from "./config.js";
 import { registerSetup, runSetup } from "./setup.js";
 import { registerDaemon } from "./daemon.js";
 import { registerMcp } from "./mcp.js";
+import { registerProject } from "./project.js";
 import { registerPlugin } from "./plugin.js";
 import { registerAcp } from "./acp.js";
 
@@ -60,6 +61,7 @@ export async function createProgram(cliPath: string) {
   registerDaemon(program, cliPath);
   registerMcp(program);
   registerPlugin(program);
+  registerProject(program);
   registerAcp(program);
   for (const cmd of program.commands) {
     cmd.helpGroup(
@@ -79,6 +81,7 @@ Examples:
   ${program.name()} --goal "Summarize this project in three bullets"
   ${program.name()} exec "Summarize the changes in this project"
   ${program.name()} config
+  ${program.name()} project list
   ${program.name()} mcp status
   ${program.name()} daemon --no-dashboard`,
   );

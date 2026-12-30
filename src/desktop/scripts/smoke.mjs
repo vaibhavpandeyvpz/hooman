@@ -3,6 +3,7 @@ import {
   mkdtemp,
   mkdir,
   readdir,
+  realpath,
   readFile,
   rm,
   writeFile,
@@ -644,6 +645,17 @@ try {
         await page.setViewportSize({ width: 1184, height: 761 });
       }
       await page.getByRole("button", { name: "Settings", exact: true }).click();
+      const trust = page.getByRole("switch", { name: "Trust this project" });
+      for (const trusted of [true, false]) {
+        await trust.click();
+        await page
+          .getByRole("switch", { name: "Trust this project", checked: trusted })
+          .waitFor();
+        const { projects } = JSON.parse(
+          await readFile(path.join(home, "projects.json"), "utf8"),
+        );
+        assert.equal(projects[await realpath(cwd)].trusted, trusted);
+      }
       await page.getByRole("button", { name: "Models", exact: true }).click();
       await page.getByText("Providers", { exact: true }).first().waitFor();
       await shot("settings");

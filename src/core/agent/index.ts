@@ -30,16 +30,12 @@ import {
 } from "../models/index.js";
 import { HoomanDefaultModelRetryStrategy } from "./default-retry-strategy.js";
 import { loadCommandHooks } from "./hook-config.js";
-import { createCommandHooks } from "./command-hooks.js";
 import type { AgentPlugin } from "../plugins/index.js";
-import { PluginHooks } from "../plugins/hooks.js";
+import { CommandHooks } from "./command-hooks.js";
 import { getCwd } from "../utils/cwd-context.js";
 import type { Manager as McpManager } from "../mcp/index.js";
 import type { System as SystemPrompt } from "../prompts/index.js";
-import {
-  FlatFileStorage,
-  latestSnapshotPath,
-} from "../sessions/flat-file-storage.js";
+import { FlatFileStorage } from "../sessions/flat-file-storage.js";
 import { LazySessionManager } from "../sessions/lazy-session-manager.js";
 import { createSessionSearchTool } from "../tools/search-sessions.js";
 import {
@@ -367,23 +363,13 @@ export async function create(
   function currentSessionId(agent: LocalAgent) {
     return sessionManager?.sessionId ?? lazySessionManager?.getSessionId(agent);
   }
-  const handlers = meta.plugins?.flatMap((plugin) => plugin.handlers) ?? [];
+  const handlers = [
+    ...loadCommandHooks(cwd),
+    ...(meta.plugins?.flatMap((plugin) => plugin.handlers) ?? []),
+  ];
   const portable = handlers.length
-    ? [new PluginHooks(handlers, cwd, currentSessionId, tools)]
+    ? [new CommandHooks(handlers, cwd, currentSessionId, tools)]
     : [];
-  const commandHooks = createCommandHooks(
-    loadCommandHooks(cwd),
-    cwd,
-    (agent) => {
-      const id = currentSessionId(agent);
-      return id
-        ? {
-            sessionId: id,
-            transcript: latestSnapshotPath(sessionsRoot, id),
-          }
-        : {};
-    },
-  );
 
   const agent: Agent = new Agent({
     name: config.name,
@@ -413,7 +399,6 @@ export async function create(
       ...portable,
       new ToolVisibilityIntervention(),
       new GitignoreGuardIntervention(),
-      ...(commandHooks.intervention ? [commandHooks.intervention] : []),
       ...(meta.interventions ?? []),
     ],
     tools,
@@ -468,7 +453,6 @@ export async function create(
     },
     { order: HookOrder.SDK_FIRST - 1 },
   );
-  commandHooks.attach(agent);
   return agent;
 }
 
