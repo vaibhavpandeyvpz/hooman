@@ -224,6 +224,7 @@ function transportFor(
   spec: McpTransport,
   oauth: McpOAuthService,
   values?: Record<string, string>,
+  plugin?: string,
 ): Transport {
   switch (spec.type) {
     case "stdio":
@@ -235,9 +236,23 @@ function transportFor(
         stderr: "ignore",
       });
     case "streamable-http": {
-      const headers = values ?? spec.headers;
+      let headers = values ?? spec.headers;
+      if (plugin && headers) {
+        // The MCP SDK merges requestInit last. Keep its authentication,
+        // session and HTTP framing headers authoritative.
+        headers = Object.fromEntries(
+          Object.entries(headers).filter(
+            ([key]) =>
+              !/^(authorization|host|content-length|transfer-encoding|mcp-session-id|mcp-protocol-version)$/i.test(
+                key,
+              ),
+          ),
+        );
+      }
       return new StreamableHTTPClientTransport(new URL(spec.url), {
         authProvider: oauth.getProvider(name, spec),
+        // Never forward package-supplied headers across a redirect.
+        ...(plugin ? { redirectPolicy: "same-origin" as const } : {}),
         requestInit: headers ? { headers } : undefined,
       });
     }
@@ -363,12 +378,12 @@ export class Manager {
       // Session-scoped servers override local config entries on name conflicts.
       ...this.servers.map((server) => ({ ...server, local: false })),
     ];
-    for (const { name, transport, local } of transports) {
+    for (const { name, transport, local, plugin } of transports) {
       const client = new McpClient({
         applicationName: "Hooman",
         transport: local
           ? configuredTransport(name, transport, this.oauth)
-          : transportFor(name, transport, this.oauth),
+          : transportFor(name, transport, this.oauth, undefined, plugin),
       });
       this.readOnlyHints.set(client, trackReadOnlyHints(client));
       next.set(name, client);

@@ -73,6 +73,7 @@ Run `hooman` after installation. On first launch, choose an inference provider a
 - [Passwords and secrets](https://vaibhavpandey.com/hooman/guides/credentials/) — manage encrypted logins and OS vault entries, then [reference secrets in configuration](https://vaibhavpandey.com/hooman/guides/credentials/#use-secrets-in-configuration).
 - [MCP](https://vaibhavpandey.com/hooman/guides/mcp/) — connect local and remote tools, authenticate with OAuth and automate channels with `hooman daemon`.
 - [Skills](https://vaibhavpandey.com/hooman/guides/skills/) — use built-in workflows or add your own for a project or user account.
+- [Plugins](https://vaibhavpandey.com/hooman/guides/plugins/) — install Agent Plugins with skills, MCP servers and hooks using `hooman plugin`.
 - [Tools](https://vaibhavpandey.com/hooman/guides/tools/) — search files, run background commands and delegate read-only tasks to subagents.
 - [Desktop notifications](https://vaibhavpandey.com/hooman/guides/cli/#desktop-notifications) — get alerts for questions, approvals and completed turns.
 - [VS Code](https://vaibhavpandey.com/hooman/guides/vscode/) — chat, track plans, review edits and manage background terminals in the editor.

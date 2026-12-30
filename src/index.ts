@@ -139,6 +139,12 @@ export type {
   StreamableHttp,
 } from "./core/mcp/types.js";
 export { PrefixedMcpTool } from "./core/mcp/prefixed-mcp-tool.js";
+export {
+  PluginRegistry,
+  loadPlugin,
+  type AgentPlugin,
+  type InstalledPlugin,
+} from "./core/plugins/index.js";
 
 export {
   createAskUserTools,

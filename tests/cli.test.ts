@@ -20,6 +20,7 @@ test("the CLI registers independent command namespaces without running them", as
       "setup",
       "daemon",
       "mcp",
+      "plugin",
       "acp",
     ],
   );
@@ -32,6 +33,19 @@ test("the CLI registers independent command namespaces without running them", as
   assert.deepEqual(
     commands.get("mcp")?.commands.map((command) => command.name()),
     ["auth", "logout", "status"],
+  );
+  assert.deepEqual(
+    commands.get("plugin")?.commands.map((command) => command.name()),
+    [
+      "validate",
+      "list",
+      "info",
+      "install",
+      "update",
+      "enable",
+      "disable",
+      "uninstall",
+    ],
   );
 });
 

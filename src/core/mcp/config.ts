@@ -14,7 +14,11 @@ export type ConfigOptions = {
 };
 
 /** One named MCP transport from the config file. */
-export type NamedMcpTransport = { name: string; transport: McpTransport };
+export type NamedMcpTransport = {
+  name: string;
+  transport: McpTransport;
+  plugin?: string;
+};
 
 export type McpConfigScope = "global" | "project";
 

@@ -132,6 +132,7 @@
     "@sketch-hq/sketch-file-format-ts": "^6.5.0",
     "@strands-agents/sdk": "^1.28.0",
     "@tavily/core": "^0.7.14",
+    "ajv": "^8.20.0",
     "audio-cpp-node": "0.1.0",
     "cheerio": "^1.2.0",
     "cli-highlight": "^2.1.11",

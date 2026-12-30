@@ -1,4 +1,5 @@
 import { bindSpeechGate } from "../voice/action-gate.js";
+import { pluginsFor } from "../plugins/hooks.js";
 import { InterventionActions, Message, TextBlock } from "@strands-agents/sdk";
 import type {
   AfterModelCallEvent,
@@ -108,22 +109,28 @@ export class ChatTurnSteeringController {
       : null;
   }
 
-  public drainMessage(): Message | null {
-    if (!this.hasPending) {
-      return null;
-    }
-    const content: ContentBlock[] = [new TextBlock(STEERING_PREFACE)];
-    for (const [index, prompt] of this.queued.splice(0).entries()) {
-      const [first, ...rest] = prompt;
-      const prefix = `\n\n${index + 1}. `;
-      if (first?.type === "textBlock") {
-        content.push(new TextBlock(prefix + first.text), ...rest);
-      } else {
-        content.push(new TextBlock(prefix), ...prompt);
-      }
-    }
-    return new Message({ role: "user", content });
+  public drainPrompts(): ContentBlock[][] {
+    return this.queued.splice(0);
   }
+
+  public drainMessage(): Message | null {
+    return steeringMessage(this.drainPrompts());
+  }
+}
+
+function steeringMessage(prompts: ContentBlock[][]): Message | null {
+  if (!prompts.length) return null;
+  const content: ContentBlock[] = [new TextBlock(STEERING_PREFACE)];
+  for (const [index, prompt] of prompts.entries()) {
+    const [first, ...rest] = prompt;
+    const prefix = `\n\n${index + 1}. `;
+    if (first?.type === "textBlock") {
+      content.push(new TextBlock(prefix + first.text), ...rest);
+    } else {
+      content.push(new TextBlock(prefix), ...prompt);
+    }
+  }
+  return new Message({ role: "user", content });
 }
 
 /**
@@ -160,12 +167,33 @@ export class ChatTurnSteeringIntervention extends SteeringHandler {
 
   public override beforeModelCall(
     event: BeforeModelCallEvent,
-  ): ReturnType<typeof InterventionActions.proceed> {
+  ):
+    | ReturnType<typeof InterventionActions.proceed>
+    | Promise<ReturnType<typeof InterventionActions.proceed>> {
     // At this boundary any preceding tool uses already have their tool results.
-    const message = this.controller.drainMessage();
-    if (message) {
-      event.agent.messages.push(message);
+    if (!this.controller.hasPending) return InterventionActions.proceed();
+    const plugins = pluginsFor(event.agent);
+    if (plugins?.has("UserPromptSubmit")) {
+      // Each queued submission has its own decision, before UI formatting or batching.
+      const pending = this.controller.drainPrompts();
+      return Promise.all(
+        pending.map(async (blocks) => {
+          try {
+            const extra = await plugins.submit(event.agent, blocks);
+            return [[...blocks, ...extra.map((text) => new TextBlock(text))]];
+          } catch (error) {
+            console.warn("Plugin denied steering request:", error);
+            return [];
+          }
+        }),
+      ).then((accepted) => {
+        const message = steeringMessage(accepted.flat());
+        if (message) event.agent.messages.push(message);
+        return InterventionActions.proceed();
+      });
     }
+    const message = this.controller.drainMessage();
+    if (message) event.agent.messages.push(message);
     return InterventionActions.proceed();
   }
 

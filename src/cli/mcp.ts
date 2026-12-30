@@ -14,8 +14,13 @@ async function withManager(
   try {
     if (file !== undefined && (!file || !existsSync(file)))
       throw new Error("MCP configuration file not found.");
+    const config = file ? new Config(file) : createRuntimeMcpConfig();
+    const { pluginServers, resolvePlugins } =
+      await import("../core/plugins/index.js");
     manager = createMcpManager(
-      file ? new Config(file) : createRuntimeMcpConfig(),
+      config,
+      false,
+      file ? [] : pluginServers(resolvePlugins(), config.list()),
     );
     await action(manager);
     code = 0;

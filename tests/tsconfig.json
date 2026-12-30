@@ -3,6 +3,8 @@
   "compilerOptions": {
     "rootDir": "..",
     "noEmit": true,
+    // Node 24 supports Array.fromAsync, used by the streaming tests.
+    "lib": ["ES2024", "DOM", "ESNext.Array"],
     // Some tests import webview modules, which are checked without this option.
     "noUncheckedIndexedAccess": false
   },

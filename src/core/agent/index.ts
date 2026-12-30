@@ -8,6 +8,7 @@ import {
   HookOrder,
   IntervalTrigger,
   SessionManager,
+  type LocalAgent,
   type Plugin,
   type InterventionHandler,
 } from "@strands-agents/sdk";
@@ -30,6 +31,8 @@ import {
 import { HoomanDefaultModelRetryStrategy } from "./default-retry-strategy.js";
 import { loadCommandHooks } from "./hook-config.js";
 import { createCommandHooks } from "./command-hooks.js";
+import type { AgentPlugin } from "../plugins/index.js";
+import { PluginHooks } from "../plugins/hooks.js";
 import { getCwd } from "../utils/cwd-context.js";
 import type { Manager as McpManager } from "../mcp/index.js";
 import type { System as SystemPrompt } from "../prompts/index.js";
@@ -209,6 +212,7 @@ export async function create(
     mode?: SessionMode;
     fixedMode?: boolean;
     interventions?: InterventionHandler[];
+    plugins?: AgentPlugin[];
     /** Notified when the session-title plugin generates a title (e.g. ACP `session_info_update`). */
     onSessionTitle?: SessionTitleCallback;
   },
@@ -301,7 +305,9 @@ export async function create(
     sessionManager,
     ...agentContext
   } = ctx;
-  const skillsPlugin = createAgentSkillsPlugin();
+  const skillsPlugin = createAgentSkillsPlugin(
+    meta.plugins?.flatMap((plugin) => plugin.skills),
+  );
   const fixedMode = meta.fixedMode ?? false;
   const sessionModePlugin = createSessionModePromptPlugin(fixedMode);
   // Insert prompt-cache breakpoints for providers that require them (Anthropic,
@@ -332,6 +338,10 @@ export async function create(
     sessionId ? { sessionId, sessionsRoot } : undefined,
   );
 
+  const cwd = getCwd();
+  const lazySessionManager = contextPlugins.find(
+    (plugin) => plugin instanceof LazySessionManager,
+  );
   const { tools, catalog } = createTools({
     config,
     fixedMode,
@@ -342,24 +352,25 @@ export async function create(
     manager: mcp.manager,
   });
 
-  const lazySessionManager = contextPlugins.find(
-    (plugin) => plugin instanceof LazySessionManager,
-  );
   tools.push(
     createSessionSearchTool(sessionsRoot, (agent) => ({
-      sessionId:
-        sessionManager?.sessionId ?? lazySessionManager?.getSessionId(agent),
+      sessionId: currentSessionId(agent),
       userId: sessionManager ? userId : agent.appState.get("userId"),
     })),
   );
 
-  const cwd = getCwd();
+  function currentSessionId(agent: LocalAgent) {
+    return sessionManager?.sessionId ?? lazySessionManager?.getSessionId(agent);
+  }
+  const handlers = meta.plugins?.flatMap((plugin) => plugin.handlers) ?? [];
+  const portable = handlers.length
+    ? [new PluginHooks(handlers, cwd, currentSessionId, tools)]
+    : [];
   const commandHooks = createCommandHooks(
     loadCommandHooks(cwd),
     cwd,
     (agent) => {
-      const id =
-        sessionManager?.sessionId ?? lazySessionManager?.getSessionId(agent);
+      const id = currentSessionId(agent);
       return id
         ? {
             sessionId: id,
@@ -389,10 +400,12 @@ export async function create(
       observationPlugin,
       promptCachePlugin,
       ...contextPlugins,
+      ...portable,
     ],
-    // Interventions run in order and a deny short-circuits the rest, so the
-    // policy guards go first: blocked calls never reach the approval prompt.
+    // Run portable hooks on each proposed call. An allow is consulted only
+    // by discretionary approval, after every mandatory guard has run.
     interventions: [
+      ...portable,
       new ToolVisibilityIntervention(),
       new GitignoreGuardIntervention(),
       ...(commandHooks.intervention ? [commandHooks.intervention] : []),

@@ -21,6 +21,9 @@ export function mcpServerPrefix(serverKey: string): string {
  */
 export class PrefixedMcpTool extends Tool {
   readonly server: string;
+  get wireName(): string {
+    return this.inner.name;
+  }
   name: string;
   description: string;
   toolSpec: ToolSpec;

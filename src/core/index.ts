@@ -20,6 +20,7 @@ import type { SystemMode } from "./prompts/system.js";
 import { basePath, instructionsMdPath } from "./utils/paths.js";
 
 import { enableDesktopNotifications } from "./notifications/index.js";
+import { resolvePlugins, pluginServers } from "./plugins/index.js";
 
 export type BootstrapMeta = {
   desktopNotifications?: () => boolean;
@@ -79,11 +80,15 @@ export async function bootstrap(
   // surface that asked for the regular local config to load as well.
   const skipLocalMcpConfig =
     mode === "acp" && meta.acp?.vscode !== true && meta.acp?.desktop !== true;
-  const mcpManager = createMcpManager(
-    mcpConfig,
-    skipLocalMcpConfig,
-    meta.acp?.mcpServers,
-  );
+  const plugins =
+    skipLocalMcpConfig || meta.acp?.daemon ? [] : resolvePlugins(meta.acp?.cwd);
+  const supplied = meta.acp?.mcpServers ?? [];
+  const mcpManager = createMcpManager(mcpConfig, skipLocalMcpConfig, [
+    ...supplied,
+    ...(plugins.length
+      ? pluginServers(plugins, [...mcpConfig.list(), ...supplied])
+      : []),
+  ]);
   const mcp = { config: mcpConfig, manager: mcpManager };
   const registry = createSkillsRegistry(basePath());
   const systemPromptMode =
@@ -98,6 +103,7 @@ export async function bootstrap(
     ...(meta.createInterventions?.({ manager: mcpManager }) ?? []),
   ];
   const agent = await createAgent(config, system, mcp, print, {
+    plugins,
     userId: meta?.userId ?? meta?.sessionId,
     sessionId: meta?.sessionId,
     yolo: meta?.yolo,

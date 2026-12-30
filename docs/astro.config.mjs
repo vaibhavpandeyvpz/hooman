@@ -170,6 +170,7 @@ export default defineConfig({
               ],
             },
             { label: "Skills", slug: "guides/skills" },
+            { label: "Plugins", slug: "guides/plugins" },
             { label: "Passwords and secrets", slug: "guides/credentials" },
             { label: "Browser use", slug: "guides/browser" },
             { label: "Computer use", slug: "guides/computer" },

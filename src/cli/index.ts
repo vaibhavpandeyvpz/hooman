@@ -11,6 +11,7 @@ import { registerConfig } from "./config.js";
 import { registerSetup, runSetup } from "./setup.js";
 import { registerDaemon } from "./daemon.js";
 import { registerMcp } from "./mcp.js";
+import { registerPlugin } from "./plugin.js";
 import { registerAcp } from "./acp.js";
 
 async function readPackageMeta(): Promise<{
@@ -58,12 +59,13 @@ export async function createProgram(cliPath: string) {
   registerSetup(program);
   registerDaemon(program, cliPath);
   registerMcp(program);
+  registerPlugin(program);
   registerAcp(program);
   for (const cmd of program.commands) {
     cmd.helpGroup(
       ["chat", "exec", "sessions", "session"].includes(cmd.name())
         ? "Conversations:"
-        : ["daemon", "acp", "mcp"].includes(cmd.name())
+        : ["daemon", "acp", "mcp", "plugin"].includes(cmd.name())
           ? "Integrations:"
           : "Setup and credentials:",
     );

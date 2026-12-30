@@ -435,6 +435,7 @@ const SLASH_COMMANDS = [
     description: "Show or hide token, cost, tool and MCP details.",
   },
   { name: "help", description: "Show keyboard shortcuts and chat commands." },
+  { name: "plugins", description: "List installed Agent Plugins." },
   { name: "voice", description: "Toggle mic · /voice on, off, or test" },
   {
     name: "compact",
@@ -1829,6 +1830,31 @@ export function ChatApp({
       }
       const command = parseChatCommand(value.text);
       if (command && value.attachments.length === 0) {
+        if (command.name === "plugins") {
+          void import("../core/plugins/index.js")
+            .then(({ PluginRegistry, describeInstallation }) => {
+              const lines = new PluginRegistry()
+                .list()
+                .map(describeInstallation);
+              setPanel([
+                {
+                  title: "Installed plugins",
+                  body: [
+                    ...(lines.length ? lines : ["No plugins installed."]),
+                    "",
+                    "Manage with hooman plugin --help. Changes apply to new sessions.",
+                  ].join("\n"),
+                },
+              ]);
+            })
+            .catch(() =>
+              setPanel([
+                { title: "Plugins", body: "Cannot read the plugin registry." },
+              ]),
+            );
+          setInput("");
+          return;
+        }
         if (["status", "help", "tools"].includes(command.name)) {
           if (command.name === "status") setDetails((previous) => !previous);
           else if (command.name === "tools") {

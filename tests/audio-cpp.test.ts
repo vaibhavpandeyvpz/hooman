@@ -263,7 +263,9 @@ test(
         new Int16Array(pcm.buffer, pcm.byteOffset, pcm.length / 2),
       );
       wav.toSampleRate(16000);
-      const samples = wav.getSamples(true, Int16Array) as Int16Array;
+      // wavefile declares the default output type even with a custom constructor.
+      const samples: unknown = wav.getSamples(true, Int16Array);
+      assert.ok(samples instanceof Int16Array);
       for (let i = 0; i < samples.length; i += 320)
         stt.send(samples.subarray(i, i + 320));
       assert.match(await stt.commit(), /test/i);
