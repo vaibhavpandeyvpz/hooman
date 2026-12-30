@@ -82,14 +82,6 @@ npm run build   # -> docs/dist/
 
 It's deployed to GitHub Pages by `.github/workflows/docs.yml` on pushes to `main` that touch `docs/**`.
 
-### Product screenshots
-
-Use a temporary profile and the same sample project across Desktop, VS Code and the terminal. Save PNGs in `docs/public/screenshots/` at **1280 × 720** including a 38 px title bar. Use the dark theme and a 1× display scale.
-
-- For CLI chat and the daemon, use **112 columns by 27 rows** with 19 px Consolas and 1.13 line height.
-- In VS Code, allow about 596 px for the Hooman sidebar. Check that the model, reasoning, mode and Yolo controls share one row.
-- For the sample chats, select Medium reasoning and turn on Yolo only in the isolated demo project. Label scripted replies as examples and exclude real credentials and personal paths.
-
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on every push and pull request to `main` (and manual dispatch): root + VS Code `npm ci`, typecheck for both packages, `npx prettier . --check`, root `npm run build`, and VS Code `npm run compile`.

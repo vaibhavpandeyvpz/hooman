@@ -8,8 +8,6 @@ Desktop includes the Hooman CLI and its runtime. No separate Node.js installatio
 
 ![Hooman Desktop reviewing a change to a trip speed calculation and the test result](../../docs/public/screenshots/desktop.png)
 
-_Sample project with scripted model replies, Medium reasoning and Yolo auto-approval. Hooman applied the edit and ran the tests._
-
 ## Your first local task
 
 1. Open Hooman. If you already use the CLI or VS Code extension, Desktop uses the same `~/.hooman` profile.
@@ -18,7 +16,7 @@ _Sample project with scripted model replies, Medium reasoning and Yolo auto-appr
 4. In **Ask** mode, try “How is this app started and where are its tests?” The first request downloads the model. Once cached, local inference works offline.
 5. Switch to **Agent** and try “Add a regression test for an empty input and run it.” Review the command output and file diff before choosing **Keep** or **Undo**.
 
-Leave **Yolo** off to review approval requests. Hooman has no telemetry. If you [connect a hosted provider](https://vaibhavpandey.com/hooman/guides/configuration/models/), enable web search or use a remote tool, that service receives the requests you send to it.
+Hooman has no telemetry. If you [connect a hosted provider](https://vaibhavpandey.com/hooman/guides/configuration/models/), enable web search or use a remote tool, that service receives the requests you send to it.
 
 ## Desktop controls
 

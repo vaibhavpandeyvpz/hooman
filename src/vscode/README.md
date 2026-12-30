@@ -6,8 +6,6 @@ Run a coding agent on your own computer, right beside your code. Ask about a sel
 
 ![Hooman fixing a divide-by-zero bug and running tests alongside the source file in VS Code](https://raw.githubusercontent.com/vaibhavpandeyvpz/hooman/main/docs/public/screenshots/agent-mode.png)
 
-_Sample project with scripted model replies, Medium reasoning and Yolo auto-approval. Hooman applied the edit and ran the tests._
-
 ## Quick start
 
 1. Install **Hooman for VS Code** (`VPZ.hoomanjs-vscode`) from Extensions. The Marketplace package includes the Hooman CLI and uses the editor runtime. You don’t need to install Node.js or a separate CLI.
@@ -16,7 +14,7 @@ _Sample project with scripted model replies, Medium reasoning and Yolo auto-appr
 4. Select a function in the editor, right-click and choose **Add selection to Hooman chat**. In **Ask** mode, try “Which inputs could cause this function to fail?”
 5. Switch to **Agent** and ask “Add a test for the first edge case and run it.” Open a file under **Changes** to inspect the diff, then choose **Keep** or **Undo**.
 
-Leave **Yolo** off to review approval requests. Undoing a file edit cannot reverse shell commands or external actions. Project hooks and MCP servers follow VS Code Workspace Trust.
+Project hooks and MCP servers follow VS Code Workspace Trust.
 
 ## Work in the editor
 

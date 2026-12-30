@@ -15,8 +15,6 @@ Hooman is an open-source coding agent. Run a model on your own computer to under
 
 ![Hooman Desktop showing a change to a trip speed calculation and a test run](/hooman/screenshots/desktop.png)
 
-This sample project uses scripted model replies, Medium reasoning and Yolo auto-approval. Leave Yolo off if you want to review approval requests. Undoing a file edit cannot reverse a shell command or external action.
-
 Desktop, VS Code and the CLI share configuration in `~/.hooman`. Hooman stores sessions per project and uses the OS credential store for [secrets and the password encryption key](/hooman/guides/credentials/).
 
 ## Other ways to install

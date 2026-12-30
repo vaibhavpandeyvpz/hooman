@@ -26,16 +26,12 @@ Choose the installer for your computer. Desktop includes the Hooman CLI and its 
 
 ![Hooman Desktop showing a change to speed.mjs, a test run and the option to keep or undo the edit](docs/public/screenshots/desktop.png)
 
-_In this example, scripted model replies drive a real edit and test run in a temporary project. Medium reasoning and Yolo auto-approval are enabled._
-
 ## Try your first local task
 
 1. Open Hooman Desktop and select [llama.cpp](https://vaibhavpandey.com/hooman/guides/configuration/models/llama-cpp/) or, on Apple silicon, [MLX](https://vaibhavpandey.com/hooman/guides/configuration/models/mlx/). Choose **Skip web search** for a local-only start.
 2. Open a project with the folder button. Choose **Gemma 4 E2B** or **Qwen3.5 2B**. The first request downloads the model from Hugging Face. Once cached, local inference works offline.
 3. In **Ask** mode, try “Where are the tests for this project, and how do I run just one?”
 4. Switch to **Agent** mode and try “Find an edge case the tests miss. Add a test for it, run it and show me the diff.” Review the commands and keep or undo the file changes.
-
-Leave **Yolo** off to review approval requests. Reverting a turn cannot undo shell commands or external actions.
 
 Configuration and sessions live under `~/.hooman`. Hooman uses the OS credential store for named secrets and the password encryption key. You can also [connect Ollama, a private endpoint or a hosted provider](https://vaibhavpandey.com/hooman/guides/configuration/models/). Hosted inference, web search and remote tools send requests to the services you choose.
 
