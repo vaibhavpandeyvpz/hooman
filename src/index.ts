@@ -325,6 +325,7 @@ export {
 export type {
   SubagentKindConfig,
   SubagentKindDefinition,
+  SubagentSource,
   SubagentRegistry,
 } from "./core/subagents/index.js";
 

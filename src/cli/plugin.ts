@@ -24,6 +24,8 @@ async function show(plugin: AgentPlugin, entry?: InstalledPlugin) {
     );
   }
   for (const skill of plugin.skills) console.log("Skill", "/" + skill.name);
+  for (const agent of plugin.subagents)
+    console.log("Subagent", agent.id, agent.name);
   for (const { name, transport } of plugin.servers)
     console.log(
       "MCP",

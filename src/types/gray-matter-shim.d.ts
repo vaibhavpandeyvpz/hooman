@@ -4,5 +4,8 @@ declare module "gray-matter" {
     data?: Record<string, unknown>;
   };
 
-  export default function matter(input: string): GrayMatterResult;
+  export default function matter(
+    input: string,
+    options?: { strict?: boolean; safeLoad?: boolean },
+  ): GrayMatterResult;
 }

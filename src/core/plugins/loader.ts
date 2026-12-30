@@ -15,9 +15,16 @@ import { Skill } from "@strands-agents/sdk/vended-plugins/skills";
 import type { NamedMcpTransport } from "../mcp/config.js";
 import type { McpTransport } from "../mcp/types.js";
 import { hookEvents, type HookEventName } from "../agent/hook-config.js";
+import {
+  parseSubagentMarkdown,
+  type SubagentSource,
+} from "../subagents/registry.js";
 import manifest from "./schemas/plugin.schema.json" with { type: "json" };
 import mcp from "./schemas/mcp.schema.json" with { type: "json" };
 import hooks from "./schemas/hooks.schema.json" with { type: "json" };
+
+// Agent Plugins §8.2 permits a file-only extension under a reverse-domain directory.
+const HOOMAN_NAMESPACE = "com.vaibhavpandey.hooman";
 
 type Manifest = {
   name: string;
@@ -37,6 +44,7 @@ export type PluginHandler = {
 export type Plugin = {
   manifest: Manifest;
   skills: Skill[];
+  subagents: SubagentSource[];
   servers: NamedMcpTransport[];
   handlers: PluginHandler[];
   diagnostics: string[];
@@ -68,12 +76,14 @@ function object(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function read(root: string, file: string) {
+function readText(root: string, file: string) {
   const path = checked(root, join(root, file));
   if (!statSync(path).isFile()) throw Error("Expected a regular file");
-  const json: unknown = JSON.parse(
-    new TextDecoder("utf-8", { fatal: true }).decode(readFileSync(path)),
-  );
+  return new TextDecoder("utf-8", { fatal: true }).decode(readFileSync(path));
+}
+
+function read(root: string, file: string) {
+  const json: unknown = JSON.parse(readText(root, file));
   if (!object(json)) throw Error("Expected a JSON object");
   return json;
 }
@@ -165,6 +175,7 @@ export function loadPlugin(
   const plugin: Plugin = {
     manifest: raw,
     skills: [],
+    subagents: [],
     servers: [],
     handlers: [],
     diagnostics,
@@ -232,6 +243,28 @@ export function loadPlugin(
             new Skill({ ...skill, name: qualified(name, skill.name, 64) }),
           );
         });
+    });
+  if (files.includes(HOOMAN_NAMESPACE))
+    attempt(HOOMAN_NAMESPACE, () => {
+      const namespace = checked(root, join(root, HOOMAN_NAMESPACE));
+      if (!readdirSync(namespace).includes("agents")) return;
+      const dir = checked(root, join(namespace, "agents"));
+      for (const file of readdirSync(dir).sort()) {
+        if (!file.endsWith(".md")) continue;
+        const promptPath = `${HOOMAN_NAMESPACE}/agents/${file}`;
+        attempt(promptPath, () => {
+          const source = parseSubagentMarkdown(
+            file,
+            readText(root, promptPath),
+          );
+          // Neither plugin names nor Markdown stems can contain a colon.
+          plugin.subagents.push({
+            ...source,
+            id: `${name}:${source.id}`,
+            promptPath,
+          });
+        });
+      }
     });
   if (files.includes("mcp.json"))
     attempt("mcp.json", () => {

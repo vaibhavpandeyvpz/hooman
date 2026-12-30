@@ -369,11 +369,11 @@ Enabled via `tools.subagents.enabled`. A single built-in, read-only, approval-ex
 
 Arguments:
 
-| Argument | Type   | Required | Description                                                                              |
-| -------- | ------ | -------- | ---------------------------------------------------------------------------------------- |
-| `kind`   | string | yes      | Specialist to launch (`research`, `code-review`, `quality-analyst`, or `design-review`). |
-| `query`  | string | yes      | The focused task to delegate.                                                            |
-| `model`  | string | no       | Configured LLM name (`llms[].name`). When omitted, uses the current session model.       |
+| Argument | Type   | Required | Description                                                                                                                 |
+| -------- | ------ | -------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `kind`   | string | yes      | Built-in specialist ID or [plugin subagent](/hooman/guides/plugins/#hooman-subagents) ID such as `demo:finance-controller`. |
+| `query`  | string | yes      | The focused task to delegate.                                                                                               |
+| `model`  | string | no       | Configured LLM name (`llms[].name`). When omitted, uses the current session model.                                          |
 
 ### Built-in definitions
 

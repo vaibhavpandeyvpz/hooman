@@ -19,6 +19,8 @@ import {
   tool,
   InterventionActions,
   InterventionHandler,
+  type Message,
+  type StreamOptions,
   type ModelStreamEvent,
 } from "@strands-agents/sdk";
 import { z } from "zod";
@@ -37,6 +39,11 @@ import { hookEvents } from "../src/core/agent/hook-config.js";
 import { HoomanToolApprovalIntervention } from "../src/core/approvals/intervention.js";
 import { createAgentSkillsPlugin } from "../src/core/skills/plugin.js";
 import { Config, createMcpManager } from "../src/core/mcp/index.js";
+import { Config as AgentConfig } from "../src/core/config.js";
+import {
+  createSubagentRegistry,
+  createSubagentTools,
+} from "../src/core/subagents/index.js";
 
 const schema = (name: string) =>
   `https://agent-plugins.org/schemas/1.1.0/${name}.schema.json`;
@@ -79,6 +86,138 @@ function setup(t: TestContext) {
   );
   return { dir, home, src, write, registry: new PluginRegistry(dir) };
 }
+
+const namespace = "com.vaibhavpandey.hooman";
+const specialist = `---
+name: Findings Reviewer
+description: Review the supplied evidence.
+inherit: false
+readOnly: true
+---
+
+Review for {{name}}. Keep {{llm.providerOptions}} literal.`;
+
+test("only namespaced Markdown contributes subagents and errors stay local", (t) => {
+  const { src, dir, write } = setup(t);
+  write("plugin", {
+    name: "demo",
+    extensions: { "org.example": { agents: ["ignored"] } },
+  });
+  for (const prefix of ["", "org.example", namespace]) {
+    const folder = join(src, prefix, "agents");
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "research.md"), specialist);
+  }
+  const agents = join(src, namespace, "agents");
+  mkdirSync(join(agents, "nested"));
+  writeFileSync(join(agents, "nested", "ignored.md"), specialist);
+  writeFileSync(
+    join(agents, "invalid.md"),
+    specialist.replace("readOnly: true", "readOnly: false"),
+  );
+  writeFileSync(join(agents, "missing.md"), "No frontmatter");
+  writeFileSync(
+    join(agents, "wrong-format.md"),
+    specialist.replace("---", "---js"),
+  );
+  const plugin = loadPlugin(src);
+  assert.deepEqual(
+    plugin.subagents.map((a) => a.id),
+    ["demo:research"],
+  );
+  assert.equal(plugin.skills.length, 1);
+  assert.equal(plugin.diagnostics.length, 3);
+  assert.match(plugin.diagnostics.join("\n"), /agents\/wrong-format.md/);
+  assert.match(plugin.diagnostics.join("\n"), /agents\/invalid.md/);
+  assert.match(plugin.diagnostics.join("\n"), /agents\/missing.md/);
+
+  const other = join(dir, "symlink-test");
+  mkdirSync(join(other, namespace), { recursive: true });
+  writeFileSync(
+    join(other, "plugin.json"),
+    JSON.stringify({ $schema: schema("plugin"), name: "outside" }),
+  );
+  symlinkSync(agents, join(other, namespace, "agents"), "junction");
+  const invalid = loadPlugin(other);
+  assert.deepEqual(invalid.subagents, []);
+  assert.match(invalid.diagnostics.join("\n"), /escapes/);
+});
+
+test("installed specialists use the existing Strands launcher and read-only tool set", async (t) => {
+  const { src, dir, write, registry } = setup(t);
+  const folder = join(src, namespace, "agents");
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, "research.md"), specialist);
+  assert.equal((await registry.install(src)).entry.enabled, true);
+  write("plugin", { name: "other" });
+  writeFileSync(
+    join(folder, "research.md"),
+    specialist.replace("inherit: false", "inherit: true"),
+  );
+  await registry.install(src);
+  const config = new AgentConfig(join(dir, "config.json"));
+  config.update({ name: "Nova" });
+  const tools = ["think", "shell"].map((name) =>
+    tool({
+      name,
+      description: name,
+      inputSchema: z.object({}),
+      callback: () => "ok",
+    }),
+  );
+  const catalog = () =>
+    createSubagentRegistry(config, {
+      pluginSubagents: registry.resolve().flatMap((plugin) => plugin.subagents),
+      systemPrompt: "Parent context",
+      knownTools: tools.map((entry) => entry.name),
+    });
+  const kinds = catalog();
+  assert.equal(kinds.byId.get("research")?.name, "Research");
+  assert.match(
+    kinds.byId.get("other:research")!.instructions,
+    /^Parent context\n\n---\n\nReview for Nova/,
+  );
+  const child = new Script();
+  child.calls = 1;
+  const [launch] = createSubagentTools({
+    parent: "Nova",
+    registry: kinds,
+    tools,
+    modelNames: [],
+    createModel: () => child,
+    resolveMetadata: async () => null,
+    resolveModality: async () => null,
+  });
+  assert.ok(launch);
+  assert.match(launch.description, /demo:research \(Findings Reviewer\)/);
+  const agent = new Agent({ model: new Script(), printer: false });
+  const result = await launch
+    .stream({
+      agent,
+      toolUse: {
+        toolUseId: "test",
+        name: "launch_subagent",
+        input: { kind: "demo:research", query: "Inspect the evidence." },
+      },
+      cancelSignal: agent.cancelSignal,
+      invocationState: {},
+      interrupt: () => assert.fail("unexpected interrupt"),
+    })
+    .next();
+  assert.ok(result.done);
+  assert.match(JSON.stringify(result.value), /done/);
+  const prompt = JSON.stringify(child.lastOptions?.systemPrompt);
+  assert.match(prompt, /Review for Nova. Keep {{llm.providerOptions}} literal/);
+  assert.doesNotMatch(prompt, /Parent context/);
+  assert.deepEqual(
+    child.lastOptions?.toolSpecs?.map((spec) => spec.name),
+    ["think"],
+  );
+  await registry.setEnabled("demo", false);
+  assert.ok(!catalog().byId.has("demo:research"));
+  await registry.uninstall("other");
+  assert.ok(!catalog().byId.has("other:research"));
+});
 
 test("offline manifest, component and individual entry validation", (t) => {
   const { src, write, dir } = setup(t);
@@ -370,6 +509,7 @@ test("HTTP discovery preserves literal plugin headers and protects managed heade
 });
 
 class Script extends Model {
+  lastOptions?: StreamOptions;
   constructor(private readonly toolName = "example") {
     super();
   }
@@ -378,7 +518,11 @@ class Script extends Model {
     return {};
   }
   override updateConfig() {}
-  override async *stream(): AsyncIterable<ModelStreamEvent> {
+  override async *stream(
+    _messages: Message[],
+    options?: StreamOptions,
+  ): AsyncIterable<ModelStreamEvent> {
+    this.lastOptions = options;
     const first = ++this.calls === 1;
     yield { type: "modelMessageStartEvent", role: "assistant" };
     if (first) {

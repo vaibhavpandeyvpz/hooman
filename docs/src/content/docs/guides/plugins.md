@@ -1,9 +1,9 @@
 ---
 title: Plugins
-description: Install and manage Agent Plugins with skills, MCP servers and lifecycle hooks.
+description: Install and manage Agent Plugins with skills, MCP servers, lifecycle hooks and Hooman subagents.
 ---
 
-A plugin bundles skills, MCP servers and hooks in a directory with a `plugin.json` manifest. Hooman reads [Agent Plugins 1.1.0](https://agent-plugins.org/specification) packages. Install a plugin once for your account or use `--project` to limit it to the current Git checkout.
+A plugin bundles skills, MCP servers and hooks in a directory with a `plugin.json` manifest. Hooman reads [Agent Plugins 1.1.0](https://agent-plugins.org/specification) packages and supports a file extension for [read-only subagents](#hooman-subagents). Install a plugin once for your account or use `--project` to limit it to the current Git checkout.
 
 ## Install and inspect
 
@@ -16,7 +16,7 @@ hooman plugin info demo
 
 The source can also be a GitHub `owner/repo` or an HTTPS Git URL. Git installations require Git on PATH and use the repository's default branch. Use `--subdir plugins/demo` for a plugin inside a larger repository. Validation takes a local directory and never starts commands or connects to servers.
 
-Skills-only plugins are enabled on install. If the package contains `mcp.json` or `hooks.json`, inspect it before running `hooman plugin enable demo`. Only enable plugins you trust. Installed code runs with your account's permissions, without a sandbox. A local MCP server can start when a session opens, before a tool is used. Hook programs can receive prompts, tool inputs and results. A trusted `PreToolUse` handler can satisfy a discretionary approval for a tool call. It cannot override a denial, a mode restriction or a mandatory confirmation.
+Packages containing only skills or subagents are enabled on install. If the package contains `mcp.json` or `hooks.json`, inspect it before running `hooman plugin enable demo`. Only enable plugins you trust. Installed code runs with your account's permissions, without a sandbox. A local MCP server can start when a session opens, before a tool is used. Hook programs can receive prompts, tool inputs and results. A trusted `PreToolUse` handler can satisfy a discretionary approval for a tool call. It cannot override a denial, a mode restriction or a mandatory confirmation.
 
 ```bash
 hooman plugin enable demo
@@ -56,6 +56,30 @@ State the decision, the evidence and the next action in three bullets.
 ```
 
 Hooman discovers immediate child directories under `skills/`. Match the skill's name to its folder. Hooman qualifies skill and server names with the plugin name and shortens or normalizes identifiers when needed. Run `hooman plugin info demo` for their exact names.
+
+### Hooman subagents
+
+To add a specialist, keep the standard `plugin.json` above and add a Markdown file under `com.vaibhavpandey.hooman/agents/`. This directory follows the [Agent Plugins extension rules in section 8](https://agent-plugins.org/specification). No manifest field is required. Other clients can ignore this directory and use the plugin's portable components.
+
+**`my-plugin/com.vaibhavpandey.hooman/agents/finance-controller.md`**
+
+```md
+---
+name: Finance Controller
+description: Reviews financial reports and reconciliation discrepancies.
+inherit: false
+readOnly: true
+---
+
+Check the calculations against the supplied records. List each discrepancy
+with the relevant source and flag transactions that need human review.
+```
+
+Run `hooman plugin validate ./my-plugin` to check the file. After installation, `hooman plugin info demo` lists the specialist as `demo:finance-controller`. Ask Hooman to delegate a review to that specialist. The agent uses `launch_subagent` with `kind` set to `demo:finance-controller`. The plugin name keeps this ID distinct from built-ins and other plugins.
+
+Use the same four required fields as [built-in definitions](/hooman/guides/tools/#built-in-definitions). Set `inherit` to `true` to include the parent system prompt. Plugin bodies support `{{name}}` for the configured assistant name. Other template expressions stay literal. Specialists share the built-in read-only tool set and respect `tools.subagents.enabled`.
+
+Hooman reads only immediate `.md` files with lowercase kebab-case names. It reports invalid definitions individually and continues to load valid siblings.
 
 ### MCP servers
 

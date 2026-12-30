@@ -45,6 +45,7 @@ import { createSessionSearchTool } from "../tools/search-sessions.js";
 import {
   createSubagentTools,
   createSubagentRegistry,
+  type SubagentSource,
 } from "../subagents/index.js";
 import {
   createAskUserTools,
@@ -110,6 +111,7 @@ const agentSessionManagers = new WeakMap<Agent, SessionManager>();
 
 type ToolRegistryContext = {
   config: Config;
+  pluginSubagents?: readonly SubagentSource[];
   fixedMode: boolean;
   systemPrompt: string;
   createModel: (name?: string) => ReturnType<ModelProvider["create"]>;
@@ -122,6 +124,7 @@ type ToolRegistryContext = {
 
 function createTools({
   config,
+  pluginSubagents,
   fixedMode,
   systemPrompt,
   createModel,
@@ -175,6 +178,7 @@ function createTools({
 
   if (config.tools.subagents.enabled) {
     const subagentRegistry = createSubagentRegistry(config, {
+      pluginSubagents,
       knownTools: tools.map((entry) => entry.name),
       systemPrompt,
     });
@@ -344,6 +348,7 @@ export async function create(
   );
   const { tools, catalog } = createTools({
     config,
+    pluginSubagents: meta.plugins?.flatMap((plugin) => plugin.subagents),
     fixedMode,
     systemPrompt,
     createModel: (name) => createLiveModel(name),
