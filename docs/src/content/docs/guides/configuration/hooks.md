@@ -1,9 +1,9 @@
 ---
 title: Hooks
-description: Run local commands at Strands agent lifecycle events.
+description: Run local commands when a session starts, a prompt arrives, a tool runs or a response ends.
 ---
 
-Put command hooks in `~/.hooman/hooks.json` (or `$HOOMAN_HOME/hooks.json`). Hooks use the exact Strands event class names. They run in the main Hooman agent and are loaded when the agent is created.
+Put command hooks in `~/.hooman/hooks.json` (or `$HOOMAN_HOME/hooks.json`). Hooman uses the five [Agent Plugins event names](https://agent-plugins.org/specification) for its main agent. The configuration, payloads and decisions described here use Hooman’s own version 1 command format. Hooman loads hooks when it creates the agent.
 
 ```json
 {
@@ -11,7 +11,7 @@ Put command hooks in `~/.hooman/hooks.json` (or `$HOOMAN_HOME/hooks.json`). Hook
   "trustedProjects": ["/home/me/projects/my-app"],
   "hooks": {
     "format-after-edit": {
-      "event": "AfterToolCallEvent",
+      "event": "PostToolUse",
       "match": { "tools": ["edit_file", "write_file"] },
       "command": "/home/me/bin/format-after-edit",
       "includeToolInput": true
@@ -39,19 +39,31 @@ Hooman loads the home file first, then trusted `.hooman/hooks.json` files from t
 
 ## Events and payloads
 
-Each matching command receives one JSON object on stdin, followed by EOF. Common fields are `version`, `event`, `hookId`, `cwd`, `sessionId`, and `transcript`. The session fields are included when there is a persisted session. `transcript` points to Hooman's `snapshot_latest.json`, not a JSONL transcript. It may not exist on the first invocation or reflect the current in-flight turn yet; the after-invocation hook runs after the session save hook.
+Each matching command receives one JSON object on stdin, followed by EOF. Common fields are `version`, `event`, `hookId`, `cwd`, `sessionId`, and `transcript`. The session fields are included when there is a persisted session. The `transcript` path points to Hooman's `snapshot_latest.json`. It may be missing on the first turn or lag behind the current turn. `Stop` runs after the session save hook.
 
-| Event                   | When it fires                                                                     | Additional fields                                                                                  |
-| ----------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `BeforeInvocationEvent` | An agent invocation begins                                                        | None. Input messages are not sent.                                                                 |
-| `AfterInvocationEvent`  | An invocation finishes, including error paths                                     | None. This event does not imply success.                                                           |
-| `BeforeToolCallEvent`   | After Hooman's built-in guards and before ordinary tool approval and execution    | `tool.name`, `tool.callId`; `tool.input` if opted in.                                              |
-| `AfterToolCallEvent`    | An individual tool call returns an outcome; background calls report at completion | Same tool fields plus `outcome`: `success`, `error`, or `cancelled`.                               |
-| `AfterToolsEvent`       | Strands collects the tool batch's results                                         | `results`: array of `{ callId, status }`. A background dispatch acknowledgement is not completion. |
-| `InterruptEvent`        | Strands pauses for an interrupt response                                          | `interrupt`: `{ id, name, source }`. This is not a general user-cancellation event.                |
+| Event              | When it fires                                                                            | Additional fields                                                       |
+| ------------------ | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `SessionStart`     | Once before the first prompt of a new session                                            | None                                                                    |
+| `UserPromptSubmit` | When a new user prompt starts a turn, excluding internal retries and interrupt responses | None                                                                    |
+| `PreToolUse`       | After built-in guards and before tool approval and execution                             | `tool.name`, `tool.callId` and optionally `tool.input`                  |
+| `PostToolUse`      | When an individual tool call returns an outcome, including background completion         | The same tool fields plus `outcome` (`success`, `error` or `cancelled`) |
+| `Stop`             | When the agent finishes a response normally, after any internal retries                  | None                                                                    |
 
-`match.tools` is a list of exact tool names and applies only to individual tool-call events. Tool input is excluded unless `includeToolInput` is `true`. Raw tool outputs, prompts, and interrupt reasons are not sent.
+`match.tools` is a list of exact tool names and applies only to individual tool-call events. Tool input is excluded unless `includeToolInput` is `true`. Raw tool outputs and prompts are not sent.
 
-Only `BeforeToolCallEvent` can change execution. Exit successfully with no output or print `{"decision":"proceed"}` to keep normal approval behavior. Print `{"decision":"block","reason":"Generated files should not be edited"}` to block the call. A hook cannot approve the tool. For other events, stdout is ignored.
+Only `PreToolUse` can change execution. Exit successfully with no output or print `{"decision":"proceed"}` to keep normal approval behavior. Print `{"decision":"block","reason":"Generated files should not be edited"}` to block the call. A hook cannot approve the tool. For other events, stdout is ignored.
 
-`timeoutMs` defaults to 5000 and accepts 1–60000. Command failures and invalid decision JSON warn by default. Set `onError: "block"` on a before-tool hook to block on those errors. Matching hooks run in config order per event; a blocking decision stops that event's remaining command hooks.
+`timeoutMs` defaults to 5000 and accepts 1–60000. Command failures and invalid decision JSON warn by default. Set `onError: "block"` on a `PreToolUse` hook to block on those errors. Matching hooks run in config order per event. A blocking decision stops that event's remaining command hooks.
+
+## Migrating existing hooks
+
+Update the `event` field in each rule and any script that checks `event` on stdin. Hooman warns and skips rules that still use Strands class names.
+
+| Previous name           | New name           | Timing                                                             |
+| ----------------------- | ------------------ | ------------------------------------------------------------------ |
+| `BeforeToolCallEvent`   | `PreToolUse`       | Unchanged                                                          |
+| `AfterToolCallEvent`    | `PostToolUse`      | Unchanged                                                          |
+| `BeforeInvocationEvent` | `UserPromptSubmit` | Fires for new prompts only. Use `SessionStart` for one-time setup. |
+| `AfterInvocationEvent`  | `Stop`             | Fires on normal completion only.                                   |
+
+Remove rules for `AfterToolsEvent` and `InterruptEvent`. Neither has a direct equivalent.

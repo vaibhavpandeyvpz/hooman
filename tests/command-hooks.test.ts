@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import {
   Agent,
+  AfterInvocationEvent,
   InterventionActions,
   InterventionHandler,
   Model,
@@ -43,7 +44,7 @@ test("trust and merge rules apply per ID, preserving the last valid override", (
   const warn: string[] = [];
   const rule = {
     command,
-    event: "BeforeToolCallEvent",
+    event: "PreToolUse",
     args: ["original"],
     match: { tools: ["sample"] },
   };
@@ -55,7 +56,8 @@ test("trust and merge rules apply per ID, preserving the last valid override", (
   write(join(root, ".hooman", "hooks.json"), {
     inherited: { args: ["project"], timeoutMs: 1000 },
     disabled: { enabled: false },
-    bad: { event: "PreToolUse" },
+    bad: { ...rule, event: "UnknownEvent" },
+    invalidBlock: { command, event: "PostToolUse", onError: "block" },
   });
   write(join(cwd, ".hooman", "hooks.json"), {
     inherited: { timeoutMs: "fast" },
@@ -78,6 +80,7 @@ test("trust and merge rules apply per ID, preserving the last valid override", (
   assert.deepEqual(hooks[0]?.match, { tools: ["sample"] });
   assert.equal(hooks[0]?.timeoutMs, 1000);
   assert.ok(warn.some((message) => message.includes("bad: event")));
+  assert.ok(warn.some((message) => message.includes("invalidBlock: onError")));
   assert.ok(warn.some((message) => message.includes("inherited: timeoutMs")));
 });
 
@@ -124,7 +127,7 @@ for (const mode of ["proceed", "block", "interrupt"] as const) {
     const executable = `const fs = require('node:fs');
       const body = JSON.parse(fs.readFileSync(0, 'utf8'));
       fs.appendFileSync(process.argv[1], JSON.stringify({ ...body, snapshotExists: fs.existsSync(body.transcript) }) + '\\n');
-      if (process.argv[2] === 'block' && body.event === 'BeforeToolCallEvent') {
+      if (process.argv[2] === 'block' && body.event === 'PreToolUse') {
         console.log(JSON.stringify({ decision: 'block', reason: 'Blocked by test' }));
       }`;
     const hooks: CommandHook[] = hookEvents.map((event) => ({
@@ -135,7 +138,7 @@ for (const mode of ["proceed", "block", "interrupt"] as const) {
       args: ["-e", executable, log, mode],
       timeoutMs: 5000,
       onError: "warn",
-      includeToolInput: event === "BeforeToolCallEvent",
+      includeToolInput: event === "PreToolUse",
     }));
     const warnings: string[] = [];
     const runtime = createCommandHooks(
@@ -187,9 +190,17 @@ for (const mode of ["proceed", "block", "interrupt"] as const) {
       .split("\n")
       .map((line) => JSON.parse(line));
     const events = payloads.map(({ event }) => event);
-    assert.equal(events[0], "BeforeInvocationEvent");
-    assert.equal(events.at(-1), "AfterInvocationEvent");
-    assert.ok(payloads.at(-1)?.snapshotExists);
+    assert.deepEqual(events.slice(0, 3), [
+      "SessionStart",
+      "UserPromptSubmit",
+      "PreToolUse",
+    ]);
+    if (mode === "interrupt") {
+      assert.ok(!events.includes("Stop"));
+    } else {
+      assert.equal(events.at(-1), "Stop");
+      assert.ok(payloads.at(-1)?.snapshotExists);
+    }
     for (const payload of payloads) {
       assert.equal(payload.sessionId, sessionId);
       assert.equal(payload.transcript, transcriptPath);
@@ -197,28 +208,94 @@ for (const mode of ["proceed", "block", "interrupt"] as const) {
       assert.equal(payload.cwd, cwd);
     }
     assert.deepEqual(
-      payloads.find(({ event }) => event === "BeforeToolCallEvent")?.tool,
+      payloads.find(({ event }) => event === "PreToolUse")?.tool,
       { name: "sample", callId: "call-1", input: { text: "private" } },
     );
-    if (mode === "interrupt") {
-      assert.equal(
-        payloads.find(({ event }) => event === "InterruptEvent")?.interrupt
-          .name,
-        "test-approval",
-      );
-    } else {
+    if (mode !== "interrupt") {
       assert.deepEqual(
-        payloads.find(({ event }) => event === "AfterToolCallEvent")?.tool,
+        payloads.find(({ event }) => event === "PostToolUse")?.tool,
         { name: "sample", callId: "call-1" },
       );
       assert.equal(
-        payloads.find(({ event }) => event === "AfterToolCallEvent")?.outcome,
+        payloads.find(({ event }) => event === "PostToolUse")?.outcome,
         mode === "block" ? "cancelled" : "success",
-      );
-      assert.deepEqual(
-        payloads.find(({ event }) => event === "AfterToolsEvent")?.results,
-        [{ callId: "call-1", status: mode === "block" ? "error" : "success" }],
       );
     }
   });
 }
+
+test("session and prompt hooks distinguish retries, new turns and restored sessions", async (t) => {
+  const cwd = mkdtempSync(join(tmpdir(), "hooman-session-hooks-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const log = join(cwd, "events");
+  const home = join(cwd, "hooks.json");
+  const script = `const fs = require("node:fs");
+    const {event} = JSON.parse(fs.readFileSync(0, "utf8"));
+    fs.appendFileSync(process.argv[1], event + "\\n");`;
+  const hooks = Object.fromEntries(
+    ["SessionStart", "UserPromptSubmit", "Stop"].map((event) => [
+      event,
+      { event, command, args: ["-e", script, log] },
+    ]),
+  );
+  writeFileSync(home, JSON.stringify({ version: 1, hooks }));
+  const create = () => {
+    const model = new ToolModel();
+    model.calls = 1; // Respond with plain text on every turn.
+    const sessionId = "shared";
+    const agent = new Agent({
+      model,
+      printer: false,
+      sessionManager: new SessionManager({
+        sessionId,
+        storage: { snapshot: new FlatFileStorage(cwd) },
+      }),
+    });
+    createCommandHooks(loadCommandHooks(cwd, home), cwd, () => ({
+      sessionId,
+    })).attach(agent);
+    return agent;
+  };
+  const agent = create();
+  let retry = true;
+  agent.addHook(AfterInvocationEvent, (event) => {
+    if (retry) event.resume = "try again";
+    retry = false;
+  });
+  await agent.invoke("first");
+  await agent.invoke("second");
+  await create().invoke("restored");
+  assert.deepEqual(readFileSync(log, "utf8").trim().split("\n"), [
+    "SessionStart",
+    "UserPromptSubmit",
+    "Stop",
+    "UserPromptSubmit",
+    "Stop",
+    "UserPromptSubmit",
+    "Stop",
+  ]);
+});
+
+test("Strands class names are rejected as command hook events", (t) => {
+  const cwd = mkdtempSync(join(tmpdir(), "hooman-hook-names-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const home = join(cwd, "hooks.json");
+  const names = [
+    "BeforeInvocationEvent",
+    "BeforeToolCallEvent",
+    "AfterToolCallEvent",
+    "AfterInvocationEvent",
+    "AfterToolsEvent",
+    "InterruptEvent",
+  ];
+  const hooks = Object.fromEntries(
+    names.map((event) => [event, { event, command }]),
+  );
+  writeFileSync(home, JSON.stringify({ version: 1, hooks }));
+  const warnings: string[] = [];
+  assert.deepEqual(
+    loadCommandHooks(cwd, home, (message) => warnings.push(message)),
+    [],
+  );
+  assert.equal(warnings.length, names.length);
+});

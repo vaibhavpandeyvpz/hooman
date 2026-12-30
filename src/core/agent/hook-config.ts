@@ -6,12 +6,11 @@ import { APP_FOLDER, basePath } from "../utils/paths.js";
 
 const filename = "hooks.json";
 export const hookEvents = [
-  "BeforeToolCallEvent",
-  "AfterToolCallEvent",
-  "BeforeInvocationEvent",
-  "AfterInvocationEvent",
-  "AfterToolsEvent",
-  "InterruptEvent",
+  "SessionStart",
+  "UserPromptSubmit",
+  "PreToolUse",
+  "PostToolUse",
+  "Stop",
 ] as const;
 
 export type HookEventName = (typeof hookEvents)[number];
@@ -31,9 +30,8 @@ const hookSchema = z
     onError: z.enum(["warn", "block"]).default("warn"),
   })
   .superRefine((hook, ctx) => {
-    const toolCall =
-      hook.event === "BeforeToolCallEvent" ||
-      hook.event === "AfterToolCallEvent";
+    const { event } = hook;
+    const toolCall = event === "PreToolUse" || event === "PostToolUse";
     if (hook.match && !toolCall) {
       ctx.addIssue({
         code: "custom",
@@ -48,11 +46,11 @@ const hookSchema = z
         message: "Only supported on individual tool calls",
       });
     }
-    if (hook.onError === "block" && hook.event !== "BeforeToolCallEvent") {
+    if (hook.onError === "block" && event !== "PreToolUse") {
       ctx.addIssue({
         code: "custom",
         path: ["onError"],
-        message: "Only BeforeToolCallEvent can block",
+        message: "Only PreToolUse can block",
       });
     }
   });

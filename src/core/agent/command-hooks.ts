@@ -1,12 +1,10 @@
 import { execFile } from "node:child_process";
 import {
-  AfterInvocationEvent,
   AfterToolCallEvent,
-  AfterToolsEvent,
+  AgentResultEvent,
   BeforeInvocationEvent,
   BeforeToolCallEvent,
   HookOrder,
-  InterruptEvent,
   InterventionActions,
   InterventionHandler,
   type LocalAgent,
@@ -14,6 +12,7 @@ import {
 import { z } from "zod";
 import type { CommandHook, HookEventName } from "./hook-config.js";
 
+const startedSessionKey = "hooman.hooks.startedSession";
 type ToolCall = Pick<BeforeToolCallEvent, "toolUse">;
 type HookEvent = ToolCall & Pick<BeforeToolCallEvent, "agent">;
 type SessionContext = { sessionId?: string; transcript?: string };
@@ -105,7 +104,7 @@ export function createCommandHooks(
             },
           }),
         });
-        if (event === "BeforeToolCallEvent" && stdout) {
+        if (event === "PreToolUse" && stdout) {
           let decision: z.output<typeof decisionSchema>;
           try {
             decision = decisionSchema.parse(JSON.parse(stdout));
@@ -123,13 +122,13 @@ export function createCommandHooks(
     }
   }
 
-  const beforeTool = forEvent("BeforeToolCallEvent").length > 0;
+  const beforeTool = forEvent("PreToolUse").length > 0;
   const intervention = beforeTool
     ? new (class extends InterventionHandler {
         override readonly name = "hooman:command-hooks";
         override async beforeToolCall(event: BeforeToolCallEvent) {
           const reason = await dispatch(
-            "BeforeToolCallEvent",
+            "PreToolUse",
             event.agent,
             undefined,
             event,
@@ -142,21 +141,47 @@ export function createCommandHooks(
     : undefined;
 
   function attach(agent: LocalAgent): void {
-    if (forEvent("BeforeInvocationEvent").length) {
+    const start = forEvent("SessionStart").length > 0;
+    const submit = forEvent("UserPromptSubmit").length > 0;
+    if (start || submit) {
+      // Strands reuses the request context for internal continuations.
+      const submitted = new WeakSet<object>();
       agent.addHook(BeforeInvocationEvent, async (event) => {
-        await dispatch("BeforeInvocationEvent", event.agent);
+        const request = event.invocationContext ?? event.invocationState;
+        if (submitted.has(request)) return;
+        submitted.add(request);
+        if (start) {
+          // Persist across restores, including sessions sharing a lazy agent.
+          const id = session(agent).sessionId ?? true;
+          const previous = agent.appState.get(startedSessionKey);
+          if (previous !== id) {
+            agent.appState.set(startedSessionKey, id);
+            if (previous !== undefined || !agent.messages.length) {
+              await dispatch("SessionStart", agent);
+            }
+          }
+        }
+        // Interrupt and checkpoint resumes carry no new user messages.
+        if (
+          submit &&
+          event.messages.some((message) => message.role === "user")
+        ) {
+          await dispatch("UserPromptSubmit", agent);
+        }
       });
     }
-    if (forEvent("AfterInvocationEvent").length) {
-      agent.addHook(
-        AfterInvocationEvent,
-        async (event) => {
-          await dispatch("AfterInvocationEvent", event.agent);
-        },
-        { order: HookOrder.SDK_LAST },
-      ); // Run after the default-order snapshot save.
+    if (forEvent("Stop").length) {
+      // Only the final response yields control, after any goal retries.
+      agent.addHook(AgentResultEvent, async ({ agent, result }) => {
+        if (
+          result.stopReason === "endTurn" ||
+          result.stopReason === "stopSequence"
+        ) {
+          await dispatch("Stop", agent);
+        }
+      });
     }
-    if (forEvent("AfterToolCallEvent").length) {
+    if (forEvent("PostToolUse").length) {
       const attempted = new WeakMap<object, Map<string, BeforeToolCallEvent>>();
       agent.addHook(
         BeforeToolCallEvent,
@@ -180,25 +205,7 @@ export function createCommandHooks(
             : before?.cancel || event.agent.cancelSignal.aborted
               ? "cancelled"
               : "error";
-        await dispatch("AfterToolCallEvent", event.agent, { outcome }, event);
-      });
-    }
-    if (forEvent("AfterToolsEvent").length) {
-      agent.addHook(AfterToolsEvent, async (event) => {
-        const results = event.message.content.flatMap((block) =>
-          block.type === "toolResultBlock"
-            ? [{ callId: block.toolUseId, status: block.status }]
-            : [],
-        );
-        await dispatch("AfterToolsEvent", event.agent, { results });
-      });
-    }
-    if (forEvent("InterruptEvent").length) {
-      agent.addHook(InterruptEvent, async (event) => {
-        const { id, name, source } = event.interrupt;
-        await dispatch("InterruptEvent", event.agent, {
-          interrupt: { id, name, source },
-        });
+        await dispatch("PostToolUse", event.agent, { outcome }, event);
       });
     }
   }
