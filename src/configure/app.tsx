@@ -2704,7 +2704,7 @@ export function ConfigureApp({
   const renderLlmsMenu = () => {
     const llmItems: MenuItem[] = config.llms.map((m) => ({
       key: `llm:${m.name}`,
-      label: `${m.name} • ${llmSummary(m)}${m.default ? " • default" : ""}`,
+      label: `${m.name} • ${llmSummary(m)}${m.default ? " • default" : ""}${m.goal ? " • goal judge" : ""}`,
       boldSubstring: m.name,
       value: () => setScreen({ kind: "config-llm-edit", name: m.name }),
     }));
@@ -3196,6 +3196,21 @@ export function ConfigureApp({
             `Set "${entry.name}" as default LLM.`,
           );
         },
+      },
+      {
+        label: entry.goal ? "Clear goal judge" : "Set as goal judge",
+        value: () =>
+          updateConfig(
+            {
+              llms: config.llms.map((llm) => ({
+                ...llm,
+                goal: (!entry.goal && llm.name === entry.name) || undefined,
+              })),
+            },
+            entry.goal
+              ? "Goals will use the default model."
+              : `Set "${entry.name}" as goal judge.`,
+          ),
       },
       ...(isOnly || isDefault
         ? []

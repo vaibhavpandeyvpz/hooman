@@ -63,6 +63,7 @@ Type `/` inside a chat session to discover slash commands:
 | `/effort`     | Set session effort (`off`, `minimal`, `low`, `medium`, `high`); Shift+Tab cycles it.                                                                                                                   |
 | `/mode`       | Switch session mode (`agent`, `ask`, `plan`, `design`); see [Modes](/hooman/guides/modes/).                                                                                                            |
 | `/yolo`       | Toggle auto-approve of tool calls (`on` / `off`).                                                                                                                                                      |
+| `/goal`       | Run one task with LLM feedback and retries.                                                                                                                                                            |
 | `/init`       | Generate or refresh `AGENTS.md` for the current project.                                                                                                                                               |
 | `/compact`    | Compact the conversation history now and persist the result.                                                                                                                                           |
 | `/new`        | Start a fresh chat session.                                                                                                                                                                            |
@@ -76,11 +77,25 @@ User-installed and project [skills](/hooman/guides/skills/#install-and-run-a-ski
 
 While background jobs are running, the composer chrome also shows a compact count (`N background jobs · /tasks to stop`).
 
+### Goals
+
+Use `/goal <desired outcome>` in chat, VS Code, desktop or an ACP client. You can also start a goal from the command line.
+
+```bash
+hooman chat --goal "Explain the authentication flow in three short steps"
+hooman exec "Draft release notes" --goal "Group changes by impact and cite the relevant files"
+hooman exec --goal "Summarize the latest commit in one sentence"
+```
+
+The selected mode and tool approvals still apply. After each attempt, an LLM judge reviews the goal and conversation transcript, including summarized tool activity. If the judge finds gaps, Hooman retries with its feedback. The limit is five total attempts with a ten-minute budget checked between attempts. A goal ends with that turn. Ordinary messages skip the judge.
+
+The judge makes additional model calls. Its verdict is an assessment of the available evidence. You can choose a [separate judge model](/hooman/guides/configuration/models/#goal-judge). In `exec`, stdout contains only the final response, stderr reports progress and the exit code is nonzero if the goal remains unmet.
+
 ## `hooman exec`
 
 When stderr is a terminal, long-running tools report elapsed time after five seconds and at increasing intervals up to one minute. Progress pauses for approvals and questions. Each completed call reports its name, outcome and duration. Redirect stdout to capture the response.
 
-Run a single prompt once, without an interactive session. Accepts the same shared flags as `chat` (`--session`, `--continue`, `--mode`, `--effort`, `--model`, `--yolo`). Choose the mode with `--mode` before starting the run; `switch_mode` is unavailable in `exec`, even with `--yolo`.
+Run a single task, without an interactive session. Accepts the same shared flags as `chat` (`--session`, `--continue`, `--mode`, `--effort`, `--model`, `--goal`, `--yolo`). Choose the mode with `--mode` before starting the run; `switch_mode` is unavailable in `exec`, even with `--yolo`.
 
 ```bash
 hooman exec "Summarize the current repository"
@@ -103,7 +118,9 @@ Run a long-lived daemon that **always** subscribes to MCP servers advertising th
 
 When stdout is an interactive terminal, `hooman daemon` renders a live kanban-style dashboard instead of a scrolling log: **Idle** (sessions holding a slot with no active turn), **In progress** (queued, waiting for a slot, setting up, generating, running a tool, or awaiting approval), and **Disposed** (the 10 most recently closed sessions, with a reason — idle timeout, pool pressure, shutdown, or an ACP child restart). Each card shows the session name, elapsed time, status and a short preview. Press `Enter` for session identifiers, token counts, context usage, speed and cost when available. The header tracks channel/MCP/ACP-child health, pool occupancy, and aggregate usage. Use `←`/`→` to switch lanes, `↑`/`↓` to select and scroll through cards, `Enter` to inspect a snapshot of the selected session, `Esc` to close it, `l` to toggle a diagnostics drawer, and `q` or Ctrl+C to stop the daemon gracefully. Pass `--no-dashboard`, or run with stdout redirected/piped (services, CI, `launchd`/`systemd`), to keep the original plain-text log output instead.
 
-Accepts `-s/--session` (fallback conversation id, not `--continue` — daemon owns many ACP sessions, so "latest session" has no single meaning), `-m/--mode`, `--effort`, `--model`, `--yolo`, `--session-idle <seconds>`, `--max-active-sessions <count>`, `--mcp-proxy-port <port>`, `--debug` for raw notification payloads, and `--no-dashboard` to force plain-log output in a TTY.
+Use `--goal <text>` to apply a goal to each incoming channel request, or send `/goal <desired outcome>` for a single request. Avoid goals that would repeat irreversible actions.
+
+Accepts `-s/--session` (fallback conversation id, not `--continue` — daemon owns many ACP sessions, so "latest session" has no single meaning), `-m/--mode`, `--effort`, `--model`, `--goal`, `--yolo`, `--session-idle <seconds>`, `--max-active-sessions <count>`, `--mcp-proxy-port <port>`, `--debug` for raw notification payloads, and `--no-dashboard` to force plain-log output in a TTY.
 
 ```bash
 hooman daemon

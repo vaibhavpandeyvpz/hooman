@@ -260,6 +260,7 @@ export type ResolvedNamedLlmConfig = {
   llmOptions: LlmOptions;
   metadata?: LlmMetadata | null;
   default: boolean;
+  goal?: boolean;
 };
 export type CompactionConfig = ConfigData["compaction"];
 export type ReasoningDisplay = ConfigData["reasoning"];
@@ -427,6 +428,7 @@ export class Config {
       llmOptions: clone(entry.options),
       metadata: entry.metadata != null ? clone(entry.metadata) : entry.metadata,
       default: entry.default,
+      ...(entry.goal !== undefined && { goal: entry.goal }),
     };
   }
 

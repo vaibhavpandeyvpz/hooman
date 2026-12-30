@@ -102,7 +102,7 @@ async function openMcpSurface(
 }
 
 async function openInstructions(): Promise<void> {
-  await openRaw(homeInstructionsPath(), "# Hooman Instructions\n");
+  await openRaw(homeInstructionsPath(), "# Instructions\n");
 }
 
 async function openRaw(path: string, scaffold: string): Promise<void> {

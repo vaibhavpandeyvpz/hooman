@@ -9,10 +9,7 @@ import type { Notice } from "./types.js";
 const StringArraySchema = z.array(z.string());
 const StringRecordSchema = z.record(z.string(), z.string());
 
-export const DEFAULT_INSTRUCTIONS = `# Instructions
-
-You are Hooman.
-`;
+export const DEFAULT_INSTRUCTIONS = "# Instructions\n";
 
 export function compactJson(value: unknown): string {
   return JSON.stringify(value);

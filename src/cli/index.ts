@@ -70,7 +70,15 @@ export async function createProgram(cliPath: string) {
   }
   program.addHelpText(
     "after",
-    '\nExamples:\n  hooman setup\n  hooman chat\n  hooman exec "Summarize the changes in this project"\n  hooman config\n  hooman mcp status\n  hooman daemon --no-dashboard',
+    () => `
+Examples:
+  ${program.name()} setup
+  ${program.name()} chat
+  ${program.name()} --goal "Summarize this project in three bullets"
+  ${program.name()} exec "Summarize the changes in this project"
+  ${program.name()} config
+  ${program.name()} mcp status
+  ${program.name()} daemon --no-dashboard`,
   );
   return program;
 }
@@ -86,6 +94,10 @@ export async function runCli(argv: string[], cliPath: string) {
       return;
     }
     argv = [...argv, "chat"];
+  }
+  const first = argv.slice(2).find((arg) => arg !== "--quiet");
+  if (first === "--goal" || first?.startsWith("--goal=")) {
+    argv = [...argv.slice(0, 2), "chat", ...argv.slice(2)];
   }
   await program.parseAsync(argv);
 }

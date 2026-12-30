@@ -1,4 +1,4 @@
-# Authoring And Editing Hooman Skills
+# Authoring and editing skills
 
 Reference for creating, updating, and manually installing skills under `~/.hooman/skills`.
 
@@ -9,7 +9,7 @@ Every `SKILL.md` should start with YAML frontmatter:
 ```markdown
 ---
 name: skill-name
-description: What this skill does and when Hooman should use it.
+description: What this skill does and when the agent should use it.
 ---
 
 # Skill Title
@@ -20,7 +20,7 @@ Instructions for the agent.
 Rules:
 
 - `name` should be lowercase words separated by hyphens when possible.
-- `description` should be specific and include trigger scenarios, because Hooman uses it to decide when the skill applies.
+- `description` should be specific and include trigger scenarios, because the agent uses it to decide when the skill applies.
 - Keep the main `SKILL.md` focused. Put long references in nearby files such as `reference.md` and link to them.
 - Use relative links only inside the same skill directory.
 

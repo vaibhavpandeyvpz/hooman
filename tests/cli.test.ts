@@ -46,6 +46,7 @@ test("agent commands share bootstrap options without leaking interactive flags t
       "--mode",
       "--session",
       "--model",
+      "--goal",
       "--effort",
       "--yolo",
     ]) {
@@ -60,12 +61,16 @@ test("agent commands share bootstrap options without leaking interactive flags t
     called = true;
     assert.equal(prompt, "hello");
     assert.equal(options.mode, "agent");
+    assert.equal(options.goal, "greet me");
     assert.equal(options.continue, true);
     assert.equal(program.opts().quiet, true);
   });
-  await program.parseAsync(["--quiet", "chat", "-C", "hello"], {
-    from: "user",
-  });
+  await program.parseAsync(
+    ["--quiet", "chat", "-C", "hello", "--goal", "greet me"],
+    {
+      from: "user",
+    },
+  );
   assert.ok(called);
   assert.equal((await createProgram("cli.js")).opts().quiet, undefined);
 });

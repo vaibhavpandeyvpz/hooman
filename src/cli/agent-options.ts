@@ -1,4 +1,4 @@
-import { type Command, Option } from "commander";
+import { type Command, Option, InvalidArgumentError } from "commander";
 import { formatModeNames, getModeIds } from "../core/modes/index.js";
 import {
   parseReasoningEffortArg,
@@ -61,6 +61,17 @@ export function addCliAgentBootstrapOptions(
     .addOption(cliSessionModeOption())
     .addOption(cliEffortOption())
     .addOption(cliModelOption())
+    .addOption(
+      new Option(
+        "--goal <text>",
+        kind === "daemon"
+          ? "Apply an LLM-judged goal to each channel request."
+          : "Run the initial task with an LLM-judged goal.",
+      ).argParser((text) => {
+        if (!text.trim()) throw new InvalidArgumentError("Supply a goal.");
+        return text.trim();
+      }),
+    )
     .addOption(cliYoloOption(kind));
 }
 
@@ -71,6 +82,7 @@ export type CliAgentBootstrapFlags = {
   continue?: boolean;
   effort?: string;
   model?: string;
+  goal?: string;
   yolo?: boolean;
 };
 

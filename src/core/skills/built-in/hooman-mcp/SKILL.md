@@ -1,17 +1,17 @@
 ---
 name: hooman-mcp
-description: Read and update Hooman's ~/.hooman/mcp.json. Use when the user asks to list, add, update, remove, or configure MCP servers for Hooman — stdio commands, streamable-http or SSE URLs, env vars, and auth headers. For event-driven channel servers (cron, Slack, Telegram, WhatsApp, Jira) use hooman-channels instead; for config.json settings use hooman-config.
+description: Read and update ~/.hooman/mcp.json. Use when the user asks to list, add, update, remove, or configure MCP servers for this agent — stdio commands, streamable-http or SSE URLs, env vars, and auth headers. For event-driven channel servers (cron, Slack, Telegram, WhatsApp, Jira) use hooman-channels instead; for config.json settings use hooman-config.
 ---
 
-# Hooman MCP
+# MCP server configuration
 
-Use this skill when the user asks you to inspect or change Hooman's MCP server configuration.
+Use this skill when the user asks you to inspect or change the agent's MCP server configuration.
 
 Prefer `${secret:service:name}` in credential fields. Type the reference directly or use **Copy reference** in VS Code. Never use `secret get` to populate config. Verify the destination and preserve existing references. Keep values out of chat, logs, URLs and arguments. Use references in MCP `env` and `headers` values or `oauth.clientId` and `oauth.clientSecret`. For example, `"Authorization": "Bearer ${secret:demo:token}"`.
 
 ## Source Of Truth
 
-- Hooman MCP servers are stored in `~/.hooman/mcp.json`: one top-level `mcpServers` object where each key is a server name and each value is a transport object.
+- MCP server settings are stored in `~/.hooman/mcp.json`: one top-level `mcpServers` object where each key is a server name and each value is a transport object.
 - Minimal valid file: `{"mcpServers": {}}`.
 
 ## Read/Write Rules
@@ -21,7 +21,7 @@ Prefer `${secret:service:name}` in credential fields. Type the reference directl
 3. Make the smallest JSON edit needed: add, update, or remove one server entry. Keep JSON valid; comments are not supported.
 4. Treat `env` and `headers` as potentially secret-bearing maps. Do not expose or rewrite secrets unnecessarily.
 5. Use stable, descriptive server names such as `filesystem`, `slack`, `jira`, or `github`.
-6. Any change to `mcp.json` requires restarting the running Hooman agent/session before MCP server tools or instructions change.
+6. Any change to `mcp.json` requires restarting the agent session before MCP server tools or instructions change.
 
 ## Transports
 
@@ -83,7 +83,7 @@ Same shape as `streamable-http` but with `type: "sse"`. Use only for legacy remo
 
 ## CLI Commands
 
-Hooman ships `mcp` subcommands for OAuth-related maintenance of servers already defined in `~/.hooman/mcp.json`. These only apply to remote (`streamable-http`/`sse`) servers configured with OAuth — they do not add, remove, or edit server entries (that's a direct `mcp.json` edit, per above).
+The CLI provides `mcp` subcommands for OAuth-related maintenance of servers already defined in `~/.hooman/mcp.json`. These only apply to remote (`streamable-http`/`sse`) servers configured with OAuth — they do not add, remove, or edit server entries (that's a direct `mcp.json` edit, per above).
 
 ```bash
 hooman mcp auth <server> # OAuth login for a configured MCP server

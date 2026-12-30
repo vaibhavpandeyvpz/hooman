@@ -1,9 +1,9 @@
 ---
 name: hooman-session-history
-description: Find decisions, fixes, commands, and other activity from earlier Hooman chats in the current project. Use when the user asks what happened in another session or needs details from a past prompt and response. Not for durable preferences or this session's offloaded context.
+description: Find decisions, fixes, commands, and other activity from earlier chats in the current project. Use when the user asks what happened in another session or needs details from a past prompt and response. Not for durable preferences or this session's offloaded context.
 ---
 
-# Mine prior Hooman sessions
+# Search prior sessions
 
 1. Start with `search_sessions`. Use a distinctive filename, symbol, error fragment, or phrase. Search is case-insensitive and literal, so try several shorter phrases instead of a full question. Search `scope: "title"` for a named session or `scope: "messages"` for a quote; the default searches both.
 2. Compare the dates and excerpts. Each session has an absolute `snapshotPath` and up to three matching turns. `matched: false` marks the paired message shown for context. `messageIndex` is the zero-based index in the saved `data.messages` array, not a file line or a turn number. A reply or prompt can be absent.
@@ -12,7 +12,7 @@ description: Find decisions, fixes, commands, and other activity from earlier Ho
 
 ## Snapshot structure
 
-Hooman stores one latest JSON snapshot per session, typically at `~/.hooman/projects/<project-id>/sessions/<session-id>/snapshot_latest.json` (`HOOMAN_HOME` overrides the base directory). This is a single JSON document, not JSONL. `.data.state["hooman.title"]` is the saved title; `.data.messages` is an ordered array of messages. Each message has a `role` and an ordered `content` array. One message can contain several different blocks:
+Each session has a latest JSON snapshot, typically at `~/.hooman/projects/<project-id>/sessions/<session-id>/snapshot_latest.json` (`HOOMAN_HOME` overrides the base directory). This is a single JSON document, not JSONL. `.data.state["hooman.title"]` is the saved title; `.data.messages` is an ordered array of messages. Each message has a `role` and an ordered `content` array. One message can contain several different blocks:
 
 | Saved block          | What to inspect                                                                                                                                                                                             |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

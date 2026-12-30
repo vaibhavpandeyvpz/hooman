@@ -54,6 +54,12 @@ Setup enables prompt caching in provider `options` with `"promptCache": true` fo
 
 Every `llms` entry, regardless of provider, carries the same normalized `options` shape: `model` (required), optional `temperature`, optional `topP`, optional `maxTokens` (Google maps this to the SDK's `maxOutputTokens`), and optional `context` (context size in tokens — only honored by the local [llama.cpp](/hooman/guides/configuration/models/llama-cpp/) and [MLX](/hooman/guides/configuration/models/mlx/) providers, where it overrides the provider-level `context` and feeds the context-usage gauge; other providers ignore it).
 
+## Goal judge
+
+Set `"goal": true` on one entry in `llms`, alongside `"default": true` or on a different model. You can also select the judge in the model settings. If no entry is marked, Hooman uses the current default model. If several are marked, the first wins.
+
+Only [goal requests](/hooman/guides/cli/#goals) use the judge. Choose a model that supports structured tool output. Its provider receives the goal and conversation transcript, which can include earlier messages and tool results.
+
 ## Reasoning options
 
 Reasoning effort starts **off**. Use `/effort` in chat, the **Reasoning Effort** selector in VS Code or ACP, or `--effort` at launch. Choose `off`, `minimal`, `low`, `medium` or `high`. The choice follows model changes in the current session. New and reopened sessions start off unless you supply a launch flag. Hooman never saves the choice in a provider, model or conversation.

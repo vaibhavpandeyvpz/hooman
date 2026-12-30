@@ -100,7 +100,7 @@ export function createComputerTool() {
       const binary = await resolveAgentDesktopExecutable();
       if (!binary)
         throw new Error(
-          "Agent Desktop unavailable. Install Hooman with optional dependencies enabled.",
+          "Agent Desktop unavailable. Reinstall the application with optional dependencies enabled.",
         );
       const deadline = AbortSignal.timeout(75000);
       const cancel = context?.cancelSignal ?? context?.agent.cancelSignal;

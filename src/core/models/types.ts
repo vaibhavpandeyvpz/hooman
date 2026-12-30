@@ -558,6 +558,7 @@ export const NamedLlmConfigSchema = z
     options: LlmOptionsSchema,
     metadata: LlmMetadataSchema.nullish(),
     default: z.boolean().default(false),
+    goal: z.boolean().optional(),
   })
   .strict();
 

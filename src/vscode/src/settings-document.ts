@@ -91,6 +91,7 @@ type NamedLlmEntry = {
   };
   metadata?: NamedLlmMetadata;
   default: boolean;
+  goal?: boolean;
 };
 
 type ConfigJson = JsonObject & {
@@ -521,6 +522,7 @@ function llmFieldMap(entry: NamedLlmEntry): Record<string, string> {
     name: entry.name,
     provider: entry.provider,
     model: entry.options.model,
+    goal: String(entry.goal === true),
     temperature:
       entry.options.temperature === undefined
         ? ""
@@ -1240,7 +1242,13 @@ export function saveConfigLlm(
       options: nextOptions,
       metadata: nextMetadata,
       default: existing?.default === true,
+      goal:
+        (fields.goal === undefined ? existing?.goal : fields.goal === "true") ||
+        undefined,
     };
+    if (nextEntry.goal) {
+      for (const entry of llms) delete entry.goal;
+    }
     doc.llms = originalName
       ? llms.map((entry) => (entry.name === originalName ? nextEntry : entry))
       : [...llms, nextEntry];

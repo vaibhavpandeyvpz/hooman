@@ -1,5 +1,6 @@
 import type { AvailableCommand } from "@agentclientprotocol/sdk";
 import type { SkillCommand } from "../core/skills/index.js";
+import { GOAL_COMMAND } from "../core/prompts/goal.js";
 
 export type ParsedSlashCommand = { name: string; args: string };
 
@@ -15,6 +16,7 @@ export type ParsedSlashCommand = { name: string; args: string };
  * See https://agentclientprotocol.com/protocol/v1/slash-commands
  */
 export const ACP_SLASH_COMMANDS: readonly AvailableCommand[] = [
+  { ...GOAL_COMMAND, input: { hint: "desired outcome" } },
   {
     name: "compact",
     description: "Compact conversation history now.",

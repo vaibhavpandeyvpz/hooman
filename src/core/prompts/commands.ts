@@ -1,4 +1,5 @@
 import { readBundledPrompt } from "./bundled.js";
+import { displayGoal } from "./goal.js";
 
 const init = readBundledPrompt("static", "init.md");
 export function initPrompt(args: string) {
@@ -31,5 +32,5 @@ export function commandText(text: string) {
     if (input.startsWith(prompt + "\n\n"))
       return "/init " + input.slice(prompt.length + 2);
   }
-  return text;
+  return displayGoal(text) ?? text;
 }

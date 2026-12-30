@@ -1,17 +1,17 @@
 ---
 name: hooman-config
-description: Read and update Hooman's own ~/.hooman/config.json and instructions.md. Use when the user asks about Hooman's config, custom instructions, agent name, model providers, LLMs/models, voice settings, microphone input, speech recognition, transcription models, voice decisions, text to speech (TTS), ElevenLabs, voice selection, speech speed, speech transport, realtime synthesis, streaming playback, audio-cpp, Cohere Nano, Pocket TTS, API keys, session reasoning effort, CLI thought display, web search settings, tool or prompt toggles, compaction, `hooman daemon` session/mcproxy limits, or first-run setup (`hooman setup`). Not for MCP servers (use hooman-mcp), channel integrations (hooman-channels), or installed skills (hooman-skills).
+description: Read and update ~/.hooman/config.json and instructions.md. Use when the user asks about the agent's config, custom instructions, agent name, model providers, LLMs/models, voice settings, microphone input, speech recognition, transcription models, voice decisions, text to speech (TTS), ElevenLabs, voice selection, speech speed, speech transport, realtime synthesis, streaming playback, audio-cpp, Cohere Nano, Pocket TTS, API keys, session reasoning effort, CLI thought display, web search settings, tool or prompt toggles, compaction, `hooman daemon` session/mcproxy limits, or first-run setup (`hooman setup`). Not for MCP servers (use hooman-mcp), channel integrations (hooman-channels), or installed skills (hooman-skills).
 ---
 
-# Hooman Config
+# Agent configuration
 
-Use this skill when the user asks you to inspect, explain, or change Hooman's own `config.json` or `instructions.md`.
+Use this skill when the user asks you to inspect, explain, or change the agent's `config.json` or `instructions.md`.
 
 Prefer `${secret:service:name}` in credential fields. Type the reference directly or use **Copy reference** in VS Code. Never use `secret get` to populate config. Verify the destination and preserve existing references. Keep values out of chat, logs, URLs and arguments. Supported fields include provider `apiKey`, `headers` values, `hfToken`, AWS `accessKeyId`, `secretAccessKey` and `sessionToken`, and search `apiKey`.
 
 ## Source Of Truth
 
-- Hooman stores user data under `~/.hooman` unless `HOOMAN_HOME` overrides it.
+- The application stores user data under `~/.hooman` unless `HOOMAN_HOME` overrides it.
 - Main config: `~/.hooman/config.json`.
 - User instructions: `~/.hooman/instructions.md`.
 - This skill does not cover `mcp.json`, installed skill directories, or bundled skill files.
@@ -42,10 +42,10 @@ with credential-like values redacted.
 
 1. Read the existing JSON first. Preserve user values, comments are not supported, and secrets such as API keys may be present.
 2. Make the smallest JSON edit that satisfies the request. Do not rewrite unrelated sections or normalize formatting beyond valid pretty JSON.
-3. `name`, `providers`, and `llms` are required. `providers` stores shared credentials/config, and `llms` must be a **non-empty array** of entries that reference provider names (see `providers.md`). `search`, `prompts`, `tools`, `compaction`, `daemon`, and top-level `reasoning` are optional in input, but Hooman expands them with defaults when loading.
-4. Unknown keys are unsupported and may be dropped when Hooman parses and persists the config.
+3. `name`, `providers`, and `llms` are required. `providers` stores shared credentials/config, and `llms` must be a **non-empty array** of entries that reference provider names (see `providers.md`). `search`, `prompts`, `tools`, `compaction`, `daemon`, and top-level `reasoning` are optional in input, and the configuration loader supplies defaults.
+4. Unknown keys are unsupported and may be dropped when the configuration is saved.
 5. `tools` only manages built-in runtime toggles exposed in `config.json`.
-6. Any change to `config.json` or `instructions.md` requires restarting the running Hooman agent/session before it takes effect. Running `hooman config` or chat `/config` applies this automatically when you return to an interactive session: chat reloads config and re-bootstraps on exit.
+6. Any change to `config.json` or `instructions.md` requires restarting the agent session before it takes effect. Running `hooman config` or chat `/config` applies this automatically when you return to an interactive session: chat reloads config and re-bootstraps on exit.
 7. When editing `providers` or `llms`, preserve unrelated entries and API keys unless the user asks to remove or replace them.
 
 ## Full Config Shape
@@ -58,12 +58,12 @@ Use `maxBytes` inside this object to limit retained state. Disk snapshots
 are off by default. Explain that they contain sensitive, unencrypted
 conversation state before suggesting `"persist": true`.
 
-**First-run setup** with llama.cpp and DuckDuckGo writes the following configuration.
-The preferred model has `default: true`.
+This example shows the configuration for llama.cpp and DuckDuckGo. Replace `<agent-name>` with the configured name. Preserve the existing name unless the user asks to change it.
+The preferred model has `default: true`. Optionally mark one `llms` entry with `goal: true` to judge `/goal` and `--goal` requests. Without that marker the default model judges them. Preserve this selection when changing the default.
 
 ```json
 {
-  "name": "Hooman",
+  "name": "<agent-name>",
   "providers": [
     {
       "name": "llama.cpp",
@@ -203,7 +203,7 @@ MCP servers and installed skills are not controlled by these toggles; do not ins
 
 ## Instructions
 
-`~/.hooman/instructions.md` contains the user's custom instructions. Read or edit it only when the user asks about Hooman instructions, custom instructions, persistent guidance, or agent behavior that belongs outside `config.json`. Keep instruction edits focused and preserve existing wording unless the user asks for a rewrite.
+`~/.hooman/instructions.md` contains the user's custom instructions. Read or edit it only when the user asks about custom instructions, persistent guidance, or agent behavior that belongs outside `config.json`. Keep instruction edits focused and preserve existing wording unless the user asks for a rewrite.
 
 ## Global reasoning display
 

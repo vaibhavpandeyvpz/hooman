@@ -243,6 +243,9 @@ class ManagementHandlers {
           entry.name === llm.name ? llm : entry,
         )
       : [...this.#config.llms, llm];
+    if (llm.goal) {
+      for (const entry of llms) if (entry.name !== llm.name) delete entry.goal;
+    }
     if (llm.default) {
       for (const entry of llms) entry.default = entry.name === llm.name;
     }

@@ -1,6 +1,6 @@
 # Voice and transcription
 
-Edit the global `config.json` in `HOOMAN_HOME` (default `~/.hooman`). Project overlays reject `voice` and `transcriptions`. In VS Code choose **Hooman: Open settings… → Open Hooman configuration → Voice**. Choose **Set default** to switch to a saved model. To change a model, choose **Edit** beside it. To add one, pick a provider under **Add a model**. Use **Save and use** for new models. **Save changes** preserves the default when editing. Save the document and restart voice. In the CLI use `hooman config` → **Voice → Transcription models**. Choose **Save and use** to activate an inactive model. Use `/voice test` for one utterance when the user wants to test the microphone.
+Edit the global `config.json` in `HOOMAN_HOME` (default `~/.hooman`). Project overlays reject `voice` and `transcriptions`. In VS Code, open the extension’s global configuration and select **Voice**. Choose **Set default** to switch to a saved model. To change a model, choose **Edit** beside it. To add one, pick a provider under **Add a model**. Use **Save and use** for new models. **Save changes** preserves the default when editing. Save the document and restart voice. In the CLI use `hooman config` → **Voice → Transcription models**. Choose **Save and use** to activate an inactive model. Use `/voice test` for one utterance when the user wants to test the microphone.
 
 Saved providers can use references such as `${secret:openai:api-key}` in their API key or AWS credential fields. Direct OpenAI and Deepgram transcription entries use `options.apiKey`. Saved providers supply their own credentials. Keep `credentialsFile` as a file path.
 
@@ -47,12 +47,12 @@ Setup selects `audio-cpp` for both directions. **Cohere Transcribe 2.0 Nano** re
 
 Browse [audio.cpp models on Hugging Face](https://huggingface.co/audio-cpp/audio.cpp-gguf). The starter models are examples. You can use any compatible file from that collection, another repository or your own disk. Check model and voice licenses before use.
 
-- **Model** — In either editor, paste a Hugging Face file URL or enter `owner/repo/path/to/file.gguf`. Use `owner/repo@commit/path/to/file.gguf` with a full commit hash to pin a revision. Hooman remembers the first downloaded revision for offline reuse. For local files enter an absolute path or `~/models/file.gguf`. Use a trusted checkpoint that supports the requested task.
+- **Model** — In either editor, paste a Hugging Face file URL or enter `owner/repo/path/to/file.gguf`. Use `owner/repo@commit/path/to/file.gguf` with a full commit hash to pin a revision. The model cache retains the first downloaded revision for offline reuse. For local files enter an absolute path or `~/models/file.gguf`. Use a trusted checkpoint that supports the requested task.
 - **Transcription** — Set `transcriptions[].options.model` and, if needed, `language` and `family`. For example, use `audio-cpp/audio.cpp-gguf/Nemotron-3.5-ASR-Streaming-0.6B-GGUF/nemotron-3.5-asr-streaming-0.6b-q8_0.gguf` with `en-US`. The Nano preset uses `chunkSeconds: 5` for earlier captions. Omit this option for models that do their own streaming.
 - **Spoken replies** — Set `voice.tts.model` and enter any voice ID the model supports. Set `language`, `family` or `speed` only when appropriate. The optional `voiceFile` is relative to the model file. For Pocket TTS, `embeddings/{voice}.safetensors` downloads the selected embedding, such as `embeddings/alba.safetensors`. For a local checkpoint, place that file beside the model in the same relative location.
 - **Changing models** — Clear settings specific to the previous model. For example, `audio-cpp/audio.cpp-gguf/Kokoro-82M-GGUF/kokoro-82m-q8_0.gguf` uses built-in voices. Omit `voiceFile` and use `zf_xiaobei` with `zh` or `af_heart` with `en-us`. English Kokoro requires eSpeak NG. Set `AUDIOCPP_ESPEAK_LIBRARY` and `AUDIOCPP_ESPEAK_DATA` if discovery fails.
-- **Device** — Set `device` and `threads` separately under transcription `options` and `voice.tts`. Threads default to 4 (1–64). The default `best` prefers an installed CUDA build and otherwise lets audio.cpp select CPU or Metal. Choose `cpu`, `metal` on Apple Silicon, or `cuda` on supported Windows/Linux x64 machines with an NVIDIA driver. Choosing CUDA installs the matching runtime on first use. If CUDA cannot reserve virtual address space, Hooman retries once in a fresh process. With `best`, a CUDA allocation failure can then switch the affected model to CPU for the session. Explicit `cuda` stays on GPU. Hooman retries only the unconfirmed transcription segment or a reply that has not started playing.
-- **First use** — Hooman prepares the [audio-cpp-node](https://www.npmjs.com/package/audio-cpp-node) runtime under `~/.cache/audio-cpp-node` and downloads missing [model files](https://huggingface.co/audio-cpp/audio.cpp-gguf) to `~/.hooman/cache/huggingface` (or `$HOOMAN_HOME/cache/huggingface`). The CLI and VS Code show file progress. Allow about 544 MB for Nano, 128 MB for Pocket TTS and 6 MB for Alba, plus the runtime. `/voice test` and muted playback skip speech output downloads. Cached files work offline. Setup and typed chat do not download voice models.
+- **Device** — Set `device` and `threads` separately under transcription `options` and `voice.tts`. Threads default to 4 (1–64). The default `best` prefers an installed CUDA build and otherwise lets audio.cpp select CPU or Metal. Choose `cpu`, `metal` on Apple Silicon, or `cuda` on supported Windows/Linux x64 machines with an NVIDIA driver. Choosing CUDA installs the matching runtime on first use. If CUDA cannot reserve virtual address space, The runtime retries once in a fresh process. With `best`, a CUDA allocation failure can then switch the affected model to CPU for the session. Explicit `cuda` stays on GPU. The runtime retries only the unconfirmed transcription segment or a reply that has not started playing.
+- **First use** — The application prepares the [audio-cpp-node](https://www.npmjs.com/package/audio-cpp-node) runtime under `~/.cache/audio-cpp-node` and downloads missing [model files](https://huggingface.co/audio-cpp/audio.cpp-gguf) to `~/.hooman/cache/huggingface` (or `$HOOMAN_HOME/cache/huggingface`). The CLI and VS Code show file progress. Allow about 544 MB for Nano, 128 MB for Pocket TTS and 6 MB for Alba, plus the runtime. `/voice test` and muted playback skip speech output downloads. Cached files work offline. Setup and typed chat do not download voice models.
 
 For the system voice, select **Native** or use this global configuration fragment.
 
@@ -117,7 +117,7 @@ Example entries for direct OpenAI and a saved connection named `Example endpoint
 
 Choose **Voice → Spoken replies** in the terminal or VS Code. Restart voice after saving. The global `voice.tts` setting is independent of transcription, decisions and the chat model. Omit it to use Pocket TTS with Alba. Changing providers resets the model, voice and transport while preserving the streaming flag. In JSON, replace `tts` when switching engines and preserve other `voice` fields. Cloud synthesis sends the text read aloud, including progress updates and local spoken answers, to the selected provider. Each line can incur a charge. A failure leaves the reply on screen and never sends it to another provider.
 
-Set `streaming` to `true` (default) to play audio as it arrives. Set it to `false` to wait for the complete audio for each line. Both modes speak completed assistant text. Native engines play directly. For Google Cloud voices that reject streaming, Hooman can request a complete line before playback. With `native`, omit `voice.tts.voice` for the operating system default. A speed of `1` means normal pace. Omit unsupported options, including `instructions` for `tts-1` and `tts-1-hd`. Speaking interrupts playback in either mode.
+Set `streaming` to `true` (default) to play audio as it arrives. Set it to `false` to wait for the complete audio for each line. Both modes speak completed assistant text. Native engines play directly. For Google Cloud voices that reject streaming, the speech client can request a complete line before playback. With `native`, omit `voice.tts.voice` for the operating system default. A speed of `1` means normal pace. Omit unsupported options, including `instructions` for `tts-1` and `tts-1-hd`. Speaking interrupts playback in either mode.
 
 | `provider`   | `connection`                     | Default model and voice                                                     | Other options                                                                                                                                       |
 | ------------ | -------------------------------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -127,7 +127,7 @@ Set `streaming` to `true` (default) to play audio as it arrives. Set it to `fals
 | `litellm`    | Saved custom endpoint name       | Set `model` to the speech deployment alias and `voice` to a supported voice | Requires OpenAI-compatible PCM output. Speed and instructions depend on the deployment.                                                             |
 | `google`     | Saved Google ADC name            | `Chirp3-HD`, `Kore`                                                         | Set `language` (default `en-US`) and speed 0.5–2. For `en-US-Neural2-F`, use model `Neural2` and voice `F`. Streaming support depends on the voice. |
 | `gemini`     | Saved Google API key or ADC name | `gemini-3.8-flash-tts`, `Kore`                                              | Describe pacing or tone in `instructions`.                                                                                                          |
-| `elevenlabs` | Omit                             | `eleven_flash_v2_5`, voice ID `JBFqnCBsd6RMkjVDRZzb`                        | Speed 0.7–1.2. Optional `stability`, `similarityBoost` and `style` from 0 to 1. `secret` defaults to the Hooman reference `elevenlabs:api-key`.     |
+| `elevenlabs` | Omit                             | `eleven_flash_v2_5`, voice ID `JBFqnCBsd6RMkjVDRZzb`                        | Speed 0.7–1.2. Optional `stability`, `similarityBoost` and `style` from 0 to 1. `secret` defaults to the secret reference `elevenlabs:api-key`.     |
 
 ### OpenAI speech
 
@@ -151,7 +151,7 @@ For example, merge this setting into the existing global voice configuration, re
 
 ### Progress updates with ElevenLabs
 
-Store the key with `hooman secret create elevenlabs:api-key` if the entry is missing. Use a plain `service:name` reference for `tts.secret`. Hooman looks it up directly. Replace the voice ID with one available to your account. This example leaves transcription and decision routing unchanged when merged into `voice`.
+Store the key with `hooman secret create elevenlabs:api-key` if the entry is missing. Use a plain `service:name` reference for `tts.secret`. The speech client resolves it directly. Replace the voice ID with one available to your account. This example leaves transcription and decision routing unchanged when merged into `voice`.
 
 ```json
 {
@@ -246,7 +246,7 @@ Replace `Google Cloud` with your saved Google connection and `live-audio-model` 
 
 ### LiteLLM speech
 
-For Speech API, use a deployment that returns 24 kHz mono PCM16 from `/v1/audio/speech`. Replace `speech-deployment` with its actual alias. Hooman suggests `gpt-4o-mini-tts` if you omit the model. The endpoint must expose that name for the suggestion to work.
+For Speech API, use a deployment that returns 24 kHz mono PCM16 from `/v1/audio/speech`. Replace `speech-deployment` with its actual alias. The editor suggests `gpt-4o-mini-tts` if you omit the model. The endpoint must expose that name for the suggestion to work.
 
 ```json
 {
@@ -269,7 +269,7 @@ For Speech API, use a deployment that returns 24 kHz mono PCM16 from `/v1/audio/
 
 ## Voice decisions
 
-Decisions are off by default. To enable them, select a saved provider in **Voice decisions** and enter a model. Both fields are required in JSON. The editors suggest a model based on the provider. Restart voice to apply. Omit `voice.decision` to send requests straight to chat. Remove legacy `voice.shortcuts` phrase lists when migrating. Hooman ignores them. A timeout, provider error or uncertain decision falls back to the normal chat path.
+Decisions are off by default. To enable them, select a saved provider in **Voice decisions** and enter a model. Both fields are required in JSON. The editors suggest a model based on the provider. Restart voice to apply. Omit `voice.decision` to send requests straight to chat. Remove legacy `voice.shortcuts` phrase lists when migrating. The runtime ignores them. A timeout, provider error or uncertain decision falls back to the normal chat path.
 
 - Google suggests `gemini-decision-2`. Use ADC in `global`, `us` or `eu`, or a saved API key for the Gemini Developer API.
 - Direct OpenAI suggests `gpt-6-luna`.
@@ -290,6 +290,6 @@ The decision provider receives confirmed transcripts, including those from local
 
 Voice decisions can cancel work, stop listening or request a single foreground action through the `computer` tool. Supported browsers accept navigation, scrolling, tab, zoom and Find shortcuts. The regular `browser` tool stays available to the agent. Tool visibility and approvals still apply.
 
-Enable **Share control labels for named clicks** (`voice.controls`, off by default) together with foreground sharing and a decision provider. While idle in Agent mode, Hooman reads the focused app’s accessibility tree during speech. It sends up to 32 control labels and roles with the confirmed transcript in the same decision request. Labels may contain private text, even with screenshots off. Hooman skips duplicate labels, rechecks the window and selected control before clicking and uses no fuzzy text matching. Ambiguous or unavailable choices go to chat.
+Enable **Share control labels for named clicks** (`voice.controls`, off by default) together with foreground sharing and a decision provider. While idle in Agent mode, the agent reads the focused app’s accessibility tree during speech. It sends up to 32 control labels and roles with the confirmed transcript in the same decision request. Labels may contain private text, even with screenshots off. The agent skips duplicate labels, rechecks the window and selected control before clicking and uses no fuzzy text matching. Ambiguous or unavailable choices go to chat.
 
 Use the mic button or `/voice off` to stop listening independently of the model.

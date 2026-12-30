@@ -1,6 +1,7 @@
 import { createTitleModel } from "../sessions/title-model.js";
 import { resolveCredentials } from "../secrets/config.js";
 import { observationPlugin } from "./observations.js";
+import { isGoalRetry, registerGoalJudge } from "./goal.js";
 import {
   Agent,
   BeforeInvocationEvent,
@@ -414,6 +415,9 @@ export async function create(
   if (sessionManager) {
     agentSessionManagers.set(agent, sessionManager);
   }
+  registerGoalJudge(agent, () =>
+    createLiveModel(config.llms.find((entry) => entry.goal)?.name),
+  );
   registerAgentSkillsPlugin(agent, skillsPlugin);
   await agent.initialize();
   // Seed modality so binary read_file can emit ImageBlocks when the model
@@ -429,7 +433,7 @@ export async function create(
   agent.addHook(
     BeforeInvocationEvent,
     async (event) => {
-      clearTodoState(event.agent);
+      if (!isGoalRetry(event.agent)) clearTodoState(event.agent);
       clearReadTimeAgentInstructionState(event.agent);
       clearAgentSkillsPromptInjectionState(event.agent);
       event.agent.systemPrompt = await buildBaseSystemPrompt();

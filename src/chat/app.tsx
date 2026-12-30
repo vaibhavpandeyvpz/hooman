@@ -98,7 +98,13 @@ import { chatVoiceContent, useChatVoice } from "./voice.js";
 import { attachmentPathsToPromptBlocks } from "../core/utils/attachments.js";
 import { isMouseInput } from "./mouse.js";
 import type { PromptSubmission } from "./components/prompt-input/hooks/usePromptInputController.js";
-import { runWithAgentMemoryScope } from "../core/memory/index.js";
+import { runAgentTurn } from "../core/agent/goal.js";
+import {
+  GOAL_COMMAND,
+  GOAL_USAGE,
+  parseGoal,
+  goalPrompt,
+} from "../core/prompts/goal.js";
 import {
   listSkillCommands,
   skillCommandPrompt,
@@ -422,6 +428,7 @@ function listModelsText(config: Config): string {
 }
 
 const SLASH_COMMANDS = [
+  GOAL_COMMAND,
   { name: "tools", description: "Inspect completed tool calls, newest first." },
   {
     name: "status",
@@ -1373,7 +1380,19 @@ export function ChatApp({
   );
   const runTurn = useCallback(
     async (prompt: PromptSubmission) => {
-      const trimmed = prompt.text.trim();
+      const input = prompt.text.trim();
+      const goal = parseGoal(input);
+      if (goal === "") {
+        appendLine({
+          id: nowId(),
+          role: "system",
+          title: "goal",
+          content: GOAL_USAGE,
+          done: true,
+        });
+        return;
+      }
+      const trimmed = goal ? goalPrompt(goal) : input;
       if (!trimmed && prompt.attachments.length === 0) {
         return;
       }
@@ -1414,7 +1433,18 @@ export function ChatApp({
             : voice.session("chat")
               ? [new Message({ role: "user", content: voiceContent(trimmed) })]
               : trimmed;
-        await runWithAgentMemoryScope(agent, async () => {
+        const reportGoal = (content: string) => {
+          finalizeThoughtLine();
+          finalizeAssistantLine();
+          appendLine({
+            id: nowId(),
+            role: "system",
+            title: "goal",
+            content,
+            done: true,
+          });
+        };
+        await runAgentTurn(agent, goal, reportGoal, async () => {
           for await (const event of agent.stream(streamInput)) {
             const e = event as AgentStreamEvent;
             switch (e.type) {

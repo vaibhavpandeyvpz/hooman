@@ -121,10 +121,9 @@ import {
 import { listSkillCommands, skillCommandPrompt } from "../core/skills/index.js";
 import { SWITCH_MODE_TOOL } from "../core/state/tool-approvals.js";
 import { runWithCwd } from "../core/utils/cwd-context.js";
-import {
-  closeAgentSession,
-  runWithAgentMemoryScope,
-} from "../core/memory/index.js";
+import { closeAgentSession } from "../core/memory/index.js";
+import { runAgentTurn } from "../core/agent/goal.js";
+import { GOAL_USAGE, goalPrompt, parseGoal } from "../core/prompts/goal.js";
 import {
   createSessionConfig,
   type SessionConfig,
@@ -1636,14 +1635,29 @@ export class HoomanAcpAgent {
           (skill) => skill.name,
         ),
       );
-      const command = parseAcpSlashCommand(
-        acpPromptEchoText(params.prompt),
-        new Set([...ACP_RESERVED_COMMAND_NAMES, ...skillNames]),
+      // Attachment labels and embedded resource bodies are context, never goal criteria.
+      const goal = parseGoal(
+        params.prompt
+          .filter((block) => block.type === "text")
+          .map((block) => block.text)
+          .join("\n\n"),
       );
+      const command =
+        goal === undefined
+          ? parseAcpSlashCommand(
+              acpPromptEchoText(params.prompt),
+              new Set([...ACP_RESERVED_COMMAND_NAMES, ...skillNames]),
+            )
+          : null;
       const skillCommand =
         command && skillNames.has(command.name) ? command : null;
-      if (command && command.name !== "init" && !skillCommand) {
-        const reply = await this.#runControlCommand(rec, command);
+      if (
+        goal === "" ||
+        (command && command.name !== "init" && !skillCommand)
+      ) {
+        const reply = command
+          ? await this.#runControlCommand(rec, command)
+          : GOAL_USAGE;
         if (reply) {
           await this.#sendUpdate(client, params.sessionId, {
             sessionUpdate: "agent_message_chunk",
@@ -1654,32 +1668,22 @@ export class HoomanAcpAgent {
         return { stopReason: "end_turn" };
       }
 
-      const invokeArgs =
-        command?.name === "init"
-          ? acpPromptToInvokeArgs(
-              [
-                {
-                  type: "text",
-                  text: initPrompt(command.args),
-                },
-              ],
-              rec.metadata,
-            )
-          : skillCommand
-            ? acpPromptToInvokeArgs(
-                [
-                  {
-                    type: "text",
-                    text: skillCommandPrompt(
-                      skillCommand.name,
-                      skillCommand.args,
-                    ),
-                  },
-                  ...params.prompt.filter((block) => block.type !== "text"),
-                ],
-                rec.metadata,
-              )
-            : acpPromptToInvokeArgs(this.#voicePrompt(params), rec.metadata);
+      const expanded = goal
+        ? goalPrompt(goal)
+        : skillCommand
+          ? skillCommandPrompt(skillCommand.name, skillCommand.args)
+          : undefined;
+      const invokeArgs = acpPromptToInvokeArgs(
+        expanded
+          ? [
+              { type: "text", text: expanded },
+              ...params.prompt.filter((block) => block.type !== "text"),
+            ]
+          : command?.name === "init"
+            ? [{ type: "text", text: initPrompt(command.args) }]
+            : this.#voicePrompt(params),
+        rec.metadata,
+      );
 
       // The `messageId` we just generated for this turn's user_message_chunk
       // echo (see the ACP MessageId RFD) doubles as a durable handle for
@@ -1706,7 +1710,16 @@ export class HoomanAcpAgent {
       }
 
       try {
-        await runWithAgentMemoryScope(rec.agent, async () => {
+        const reportGoal = async (message: string) => {
+          if (cancelSignal.aborted) return;
+          await this.#sendUpdate(client, params.sessionId, {
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text: "\n\n" + message + "\n\n" },
+            messageId: this.#assistantMessageId(rec),
+          });
+          rec.currentAssistantMessageId = null;
+        };
+        await runAgentTurn(rec.agent, goal, reportGoal, async () => {
           await runWithCwd(rec.cwd, async () => {
             const stream = rec.agent.stream(invokeArgs, { cancelSignal });
             let iter = await stream.next();

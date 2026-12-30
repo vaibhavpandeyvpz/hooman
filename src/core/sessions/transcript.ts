@@ -5,6 +5,7 @@ import {
 } from "@strands-agents/sdk";
 import { STEERING_PREFACE } from "../agent/turn-steering.js";
 import { commandText } from "../prompts/commands.js";
+import { GOAL_FEEDBACK } from "../prompts/goal.js";
 import { voiceTranscript } from "../voice/prompt.js";
 
 // A common view of SDK blocks and their snapshot representation. Reading a
@@ -154,6 +155,7 @@ function* project<T extends Part>(
         content.push(block);
         continue;
       }
+      if (block.text.startsWith(GOAL_FEEDBACK)) continue;
       let text = block.text;
       const prefix = "\n\n" + number + ". ";
       if (steering && text.startsWith(prefix)) {

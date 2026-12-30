@@ -1,4 +1,5 @@
 import type { Command } from "commander";
+import { cliGoalPrompt } from "../core/prompts/goal.js";
 
 import {
   ChatApprovalController,
@@ -46,7 +47,10 @@ export function registerChat(program: Command) {
       applyCliModelAndEffort(config, options);
       let currentSessionId =
         (await resolveCliSessionId(options)) || crypto.randomUUID();
-      let currentPrompt = prompt?.trim() || undefined;
+      let currentPrompt = cliGoalPrompt(
+        prompt?.trim() || undefined,
+        options.goal,
+      );
       let currentYolo = Boolean(options.yolo);
       let currentMode = options.mode as SessionMode;
       while (true) {

@@ -1,4 +1,5 @@
 import { stderr } from "node:process";
+import { cliGoalPrompt, parseGoal } from "../core/prompts/goal.js";
 import type {
   ContentBlock,
   SetSessionConfigOptionRequest,
@@ -26,6 +27,7 @@ import type { DaemonSessionRegistry } from "./session-registry.js";
 export type DaemonCliOverrides = {
   mode?: string;
   model?: string;
+  goal?: string;
   effort?: string;
   yolo?: boolean;
 };
@@ -70,8 +72,12 @@ function buildOrigin(message: ChannelMessage): ChannelOrigin {
 
 async function toPromptBlocks(
   message: ChannelMessage,
+  goal?: string,
 ): Promise<ContentBlock[]> {
-  const blocks: ContentBlock[] = [{ type: "text", text: message.prompt }];
+  const text = goal
+    ? cliGoalPrompt(parseGoal(message.prompt) ?? message.prompt, goal)!
+    : message.prompt;
+  const blocks: ContentBlock[] = [{ type: "text", text }];
   if (message.attachments.length > 0) {
     blocks.push(...(await attachmentPathsToAcpBlocks(message.attachments)));
   }
@@ -260,7 +266,7 @@ export async function main(options: RunDaemonOptions): Promise<void> {
       debug(
         `invoking agent → ${tag} session=${externalKey} acp=${acpSessionId}`,
       );
-      const prompt = await toPromptBlocks(message);
+      const prompt = await toPromptBlocks(message, options.cliOverrides.goal);
       const response = await options.acpClient.prompt({
         sessionId: acpSessionId,
         prompt,

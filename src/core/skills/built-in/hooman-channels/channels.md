@@ -91,7 +91,7 @@ Use cron_add_job with schedule "*/15 * * * *" and prompt "Check failed builds an
 
 ## Jira
 
-Create the named Hooman secrets before connecting or use existing references. Omit the webhook secret if signature verification is unused.
+Create the named secrets before connecting or use existing references. Omit the webhook secret if signature verification is unused.
 
 ```json
 {

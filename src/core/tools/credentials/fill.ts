@@ -102,7 +102,7 @@ export function createFillCredentialTool({
   return tool({
     name: "fill_credential",
     description:
-      "Privately fill one verified browser or desktop field from a saved Hooman login or OS secret. Choose username or password for a login and omit field for a secret. Returns only status and does not submit. Load hooman-credentials first.",
+      "Privately fill one verified browser or desktop field from a saved login or OS secret. Choose username or password for a login and omit field for a secret. Returns only status and does not submit. Load hooman-credentials first.",
     inputSchema,
     callback: async (input, context) => {
       const cancel = context?.cancelSignal ?? context?.agent.cancelSignal;

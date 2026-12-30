@@ -113,6 +113,7 @@ export class ManagementClient {
     options: Record<string, unknown>;
     metadata?: Record<string, unknown> | null;
     default?: boolean;
+    goal?: boolean;
   }): Promise<{ ok: true }> {
     return this.#call("config/upsertLlm", params);
   }

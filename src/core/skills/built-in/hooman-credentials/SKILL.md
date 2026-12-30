@@ -9,7 +9,7 @@ Keep secret values out of chat, model context, tool arguments and output, screen
 
 Prefer `${secret:service:name}` in credential fields. Type the reference directly or use **Copy reference** in VS Code. Never use `secret get` to populate config. Verify the destination and preserve existing references. Keep values out of chat, logs, URLs and arguments. Supported fields include provider `apiKey`, `headers` values, `hfToken`, AWS `accessKeyId`, `secretAccessKey` and `sessionToken`, and search `apiKey`. Use references in MCP `env` and `headers` values or `oauth.clientId` and `oauth.clientSecret`. For example, `"Authorization": "Bearer ${secret:demo:token}"`.
 
-## Find a saved Hooman login
+## Find a saved login
 
 Use `search_credentials` for a user-authorized lookup by app, username, entry name or qualified OS secret name. Supply only a non-secret query. Set `source_type` to `password` or `secret` to restrict the search, or omit it to search both. Copy `source_type` and `source` from the selected result into `fill_credential`. If `unavailable` lists a store, its results are missing. If multiple accounts match, confirm the intended one with the user. A password entry name is distinct from an OS vault `secret_name`. Never run `hooman passwd get` in the shell to inspect a password.
 
@@ -25,7 +25,7 @@ Use `fill_credential` with `source_type` set to `password` and the exact matchin
 ## When you must ask for a secret
 
 - Confirm there is a safe transfer path before requesting the value. Call `ask_user` with a non-sensitive `secret_name` such as `github_token` and omit `options`. Ask for one value at a time and identify the account or setting and the intended destination. Never ask for the value in chat or an ordinary question.
-- Pass the full returned `secret_name` (for example, `ask_user:github_token`) unchanged as `source` to `fill_credential` with `source_type` set to `secret`. Omit `field`. Hooman stores the answer in the OS credential vault. Reuse the same name across sessions for the verified account and destination. Never guess names or overwrite a saved credential without authorization.
+- Pass the full returned `secret_name` (for example, `ask_user:github_token`) unchanged as `source` to `fill_credential` with `source_type` set to `secret`. Omit `field`. The tool stores the answer in the OS credential vault. Reuse the same name across sessions for the verified account and destination. Never guess names or overwrite a saved credential without authorization.
 - Never pass the name to a shell, file tool, or external service. If masked input or the vault is unavailable, the named entry is missing, or the destination lacks a safe fill tool, offer direct entry. Continue only with independent work until the credential-dependent step is unblocked.
 
 ## Sign in with Agent Browser's Auth Vault
@@ -39,7 +39,7 @@ To create a profile, get authorization to save the credential first. Pass the ap
 Use `fill_credential` after verifying the destination. Pass a stored reference only. The tool transfers the selected value through stdin and returns only a status. Keep tracing, recording, and diagnostic logging off and avoid reading back the field.
 
 - For a browser, set `target_type` to `browser` and `target` to a current Agent Browser selector or snapshot ref. Include `session` if the ref came from a named session.
-- For desktop, set `target_type` to `desktop_app` and `target` to the qualified field ref from an app-scoped Agent Desktop snapshot. The optional `action` defaults to `type`. Use `set-value` for controls that support direct assignment. Use the same `session` that produced the ref. Reuse the untraced `computer` session. If starting via CLI, follow the desktop CLI highlighting steps in `hooman-computer-use` to start with `--no-trace` and enable the Hooman cursor before taking the snapshot.
+- For desktop, set `target_type` to `desktop_app` and `target` to the qualified field ref from an app-scoped Agent Desktop snapshot. The optional `action` defaults to `type`. Use `set-value` for controls that support direct assignment. Use the same `session` that produced the ref. Reuse the untraced `computer` session. If starting via CLI, follow the desktop CLI highlighting steps in `hooman-computer-use` to start with `--no-trace` and enable the cursor overlay before taking the snapshot.
 
 ## Use an existing credential file
 

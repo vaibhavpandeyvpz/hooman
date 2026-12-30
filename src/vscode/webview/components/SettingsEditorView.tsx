@@ -508,7 +508,14 @@ function ConfigModeView(props: {
                 <SummaryCard
                   title={llm.name}
                   subtitle={`${llm.provider} · ${llm.options.model}`}
-                  accent={llm.default ? "Default" : undefined}
+                  accent={
+                    [
+                      llm.default && "Default",
+                      llm.fields.goal === "true" && "Goal judge",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ") || undefined
+                  }
                   onEdit={() => setEditingLlm(llm)}
                   onDelete={
                     llm.default
@@ -1281,6 +1288,19 @@ function LlmDrawer(props: {
             }
           />
         </Field>
+        <label class="flex items-center gap-2 text-xs">
+          <input
+            type="checkbox"
+            checked={draft().goal === "true"}
+            onChange={(event) =>
+              setDraft((current) => ({
+                ...current,
+                goal: String(event.currentTarget.checked),
+              }))
+            }
+          />
+          Use as goal judge
+        </label>
         <For each={LLM_FIELD_DEFINITIONS}>
           {(field) => (
             <Field label={field.label} error={errors()[field.key]}>

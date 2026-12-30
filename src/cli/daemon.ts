@@ -100,6 +100,7 @@ export function registerDaemon(program: Command, cliPath: string) {
       const cliOverrides: DaemonCliOverrides = {
         mode: options.mode,
         model: options.model,
+        goal: options.goal,
         effort: options.effort,
         yolo: options.yolo,
       };

@@ -11,10 +11,14 @@ import {
   canPromptForQuestion,
   createExecAskUserBackend,
 } from "../exec/questions.js";
+import { closeAgentSession } from "../core/memory/index.js";
+import { runAgentTurn } from "../core/agent/goal.js";
 import {
-  closeAgentSession,
-  runWithAgentMemoryScope,
-} from "../core/memory/index.js";
+  GOAL_USAGE,
+  cliGoalPrompt,
+  goalPrompt,
+  parseGoal,
+} from "../core/prompts/goal.js";
 import { createSessionConfig } from "../core/session-config.js";
 import {
   createModelDownloadLogger,
@@ -33,9 +37,14 @@ export function registerExec(program: Command) {
   const execCommand = program
     .command("exec")
     .description("Bootstrap an agent and run a single prompt.")
-    .argument("<prompt>", "Prompt to run once.");
+    .argument("[prompt]", "Prompt to run. Required unless --goal is provided.");
   addCliAgentBootstrapOptions(execCommand, "interactive").action(
-    async (prompt: string, options: CliAgentBootstrapFlags) => {
+    async (prompt: string | undefined, options: CliAgentBootstrapFlags) => {
+      const task = cliGoalPrompt(prompt, options.goal);
+      if (!task?.trim())
+        return execCommand.error("Provide a prompt or --goal <text>.");
+      const goal = parseGoal(task);
+      if (goal === "") return execCommand.error(GOAL_USAGE);
       // Keep third-party `console.*` chatter (e.g. the Hugging Face Hub's
       // "Downloading …" lines) off stdout, which carries the agent output.
       redirectLogs();
@@ -58,7 +67,7 @@ export function registerExec(program: Command) {
           desktopNotifications: () => terminalNotificationsEnabled(program),
           interventions: [createToolApprovalIntervention(progress)],
         },
-        true,
+        !goal,
         config,
       );
       if (process.stderr.isTTY) {
@@ -84,8 +93,29 @@ export function registerExec(program: Command) {
       const stopDownloadProgress = subscribeModelDownloadProgress(
         createModelDownloadLogger({ stream: process.stderr }),
       );
+      let exitCode = 0;
       try {
-        await runWithAgentMemoryScope(agent, () => agent.invoke(prompt));
+        const outcome = await runAgentTurn(
+          agent,
+          goal,
+          (message) => {
+            process.stderr.write(message + "\n");
+          },
+          async () => {
+            const result = await agent.invoke(goal ? goalPrompt(goal) : task);
+            if (goal) {
+              const answer = result.lastMessage.content.flatMap((block) =>
+                block.type === "textBlock"
+                  ? [block.text]
+                  : block.type === "citationsBlock"
+                    ? block.content.map((part) => part.text)
+                    : [],
+              );
+              process.stdout.write(answer.join("\n") + "\n");
+            }
+          },
+        );
+        if (goal && !outcome?.passed) exitCode = 1;
       } finally {
         progress.stop();
         stopDownloadProgress();
@@ -94,7 +124,7 @@ export function registerExec(program: Command) {
           await manager.disconnect();
         } catch {}
       }
-      finalizeExit(0);
+      finalizeExit(exitCode);
     },
   );
 }

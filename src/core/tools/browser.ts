@@ -35,7 +35,7 @@ async function executable(): Promise<string> {
     // Optional dependency.
   }
   throw new Error(
-    "Agent Browser unavailable. Install Hooman with optional dependencies enabled.",
+    "Agent Browser unavailable. Reinstall the application with optional dependencies enabled.",
   );
 }
 
