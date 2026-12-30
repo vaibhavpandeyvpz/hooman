@@ -2,6 +2,12 @@
 
 All notable changes to the Hooman VS Code extension are documented in this file.
 
+## [1.77.1]
+
+- **VS Code** — Updated the quick start to walk through running a local model, adding a selection to chat and reviewing edits. The extension includes the CLI and uses VS Code’s runtime.
+- **Desktop** — Fixed inconsistent left margins across tool cards, the Changes panel, token counts and the message composer.
+- **Getting started** — Added direct desktop downloads and clearer instructions for coding with local models without an API key.
+
 ## [1.77.0]
 
 ### Before upgrading

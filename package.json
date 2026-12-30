@@ -1,7 +1,7 @@
 {
   "name": "hoomanjs",
-  "version": "1.77.0",
-  "description": "Full-stack open-source agentic ecosystem — local-first CLI, VS Code, ACP, daemon channels, and Design mode. BYOK, custom inference endpoints, llama.cpp & MLX.",
+  "version": "1.77.1",
+  "description": "Local-first AI coding agent for your terminal. Edit code and run tests with llama.cpp or MLX on your own hardware. No API key required.",
   "author": {
     "name": "Vaibhav Pandey",
     "email": "contact@vaibhavpandey.com"
