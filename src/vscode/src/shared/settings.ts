@@ -1,4 +1,8 @@
 import {
+  extraProviders,
+  connectionFields,
+} from "../../../core/models/connections";
+import {
   LOCAL_CONTEXT_TOKENS,
   LOCAL_MODEL_PRESETS,
 } from "../../../core/models/local-presets";
@@ -21,6 +25,8 @@ export type ProviderKind =
   | "openrouter"
   | "xai";
 
+export type SettingsProviderKind =
+  ProviderKind | (typeof extraProviders)[number];
 export type SearchProvider =
   | "brave"
   | "duckduckgo"
@@ -63,7 +69,7 @@ export interface TypedFieldDefinition {
 
 export interface ConfigProviderEntryState {
   name: string;
-  provider: ProviderKind;
+  provider: SettingsProviderKind;
   options: Record<string, unknown>;
   fields: Record<string, string>;
   uses: string[];
@@ -187,7 +193,11 @@ export type ConfigEditorAction =
       compactionRatio: string;
       compactionKeep: string;
     }
-  | { type: "saveTranscriptions"; transcriptions: Transcription[] }
+  | {
+      type: "saveTranscriptions";
+      originalName?: string;
+      transcriptions: Transcription[];
+    }
   | { type: "saveVoice"; voice: VoiceSettings }
   | { type: "setPromptToggle"; key: PromptToggleKey; value: boolean }
   | { type: "setToolToggle"; key: ToolToggleKey; value: boolean }
@@ -202,7 +212,7 @@ export type ConfigEditorAction =
   | {
       type: "saveProvider";
       originalName?: string;
-      providerType: ProviderKind;
+      providerType: SettingsProviderKind;
       fields: Record<string, string>;
     }
   | { type: "deleteProvider"; name: string }
@@ -299,6 +309,10 @@ export const SUPPORTED_PROVIDER_TYPES: ProviderKind[] = [
   "xai",
 ];
 
+export const SETTINGS_PROVIDER_TYPES: SettingsProviderKind[] = [
+  ...SUPPORTED_PROVIDER_TYPES,
+  ...extraProviders,
+].sort();
 export const DEFAULT_MODEL_BY_PROVIDER: Record<ProviderKind, string> = {
   anthropic: "claude-sonnet-4-6",
   azure: "gpt-5.4-mini",
@@ -316,9 +330,10 @@ export const DEFAULT_MODEL_BY_PROVIDER: Record<ProviderKind, string> = {
 };
 
 export const PROVIDER_FIELD_DEFINITIONS: Record<
-  ProviderKind,
+  SettingsProviderKind,
   TypedFieldDefinition[]
 > = {
+  ...connectionFields,
   anthropic: [
     {
       key: "apiKey",

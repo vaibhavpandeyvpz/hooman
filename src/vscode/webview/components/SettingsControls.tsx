@@ -1,5 +1,5 @@
-import { Check, Pencil, Trash2, X } from "lucide-solid";
-import { Show, onMount } from "solid-js";
+import { Check, ChevronRight, Pencil, Trash2, X } from "lucide-solid";
+import { Show, onMount, createEffect } from "solid-js";
 
 export function Section(props: {
   title: string;
@@ -108,10 +108,43 @@ export const primaryButtonClass = "btn btn-primary btn-control";
 export const ghostButtonClass =
   "btn btn-ghost btn-control border border-border";
 
+export function AdvancedOptions(props: {
+  hint: string;
+  hasError: boolean;
+  children: import("solid-js").JSX.Element;
+}) {
+  let details!: HTMLDetailsElement;
+  createEffect(() => {
+    if (props.hasError) details.open = true;
+  });
+  return (
+    <details
+      ref={details}
+      class="group mt-3 rounded-md border border-border open:bg-panel/25"
+    >
+      <summary class="flex cursor-pointer list-none items-center gap-2 rounded-md px-3 py-2.5 hover:bg-list-hover-bg focus-visible:outline-1 focus-visible:outline-focus [&::-webkit-details-marker]:hidden">
+        <ChevronRight
+          size={14}
+          class="shrink-0 text-muted group-open:rotate-90"
+        />
+        <span class="min-w-0">
+          <span class="block text-xs font-medium">Advanced options</span>
+          <span class="mt-0.5 block text-[11px] text-muted">{props.hint}</span>
+        </span>
+      </summary>
+      <div class="grid gap-3 border-t border-border p-3 sm:grid-cols-2">
+        {props.children}
+      </div>
+    </details>
+  );
+}
+
 export function SummaryCard(props: {
   title: string;
   subtitle: string;
   accent?: string;
+  isDefault?: boolean;
+  goalJudge?: boolean;
   onEdit: () => void;
   onDelete?: () => void;
   onTest?: () => void;
@@ -121,8 +154,21 @@ export function SummaryCard(props: {
     <div class="min-w-0 border-b border-border py-2 last:border-b-0">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="min-w-0 flex-1 basis-40">
-          <div title={props.title} class="truncate text-xs font-medium">
-            {props.title}
+          <div class="flex min-w-0 items-center gap-1.5">
+            <span title={props.title} class="truncate text-xs font-medium">
+              {props.title}
+            </span>
+            <Show when={props.isDefault}>
+              <span class="inline-flex shrink-0 items-center gap-0.5 rounded border border-secondary/30 bg-secondary/10 px-1 py-px text-[10px] font-medium leading-3 text-secondary">
+                <Check size={10} strokeWidth={2.5} aria-hidden="true" />
+                Default
+              </span>
+            </Show>
+            <Show when={props.goalJudge}>
+              <span class="shrink-0 rounded border border-border px-1 py-px text-[10px] font-medium leading-3 text-muted">
+                Goal judge
+              </span>
+            </Show>
           </div>
           <div title={props.subtitle} class="truncate text-[11px] text-muted">
             {props.subtitle}

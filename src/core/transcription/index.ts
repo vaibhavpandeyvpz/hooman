@@ -1,4 +1,4 @@
-import { resolveCredentials } from "../secrets/config.js";
+import { resolveCredentials, resolveValues } from "../secrets/config.js";
 import type { Kind, ResolvedTranscription } from "./settings.js";
 import type { TranscriptionContext, TranscriptionProvider } from "./types.js";
 
@@ -12,7 +12,6 @@ export const transcriptionProviders: Record<
   "google-cloud": () => import("./google.js"),
   gemini: () => import("./gemini.js"),
   openai: () => import("./openai.js"),
-  litellm: () => import("./litellm.js"),
 };
 
 export async function createTranscription(
@@ -22,6 +21,9 @@ export async function createTranscription(
   const provider = await transcriptionProviders[model.kind]();
   context.signal.throwIfAborted();
   const options = await resolveCredentials(model.options);
+  const headers = model.headers
+    ? await resolveValues(model.headers)
+    : undefined;
   context.signal.throwIfAborted();
-  return provider.create(options, context);
+  return provider.create(options, { ...context, headers });
 }

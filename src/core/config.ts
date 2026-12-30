@@ -1,7 +1,11 @@
 import { defaultLocalLlms } from "./models/local-presets.js";
-import { defaultTts, validateTts } from "./tts/settings.js";
-import { decisionProvider } from "./decisions/settings.js";
-import { resolveVoiceSettings, VoiceOptionsSchema } from "./voice/types.js";
+import { defaultTts } from "./tts/settings.js";
+import { supportsLlm } from "./models/connections.js";
+import {
+  validateVoiceProviders,
+  resolveVoiceSettings,
+  VoiceOptionsSchema,
+} from "./voice/types.js";
 import { TranscriptionSchema } from "./transcription/types.js";
 import {
   defaultTranscription,
@@ -137,7 +141,9 @@ const ConfigSchema = z
     }
 
     for (const llm of input.llms) {
-      if (!seenProviders.has(llm.provider)) {
+      if (
+        !input.providers.some((p) => p.name === llm.provider && supportsLlm(p))
+      ) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           message: `LLM "${llm.name}" references unknown provider "${llm.provider}".`,
@@ -146,24 +152,14 @@ const ConfigSchema = z
       }
     }
     try {
-      validateTts(input.voice?.tts, input.providers);
+      validateVoiceProviders(input.voice, input.providers);
     } catch (e) {
       ctx.addIssue({
         code: "custom",
-        path: ["voice", "tts"],
+        path: ["voice"],
         message: (e as Error).message,
       });
     }
-    if (input.voice?.decision)
-      try {
-        decisionProvider(input.voice.decision, input.providers);
-      } catch (e) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["voice", "decision"],
-          message: (e as Error).message,
-        });
-      }
     try {
       validateTranscriptions(input.transcriptions, input.providers);
     } catch (e) {
@@ -413,7 +409,7 @@ export class Config {
     const matched = this.data.providers.find(
       (provider) => provider.name === entry.provider,
     );
-    if (!matched) {
+    if (!matched || !supportsLlm(matched)) {
       throw new Error(
         `LLM "${entry.name}" references unknown provider "${entry.provider}".`,
       );

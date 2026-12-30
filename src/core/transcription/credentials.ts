@@ -1,3 +1,4 @@
+import type { ResolvedTranscription } from "./settings.js";
 import type { Config } from "../config.js";
 import { resolveTranscription, type Transcription } from "./config.js";
 
@@ -7,7 +8,10 @@ export function runtimeModel(
   model: Transcription,
   { providers }: Pick<Config, "providers">,
 ) {
-  const resolved = resolveTranscription(model, providers);
+  const resolved: ResolvedTranscription = resolveTranscription(
+    model,
+    providers,
+  );
   if (
     resolved.kind === "audio-cpp" ||
     resolved.kind === "google-cloud" ||
@@ -15,6 +19,10 @@ export function runtimeModel(
   )
     return resolved;
   const saved = providers.find((p) => p.name === model.provider);
+  if (saved?.provider === "deepgram") {
+    resolved.options.apiKey = saved.options.apiKey;
+    return resolved;
+  }
   if (saved?.provider === "bedrock") {
     const { region, profile, accessKeyId, secretAccessKey, sessionToken } =
       saved.options;
@@ -45,10 +53,12 @@ export function runtimeModel(
   }
   const { apiKey } = saved.options;
   if (apiKey) resolved.options.apiKey = apiKey;
-  else if (resolved.kind !== "litellm")
+  else if (saved.provider !== "openai" || !saved.options.baseURL)
     throw Error("Set the API key on the saved transcription provider.");
-  if (saved.provider === "openai" && saved.options.baseURL)
-    resolved.options.baseURL = saved.options.baseURL;
+  if (saved.provider === "openai") {
+    if (saved.options.baseURL) resolved.options.baseURL = saved.options.baseURL;
+    if (saved.options.headers) resolved.headers = saved.options.headers;
+  }
   return resolved;
 }
 

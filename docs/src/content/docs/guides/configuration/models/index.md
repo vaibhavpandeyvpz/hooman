@@ -5,9 +5,15 @@ description: BYOK providers, local llama.cpp & MLX, and custom inference endpoin
 
 Use [credential references](/hooman/guides/credentials/#use-secrets-in-configuration) such as `${secret:openai:api-key}` to keep values in the OS credential store. Create the matching entry with `hooman secret create openai:api-key` or use **Copy reference** in VS Code.
 
-Hooman is **bring-your-own-model** by design: local llama.cpp / MLX with no API keys, hosted providers with your keys, or OpenAI-compatible `baseUrl`s pointed at private gateways and vLLM clusters. First-run [setup](/hooman/guides/cli/#hooman-setup) (CLI and VS Code) validates one provider and writes its available chat LLMs into `config.json`. That file splits model configuration into reusable `providers` (credentials and provider-level options) and `llms` (named model presets that reference a provider by name). Each provider page below covers its `options` fields, reasoning support, and example configs.
+Hooman is **bring-your-own-model** by design: local llama.cpp / MLX with no API keys, hosted providers with your keys, or OpenAI-compatible `baseURL`s pointed at private gateways and vLLM clusters. First-run [setup](/hooman/guides/cli/#hooman-setup) (CLI and VS Code) validates one provider and writes its available chat LLMs into `config.json`. That file splits model configuration into reusable `providers` (credentials and provider-level options) and `llms` (named model presets that reference a provider by name). Each provider page below covers its `options` fields, reasoning support, and example configs.
 
 Setup enables prompt caching in provider `options` with `"promptCache": true` for [llama.cpp](/hooman/guides/configuration/models/llama-cpp/#sessions-and-prompt-caching) and `"promptCache": {}` for [MLX](/hooman/guides/configuration/models/mlx/#sessions-and-prompt-caching). MLX saves text snapshots to disk only if you add `"persist": true` inside the cache object. Omitting `promptCache` disables caching for either provider.
+
+## Model management
+
+In Desktop, VS Code or `hooman config`, open **Models → Providers**. Save the credentials, base URL and other options under a reusable name. Select that name in **LLM**, **Decisions**, **Transcription** or **Speech**. Each list has its own default. A provider appears only where its API is supported.
+
+OpenAI and Google can serve all four lists. Bedrock also supports transcription. For [voice models](/hooman/guides/voice/#voice-settings), add TypeSafe (`typesafe`) for decisions, Deepgram (`deepgram`) for transcription or ElevenLabs (`elevenlabs`) for speech. Each accepts an API key or secret reference in `options.apiKey`. Local audio.cpp models and native speech need no credentials.
 
 ## Supported providers
 
@@ -75,7 +81,7 @@ Each LLM entry may carry an optional `metadata` block used to display context-wi
 ```json
 {
   "name": "Haiku 4.5",
-  "provider": "LiteLLM Anthropic",
+  "provider": "Anthropic gateway",
   "metadata": {
     "name": "claude-haiku-4.5",
     "context": 131072,

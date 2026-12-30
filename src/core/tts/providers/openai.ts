@@ -5,7 +5,6 @@ import { resolveCredentials } from "../../secrets/config.js";
 import { resolvedVoiceClient } from "../../voice/openai.js";
 import type { Settings, Synthesize } from "../types.js";
 
-// LiteLLM accepts the same wire format, with the configured deployment alias.
 export async function openai(
   settings: Settings,
   options: OpenAIProviderOptions,

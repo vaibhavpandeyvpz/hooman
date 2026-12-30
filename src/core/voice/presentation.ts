@@ -8,12 +8,9 @@ import {
 } from "../transcription/settings.js";
 
 export const voiceSections = {
-  transcription: "Transcription models",
-  decisions: "Voice decisions",
   playback: "Spoken replies",
   context: "Window sharing",
 };
-export type VoiceSection = keyof typeof voiceSections;
 
 export function speechLabel(settings?: Tts) {
   const speech = resolveTts(settings);
@@ -31,13 +28,9 @@ export function speechLabel(settings?: Tts) {
   return speech.transport ? name + " · " + speechTransport(speech).label : name;
 }
 
-export function voiceSummary(settings: VoiceSettings, transcription: string) {
+export function voiceSummary(settings: VoiceSettings) {
   const mode = playbackMode(settings);
   return {
-    transcription,
-    decisions: settings.decision
-      ? settings.decision.provider + " · " + settings.decision.model
-      : "Off · Direct to chat",
     playback:
       mode === "off"
         ? "Off"
@@ -87,10 +80,8 @@ export function sharingOptions(settings: VoiceSettings) {
   ] as const;
 }
 
-export const decisionHint =
-  "Use a saved OpenAI, LiteLLM or Google provider for confirmed transcripts. Google ADC requires global, us or eu.";
 export const connectionHint =
-  "Add connections under Models. OpenAI gateways require HTTPS or loopback HTTP.";
+  "Add connections in Models → Providers. OpenAI gateways require HTTPS or loopback HTTP.";
 export const streamingHint =
   "Play audio as it arrives or wait for a complete line. This keeps the selected transport.";
 
@@ -109,10 +100,7 @@ export function speechFieldHint(speech: Tts, key: string) {
       return "Choose a Gemini Live model available in this connection’s region.";
     return "Use the exact model or deployment alias served by /realtime.";
   }
-  if (
-    key === "voice" &&
-    (speech.provider === "openai" || speech.provider === "litellm")
-  ) {
+  if (key === "voice" && speech.provider === "openai") {
     switch (speechTransport(speech).value) {
       case "auto":
         return "Leave blank for alloy on the Speech API and the service default on Realtime.";
@@ -124,10 +112,7 @@ export function speechFieldHint(speech: Tts, key: string) {
   }
   if (key === "instructions" && speech.transport === "realtime")
     return "Describe pace and tone here. Realtime models can paraphrase spoken text.";
-  if (
-    key === "speed" &&
-    (speech.provider === "openai" || speech.provider === "litellm")
-  )
+  if (key === "speed" && speech.provider === "openai")
     return "Speed applies to the Speech API. Choosing Realtime clears this value.";
   return undefined;
 }
@@ -145,12 +130,13 @@ export function speechHint(speech: Tts) {
     case "native":
       return "Uses installed system voices. Clear the voice name to use the system default.";
     case "elevenlabs":
+      if (speech.connection)
+        return "Enter a voice ID from your ElevenLabs account.";
       return "Use a voice ID and a Hooman secret name such as elevenlabs:api-key. Never enter the API key here.";
     case "google":
       return "Google Cloud can retry with a complete line if the voice rejects streaming before playback.";
     case "gemini":
       return "Use a Google API key or ADC. For Realtime, choose a Live model available in your connection's region.";
-    case "litellm":
     case "openai":
       return "Enter the exact model or deployment alias. Changing transport keeps the model and voice.";
   }
@@ -161,7 +147,7 @@ export function transcriptionLabel(model: ResolvedTranscription) {
     model.provider !== model.kind ||
     (model.kind === "openai" && !Object.hasOwn(model.options, "apiKey"));
   const label = saved ? engine + " · " + model.provider : engine;
-  return model.kind === "litellm"
+  return model.kind === "openai" && model.options.transport
     ? label + (model.options.transport === "file" ? " · File" : " · Live")
     : label;
 }
@@ -176,7 +162,15 @@ export function providerUses(
   const chats = llms.filter((m) => m.provider === name).length;
   if (chats) uses.push(chats === 1 ? "1 chat model" : chats + " chat models");
   if (models.some((m) => usesProvider(m, name))) uses.push("Transcription");
-  if (voice.decision?.provider === name) uses.push("Voice decisions");
-  if (voice.tts?.connection === name) uses.push("Spoken replies");
+  if (
+    voice.decision?.provider === name ||
+    voice.decisions?.some((row) => row.settings.provider === name)
+  )
+    uses.push("Voice decisions");
+  if (
+    voice.tts?.connection === name ||
+    voice.speech?.some((row) => row.settings.connection === name)
+  )
+    uses.push("Spoken replies");
   return uses;
 }

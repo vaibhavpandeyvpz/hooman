@@ -63,12 +63,13 @@ test("Google streams one utterance, joins finalized segments and replaces interi
   e.stop();
 });
 
-test("LiteLLM file mode uploads PCM WAV and never follows redirects", async (t) => {
+test("OpenAI file mode uploads PCM WAV and never follows redirects", async (t) => {
   let redirect = false;
   let data = Buffer.alloc(0);
   const server = createServer((req, res) => {
     assert.equal(req.url, "/v1/audio/transcriptions");
-    assert.equal(req.headers.authorization, undefined);
+    assert.ok(!req.headers.authorization, "Unexpected authorization header");
+    assert.equal(req.headers["x-endpoint"], "fixture");
     if (redirect) {
       res.writeHead(307, { Location: "/wrong" });
       return res.end();
@@ -84,7 +85,12 @@ test("LiteLLM file mode uploads PCM WAV and never follows redirects", async (t) 
   t.after(() => {
     server.close();
   });
-  const p = newTranscription("litellm");
+  const p = forProvider({
+    name: "test endpoint",
+    provider: "openai",
+    options: { baseURL: "http://127.0.0.1" },
+  });
+  p.headers = { "x-endpoint": "fixture" };
   p.options.transport = "file";
   p.options.model = "whisper";
   p.options.baseURL =
@@ -143,7 +149,11 @@ test(
         }
       });
     });
-    const p = newTranscription("litellm");
+    const p = forProvider({
+      name: "test endpoint",
+      provider: "openai",
+      options: { baseURL: "http://127.0.0.1" },
+    });
     p.options.baseURL =
       "http://127.0.0.1:" + (ws.address() as { port: number }).port;
     p.options.model = "test";
@@ -189,7 +199,11 @@ test(
         }
       });
     });
-    const p = newTranscription("litellm");
+    const p = forProvider({
+      name: "test endpoint",
+      provider: "openai",
+      options: { baseURL: "http://127.0.0.1" },
+    });
     p.options.baseURL =
       "http://127.0.0.1:" + (ws.address() as { port: number }).port;
     p.options.model = "custom-live-alias";

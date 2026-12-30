@@ -17,6 +17,7 @@ type Provider = { name: string; provider: string; options: object };
 // Direct OpenAI models carry their own API key. A named
 // OpenAI provider (even one named "openai") stays bound to its own endpoint.
 function builtinKind(m: Transcription) {
+  if (m.engine) return;
   if (m.provider === "openai" && !Object.hasOwn(m.options, "apiKey")) return;
   return builtins.find((k) => k === m.provider);
 }
@@ -24,28 +25,53 @@ export function usesProvider(model: Transcription, name: string) {
   return model.provider === name && !builtinKind(model);
 }
 export function supportsTranscription(provider: Provider) {
+  if (provider.provider === "deepgram") return true;
   if (builtins.some((k) => k !== "openai" && k === provider.name)) return false;
   if (provider.provider === "bedrock" || provider.provider === "google")
     return true;
   return supportsOpenAiVoice(provider);
 }
-export function forProvider(provider: Provider): ResolvedTranscription {
+export function forProvider(
+  provider: Provider,
+  engine?: Transcription["engine"],
+): ResolvedTranscription {
+  if (engine === "google-cloud") {
+    if (
+      provider.provider !== "google" ||
+      !("auth" in provider.options) ||
+      provider.options.auth !== "adc" ||
+      !("project" in provider.options) ||
+      !provider.options.project
+    )
+      throw Error(
+        "Google Cloud speech needs a saved Google ADC provider with a project.",
+      );
+    const model = newTranscription(engine, provider.name);
+    model.options.project = String(provider.options.project);
+    if ("location" in provider.options && provider.options.location)
+      model.options.location = String(provider.options.location);
+    return { ...model, engine, provider: provider.name };
+  }
+  if (engine === "deepgram" && provider.provider !== "deepgram")
+    throw Error("Choose a saved Deepgram provider.");
+  if (provider.provider === "deepgram") {
+    const model = newTranscription("deepgram", provider.name);
+    delete model.options.apiKey;
+    return { ...model, engine: "deepgram", provider: provider.name };
+  }
   if (!supportsTranscription(provider))
     throw Error(
       "Choose a saved Bedrock, Google or OpenAI provider. Custom URLs must use HTTPS or loopback HTTP without credentials or query parameters.",
     );
-  const url =
-    "baseURL" in provider.options ? provider.options.baseURL : undefined;
   const model = newTranscription(
     provider.provider === "bedrock"
       ? "bedrock"
       : provider.provider === "google"
         ? "gemini"
-        : url
-          ? "litellm"
-          : "openai",
+        : "openai",
     provider.name,
   );
+  if (model.kind === "openai") model.options.transport = "live";
   model.provider = provider.name;
   delete model.options.apiKey;
 
@@ -53,8 +79,10 @@ export function forProvider(provider: Provider): ResolvedTranscription {
 }
 
 export function modelFields(provider: ResolvedTranscription) {
-  return Object.entries(presets[provider.kind].fields).filter(
-    ([key]) => key !== "apiKey" || Object.hasOwn(provider.options, key),
+  return Object.entries(presets[provider.kind].fields).filter(([key]) =>
+    provider.engine === "google-cloud"
+      ? !["project", "credentialsFile", "location"].includes(key)
+      : key !== "apiKey" || Object.hasOwn(provider.options, key),
   );
 }
 
@@ -67,7 +95,7 @@ export function resolveTranscription(
   const resolved = kind
     ? newTranscription(kind)
     : saved
-      ? forProvider(saved)
+      ? forProvider(saved, model.engine)
       : undefined;
   if (!resolved)
     throw Error('Unknown transcription provider "' + model.provider + '".');
@@ -75,6 +103,8 @@ export function resolveTranscription(
   for (const [key, value] of Object.entries(model.options)) {
     if (
       (key === "apiKey" && !kind) ||
+      (model.engine === "google-cloud" &&
+        ["project", "credentialsFile", "location"].includes(key)) ||
       !Object.hasOwn(presets[resolved.kind].fields, key)
     )
       throw Error("Unsupported transcription option: " + key);
@@ -97,8 +127,6 @@ export function resolveTranscription(
     delete resolved.options.chunkSeconds;
     delete resolved.options.language;
   }
-  if (resolved.kind === "litellm" && (!options.model || !options.transport))
-    throw Error("Set the transcription deployment and transport.");
   const result = {
     ...resolved,
     name: model.name,
@@ -148,7 +176,13 @@ export function saveTranscription(
           ? Number(value)
           : value;
   }
-  const entry = { name, provider, options, default: makeDefault };
+  const entry = {
+    name,
+    provider,
+    ...(draft.engine && { engine: draft.engine }),
+    options,
+    default: makeDefault,
+  };
   const next = models.map((m) =>
     m.name === original ? entry : makeDefault ? { ...m, default: false } : m,
   );

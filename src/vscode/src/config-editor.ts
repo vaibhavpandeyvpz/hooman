@@ -163,6 +163,11 @@ export class HoomanConfigEditorProvider
     document: vscode.TextDocument,
     action: ConfigEditorAction,
   ): Promise<void> {
+    if (
+      (action.type === "saveVoice" || action.type === "saveTranscriptions") &&
+      scopeForPath(document.uri.fsPath) === "project"
+    )
+      throw Error("Edit voice settings in the global configuration.");
     switch (action.type) {
       case "refresh":
         return;

@@ -942,7 +942,7 @@ onHostMessage((msg) => {
       setState("planView", msg.state);
       break;
     case "configEditorState":
-      setState("configEditorView", msg.state);
+      setState("configEditorView", reconcile(msg.state));
       break;
     case "mcpEditorState":
       // Changing scope must clear the previous file’s restriction and related paths.

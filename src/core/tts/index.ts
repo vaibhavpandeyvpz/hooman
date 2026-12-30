@@ -59,9 +59,11 @@ export const speechProviders: Record<Tts["provider"], SpeechProvider> = {
       reference ? nativeWithReference(t, reference) : new NativePlayer(t),
   },
   openai,
-  litellm: openai,
-  elevenlabs: hosted(async (t) =>
-    (await import("./providers/elevenlabs.js")).elevenlabs(t),
+  elevenlabs: hosted(async (t, saved) =>
+    (await import("./providers/elevenlabs.js")).elevenlabs(
+      t,
+      saved?.provider === "elevenlabs" ? saved.options.apiKey : undefined,
+    ),
   ),
   google: hosted(async (t, saved) => {
     if (saved?.provider !== "google")

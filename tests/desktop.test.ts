@@ -232,6 +232,14 @@ test("Desktop project settings preserve protected fields and isolate global sett
   assert.ok("providers" in config);
   assert.doesNotMatch(JSON.stringify(config), /test-value|test-header/);
   assert.equal(config.scope, "project");
+  assert.throws(
+    () =>
+      settingsDocument("config", cwd, true, {
+        type: "saveVoice",
+        voice: { decisions: [] },
+      }),
+    /global configuration/,
+  );
   const fields = config.providers[0]!.fields;
   assert.equal(typeof JSON.parse(fields.headers!).Authorization, "string");
   settingsDocument("config", cwd, true, {

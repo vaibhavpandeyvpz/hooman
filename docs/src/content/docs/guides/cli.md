@@ -46,7 +46,7 @@ hooman chat --yolo              # auto-approve tool calls
 
 The compact status bar shows the active mode, model, context usage and elapsed time. Watch for **YOLO**, **Mic** and **MCP!** indicators. Use `/status` to toggle detailed usage, including token counts, cost, tools, skills and MCP connectivity.
 
-In longer menus, press `/` to filter, use arrow keys or Page Up and Page Down to navigate, and press Enter to select. Ctrl+U clears the filter. In voice settings, Space toggles a setting and saves immediately. For transcription models, **Save changes** keeps your current default. **Save and use** makes the edited or new model the default.
+In longer menus, press `/` to filter, use arrow keys or Page Up and Page Down to navigate, and press Enter to select. Ctrl+U clears the filter. In voice settings, Space toggles a setting and saves immediately. In a model editor, press Enter on **Advanced options** to expand or collapse it. Filtering also finds hidden fields. Save changes before leaving the editor.
 
 Approval prompts explain what **Always allow** saves. Check the tool name and scope before granting ongoing access. **Allow once** applies to the current call only.
 
@@ -181,11 +181,13 @@ In Agent mode, ask Hooman to operate a [website](/hooman/guides/browser/) or [de
 
 In long setup and settings menus press `/` to filter and `Ctrl+U` to clear. Skill search includes descriptions. On an MCP server, press `T` outside filter mode to connect and count available tools. Testing a local server can launch its configured command. The same check is available with `hooman mcp status --test <server>`. Add `--file <path>` to select a single MCP file.
 
-Open **Voice** to review the current settings for your [transcription model](/hooman/guides/voice/#choose-a-transcription-model), optional [voice decisions](/hooman/guides/voice/#voice-decisions), [spoken replies](/hooman/guides/voice/#text-to-speech) and window sharing. Press Enter to open a section and Esc to go back. Save and restart voice to apply changes.
+Open **Models → Providers** to save credentials, base URLs and connection settings once. Choose **LLM**, **Decisions**, **Transcription** or **Speech** to manage models independently. Choose **Add model**, enter a name, select a compatible provider and save. Use **Set default** to switch models. In the CLI, open a saved model and choose **Save and set default**. To delete a default, select another first. Removing the last decision model turns routing off.
 
-Under **Voice**, choose audio.cpp for on-device transcription or spoken replies. Setup selects Cohere Transcribe 2.0 Nano and Pocket TTS with Alba. The first `/voice test` downloads only the recognizer and runtime. `/voice on` also prepares the selected speech model and voice when playback is enabled. Watch the download progress in chat. Choose other [audio.cpp models on Hugging Face](https://huggingface.co/audio-cpp/audio.cpp-gguf) or enter a local model path in Voice settings.
+Use **Models → Decisions → Enable voice decisions** to route confirmed transcripts. Turning routing off preserves the saved models. **Voice** controls when to speak and which window details to share. The **Manage speech models** link opens **Models → Speech**. Restart voice to apply changes.
 
-Under **Spoken replies**, OpenAI, LiteLLM and Gemini offer **Speech transport**. **Auto** tries HTTP first and can switch to Realtime on the same connection. Select **Speech API** for HTTP only or **Realtime** for a live WebSocket session. Enter the exact model ID or deployment alias. **Stream speech audio** controls when playback starts. Restart voice after saving.
+Under **Models**, choose audio.cpp for on-device transcription or spoken replies. Setup selects Cohere Transcribe 2.0 Nano and Pocket TTS with Alba. The first `/voice test` downloads only the recognizer and runtime. `/voice on` also prepares the selected speech model and voice when playback is enabled. Watch the download progress in chat. Choose other [audio.cpp models on Hugging Face](https://huggingface.co/audio-cpp/audio.cpp-gguf) or enter a local model path in Models.
+
+Under **Models → Speech**, OpenAI and Gemini offer **Speech transport**. **Auto** tries HTTP first and can switch to Realtime on the same connection. Select **Speech API** for HTTP only or **Realtime** for a live WebSocket session. Enter the exact model ID or deployment alias. **Stream speech audio** controls when playback starts. Restart voice after saving.
 
 Open the interactive configuration UI (same workflow as chat `/config`). Pass **`-d` / `--debug`** to dump the merged runtime `config.json` for the current working directory instead (credential-like values redacted).
 

@@ -20,7 +20,6 @@ export type Screen =
   | { kind: "config-providers" }
   | { kind: "config-provider-create" }
   | { kind: "config-provider-create-type" }
-  | { kind: "config-provider-add-type"; name: string }
   | { kind: "config-provider-edit"; name: string }
   | { kind: "config-provider-type"; name: string }
   | { kind: "config-provider-openai-api"; name: string }
@@ -36,8 +35,7 @@ export type Screen =
   | { kind: "config-prompts" }
   | {
       kind: "config-voice";
-      speechField?: string;
-      page?: import("../core/voice/presentation.js").VoiceSection;
+      page?: import("./components/VoiceSettings.js").VoicePage;
     }
   | { kind: "config-search" }
   | { kind: "config-search-provider" }
@@ -84,6 +82,8 @@ export type MenuAction = () => void | Promise<void>;
 export type MenuItem = {
   section?: string;
   summary?: string;
+  advanced?: boolean;
+  isDefault?: boolean;
   detail?: string;
   checked?: boolean;
   choice?: boolean;

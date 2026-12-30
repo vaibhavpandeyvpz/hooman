@@ -36,7 +36,7 @@ test("global decisions reference a supported provider, drop legacy phrases and r
       config.update({
         providers: config.providers.filter((p) => p.name !== "custom"),
       }),
-    /saved Google/,
+    /saved TypeSafe, Google/,
   );
   assert.throws(() =>
     config.update({ voice: { decision: { ...decision, model: " " } } }),
@@ -59,7 +59,7 @@ test("global decisions reference a supported provider, drop legacy phrases and r
     );
 });
 
-test("OpenAI, LiteLLM and Gemini use their own typed choice requests and only the confirmed transcript", async (t) => {
+test("OpenAI and Gemini use their own typed choice requests and only the confirmed transcript", async (t) => {
   for (const [provider, options, url] of [
     [
       LlmProvider.OpenAI,

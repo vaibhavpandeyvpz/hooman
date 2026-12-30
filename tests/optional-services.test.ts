@@ -237,7 +237,7 @@ test(
     const { file, baseURL, config, requests } = await isolated(t);
     const played: string[] = [];
     // Exercise dispatch without opening a microphone, speaker or network TTS connection.
-    for (const provider of ["native", "audio-cpp", "litellm"] as const) {
+    for (const provider of ["native", "audio-cpp", "openai"] as const) {
       t.mock.method(speechProviders[provider], "create", () => ({
         play(text: string, done: (ok: boolean) => void) {
           played.push(provider + ":" + text);
@@ -308,7 +308,7 @@ test(
                   : tts === "native"
                     ? { provider: "native" }
                     : {
-                        provider: "litellm",
+                        provider: "openai",
                         connection: "gateway",
                         model: "voice",
                       },
@@ -322,7 +322,7 @@ test(
             start(model, emit) {
               assert.equal(
                 model.kind,
-                transcription === "gateway" ? "litellm" : "audio-cpp",
+                transcription === "gateway" ? "openai" : "audio-cpp",
               );
               session = new VoiceSession(
                 model,
@@ -376,7 +376,7 @@ test(
                     (tts === "omitted"
                       ? "audio-cpp"
                       : tts === "cloud"
-                        ? "litellm"
+                        ? "openai"
                         : tts) + ":Bonjour aussi.",
                   ];
             assert.deepEqual(played.splice(0), expected);

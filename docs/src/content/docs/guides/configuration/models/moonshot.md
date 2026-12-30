@@ -5,7 +5,7 @@ description: Configure the moonshot provider — options, reasoning, and example
 
 Examples use [OS secret references](/hooman/guides/credentials/#use-secrets-in-configuration). Create the named entries first or substitute your own references.
 
-Runtime provider id: `moonshot`. Served through the reasoning-aware openai-compatible adapter, so Kimi's `reasoning_content` streams as thinking — the right provider for reaching Kimi through an OpenAI-compatible proxy (e.g. LiteLLM), where the `openai` provider's Chat adapter would drop reasoning.
+Runtime provider id: `moonshot`. Served through the reasoning-aware openai-compatible adapter, so Kimi's `reasoning_content` streams as thinking — the right provider for reaching Kimi through an OpenAI-compatible proxy, where the `openai` provider's Chat adapter would drop reasoning.
 
 ## Provider options
 
@@ -42,7 +42,7 @@ Runtime provider id: `moonshot`. Served through the reasoning-aware openai-compa
 }
 ```
 
-Through an OpenAI-compatible proxy such as LiteLLM
+Through an OpenAI-compatible proxy
 
 ```json
 {
@@ -50,7 +50,7 @@ Through an OpenAI-compatible proxy such as LiteLLM
   "provider": "moonshot",
   "options": {
     "apiKey": "${secret:moonshot:api-key}",
-    "baseURL": "https://litellm.internal/v1"
+    "baseURL": "https://gateway.example.com/v1"
   }
 }
 ```

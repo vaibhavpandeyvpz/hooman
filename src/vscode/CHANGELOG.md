@@ -61,21 +61,21 @@ All notable changes to the Hooman VS Code extension are documented in this file.
 
 ## [1.72.0]
 
-- Choose Auto, Speech API or Realtime for spoken replies with OpenAI, LiteLLM and Gemini. Auto tries the Speech API first and switches to Realtime only if the endpoint rejects the route before sending audio.
+- Choose Auto, Speech API or Realtime for spoken replies with OpenAI and Gemini. Auto tries the Speech API first and switches to Realtime only if the endpoint rejects the route before sending audio.
 - Control playback streaming independently of transport. Realtime uses speaking instructions for pace. Switching to Realtime keeps the model and voice and clears numeric speed.
-- See the selected speech transport during playback and distinguish live captions from file uploads in LiteLLM transcription settings.
+- See the selected speech transport during playback and distinguish live captions from file uploads in OpenAI transcription settings.
 
 ## [1.71.1]
 
 - Choose local or hosted transcription, optional voice decisions and speech output independently. Start with just a language model and use local transcription and system speech by default.
 - Route multilingual voice commands through an optional decision model. Enable named controls to click a unique button, link or tab in the foreground app. Legacy shortcut phrases no longer trigger actions.
-- Hear final replies or progress updates and final replies. Speak to interrupt playback. Choose a system voice, OpenAI, Google Cloud, Gemini, LiteLLM or ElevenLabs, with streaming enabled by default where supported.
+- Hear final replies or progress updates and final replies. Speak to interrupt playback. Choose a system voice, OpenAI, Google Cloud, Gemini or ElevenLabs, with streaming enabled by default where supported.
 - Improve startup for cold speech decoders and reduce the size of x64 extension packages.
 
 ## [1.71.0]
 
 - Start voice chat with the microphone or `/voice`, test transcription with `/voice test`, and steer a running turn. Multilingual Zipformer runs locally by default.
-- The microphone stays off until you start it. Voice mode defaults to reading short replies aloud and sharing foreground window context and screenshots with compatible models. Adjust `readback`, `foreground` and `screenshot` in Voice settings.
+- The microphone stays off until you start it. Voice mode defaults to reading short replies aloud and sharing foreground window context and screenshots with compatible models. Adjust `readback`, `foreground` and `screenshot` in Models.
 - Use `${secret:service:name}` vault references in credential fields across Hooman and MCP settings. Test MCP connections separately from OAuth sign-in.
 - Filter models, providers, servers and skills. Browse installed skills offline and load catalog descriptions on demand.
 - Open `/help` for keyboard shortcuts, expand completed tool calls, and review the scope of persistent approvals. Retry failed session startup directly from chat.

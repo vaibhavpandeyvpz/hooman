@@ -1,5 +1,8 @@
-const credentialHint =
-  "Use ${secret:service:name} or a literal. Choose Copy reference in Hooman: Manage passwords and secrets.";
+import {
+  providerLabel as providerKindLabel,
+  supportsLlm,
+} from "../../../core/models/connections";
+import { modelGroups, type ModelGroup } from "../../../core/voice/models";
 import {
   Section,
   Drawer,
@@ -11,8 +14,9 @@ import {
   primaryButtonClass,
   ghostButtonClass,
   Subsection,
+  AdvancedOptions,
 } from "./SettingsControls";
-import { VoiceSettingsPanel } from "./VoiceSettingsPanel";
+import { VoiceSettingsPanel, VoiceModels } from "./VoiceSettingsPanel";
 import { createMemo, createSignal, For, Show, type JSX } from "solid-js";
 import {
   CircleAlert,
@@ -34,7 +38,7 @@ import type {
   ConfigLlmEntryState,
   ConfigProviderEntryState,
   McpServerEntryState,
-  ProviderKind,
+  SettingsProviderKind as ProviderKind,
   SearchProvider,
   SkillInstalledEntryInfo,
   SkillSearchResultInfo,
@@ -46,7 +50,7 @@ import {
   PROMPT_LABELS,
   PROVIDER_FIELD_DEFINITIONS,
   SEARCH_PROVIDER_LABELS,
-  SUPPORTED_PROVIDER_TYPES,
+  SETTINGS_PROVIDER_TYPES,
 } from "../../src/shared/settings";
 import {
   sendConfigEditorAction,
@@ -54,6 +58,9 @@ import {
   sendSkillsViewAction,
   state,
 } from "../store";
+
+const credentialHint =
+  "Use ${secret:service:name} or a literal. Choose Copy reference in Hooman: Manage passwords and secrets.";
 
 type Mode = "config" | "mcp" | "skills";
 
@@ -225,6 +232,15 @@ function ConfigModeView(props: {
   state: NonNullable<typeof state.configEditorView>;
 }) {
   const cfg = () => props.state;
+  const [tab, setTab] = createSignal<"providers" | "llm" | ModelGroup>(
+    "providers",
+  );
+  const groups = { providers: "Providers", llm: "LLM", ...modelGroups };
+  const llmProviders = createMemo(() => cfg().providers.filter(supportsLlm));
+  const voiceTab = () => {
+    const t = tab();
+    return t === "providers" || t === "llm" ? undefined : t;
+  };
   const [page, setPage] = createSignal("General");
   const [providerDraftName, setProviderDraftName] = createSignal("");
   const [llmDraftName, setLlmDraftName] = createSignal("");
@@ -359,194 +375,225 @@ function ConfigModeView(props: {
         </Section>
       </Show>
       <Show when={page() === "Models"}>
-        <Section
-          title="Providers"
-          icon={<Plug size={15} class="text-accent" />}
+        <nav
+          aria-label="Model sections"
+          class="flex flex-wrap gap-x-1 border-b border-border"
         >
-          <div class="mb-3 flex flex-wrap items-stretch gap-2">
-            <input
-              class={`${inputClass} flex-1 basis-40`}
-              aria-label="New provider name"
-              placeholder="New provider name"
-              value={providerDraftName()}
-              onInput={(event) =>
-                setProviderDraftName(event.currentTarget.value)
-              }
-            />
-            <select
-              class={`${inputClass} flex-1 basis-36`}
-              aria-label="Provider type"
-              value={providerType()}
-              onChange={(event) =>
-                setProviderType(event.currentTarget.value as ProviderKind)
-              }
-            >
-              <For each={SUPPORTED_PROVIDER_TYPES}>
-                {(kind) => (
-                  <option value={kind}>{providerKindLabel(kind)}</option>
-                )}
-              </For>
-            </select>
-            <button
-              type="button"
-              class={primaryButtonClass}
-              onClick={() =>
-                setEditingProvider({
-                  name: "",
-                  provider: providerType(),
-                  uses: [],
-                  options: {},
-                  fields: {
-                    name: providerDraftName().trim(),
-                    model: DEFAULT_MODEL_BY_PROVIDER[providerType()],
-                  },
-                })
-              }
-            >
-              <Plus size={14} /> Add provider
-            </button>
-          </div>
-          <div class="min-w-0">
-            <FilterList
-              label="providers"
-              searchText={(item) => providerKindLabel(item.provider)}
-              items={cfg().providers}
-              empty={
-                <p class="py-2 text-xs text-muted">
-                  Add a provider to configure your first model.
-                </p>
-              }
-            >
-              {(provider) => (
-                <SummaryCard
-                  title={provider.name}
-                  subtitle={`${providerKindLabel(provider.provider)} · ${provider.uses.join(" · ") || "Unused"}`}
-                  onEdit={() => setEditingProvider(provider)}
-                  onDelete={
-                    provider.uses.length
-                      ? undefined
-                      : () =>
-                          sendConfigEditorAction({
-                            type: "deleteProvider",
-                            name: provider.name,
-                          })
-                  }
-                />
-              )}
-            </FilterList>
-          </div>
-        </Section>
-        <Section
-          title="Language models"
-          icon={<Cpu size={15} class="text-accent" />}
-        >
-          <div class="mb-3 flex flex-wrap items-stretch gap-2">
-            <input
-              class={`${inputClass} min-w-0 flex-1 basis-36`}
-              aria-label="New LLM name"
-              placeholder="New LLM name"
-              value={llmDraftName()}
-              onInput={(event) => setLlmDraftName(event.currentTarget.value)}
-            />
-            <button
-              type="button"
-              class={primaryButtonClass}
-              onClick={() =>
-                setEditingLlm({
-                  name: "",
-                  provider: cfg().providers[0]?.name ?? "",
-                  options: {
-                    model: cfg().providers[0]
-                      ? DEFAULT_MODEL_BY_PROVIDER[cfg().providers[0].provider]
-                      : "",
-                    temperature: undefined,
-                    topP: undefined,
-                    maxTokens: undefined,
-                    context: undefined,
-                  },
-                  metadata: undefined,
-                  fields: {
-                    name: llmDraftName().trim(),
-                    provider: cfg().providers[0]?.name ?? "",
-                    model: cfg().providers[0]
-                      ? DEFAULT_MODEL_BY_PROVIDER[cfg().providers[0].provider]
-                      : "",
-                    temperature: "",
-                    topP: "",
-                    maxTokens: "",
-                    context: "",
-                    metadataName: "",
-                    metadataContext: "",
-                    metadataCostInput: "",
-                    metadataCostCache: "",
-                    metadataCostOutput: "",
-                    metadataModalityText: "",
-                    metadataModalityImage: "",
-                    metadataModalityPdf: "",
-                    metadataModalityAudio: "",
-                    metadataModalityVideo: "",
-                  },
-
-                  default: false,
-                })
-              }
-            >
-              <Plus size={14} /> Add LLM
-            </button>
-          </div>
-          <div class="min-w-0">
-            <FilterList
-              label="models"
-              searchText={(item) => item.provider + " " + item.options.model}
-              items={cfg().llms}
-              empty={
-                <p class="py-2 text-xs text-muted">
-                  No language models configured.
-                </p>
-              }
-            >
-              {(llm) => (
-                <SummaryCard
-                  title={llm.name}
-                  subtitle={`${llm.provider} · ${llm.options.model}`}
-                  accent={
-                    [
-                      llm.default && "Default",
-                      llm.fields.goal === "true" && "Goal judge",
-                    ]
-                      .filter(Boolean)
-                      .join(" · ") || undefined
-                  }
-                  onEdit={() => setEditingLlm(llm)}
-                  onDelete={
-                    llm.default
-                      ? undefined
-                      : () => {
-                          sendConfigEditorAction({
-                            type: "deleteLlm",
-                            name: llm.name,
-                          });
-                        }
-                  }
-                  extraAction={
-                    llm.default
-                      ? undefined
-                      : {
-                          label: "Set default",
-                          onClick: () =>
+          <For each={Object.keys(groups) as (keyof typeof groups)[]}>
+            {(id) => (
+              <button
+                type="button"
+                class="btn relative -mb-px min-h-8 rounded-b-none px-2.5 text-xs focus-visible:outline-1 focus-visible:outline-focus"
+                classList={{
+                  "text-foreground font-semibold": tab() === id,
+                  "btn-ghost": tab() !== id,
+                }}
+                aria-pressed={tab() === id}
+                onClick={() => setTab(id)}
+              >
+                {groups[id]}
+                <Show when={tab() === id}>
+                  <span
+                    aria-hidden="true"
+                    class="absolute inset-x-1 bottom-0 h-0.5 rounded-t bg-accent"
+                  />
+                </Show>
+              </button>
+            )}
+          </For>
+        </nav>
+        <Show when={tab() === "providers"}>
+          <Section
+            title="Providers"
+            icon={<Plug size={15} class="text-accent" />}
+          >
+            <p class="mb-3 text-xs leading-5 text-muted">
+              Save credentials, base URLs and connection settings once. Select
+              the provider by name in each compatible model.
+            </p>
+            <div class="mb-3 flex flex-wrap items-stretch gap-2">
+              <input
+                class={`${inputClass} flex-1 basis-40`}
+                aria-label="New provider name"
+                placeholder="New provider name"
+                value={providerDraftName()}
+                onInput={(event) =>
+                  setProviderDraftName(event.currentTarget.value)
+                }
+              />
+              <select
+                class={`${inputClass} flex-1 basis-36`}
+                aria-label="Provider type"
+                value={providerType()}
+                onChange={(event) =>
+                  setProviderType(event.currentTarget.value as ProviderKind)
+                }
+              >
+                <For each={SETTINGS_PROVIDER_TYPES}>
+                  {(kind) => (
+                    <option value={kind} selected={kind === providerType()}>
+                      {providerKindLabel(kind)}
+                    </option>
+                  )}
+                </For>
+              </select>
+              <button
+                type="button"
+                class={primaryButtonClass}
+                onClick={() =>
+                  setEditingProvider({
+                    name: "",
+                    provider: providerType(),
+                    uses: [],
+                    options: {},
+                    fields: {
+                      name: providerDraftName().trim(),
+                    },
+                  })
+                }
+              >
+                <Plus size={14} /> Add provider
+              </button>
+            </div>
+            <div class="min-w-0">
+              <FilterList
+                label="providers"
+                searchText={(item) => providerKindLabel(item.provider)}
+                items={cfg().providers}
+                empty={
+                  <p class="py-2 text-xs text-muted">
+                    Add a provider to configure your first model.
+                  </p>
+                }
+              >
+                {(provider) => (
+                  <SummaryCard
+                    title={provider.name}
+                    subtitle={`${providerKindLabel(provider.provider)} · ${provider.uses.join(" · ") || "Unused"}`}
+                    onEdit={() => setEditingProvider(provider)}
+                    onDelete={
+                      provider.uses.length
+                        ? undefined
+                        : () =>
                             sendConfigEditorAction({
-                              type: "setDefaultLlm",
+                              type: "deleteProvider",
+                              name: provider.name,
+                            })
+                    }
+                  />
+                )}
+              </FilterList>
+            </div>
+          </Section>
+        </Show>
+        <Show when={tab() === "llm"}>
+          <Section
+            title="Language models"
+            icon={<Cpu size={15} class="text-accent" />}
+          >
+            <div class="mb-3 flex flex-wrap items-stretch gap-2">
+              <input
+                class={`${inputClass} min-w-0 flex-1 basis-36`}
+                aria-label="New LLM name"
+                placeholder="New LLM name"
+                value={llmDraftName()}
+                onInput={(event) => setLlmDraftName(event.currentTarget.value)}
+              />
+              <button
+                type="button"
+                class={primaryButtonClass}
+                disabled={!llmProviders().length}
+                onClick={() =>
+                  setEditingLlm({
+                    name: "",
+                    provider: llmProviders()[0]?.name ?? "",
+                    options: {
+                      model: llmProviders()[0]
+                        ? DEFAULT_MODEL_BY_PROVIDER[llmProviders()[0].provider]
+                        : "",
+                      temperature: undefined,
+                      topP: undefined,
+                      maxTokens: undefined,
+                      context: undefined,
+                    },
+                    metadata: undefined,
+                    fields: {
+                      name: llmDraftName().trim(),
+                      provider: llmProviders()[0]?.name ?? "",
+                      model: llmProviders()[0]
+                        ? DEFAULT_MODEL_BY_PROVIDER[llmProviders()[0].provider]
+                        : "",
+                      temperature: "",
+                      topP: "",
+                      maxTokens: "",
+                      context: "",
+                      metadataName: "",
+                      metadataContext: "",
+                      metadataCostInput: "",
+                      metadataCostCache: "",
+                      metadataCostOutput: "",
+                      metadataModalityText: "",
+                      metadataModalityImage: "",
+                      metadataModalityPdf: "",
+                      metadataModalityAudio: "",
+                      metadataModalityVideo: "",
+                    },
+
+                    default: false,
+                  })
+                }
+              >
+                <Plus size={14} /> Add LLM
+              </button>
+            </div>
+            <div class="min-w-0">
+              <FilterList
+                label="models"
+                searchText={(item) => item.provider + " " + item.options.model}
+                items={cfg().llms}
+                empty={
+                  <p class="py-2 text-xs text-muted">
+                    No language models configured.
+                  </p>
+                }
+              >
+                {(llm) => (
+                  <SummaryCard
+                    title={llm.name}
+                    subtitle={`${llm.provider} · ${llm.options.model}`}
+                    isDefault={llm.default}
+                    goalJudge={llm.fields.goal === "true"}
+                    onEdit={() => setEditingLlm(llm)}
+                    onDelete={
+                      llm.default
+                        ? undefined
+                        : () => {
+                            sendConfigEditorAction({
+                              type: "deleteLlm",
                               name: llm.name,
-                            }),
-                        }
-                  }
-                />
-              )}
-            </FilterList>
-          </div>
-        </Section>
+                            });
+                          }
+                    }
+                    extraAction={
+                      llm.default
+                        ? undefined
+                        : {
+                            label: "Set default",
+                            onClick: () =>
+                              sendConfigEditorAction({
+                                type: "setDefaultLlm",
+                                name: llm.name,
+                              }),
+                          }
+                    }
+                  />
+                )}
+              </FilterList>
+            </div>
+          </Section>
+        </Show>
       </Show>
-      <Show when={page() === "Voice"}>
+      <Show when={page() === "Voice" || (page() === "Models" && voiceTab())}>
         <Show
           when={cfg().scope === "global"}
           fallback={
@@ -567,11 +614,27 @@ function ConfigModeView(props: {
             </Section>
           }
         >
-          <VoiceSettingsPanel
-            value={cfg().voice}
-            models={cfg().transcriptions}
-            providers={cfg().providers}
-          />
+          <Show
+            when={page() === "Models" && voiceTab()}
+            keyed
+            fallback={
+              <VoiceSettingsPanel
+                value={cfg().voice}
+                openSpeech={() => {
+                  setTab("speech");
+                  setPage("Models");
+                }}
+              />
+            }
+          >
+            {(group) => (
+              <VoiceModels
+                group={group}
+                data={cfg()}
+                openProviders={() => setTab("providers")}
+              />
+            )}
+          </Show>
         </Show>
       </Show>
       <div
@@ -636,7 +699,7 @@ function ConfigModeView(props: {
         {(llm) => (
           <LlmDrawer
             llm={llm()}
-            providers={cfg().providers}
+            providers={llmProviders()}
             onClose={() => setEditingLlm(null)}
             onSave={(fields) => {
               sendConfigEditorAction({
@@ -1124,6 +1187,7 @@ function ProviderDrawer(props: {
       if (
         field.key === "apiKey" &&
         !value &&
+        !(kind() === "openai" && draft().baseURL?.trim()) &&
         kind() !== "google" &&
         kind() !== "bedrock"
       ) {
@@ -1178,9 +1242,11 @@ function ProviderDrawer(props: {
               changeKind(event.currentTarget.value as ProviderKind)
             }
           >
-            <For each={SUPPORTED_PROVIDER_TYPES}>
+            <For each={SETTINGS_PROVIDER_TYPES}>
               {(item) => (
-                <option value={item}>{providerKindLabel(item)}</option>
+                <option value={item} selected={item === kind()}>
+                  {providerKindLabel(item)}
+                </option>
               )}
             </For>
           </select>
@@ -1330,6 +1396,14 @@ function LlmDrawer(props: {
             setDraft((current) => ({ ...current, goal: String(enabled) }))
           }
         />
+      </div>
+      <AdvancedOptions
+        hint="Sampling, token limits and metadata overrides"
+        hasError={[
+          ...LLM_FIELD_DEFINITIONS,
+          ...LLM_METADATA_FIELD_DEFINITIONS,
+        ].some((f) => !!errors()[f.key])}
+      >
         <For each={LLM_FIELD_DEFINITIONS}>
           {(field) => (
             <Field label={field.label} error={errors()[field.key]}>
@@ -1347,7 +1421,7 @@ function LlmDrawer(props: {
             </Field>
           )}
         </For>
-        <div class="md:col-span-2 mt-2 border-t border-border pt-3 text-xs font-semibold  text-muted">
+        <div class="sm:col-span-2 mt-2 border-t border-border pt-3 text-xs font-semibold text-muted">
           Metadata overrides
         </div>
         <For each={LLM_METADATA_FIELD_DEFINITIONS}>
@@ -1367,7 +1441,7 @@ function LlmDrawer(props: {
             </Field>
           )}
         </For>
-      </div>
+      </AdvancedOptions>
       <DrawerActions
         onCancel={props.onClose}
         onSave={() => validate() && props.onSave(draft())}
@@ -1893,26 +1967,6 @@ function RelatedFileCard(props: {
 
 function inputClassFor(error?: string): string {
   return error ? `${inputClass} border-error focus:border-error` : inputClass;
-}
-
-function providerKindLabel(value: ProviderKind): string {
-  switch (value) {
-    case "llama-cpp":
-      return "Llama.cpp";
-    case "openai":
-      return "OpenAI";
-    case "openrouter":
-      return "OpenRouter";
-    case "xai":
-      return "xAI";
-    case "mlx":
-      return "MLX";
-    default:
-      return value
-        .split("-")
-        .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-        .join(" ");
-  }
 }
 
 function transportTypeLabel(

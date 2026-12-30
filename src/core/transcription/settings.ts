@@ -71,17 +71,10 @@ export const presets = {
     },
     label: "OpenAI",
     fields: {
-      model: "Transcription model",
+      model: "Model or deployment alias",
+      transport: "Transcription transport",
       apiKey: "API key",
       language: "Language hint (optional)",
-    },
-  },
-  litellm: {
-    defaults: { model: "gpt-live-transcribe", transport: "live" },
-    label: "LiteLLM",
-    fields: {
-      model: "Deployment alias",
-      transport: "Transcription transport",
     },
   },
 } as const;
@@ -95,6 +88,8 @@ export const builtins = [
 export type ResolvedTranscription = {
   name: string;
   kind: Kind;
+  headers?: Record<string, string>;
+  engine?: "deepgram" | "google-cloud";
   provider: string;
   options: Record<string, string>;
 };
@@ -160,7 +155,7 @@ export function validateModel(model: ResolvedTranscription) {
     throw Error("Enter an API key or a credential reference.");
   if ((model.kind === "gemini" || model.kind === "openai") && !o.model?.trim())
     throw Error("Choose a transcription model.");
-  if (model.kind === "litellm") {
+  if (model.kind === "openai" && o.transport !== undefined) {
     if (!o.model || !["file", "live"].includes(o.transport ?? ""))
       throw Error("Set a deployment alias and live or file transport.");
   }
@@ -176,7 +171,7 @@ export function validateModel(model: ResolvedTranscription) {
 
 export function optionChoices(model: ResolvedTranscription, key: string) {
   if (model.kind === "audio-cpp" && key === "device") return deviceChoices;
-  if (model.kind === "litellm" && key === "transport")
+  if (model.kind === "openai" && key === "transport")
     return [
       ["live", "Live captions"],
       ["file", "File after each utterance"],

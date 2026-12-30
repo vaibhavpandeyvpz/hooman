@@ -227,7 +227,7 @@ test("named openai gateways never inherit the direct OpenAI API key", () => {
   const [direct] = saveTranscription([], newTranscription("openai"));
   const [entry] = saveTranscription([], gateway);
   assert.equal(resolveTranscription(direct!, [saved]).kind, "openai");
-  assert.equal(resolveTranscription(entry!, [saved]).kind, "litellm");
+  assert.equal(resolveTranscription(entry!, [saved]).kind, "openai");
   assert.equal(resolveTranscription(entry!, [saved]).options.apiKey, undefined);
 });
 
@@ -302,7 +302,7 @@ test("voice configuration examples match the defaults and parse in global config
       const preset = ttsDefaults[tts.provider];
       if (tts.transport === "realtime")
         assert.equal(tts.model, "live-audio-model");
-      else if (tts.provider !== "litellm")
+      else if (tts.connection !== "Example endpoint")
         assert.equal(tts.model, preset.model);
       if (tts.provider === "elevenlabs")
         assert.equal(tts.secret, ttsDefaults.elevenlabs.secret);
@@ -358,7 +358,7 @@ test("voice settings distinguish saved references from active options", () => {
     foreground: false,
     readback: false,
     decision: { provider: "gateway", model: "route" },
-    tts: { provider: "litellm", connection: "gateway", streaming: true },
+    tts: { provider: "openai", connection: "gateway", streaming: true },
   });
   assert.deepEqual(providerUses("gateway", [], [], voice), [
     "Voice decisions",
@@ -375,7 +375,7 @@ test("voice settings distinguish saved references from active options", () => {
   const controls = () =>
     sharingOptions(voice).find((x) => x.key === "controls")!;
   assert.equal(controls().active, false);
-  assert.equal(voiceSummary(voice, "Local").playback, "Off");
+  assert.equal(voiceSummary(voice).playback, "Off");
   voice.foreground = true;
   assert.equal(controls().active, true);
   delete voice.decision;
@@ -401,7 +401,7 @@ test("voice settings distinguish saved references from active options", () => {
 
 test("speech and transcription present transport-specific choices independently", () => {
   const speech = {
-    provider: "litellm",
+    provider: "openai",
     connection: "Office",
     streaming: false,
   } as const;

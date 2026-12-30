@@ -5,7 +5,9 @@ import type { MenuActionErrorHandler, MenuItem } from "../types.js";
 import { SelectMenuItem } from "./SelectMenuItem.js";
 import { theme } from "../../core/theme.js";
 
+export type ExpansionState = readonly [boolean, (value: boolean) => void];
 type MenuScreenProps = {
+  expansion?: ExpansionState;
   title?: string;
   overlay?: ReactNode;
   maxRows?: number;
@@ -69,7 +71,8 @@ function Menu({
   filterable,
   confirm,
   description,
-  items,
+  items: entries,
+  expansion,
   footerHint,
   initialIndex = 0,
   onShortcut,
@@ -79,9 +82,40 @@ function Menu({
   const { rows, columns } = useWindowSize();
   const [cursor, setCursor] = useState(initialIndex);
   const [filter, setFilter] = useState<string | null>(null);
+  const localExpansion = useState(false);
+  const [expanded, setExpanded] = expansion ?? localExpansion;
+  const advanced = entries.filter((item) => item.advanced);
+  const first = entries.findIndex((item) => item.advanced);
+  const items =
+    first === -1
+      ? entries
+      : [
+          ...entries.slice(0, first),
+          {
+            key: "advanced",
+            label: (expanded ? "▾ " : "▸ ") + "Advanced options",
+            summary:
+              advanced.length +
+              " " +
+              (advanced.length === 1 ? "setting" : "settings"),
+            value: () => {
+              setFilter(null);
+              setCursor(first);
+              setExpanded(!expanded);
+            },
+          },
+          ...(expanded || filter ? advanced : []),
+          ...entries.slice(first).filter((item) => !item.advanced),
+        ];
   const matches = filter
     ? items.filter((item) =>
-        [item.label, item.section, item.summary, item.detail]
+        [
+          item.label,
+          item.section,
+          item.summary,
+          item.detail,
+          item.isDefault ? "default" : "",
+        ]
           .join(" ")
           .toLowerCase()
           .includes(filter.toLowerCase()),
@@ -120,12 +154,21 @@ function Menu({
     0,
     Math.min(index - Math.floor(limit / 2), matches.length - limit),
   );
-  const searchable = filterable || items.length >= 6 || filter !== null;
+  const summaryWidth = items.some((item) => item.isDefault)
+    ? Math.min(40, Math.round(columns * 0.5))
+    : Math.min(32, Math.round(columns * 0.45));
+  const searchable =
+    filterable || advanced.length > 0 || items.length >= 6 || filter !== null;
   useInput(
     (input, key) => {
       if (key.ctrl && input === "u") {
         setFilter(null);
-        setCursor(selected ? items.indexOf(selected) : 0);
+        if (selected?.advanced) setExpanded(true);
+        const visible =
+          expanded || selected?.advanced
+            ? items
+            : items.filter((item) => !item.advanced);
+        setCursor(selected ? visible.indexOf(selected) : 0);
         return;
       }
       if (key.ctrl || key.meta || key.escape) return;
@@ -204,13 +247,14 @@ function Menu({
                     </Text>
                   </Box>
                 )}
-              <Box marginTop={spacious && !item.section ? 1 : 0}>
+              <Box
+                paddingLeft={item.advanced && !filter ? 2 : 0}
+                marginTop={spacious && !item.section ? 1 : 0}
+              >
                 <Text color={theme.primary}>{active ? "❯ " : "  "}</Text>
                 <Box
                   flexGrow={item.summary ? 0 : 1}
-                  flexBasis={
-                    item.summary ? Math.min(32, Math.round(columns * 0.45)) : 0
-                  }
+                  flexBasis={item.summary ? summaryWidth : 0}
                   minWidth={0}
                 >
                   <SelectMenuItem
@@ -219,6 +263,13 @@ function Menu({
                     oauthStatus={item.oauthStatus}
                     isSelected={active}
                   />
+                  {item.isDefault && (
+                    <Box marginLeft={1} flexShrink={0}>
+                      <Text color={theme.secondary} bold>
+                        [Default]
+                      </Text>
+                    </Box>
+                  )}
                 </Box>
                 {item.summary && (
                   <Box flexGrow={1} flexBasis={0} minWidth={0} marginLeft={1}>
@@ -230,16 +281,11 @@ function Menu({
                     </Text>
                   </Box>
                 )}
+                {item.choice && <Text color={theme.success}> ● Selected</Text>}
                 {item.checked !== undefined && (
                   <Text color={item.checked ? theme.success : theme.muted}>
                     {" "}
-                    {item.choice
-                      ? item.checked
-                        ? "● Selected"
-                        : "○"
-                      : item.checked
-                        ? "● On "
-                        : "○ Off"}
+                    {item.checked ? "● On " : "○ Off"}
                   </Text>
                 )}
               </Box>
@@ -259,9 +305,7 @@ function Menu({
           : filter !== null
             ? "↑↓ Move · Enter Select · Ctrl+U Clear"
             : toggle
-              ? selected?.choice
-                ? "Enter Select · Esc Back"
-                : "Space Toggle & save · Esc Back"
+              ? "Space Toggle & save · Esc Back"
               : (hint ??
                 (chat
                   ? "↑↓ Move · Enter Select · Esc Cancel"

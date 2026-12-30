@@ -1,10 +1,16 @@
+import { resolveCredential } from "../../secrets/config.js";
 import { readApiKey } from "../../secrets/api-key.js";
 import type { Settings, Synthesize } from "../types.js";
 
-export async function elevenlabs(settings: Settings): Promise<Synthesize> {
+export async function elevenlabs(
+  settings: Settings,
+  apiKey?: string,
+): Promise<Synthesize> {
   const { ElevenLabsClient } = await import("@elevenlabs/elevenlabs-js");
   const client = new ElevenLabsClient({
-    apiKey: await readApiKey(settings.secret!),
+    apiKey: apiKey
+      ? await resolveCredential(apiKey)
+      : await readApiKey(settings.secret!),
   });
   return async function* (text, signal) {
     signal.throwIfAborted();

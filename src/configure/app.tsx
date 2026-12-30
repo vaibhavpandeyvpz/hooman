@@ -1,3 +1,15 @@
+import {
+  modelGroups,
+  modelRows,
+  type ModelGroup,
+} from "../core/voice/models.js";
+import {
+  connectionFields,
+  extraProviders,
+  providerLabel,
+  supportsLlm,
+} from "../core/models/connections.js";
+import { renameVoiceProvider } from "../core/voice/types.js";
 import { getCwd } from "../core/utils/cwd-context.js";
 import { createMcpEditorConfig } from "../core/runtime-config.js";
 import { mcpFileRestriction } from "../core/mcp/trust.js";
@@ -225,12 +237,10 @@ const SUPPORTED_PROVIDER_TYPES = [
   LlmProvider.OpenAI,
   LlmProvider.OpenRouter,
   LlmProvider.Xai,
+  ...extraProviders,
 ] as const;
 
-const DEFAULT_MODEL_BY_PROVIDER: Record<
-  (typeof SUPPORTED_PROVIDER_TYPES)[number],
-  string
-> = {
+const DEFAULT_MODEL_BY_PROVIDER: Record<LlmProvider, string> = {
   [LlmProvider.Anthropic]: "claude-sonnet-4-6",
   [LlmProvider.Azure]: "gpt-5.4-mini",
   [LlmProvider.Bedrock]: "anthropic.claude-sonnet-4-6",
@@ -246,43 +256,14 @@ const DEFAULT_MODEL_BY_PROVIDER: Record<
   [LlmProvider.Xai]: "grok-4.3",
 };
 
-function defaultModelForProviderType(
-  provider: (typeof SUPPORTED_PROVIDER_TYPES)[number],
-): string {
+function defaultModelForProviderType(provider: LlmProvider): string {
   return DEFAULT_MODEL_BY_PROVIDER[provider];
 }
 
 function providerOptionsTemplate(
   provider: (typeof SUPPORTED_PROVIDER_TYPES)[number],
 ): Record<string, unknown> {
-  switch (provider) {
-    case LlmProvider.Anthropic:
-      return {};
-    case LlmProvider.Azure:
-      return {};
-    case LlmProvider.Bedrock:
-      return { region: "us-west-2" };
-    case LlmProvider.Google:
-      return {};
-    case LlmProvider.Groq:
-      return {};
-    case LlmProvider.LlamaCpp:
-      return {};
-    case LlmProvider.Minimax:
-      return {};
-    case LlmProvider.Mlx:
-      return {};
-    case LlmProvider.Moonshot:
-      return {};
-    case LlmProvider.Ollama:
-      return {};
-    case LlmProvider.OpenAI:
-      return {};
-    case LlmProvider.OpenRouter:
-      return {};
-    case LlmProvider.Xai:
-      return {};
-  }
+  return provider === LlmProvider.Bedrock ? { region: "us-west-2" } : {};
 }
 
 type TypedFieldKind =
@@ -308,6 +289,7 @@ const PROVIDER_FIELD_DEFINITIONS: Record<
   (typeof SUPPORTED_PROVIDER_TYPES)[number],
   TypedFieldDefinition[]
 > = {
+  ...connectionFields,
   [LlmProvider.Anthropic]: [
     {
       key: "apiKey",
@@ -917,6 +899,7 @@ export function ConfigureApp({
   const [busyMessage, setBusyMessage] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
   const [mcpDraft, setMcpDraft] = useState<Record<string, string> | null>(null);
+  const [replaceProvider, setReplaceProvider] = useState<string>();
   const [providerDraft, setProviderDraft] = useState<Record<
     string,
     string
@@ -997,6 +980,15 @@ export function ConfigureApp({
   }, [mcpManager, revision]);
 
   const [voiceDraft, setVoiceDraft] = useState<VoiceDraft | null>(null);
+  const expansion = useState(false);
+  const [, setExpanded] = expansion;
+  useEffect(() => {
+    if (
+      screen.kind === "config-llms" ||
+      (screen.kind === "config-voice" && !voiceDraft)
+    )
+      setExpanded(false);
+  }, [screen.kind, voiceDraft, setExpanded]);
   const configData = useMemo(
     () =>
       ({
@@ -1014,6 +1006,9 @@ export function ConfigureApp({
       }) satisfies ConfigData,
     [config, revision],
   );
+
+  const defaultLlm =
+    configData.llms.find((m) => m.default) ?? configData.llms[0]!;
 
   const mcpServers = useMemo(
     () => mcpConfig.listWithSources(),
@@ -1050,8 +1045,8 @@ export function ConfigureApp({
             original: voiceDraft.original,
           });
         else if (voiceDraft) setVoiceDraft(null);
-        else if (screen.speechField)
-          setScreen({ kind: "config-voice", page: "playback" });
+        else if (screen.page && screen.page in modelGroups)
+          setScreen({ kind: "config" });
         else if (screen.page) setScreen({ kind: "config-voice" });
         else setScreen({ kind: "home" });
         return;
@@ -1089,7 +1084,14 @@ export function ConfigureApp({
         setScreen({ kind: "skills" });
         return;
       }
-      if (screen.kind === "config-llm-delete-confirm") {
+      if (screen.kind === "config-llm-edit") {
+        setScreen({ kind: "config-llms" });
+        return;
+      }
+      if (
+        screen.kind === "config-llm-delete-confirm" ||
+        screen.kind === "config-llm-provider"
+      ) {
         setScreen({ kind: "config-llm-edit", name: screen.name });
         return;
       }
@@ -1098,13 +1100,14 @@ export function ConfigureApp({
         return;
       }
       if (
+        screen.kind === "config-provider-type" ||
         screen.kind === "config-provider-openai-api" ||
         screen.kind === "config-provider-prompt-cache"
       ) {
         setScreen({ kind: "config-provider-edit", name: screen.name });
         return;
       }
-      if (screen.kind === "config-provider-add-type") {
+      if (screen.kind === "config-provider-edit") {
         setScreen({ kind: "config-providers" });
         return;
       }
@@ -1233,17 +1236,7 @@ export function ConfigureApp({
       providers: config.providers.map((provider) =>
         provider.name === oldName ? { ...provider, name: newName } : provider,
       ),
-      voice: {
-        ...config.voice,
-        decision:
-          config.voice.decision?.provider === oldName
-            ? { ...config.voice.decision, provider: newName }
-            : config.voice.decision,
-        tts:
-          config.voice.tts?.connection === oldName
-            ? { ...config.voice.tts, connection: newName }
-            : config.voice.tts,
-      },
+      voice: renameVoiceProvider(config.voice, oldName, newName),
       transcriptions: config.transcriptions?.map((m) =>
         usesProvider(m, oldName) ? { ...m, provider: newName } : m,
       ),
@@ -1256,20 +1249,6 @@ export function ConfigureApp({
           : llm,
       ),
     }),
-    [config],
-  );
-
-  const addProvider = useCallback(
-    (name: string, provider: (typeof SUPPORTED_PROVIDER_TYPES)[number]) => [
-      ...config.providers,
-      {
-        name,
-        provider,
-        options: {
-          ...providerOptionsTemplate(provider),
-        },
-      },
-    ],
     [config],
   );
 
@@ -1627,7 +1606,6 @@ export function ConfigureApp({
     providerUses(name, config.llms, config.transcriptions, config.voice);
 
   const renderHome = () => {
-    const defaultLlm = config.llms.find((m) => m.default) ?? config.llms[0];
     const items: MenuItem[] = [
       {
         section: "Preferences",
@@ -1665,7 +1643,7 @@ export function ConfigureApp({
       {
         section: "AI and voice",
         label: "Voice",
-        summary: config.defaultTranscription.name,
+        summary: "Spoken replies · Window sharing",
         value: () => setScreen({ kind: "config-voice" }),
       },
       {
@@ -1830,18 +1808,32 @@ export function ConfigureApp({
   };
 
   const renderConfigMenu = () => {
-    const defaultLlm = config.llms.find((m) => m.default) ?? config.llms[0]!;
     const items: MenuItem[] = [
       {
-        label: "LLMs",
-        summary: `${config.llms.length} configured · Default ${defaultLlm.name}`,
-        value: () => setScreen({ kind: "config-llms" }),
-      },
-      {
         label: "Providers",
-        summary: `${config.providers.length} configured`,
+        summary: config.providers.length + " configured",
         value: () => setScreen({ kind: "config-providers" }),
       },
+      {
+        label: "LLM",
+        summary:
+          config.llms.length + " configured · Default " + defaultLlm.name,
+        value: () => setScreen({ kind: "config-llms" }),
+      },
+      ...(Object.keys(modelGroups) as ModelGroup[]).map((page) => {
+        const rows = modelRows(page, config);
+        return {
+          label: modelGroups[page],
+          summary:
+            (page === "decisions" && !config.voice.decision ? "Off · " : "") +
+            rows.length +
+            " configured" +
+            (rows.length
+              ? " · Default " + rows.find((r) => r.active)?.draft.name
+              : ""),
+          value: () => setScreen({ kind: "config-voice", page }),
+        };
+      }),
       {
         label: "Back",
         value: () => setScreen({ kind: "home" }),
@@ -1851,7 +1843,7 @@ export function ConfigureApp({
     return (
       <MenuScreen
         title="Models"
-        description="Manage configured providers and LLMs from ~/.hooman/config.json."
+        description="Save a provider once, then choose a default model for each use."
         items={items}
       />
     );
@@ -2008,7 +2000,7 @@ export function ConfigureApp({
   const renderProvidersMenu = () => {
     const providerItems: MenuItem[] = config.providers.map((provider) => ({
       key: `provider:${provider.name}`,
-      label: `${provider.name} • ${provider.provider} • ${providerUsage(provider.name).join(" · ") || "Unused"}`,
+      label: `${provider.name} • ${providerLabel(provider.provider)} • ${providerUsage(provider.name).join(" · ") || "Unused"}`,
       boldSubstring: provider.name,
       value: () =>
         setScreen({ kind: "config-provider-edit", name: provider.name }),
@@ -2018,6 +2010,7 @@ export function ConfigureApp({
       {
         label: "Add provider",
         value: () => {
+          setReplaceProvider(undefined);
           setProviderDraft({ name: "" });
           setProviderDraftType(SUPPORTED_PROVIDER_TYPES[0]);
           setScreen({ kind: "config-provider-create" });
@@ -2060,7 +2053,7 @@ export function ConfigureApp({
           ),
       },
       {
-        label: `Type • ${providerType}`,
+        label: `Type • ${providerLabel(providerType)}`,
         value: () => setScreen({ kind: "config-provider-create-type" }),
       },
       ...providerFields
@@ -2120,7 +2113,10 @@ export function ConfigureApp({
           if (!name) {
             throw new Error("Name is required.");
           }
-          if (config.providers.some((provider) => provider.name === name)) {
+          if (
+            name !== replaceProvider &&
+            config.providers.some((provider) => provider.name === name)
+          ) {
             throw new Error(`A provider named "${name}" already exists.`);
           }
           const options = providerOptionsTemplate(providerType) as Record<
@@ -2128,7 +2124,7 @@ export function ConfigureApp({
             unknown
           >;
           for (const definition of providerFields) {
-            if (definition.key === "openaiApi") {
+            if (definition.kind === "openaiApi") {
               const nextValue = parseTypedFieldValue(
                 providerDraft[definition.key] ?? "",
                 definition,
@@ -2163,16 +2159,25 @@ export function ConfigureApp({
               definition,
             );
           }
+          const next = {
+            name,
+            provider: providerType,
+            options,
+          } as ProviderEntry;
+          const changes = replaceProvider
+            ? renameProvider(replaceProvider, name)
+            : undefined;
           if (
             updateConfig(
-              {
-                providers: addProviderEntry({
-                  name,
-                  provider: providerType,
-                  options: options,
-                } as ProviderEntry),
-              },
-              `Added provider "${name}" as "${providerType}".`,
+              changes
+                ? {
+                    ...changes,
+                    providers: changes.providers.map((p) =>
+                      p.name === name ? next : p,
+                    ),
+                  }
+                : { providers: addProviderEntry(next) },
+              "Saved provider " + name + ".",
             )
           ) {
             setProviderDraft(null);
@@ -2193,8 +2198,14 @@ export function ConfigureApp({
 
     return (
       <MenuScreen
-        title="Add a new provider"
-        description="Select a field to edit, then save when you're done."
+        title={
+          replaceProvider ? "Replace provider settings" : "Add a new provider"
+        }
+        description={
+          replaceProvider
+            ? "Saving replaces all connection settings. Cancel to keep the current provider."
+            : "Select a field to edit, then save when you’re done."
+        }
         items={items}
         onActionError={handleActionError}
       />
@@ -2247,7 +2258,7 @@ export function ConfigureApp({
           }),
       },
       {
-        label: `Type • ${entry.provider}`,
+        label: `Type • ${providerLabel(entry.provider)}`,
         value: () =>
           setScreen({ kind: "config-provider-type", name: entry.name }),
       },
@@ -2619,26 +2630,16 @@ export function ConfigureApp({
     }
     const items: MenuItem[] = [
       ...SUPPORTED_PROVIDER_TYPES.map((provider) => ({
-        label: provider === entry.provider ? `${provider} • current` : provider,
+        label:
+          providerLabel(provider) +
+          (provider === entry.provider ? " • current" : ""),
         value: () => {
-          if (
-            updateConfig(
-              {
-                providers: config.providers.map((item) =>
-                  item.name === entry.name
-                    ? {
-                        ...item,
-                        provider,
-                        options: providerOptionsTemplate(provider),
-                      }
-                    : item,
-                ),
-              },
-              `Updated provider type for "${entry.name}" to "${provider}" and scaffolded options.`,
-            )
-          ) {
-            setScreen({ kind: "config-provider-edit", name: entry.name });
-          }
+          if (provider === entry.provider)
+            return setScreen({ kind: "config-provider-edit", name });
+          setReplaceProvider(name);
+          setProviderDraft({ name });
+          setProviderDraftType(provider);
+          setScreen({ kind: "config-provider-create" });
         },
       })),
       {
@@ -2657,39 +2658,29 @@ export function ConfigureApp({
     );
   };
 
-  const renderProviderAddTypeMenu = () => {
-    if (screen.kind !== "config-provider-add-type") {
-      return null;
-    }
-    const { name } = screen;
-    const items: MenuItem[] = [
-      ...SUPPORTED_PROVIDER_TYPES.map((provider) => ({
-        label: provider,
-        value: () => {
-          if (
-            updateConfig(
-              { providers: addProvider(name, provider) },
-              `Added provider "${name}" as "${provider}".`,
-            )
-          ) {
-            setScreen({ kind: "config-provider-edit", name });
-          }
+  const renderProviderAddTypeMenu = () => (
+    <MenuScreen
+      filterable
+      title="Choose provider type"
+      description="Save credentials and connection settings once for compatible models."
+      items={[
+        ...SUPPORTED_PROVIDER_TYPES.map((p) => ({
+          label: providerLabel(p),
+          value: () => {
+            if (p !== providerDraftType) {
+              setProviderDraft({ name: providerDraft?.name ?? "" });
+              setProviderDraftType(p);
+            }
+            setScreen({ kind: "config-provider-create" });
+          },
+        })),
+        {
+          label: "Back",
+          value: () => setScreen({ kind: "config-provider-create" }),
         },
-      })),
-      {
-        label: "Back",
-        value: () => setScreen({ kind: "config-providers" }),
-      },
-    ];
-
-    return (
-      <MenuScreen
-        title={`Choose provider type • ${name}`}
-        description="Pick the runtime provider before creating this shared config."
-        items={items}
-      />
-    );
-  };
+      ]}
+    />
+  );
 
   const renderProviderDeleteConfirm = () => {
     if (screen.kind !== "config-provider-delete-confirm") {
@@ -2717,17 +2708,13 @@ export function ConfigureApp({
     );
   };
 
+  const llmProviders = config.providers.filter(supportsLlm);
   const renderLlmsMenu = () => {
     const llmItems: MenuItem[] = config.llms.map((m) => ({
       key: `llm:${m.name}`,
-      label: [
-        m.name,
-        m.default && "default",
-        m.goal && "goal judge",
-        llmSummary(m),
-      ]
-        .filter(Boolean)
-        .join(" • "),
+      label: m.name,
+      isDefault: m.name === defaultLlm.name,
+      summary: (m.goal ? "Goal judge · " : "") + llmSummary(m),
       boldSubstring: m.name,
       value: () => setScreen({ kind: "config-llm-edit", name: m.name }),
     }));
@@ -2736,13 +2723,13 @@ export function ConfigureApp({
       {
         label: "Add LLM",
         value: () => {
-          if (config.providers.length === 0) {
+          if (llmProviders.length === 0) {
             throw new Error(
               "Add at least one provider first so the model can reference it.",
             );
           }
-          const providerName = config.providers[0]!.name;
-          const providerType = config.providers[0]!.provider;
+          const providerName = llmProviders[0]!.name;
+          const providerType = llmProviders[0]!.provider;
           setLlmDraft({
             name: "",
             provider: providerName,
@@ -2775,6 +2762,7 @@ export function ConfigureApp({
     return (
       <MenuScreen
         title="LLMs"
+        filterable
         description="Add, edit, or remove named LLM configurations. The default is used for new sessions."
         items={items}
       />
@@ -2785,7 +2773,7 @@ export function ConfigureApp({
     if (screen.kind !== "config-llm-create" || !llmDraft) {
       return null;
     }
-    const provider = config.providers.find(
+    const provider = llmProviders.find(
       (candidate) => candidate.name === llmDraft.provider,
     );
     const providerType = provider?.provider;
@@ -2812,6 +2800,7 @@ export function ConfigureApp({
       },
       ...LLM_FIELD_DEFINITIONS.map((definition) => ({
         key: `llm-create-field:${definition.key}`,
+        advanced: true,
         label: `${definition.label} • ${formatDraftFieldValue(
           {
             key: definition.key,
@@ -2831,6 +2820,7 @@ export function ConfigureApp({
       })),
       ...LLM_METADATA_FIELD_DEFINITIONS.map((definition) => ({
         key: `llm-create-metadata:${definition.key}`,
+        advanced: true,
         label: `${definition.label} • ${formatDraftFieldValue(
           {
             key: definition.key,
@@ -2862,7 +2852,7 @@ export function ConfigureApp({
           if (!providerName) {
             throw new Error("Provider is required.");
           }
-          const selectedProvider = config.providers.find(
+          const selectedProvider = llmProviders.find(
             (candidate) => candidate.name === providerName,
           );
           if (!selectedProvider) {
@@ -2910,6 +2900,7 @@ export function ConfigureApp({
 
     return (
       <MenuScreen
+        expansion={expansion}
         title="Add a new LLM"
         description="Select a field to edit, then save when you're done."
         items={items}
@@ -2928,7 +2919,7 @@ export function ConfigureApp({
       return null;
     }
     const isOnly = config.llms.length === 1;
-    const isDefault = entry.default;
+    const isDefault = entry.name === defaultLlm.name;
     const llmOptions = entry.options as Record<string, unknown>;
     const llmMetadata = (entry.metadata ?? {}) as Record<string, unknown>;
     const llmMetadataCosts = (llmMetadata.costs ?? {}) as Record<
@@ -2985,7 +2976,7 @@ export function ConfigureApp({
             label: "Model",
             initialValue: entry.options.model,
             note: (() => {
-              const providerType = config.providers.find(
+              const providerType = llmProviders.find(
                 (provider) => provider.name === entry.provider,
               )?.provider;
               return providerType
@@ -3012,6 +3003,7 @@ export function ConfigureApp({
         (definition) =>
           ({
             key: `llm-field:${entry.name}:${definition.key}`,
+            advanced: true,
             label: `${definition.label} • ${formatTypedFieldValue(
               definition,
               llmOptions[definition.key],
@@ -3050,6 +3042,7 @@ export function ConfigureApp({
         (definition) =>
           ({
             key: `llm-metadata-field:${entry.name}:${definition.key}`,
+            advanced: true,
             label: `${definition.label} • ${formatDraftFieldValue(
               definition,
               (() => {
@@ -3261,6 +3254,7 @@ export function ConfigureApp({
 
     return (
       <MenuScreen
+        expansion={expansion}
         title={`Edit LLM • ${entry.name}`}
         description={
           isOnly
@@ -3279,7 +3273,7 @@ export function ConfigureApp({
       return null;
     }
     const items: MenuItem[] = [
-      ...config.providers.map((provider) => ({
+      ...llmProviders.map((provider) => ({
         label:
           provider.name === llmDraft.provider
             ? `${provider.name} • current`
@@ -3323,7 +3317,7 @@ export function ConfigureApp({
       return null;
     }
     const items: MenuItem[] = [
-      ...config.providers.map((provider) => ({
+      ...llmProviders.map((provider) => ({
         label:
           provider.name === entry.provider
             ? `${provider.name} • current`
@@ -4175,8 +4169,7 @@ export function ConfigureApp({
         return renderProviderCreateMenu();
       case "config-provider-create-type":
         return renderProviderAddTypeMenu();
-      case "config-provider-add-type":
-        return renderProviderAddTypeMenu();
+
       case "config-provider-edit":
         return renderProviderEditMenu();
       case "config-provider-type":
@@ -4206,18 +4199,27 @@ export function ConfigureApp({
       case "config-voice":
         return (
           <VoiceSettings
+            expansion={expansion}
             config={config}
             page={screen.page}
-            speechField={screen.speechField}
-            openPage={(page, speechField) =>
-              setScreen({ kind: "config-voice", page, speechField })
+            openPage={(page) =>
+              setScreen({
+                kind: "config-voice",
+                page,
+              })
             }
+            openProviders={() => setScreen({ kind: "config-providers" })}
             voiceDraft={voiceDraft}
             setVoiceDraft={setVoiceDraft}
             setPrompt={setPrompt}
             updateConfig={updateConfig}
             setError={setError}
-            onBack={() => setScreen({ kind: "home" })}
+            onBack={() =>
+              setScreen({
+                kind:
+                  screen.page && screen.page in modelGroups ? "config" : "home",
+              })
+            }
           />
         );
       case "config-search":
@@ -4256,8 +4258,11 @@ export function ConfigureApp({
       <SettingsPath.Provider
         value={
           screen.kind === "config-voice" && screen.page
-            ? voiceDraft
-              ? "Settings › Voice › Transcription models"
+            ? screen.page in modelGroups
+              ? "Settings › Models" +
+                (voiceDraft
+                  ? " › " + modelGroups[screen.page as ModelGroup]
+                  : "")
               : "Settings › Voice"
             : settingsPath(screen.kind)
         }

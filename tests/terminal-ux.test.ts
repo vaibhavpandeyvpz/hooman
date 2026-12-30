@@ -1,3 +1,4 @@
+import { modelRows } from "../src/core/voice/models.js";
 import { VoiceSettings } from "../src/configure/components/VoiceSettings.js";
 import { defaultTranscriptions } from "../src/core/transcription/config.js";
 import {
@@ -459,7 +460,7 @@ test("compact tool headings keep durations visible and avoid repeated hints", as
 test("voice settings show active options at terminal widths", async () => {
   const transcriptions = defaultTranscriptions();
   const view = (
-    page?: import("../src/core/voice/presentation.js").VoiceSection,
+    page?: import("../src/configure/components/VoiceSettings.js").VoicePage,
     voice: VoiceOptions = {},
     speechField?: string,
   ) =>
@@ -472,8 +473,18 @@ test("voice settings show active options at terminal widths", async () => {
       } as unknown as Config,
       page,
       openPage: noop,
-      speechField,
-      voiceDraft: null,
+      openProviders: noop,
+      voiceDraft:
+        page === "speech"
+          ? {
+              model: modelRows("speech", {
+                voice,
+                transcriptions,
+                providers: [],
+              })[0]!.draft,
+              choosing: speechField,
+            }
+          : null,
       setVoiceDraft: noop,
       setPrompt: noop,
       updateConfig: () => true,
@@ -491,14 +502,33 @@ test("voice settings show active options at terminal widths", async () => {
     assert.match(compact, /Esc Back/);
   }
   const overview = await frame(view(), 80, 24);
-  assert.match(overview, /Cohere Transcribe 2.0 Nano/);
-  assert.match(overview, /Final only · audio.cpp/);
-  assert.match(await frame(view("playback", {}, "device"), 60, 15), /CUDA/);
-  const audio = await frame(view("playback"), 100, 32);
+  assert.match(
+    await frame(view("transcription"), 80, 24),
+    /Cohere Transcribe 2\.0 Nano +\[Default\]/,
+  );
+  assert.match(overview, /Spoken replies +Final only · audio.cpp/);
+  assert.match(overview, /Manage speech models +Models → Speech/);
+  assert.match(await frame(view("speech", {}, "device"), 60, 15), /CUDA/);
+  const audio = await frame(view("speech"), 100, 32);
   assert.match(audio, /PocketTTS-GGUF|pocket-tts-english/);
   assert.match(audio, /alba/);
+  assert.match(audio, /▸ Advanced options/);
+  assert.doesNotMatch(audio, /CPU threads/);
+  const expanded = await frame(view("speech"), 100, 32, [
+    "/",
+    "Advanced options",
+    "\r",
+    /▾ Advanced options/,
+  ]);
+  assert.match(expanded, /CPU threads/);
+  const filtered = await frame(view("speech"), 60, 16, [
+    "/",
+    "CPU threads",
+    "\u0015",
+  ]);
+  assert.match(filtered, /❯ CPU threads/);
   const native = await frame(
-    view("playback", { tts: { provider: "native", streaming: true } }),
+    view("speech", { tts: { provider: "native", streaming: true } }),
     80,
     24,
   );
@@ -509,7 +539,7 @@ test("voice settings show active options at terminal widths", async () => {
     /Speed/,
   );
   const cloud = await frame(
-    view("playback", { tts: { provider: "elevenlabs", streaming: true } }),
+    view("speech", { tts: { provider: "elevenlabs", streaming: true } }),
     100,
     32,
   );
@@ -517,14 +547,18 @@ test("voice settings show active options at terminal widths", async () => {
   assert.match(cloud, /Voice ID/);
   assert.doesNotMatch(cloud, /Speech transport/i);
   const live = await frame(
-    view("playback", {
-      tts: {
-        provider: "litellm",
-        model: "my-alias",
-        transport: "realtime",
-        streaming: true,
+    view(
+      "speech",
+      {
+        tts: {
+          provider: "openai",
+          model: "my-alias",
+          transport: "realtime",
+          streaming: true,
+        },
       },
-    }),
+      "transport",
+    ),
     100,
     40,
   );
@@ -539,13 +573,12 @@ test("voice settings show active options at terminal widths", async () => {
       transport: "realtime",
     },
   } as const;
-  const compact = await frame(view("playback", realtime), 48, 16, [
+  const compact = await frame(view("speech", realtime), 48, 16, [
     "/",
     "r",
     "e",
     "a",
     "l",
-    "\x1b[B",
   ]);
   assert.match(compact, /Speech transport · Realtime/);
   assert.match(compact, /live model/);
@@ -579,10 +612,13 @@ test("terminal editor can select and clear a goal judge with the keyboard", asyn
     "Models",
     /❯ Models/,
     "\r",
-    /❯ LLMs/,
+    /❯ Providers/,
+    "j",
+    /❯ LLM/,
     "\r",
     /❯ Add LLM/,
     "j",
+    /❯ .*\[Default\]/,
     "\r",
     /Edit LLM/,
     "/",
@@ -639,7 +675,9 @@ test("terminal editor shows inactive project MCP servers only on inspection", as
       "\r",
       /❯ Add stdio server/,
       "j",
+      /❯ Add streamable HTTP server/,
       "j",
+      /❯ Add SSE server/,
       "j",
       /❯ Edit demo/,
     ]);
@@ -648,4 +686,78 @@ test("terminal editor shows inactive project MCP servers only on inspection", as
     assert.doesNotMatch(screen, /Test connection|Sign in/);
     assert.match(screen, /Enter Edit · D Delete/);
   });
+});
+
+test("keyboard users can choose provider types and save decision models without enabling routing", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "hooman-model-menu-"));
+  t.after(() => rmSync(dir, { force: true, recursive: true }));
+  const config = new Config(join(dir, "config.json"));
+  const mcpConfig = new McpConfig(join(dir, "mcp.json"));
+  const skills = createSkillsRegistry(dir);
+  t.mock.method(skills, "list", async () => []);
+  const app = h(ConfigureApp, {
+    config,
+    mcpConfig,
+    mcpManager: createMcpManager(mcpConfig),
+    skills,
+    onExit: noop,
+  });
+  await frame(app, 80, 24, [
+    /Settings/,
+    "/",
+    "Spoken replies",
+    /❯ Voice/,
+    "\r",
+    /❯ Spoken replies/,
+    "j",
+    /❯ Manage speech models/,
+    "\r",
+    /Settings › Models › Speech/,
+    "\u001b",
+    /❯ Providers/,
+  ]);
+  const models = [/Settings/, "/", "Models", /❯ Models/, "\r", /❯ Providers/];
+  await frame(app, 90, 26, [
+    ...models,
+    "\r",
+    /❯ Add provider/,
+    "\r",
+    /Add a new provider/,
+    "j",
+    "\r",
+    /Choose provider type/,
+    "/",
+    "TypeSafe",
+    /❯ TypeSafe/,
+    "\r",
+    /Type • TypeSafe/,
+  ]);
+  config.update({
+    providers: [
+      ...config.providers,
+      { provider: "typesafe", name: "Routing", options: { apiKey: "fixture" } },
+    ],
+  });
+  await frame(app, 90, 26, [
+    ...models,
+    "j",
+    "j",
+    /❯ Decisions/,
+    "\r",
+    /❯ Add model/,
+    "\r",
+    /Add decision model/,
+    "\r",
+    /Name/,
+    "Commands",
+    "\r",
+    /Name · Commands/,
+    "/",
+    "Save model",
+    /❯ Save model/,
+    "\r",
+    /Commands +\[Default\]/,
+  ]);
+  assert.equal(config.voice.decision, undefined);
+  assert.equal(config.voice.decisions?.[0]?.settings.provider, "Routing");
 });

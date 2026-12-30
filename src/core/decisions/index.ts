@@ -16,6 +16,8 @@ async function connect(
   const p = decisionProvider(settings, providers);
   if (p.provider === "google")
     return (await import("./google.js")).google(p.options);
+  if (p.provider === "typesafe")
+    return (await import("./typesafe.js")).typesafe(p.options);
   if (p.provider === "openai")
     return (await import("./openai.js")).openai(p.options);
   throw Error("Unsupported decision provider");

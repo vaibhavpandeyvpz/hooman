@@ -9,14 +9,16 @@ import {
 } from "../../core/mcp/types.js";
 import { defaultLocalLlms } from "../../core/models/local-presets";
 import { providerUses } from "../../core/voice/presentation";
-import { defaultTts, validateTts } from "../../core/tts/settings";
-import { decisionProvider } from "../../core/decisions/settings";
+import { defaultTts } from "../../core/tts/settings";
+import { connectionOptions, supportsLlm } from "../../core/models/connections";
 import {
   BedrockProviderOptionsSchema,
   GoogleProviderOptionsSchema,
 } from "../../core/models/types";
 import {
   VoiceOptionsSchema,
+  validateVoiceProviders,
+  renameVoiceProvider,
   resolveVoiceSettings,
   type VoiceSettings,
 } from "../../core/voice/types";
@@ -43,7 +45,7 @@ import type {
   McpTransportType,
   OpenAIApi,
   PromptToggleKey,
-  ProviderKind,
+  SettingsProviderKind as ProviderKind,
   SearchProvider,
   ToolToggleKey,
   TypedFieldDefinition,
@@ -635,7 +637,12 @@ function configStateFromDoc(
       uses: configProviderUses(doc, provider.name),
     }),
   );
-  const llms = configLlms(doc).map((llm): ConfigLlmEntryState => ({
+  const entries = configLlms(doc);
+  const scope = scopeForPath(path);
+  const defaultLlm =
+    entries.find((llm) => llm.default) ??
+    (scope === "global" ? entries[0] : undefined);
+  const llms = entries.map((llm): ConfigLlmEntryState => ({
     name: llm.name,
     provider: llm.provider,
     options: {
@@ -663,15 +670,14 @@ function configStateFromDoc(
           )
         : undefined,
     fields: llmFieldMap(llm),
-    default: llm.default === true,
+    default: llm === defaultLlm,
   }));
   return {
     path,
     name: basename(path),
     dirty: false,
-    scope: scopeForPath(path),
-    relatedGlobalPath:
-      scopeForPath(path) === "project" ? homeConfigPath() : undefined,
+    scope,
+    relatedGlobalPath: scope === "project" ? homeConfigPath() : undefined,
     appName:
       typeof doc.name === "string" && doc.name.trim()
         ? doc.name.trim()
@@ -780,9 +786,7 @@ export function saveConfigTranscriptions(
 export function saveConfigVoice(text: string, voice: VoiceSettings) {
   return updateConfigText(text, (doc) => {
     doc.voice = VoiceOptionsSchema.parse(voice);
-    validateTts(doc.voice?.tts, configProviders(doc));
-    if (doc.voice.decision)
-      decisionProvider(doc.voice.decision, configProviders(doc));
+    validateVoiceProviders(doc.voice, configProviders(doc));
   });
 }
 export function saveConfigSearch(
@@ -958,6 +962,10 @@ function applyProviderFields(
         break;
     }
   }
+  if (Object.hasOwn(connectionOptions, providerType))
+    return connectionOptions[
+      providerType as keyof typeof connectionOptions
+    ].parse(options);
   if (providerType === "google" || providerType === "bedrock") {
     const schema =
       providerType === "google"
@@ -997,6 +1005,11 @@ export function saveConfigProvider(
     ) {
       throw new Error(`A provider named "${name}" already exists.`);
     }
+    if (
+      !supportsLlm({ provider: providerType }) &&
+      configLlms(doc).some((l) => l.provider === originalName)
+    )
+      throw Error("Choose a provider that supports language models.");
     const nextEntry: NamedProviderEntry = {
       name,
       provider: providerType,
@@ -1012,10 +1025,8 @@ export function saveConfigProvider(
         )
       : [...providers, nextEntry];
     if (originalName && originalName !== name) {
-      if (doc.voice?.tts?.connection === originalName)
-        doc.voice.tts.connection = name;
-      if (doc.voice?.decision?.provider === originalName)
-        doc.voice.decision.provider = name;
+      if (doc.voice)
+        doc.voice = renameVoiceProvider(doc.voice, originalName, name);
       if (doc.transcriptions)
         doc.transcriptions = doc.transcriptions.map((m) =>
           usesProvider(m, originalName) ? { ...m, provider: name } : m,
@@ -1024,9 +1035,7 @@ export function saveConfigProvider(
         llm.provider === originalName ? { ...llm, provider: name } : llm,
       );
     }
-    validateTts(doc.voice?.tts, configProviders(doc));
-    if (doc.voice?.decision)
-      decisionProvider(doc.voice.decision, configProviders(doc));
+    validateVoiceProviders(doc.voice, configProviders(doc));
     validateTranscriptions(doc.transcriptions, configProviders(doc));
   });
 }
@@ -1062,7 +1071,9 @@ export function saveConfigLlm(
   }
   return updateConfigText(text, (doc) => {
     const providers = configProviders(doc);
-    if (!providers.some((entry) => entry.name === provider)) {
+    if (
+      !providers.some((entry) => entry.name === provider && supportsLlm(entry))
+    ) {
       throw new Error(`Provider "${provider}" does not exist in this file.`);
     }
     const llms = configLlms(doc);

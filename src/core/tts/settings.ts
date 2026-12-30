@@ -34,20 +34,12 @@ export const speechTransports = [
   },
 ] as const;
 export function supportsTransport(settings: { provider: string }) {
-  return ["gemini", "openai", "litellm"].includes(settings.provider);
+  return ["gemini", "openai"].includes(settings.provider);
 }
 export const TtsSchema = z
   .strictObject({
     provider: z
-      .enum([
-        "audio-cpp",
-        "native",
-        "openai",
-        "litellm",
-        "google",
-        "gemini",
-        "elevenlabs",
-      ])
+      .enum(["audio-cpp", "native", "openai", "google", "gemini", "elevenlabs"])
       .default("audio-cpp"),
     device: z.enum(devices).optional(),
     family: nonempty.optional(),
@@ -80,7 +72,7 @@ export const TtsSchema = z
       ctx.addIssue({
         code: "custom",
         path: ["transport"],
-        message: "Choose Gemini, OpenAI or LiteLLM to select a transport.",
+        message: "Choose Gemini or OpenAI to select a transport.",
       });
     if (
       settings.provider === "google" &&
@@ -167,7 +159,6 @@ export const defaults = {
   google: { model: "Chirp3-HD", voice: "Kore", language: "en-US" },
   gemini: { model: "gemini-3.8-flash-tts", voice: "Kore" },
   openai: { model: "gpt-4o-mini-tts", voice: "alloy" },
-  litellm: { model: "gpt-4o-mini-tts", voice: "alloy" },
   elevenlabs: {
     model: "eleven_flash_v2_5",
     voice: "JBFqnCBsd6RMkjVDRZzb",
@@ -206,8 +197,7 @@ export function resolveTts(settings: Tts = defaultTts()) {
     settings.provider === "audio-cpp" && model !== starterOutput.id;
   const voice =
     custom ||
-    (["openai", "litellm"].includes(settings.provider) &&
-      settings.transport !== "speech")
+    (settings.provider === "openai" && settings.transport !== "speech")
       ? ""
       : defaults[settings.provider].voice;
   return {
@@ -245,14 +235,13 @@ export function ttsChoices(providers: readonly Provider[]) {
         label: label + " · " + p.name,
         connection: p.name,
       });
-    if (p.provider === "google") {
+    if (p.provider === "elevenlabs") add("elevenlabs", "ElevenLabs");
+    else if (p.provider === "google") {
       if ("auth" in p.options && p.options.auth === "adc")
         add("google", "Google Cloud TTS");
       add("gemini", "Gemini");
-    } else if (p.provider === "openai" && supportsOpenAiVoice(p)) {
-      if ("baseURL" in p.options && p.options.baseURL)
-        add("litellm", "LiteLLM");
-      else add("openai", "OpenAI");
+    } else if (supportsOpenAiVoice(p)) {
+      add("openai", "OpenAI");
     }
   }
   return choices;
@@ -275,7 +264,7 @@ export function validateTts(
     !ttsChoices(providers).some((choice) => matchesTts(settings, choice))
   )
     throw Error(
-      "Choose a matching saved speech provider. LiteLLM requires HTTPS or loopback HTTP.",
+      "Choose a matching saved speech provider. Custom URLs require HTTPS or loopback HTTP.",
     );
 }
 const fields = {
@@ -315,13 +304,14 @@ export function ttsFields(settings: Tts) {
   if (settings.provider !== "gemini" && settings.transport !== "realtime")
     keys.push("speed");
   if (settings.provider === "elevenlabs") {
-    keys.push("stability", "similarityBoost", "style", "secret");
+    keys.push("stability", "similarityBoost", "style");
+    if (!settings.connection) keys.push("secret");
   } else if (supportsTransport(settings)) keys.push("instructions");
   return keys.map((key) => {
     let label = fields[key];
     if (key === "voice" && settings.provider === "elevenlabs")
       label = "Voice ID";
-    if (key === "model" && settings.provider === "litellm")
+    if (key === "model" && settings.provider === "openai")
       label = "Model or deployment alias";
     if (key === "speed" && speech.transport === "auto")
       label = "Speed · Speech API";

@@ -19,9 +19,10 @@ export function supportsDecisions(provider: Provider) {
       );
     return true;
   }
-  return supportsOpenAiVoice(provider);
+  return provider.provider === "typesafe" || supportsOpenAiVoice(provider);
 }
 export function decisionModel(provider: Provider) {
+  if (provider.provider === "typesafe") return "jev-latest";
   return provider.provider === "google" ? "gemini-decision-2" : "gpt-6-luna";
 }
 export function decisionProvider<T extends Provider>(
@@ -33,7 +34,7 @@ export function decisionProvider<T extends Provider>(
   );
   if (!provider || !supportsDecisions(provider))
     throw Error(
-      "Choose a saved Google (global, us or eu) or OpenAI provider, including LiteLLM over HTTPS or loopback.",
+      "Choose a saved TypeSafe, Google (global, us or eu) or OpenAI provider. Custom URLs require HTTPS or loopback HTTP.",
     );
   return provider;
 }

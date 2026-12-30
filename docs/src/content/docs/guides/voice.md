@@ -33,23 +33,19 @@ Speech can delay the next tool call or browser or desktop action. An action alre
 
 ## Voice settings
 
-Both editors group the global settings into four sections. Each service can use a different provider.
+Open **Models → Providers** to save credentials, base URLs and connection settings once. Choose **LLM**, **Decisions**, **Transcription** or **Speech** to manage models independently. Choose **Add model**, enter a name, select a compatible provider and save. Use **Set default** to switch models. In the CLI, open a saved model and choose **Save and set default**. To delete a default, select another first. Removing the last decision model turns routing off.
 
-| Section              | What it controls                                                                           | When it applies                                                                                                                  |
-| -------------------- | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
-| Transcription models | `transcriptions` selects the recognizer that receives microphone audio.                    | Voice chat and `/voice test`. Defaults to local recognition.                                                                     |
-| Voice decisions      | `voice.decision` routes confirmed transcripts for quick actions.                           | Off until you choose a saved provider and model.                                                                                 |
-| Spoken replies       | `voice.readback`, `voice.speechMode` and `voice.tts` control which text is spoken and how. | Final replies use Pocket TTS with Alba by default. Turning speech off retains the provider settings.                             |
-| Window sharing       | `voice.foreground`, `voice.controls` and `voice.screenshot` control context sharing.       | Window details and screenshots start enabled. Control labels are opt-in and require both foreground sharing and voice decisions. |
+Use **Models → Decisions → Enable voice decisions** to route confirmed transcripts. Turning routing off preserves the saved models. **Voice** controls when to speak and which window details to share. The **Manage speech models** link opens **Models → Speech**. Restart voice to apply changes.
 
 In **Models**, each provider lists the features that use it. To delete a provider, first switch or remove all references, including saved speech settings when playback is off.
 
 Turning off foreground sharing or decisions pauses a saved control-label preference. It resumes when both are enabled. Screenshot sharing is independent and requires an image-capable chat model.
 
+![Speech models with independent default and edit controls](/hooman/screenshots/voice-settings.png)
+
 ## Choose a transcription model
 
-- **CLI** — Run `hooman config` or enter `/config` in chat. Open **Voice → Transcription models**. Choose an existing model to edit it or an **Add** row to create one. **Save changes** keeps the current default. Use **Save and use** to activate a new or inactive model.
-- **VS Code** — Run **Hooman: Open settings…** and select **Open Hooman configuration → Voice**. From a project config, choose **Open global configuration** first. Under **Transcription models**, use **Add a model → Save and use** for a new default. **Edit → Save changes** preserves the current default. Choose **Set default** to switch models, then save the document.
+Run `hooman config` or enter `/config` in chat. In VS Code, run **Hooman: Open settings…** and choose **Open Hooman configuration**. In Desktop, open **Settings → Global**. Choose **Models → Transcription**. The first model is the default. Adding more models keeps the current default.
 
 Stop and restart voice after changing settings. The chat model can stay the same.
 
@@ -65,8 +61,6 @@ Browse [audio.cpp models on Hugging Face](https://huggingface.co/audio-cpp/audio
 - **Changing models** — Clear settings specific to the previous model. For example, `audio-cpp/audio.cpp-gguf/Kokoro-82M-GGUF/kokoro-82m-q8_0.gguf` uses built-in voices. Omit `voiceFile` and use `zf_xiaobei` with `zh` or `af_heart` with `en-us`. English Kokoro requires eSpeak NG. Set `AUDIOCPP_ESPEAK_LIBRARY` and `AUDIOCPP_ESPEAK_DATA` if discovery fails.
 - **Device** — Set `device` and `threads` separately under transcription `options` and `voice.tts`. Threads default to 4 (1–64). The default `best` prefers an installed CUDA build and otherwise lets audio.cpp select CPU or Metal. Choose `cpu`, `metal` on Apple Silicon, or `cuda` on supported Windows/Linux x64 machines with an NVIDIA driver. Choosing CUDA installs the matching runtime on first use. If CUDA cannot reserve virtual address space, Hooman retries once in a fresh process. With `best`, a CUDA allocation failure can then switch the affected model to CPU for the session. Explicit `cuda` stays on GPU. Hooman retries only the unconfirmed transcription segment or a reply that has not started playing.
 - **First use** — Hooman prepares the [audio-cpp-node](https://www.npmjs.com/package/audio-cpp-node) runtime under `~/.cache/audio-cpp-node` and downloads missing [model files](https://huggingface.co/audio-cpp/audio.cpp-gguf) to `~/.hooman/cache/huggingface` (or `$HOOMAN_HOME/cache/huggingface`). The CLI and VS Code show file progress. Allow about 544 MB for Nano, 128 MB for Pocket TTS and 6 MB for Alba, plus the runtime. `/voice test` and muted playback skip speech output downloads. Cached files work offline. Setup and typed chat do not download voice models.
-
-![Spoken replies in VS Code with audio.cpp, Pocket TTS, Alba and automatic device selection](/hooman/screenshots/audio-cpp-settings.png)
 
 For the system voice, select **Native** or use this global configuration fragment.
 
@@ -84,12 +78,12 @@ Cloud providers receive microphone audio, including during `/voice test`. Use [s
 
 | Provider                       | How to configure it                                                                                                                                                                                                                                           |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Google Cloud Speech-to-Text V2 | Choose `google-cloud` and enter a project. Defaults are `global`, `long` and `en-US`. Leave `credentialsFile` blank for Application Default Credentials or supply a service account JSON path.                                                                |
+| Google Cloud Speech-to-Text V2 | Choose a saved Google provider with ADC and a project. Defaults are `global`, `long` and `en-US`. Leave `credentialsFile` blank for Application Default Credentials or supply a service account JSON path.                                                    |
 | Gemini Live                    | Select a saved [Google provider](/hooman/guides/configuration/models/google/) using Vertex AI or the Gemini Developer API. The default is `gemini-3.5-transcribe-live`.                                                                                       |
 | OpenAI                         | Choose a saved direct OpenAI provider or use `openai` with `apiKey` set to `${secret:openai:api-key}`. The default is `gpt-live-transcribe`.                                                                                                                  |
-| Deepgram                       | Choose `deepgram` with `apiKey` set to `${secret:deepgram:api-key}`. Defaults are `nova-3` and `multi`.                                                                                                                                                       |
+| Deepgram                       | Choose a saved Deepgram provider with `apiKey` set to `${secret:deepgram:api-key}`. Defaults are `nova-3` and `multi`.                                                                                                                                        |
 | Amazon Nova Sonic              | Select a saved [Bedrock provider](/hooman/guides/configuration/models/bedrock/) with a region and signing credentials. The default is `amazon.nova-2-5-sonic`. Hooman uses the user transcript and discards generated replies, which can still incur charges. |
-| LiteLLM                        | Select a saved OpenAI provider with a custom base URL. Enter the deployment alias as `model`. Set `transport` to `live` for streaming captions or `file` for a WAV upload after each utterance.                                                               |
+| OpenAI-compatible endpoint     | Select a saved OpenAI provider with a custom base URL. Enter the deployment alias as `model`. Set `transport` to `live` for streaming captions or `file` for a WAV upload after each utterance.                                                               |
 
 ## Global configuration
 
@@ -134,17 +128,21 @@ Omit `transcriptions` to use the local default. If present, the array must conta
 
 ### How provider names work
 
+The editors store named models in `voice.decisions` and `voice.speech`. Each entry has a unique `name`, a `default` flag and a `settings` object. Use the contents of the single-model `decision` and `tts` examples below as the corresponding `settings`. The lists take precedence over those single-model fields. Set `voice.decisionsEnabled` to `true` to enable routing with a named model. Set it to `false` to pause routing. Keep voice settings in the global file.
+
+For saved Deepgram or Google Cloud Speech connections, set `transcriptions[].provider` to the saved name and `engine` to `deepgram` or `google-cloud`. Google Cloud Speech uses the Google provider’s ADC project and location. For ElevenLabs speech, set `provider` to `elevenlabs` and `connection` to the saved name. Store API keys on providers.
+
 | Setting                     | What to enter                                                                                       | Default when omitted                                                |
 | --------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
 | `transcriptions[].provider` | A built-in recognizer or the exact saved provider name. Put the model in `options.model`.           | Omitting the entire array selects local Cohere Transcribe 2.0 Nano. |
-| `voice.decision.provider`   | A saved Google or OpenAI provider name. Set `voice.decision.model` alongside it.                    | Omitting `decision` sends requests to chat.                         |
+| `voice.decision.provider`   | A saved TypeSafe, Google or OpenAI provider name. Set `voice.decision.model` alongside it.          | Omitting `decision` sends requests to chat.                         |
 | `voice.tts.provider`        | The engine ID, such as `gemini`. For saved providers, put the exact name in `voice.tts.connection`. | Pocket TTS with Alba, final replies only.                           |
 
-These settings are independent. A single saved provider can serve several roles. For LiteLLM, use a saved OpenAI provider with an HTTPS or loopback HTTP URL. Choose a deployment for each endpoint separately. A working chat or decision alias does not establish that the endpoint serves transcription or speech synthesis.
+These settings are independent. A single saved provider can serve several roles. For custom endpoints, use a saved OpenAI provider with an HTTPS or loopback HTTP URL. Choose a deployment for each endpoint separately. A working chat or decision alias does not establish that the endpoint serves transcription or speech synthesis.
 
 ### Transcription examples
 
-Example entries for direct OpenAI and a saved connection named `Example endpoint`. Replace the example alias with one available on your endpoint. To upload one WAV per utterance, use `transport: "file"` with a file transcription deployment. Both `transport` and `model` are required for LiteLLM. Keep other saved entries when merging the array.
+Example entries for direct OpenAI and a saved connection named `Example endpoint`. Replace the example alias with one available on your endpoint. To upload one WAV per utterance, use `transport: "file"` with a file transcription deployment. OpenAI defaults to live transcription. Set the exact model or deployment alias for your endpoint. Keep other saved entries when merging the array.
 
 ```json
 {
@@ -170,11 +168,13 @@ Example entries for direct OpenAI and a saved connection named `Example endpoint
 
 ## Voice decisions
 
-Decisions are off by default. To enable them, select a saved provider in **Voice decisions** and enter a model. Both fields are required in JSON. The editors suggest a model based on the provider. Restart voice to apply. Omit `voice.decision` to send requests straight to chat. Remove legacy `voice.shortcuts` phrase lists when migrating. Hooman ignores them. A timeout, provider error or uncertain decision falls back to the normal chat path.
+Decisions are off by default. Save a model in **Models → Decisions**, then enable voice decisions. A timeout, provider error or uncertain decision sends the transcript to chat.
+
+- TypeSafe uses the System One API. Save a `typesafe` provider with an API key and select `jev-latest`.
 
 - Google suggests `gemini-decision-2`. Use ADC in `global`, `us` or `eu`, or a saved API key for the Gemini Developer API.
 - Direct OpenAI suggests `gpt-6-luna`.
-- LiteLLM uses a saved OpenAI provider with a custom base URL and the exact deployment alias. For example, if your provider is named Example endpoint and exposes decision-deployment, merge this into your global settings.
+- A custom endpoint uses a saved OpenAI provider with a custom base URL and the exact deployment alias. For example, if your provider is named Example endpoint and exposes decision-deployment, merge this into your global settings.
 
 ```json
 {
@@ -197,19 +197,22 @@ Use the mic button or `/voice off` to stop listening independently of the model.
 
 ## Text to speech
 
-Choose **Voice → Spoken replies** in the terminal or VS Code. Restart voice after saving. The global `voice.tts` setting is independent of transcription, decisions and the chat model. Omit it to use Pocket TTS with Alba. Changing providers resets the model, voice and transport while preserving the streaming flag. In JSON, replace `tts` when switching engines and preserve other `voice` fields. Cloud synthesis sends the text read aloud, including progress updates and local spoken answers, to the selected provider. Each line can incur a charge. A failure leaves the reply on screen and never sends it to another provider.
+Choose **Models → Speech** in the terminal or VS Code. Restart voice after saving. The global `voice.tts` setting is independent of transcription, decisions and the chat model. Omit it to use Pocket TTS with Alba. Changing providers resets the model, voice and transport. In JSON, replace `tts` when switching engines and preserve other `voice` fields. Cloud synthesis sends the text read aloud, including progress updates and local spoken answers, to the selected provider. Each line can incur a charge. A failure leaves the reply on screen and never sends it to another provider.
 
 Set `streaming` to `true` (default) to play audio as it arrives. Set it to `false` to wait for the complete audio for each line. Both modes speak completed assistant text. Native engines play directly. For Google Cloud voices that reject streaming, Hooman can request a complete line before playback. With `native`, omit `voice.tts.voice` for the operating system default. A speed of `1` means normal pace. Omit unsupported options, including `instructions` for `tts-1` and `tts-1-hd`. Speaking interrupts playback in either mode.
 
-| `provider`   | `connection`                     | Default model and voice                                                     | Other options                                                                                                                                       |
-| ------------ | -------------------------------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `audio-cpp`  | Omit                             | Pocket TTS, `alba`                                                          | Use a compatible speech model file and its voice ID.                                                                                                |
-| `native`     | Omit                             | `system` and OS default                                                     | Optional installed SAPI description, macOS voice name or eSpeak voice code. Approximate speed 0.5–2.                                                |
-| `openai`     | Saved OpenAI name                | `gpt-4o-mini-tts`, `alloy`                                                  | Speed 0.25–4. Use `instructions` on models that support them.                                                                                       |
-| `litellm`    | Saved custom endpoint name       | Set `model` to the speech deployment alias and `voice` to a supported voice | Requires OpenAI-compatible PCM output. Speed and instructions depend on the deployment.                                                             |
-| `google`     | Saved Google ADC name            | `Chirp3-HD`, `Kore`                                                         | Set `language` (default `en-US`) and speed 0.5–2. For `en-US-Neural2-F`, use model `Neural2` and voice `F`. Streaming support depends on the voice. |
-| `gemini`     | Saved Google API key or ADC name | `gemini-3.8-flash-tts`, `Kore`                                              | Describe pacing or tone in `instructions`.                                                                                                          |
-| `elevenlabs` | Omit                             | `eleven_flash_v2_5`, voice ID `JBFqnCBsd6RMkjVDRZzb`                        | Speed 0.7–1.2. Optional `stability`, `similarityBoost` and `style` from 0 to 1. `secret` defaults to the Hooman reference `elevenlabs:api-key`.     |
+| `provider`   | `connection`                     | Default model and voice                              | Other options                                                                                                                                       |
+| ------------ | -------------------------------- | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `audio-cpp`  | Omit                             | Pocket TTS, `alba`                                   | Use a compatible speech model file and its voice ID.                                                                                                |
+| `native`     | Omit                             | `system` and OS default                              | Optional installed SAPI description, macOS voice name or eSpeak voice code. Approximate speed 0.5–2.                                                |
+| `openai`     | Saved OpenAI name                | `gpt-4o-mini-tts`, `alloy`                           | Speed 0.25–4. Use `instructions` on models that support them.                                                                                       |
+| `google`     | Saved Google ADC name            | `Chirp3-HD`, `Kore`                                  | Set `language` (default `en-US`) and speed 0.5–2. For `en-US-Neural2-F`, use model `Neural2` and voice `F`. Streaming support depends on the voice. |
+| `gemini`     | Saved Google API key or ADC name | `gemini-3.8-flash-tts`, `Kore`                       | Describe pacing or tone in `instructions`.                                                                                                          |
+| `elevenlabs` | Omit                             | `eleven_flash_v2_5`, voice ID `JBFqnCBsd6RMkjVDRZzb` | Speed 0.7–1.2. Optional `stability`, `similarityBoost` and `style` from 0 to 1. `secret` defaults to the Hooman reference `elevenlabs:api-key`.     |
+
+For Pocket TTS, use **Advanced options** to choose a device or adjust CPU threads.
+
+![Editing Pocket TTS with the voice and streaming controls visible](/hooman/screenshots/audio-cpp-settings.png)
 
 ### OpenAI speech
 
@@ -295,9 +298,7 @@ To use Gemini instead, replace the entire `tts` object. Either a saved Google AD
 
 ### Speech transport
 
-![Spoken replies in the VS Code settings editor with LiteLLM, Auto transport and streaming enabled](/hooman/screenshots/voice-settings.png)
-
-In **Voice → Spoken replies**, choose OpenAI, LiteLLM or Gemini. These engines default to `auto` when `transport` is omitted. Omit `transport` for audio.cpp, native, ElevenLabs and Google Cloud Text-to-Speech. Both the CLI and VS Code offer **Speech transport**. Enter the exact model or deployment alias. Names do not determine which API handles the request.
+In **Models → Speech**, choose OpenAI or Gemini. These engines default to `auto` when `transport` is omitted. Omit `transport` for audio.cpp, native, ElevenLabs and Google Cloud Text-to-Speech. Both the CLI and VS Code offer **Speech transport**. Enter the exact model or deployment alias. Names do not determine which API handles the request.
 
 | Selection      | `voice.tts.transport` | Behavior                                                                                                                                                             |
 | -------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -308,7 +309,7 @@ In **Voice → Spoken replies**, choose OpenAI, LiteLLM or Gemini. These engines
 Choose Realtime for a known live deployment to avoid the initial HTTP request. Each spoken line opens a new live session. The independent `streaming` switch controls when playback begins. Set tone and pace with `instructions` for Realtime. Numeric `speed` applies to the Speech API. Realtime models can paraphrase text.
 
 - For direct OpenAI, use `openai` with a saved OpenAI connection and the model ID available to your account.
-- For an OpenAI-compatible deployment, use `litellm` with the saved OpenAI-compatible connection and its exact alias. Leave the voice blank to use the realtime service default.
+- For an OpenAI-compatible deployment, use `openai` with the saved OpenAI-compatible connection and its exact alias. Leave the voice blank to use the realtime service default.
 - For direct Gemini Live, select `gemini` with a saved Google API key or Vertex AI (ADC) connection. Choose a Vertex AI location that serves the model. Save separate connections if your speech and live models need different regions. The separate `google` engine uses Google Cloud Text-to-Speech.
 
 Replace `Google Cloud` with your saved Google connection and `live-audio-model` with a supported Live model ID.
@@ -328,7 +329,7 @@ Replace `Google Cloud` with your saved Google connection and `live-audio-model` 
 }
 ```
 
-### LiteLLM speech
+### Speech through an OpenAI-compatible endpoint
 
 For Speech API, use a deployment that returns 24 kHz mono PCM16 from `/v1/audio/speech`. Replace `speech-deployment` with its actual alias. Hooman suggests `gpt-4o-mini-tts` if you omit the model. The endpoint must expose that name for the suggestion to work.
 
@@ -336,7 +337,7 @@ For Speech API, use a deployment that returns 24 kHz mono PCM16 from `/v1/audio/
 {
   "voice": {
     "tts": {
-      "provider": "litellm",
+      "provider": "openai",
       "connection": "Example endpoint",
       "transport": "speech",
       "model": "speech-deployment",
@@ -351,7 +352,7 @@ For Speech API, use a deployment that returns 24 kHz mono PCM16 from `/v1/audio/
 
 Local recognition keeps microphone audio on your device. Submitted transcripts enter chat history and go to the configured chat model, which may be remote. All three options below are enabled by default during voice chat. Set any option to `false` to disable it.
 
-- **Spoken replies** uses Pocket TTS with Alba by default. Native uses Windows SAPI, macOS `say`, or Linux `espeak-ng` or `espeak`. Under **Spoken replies**, enable playback to configure the voice, speed and supported streaming options or choose OpenAI, LiteLLM, Google Cloud, Gemini or ElevenLabs. Cloud providers receive the spoken text. Choose **Off**, **Final replies only** (default), or **Progress and final replies**. Set `voice.readback` to `false` for silence. With readback on, set `voice.speechMode` to `"progress"` for brief updates during voice tasks or `"final"` for final replies only. Restart voice after saving. Speak to interrupt playback. Headphones help reduce echo and keep replies private.
+- **Spoken replies** uses Pocket TTS with Alba by default. Native uses Windows SAPI, macOS `say`, or Linux `espeak-ng` or `espeak`. Under **Models → Speech**, configure the voice, speed and supported streaming options or choose OpenAI, Google Cloud, Gemini or ElevenLabs. Cloud providers receive the spoken text. Choose **Off**, **Final replies only** (default), or **Progress and final replies**. Set `voice.readback` to `false` for silence. With readback on, set `voice.speechMode` to `"progress"` for brief updates during voice tasks or `"final"` for final replies only. Restart voice after saving. Speak to interrupt playback. Headphones help reduce echo and keep replies private.
 - **Share foreground window details** (`foreground`) lets the chat model receive app names and window titles. This option alone captures no images.
 - **Share screenshots** (`screenshot`) continuously samples the focused window and can send a recent image to an image-capable chat model. When a usable image is unavailable, the request continues as text.
 

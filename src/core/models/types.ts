@@ -1,3 +1,4 @@
+import { connectionOptions } from "./connections.js";
 import { z } from "zod";
 
 export enum LlmProvider {
@@ -458,6 +459,21 @@ export const ProviderOptionsSchemas = {
 } as const;
 
 export const NamedProviderConfigSchema = z.discriminatedUnion("provider", [
+  z.strictObject({
+    name: NonEmptyStringSchema,
+    provider: z.literal("deepgram"),
+    options: connectionOptions.deepgram,
+  }),
+  z.strictObject({
+    name: NonEmptyStringSchema,
+    provider: z.literal("elevenlabs"),
+    options: connectionOptions.elevenlabs,
+  }),
+  z.strictObject({
+    name: NonEmptyStringSchema,
+    provider: z.literal("typesafe"),
+    options: connectionOptions.typesafe,
+  }),
   z
     .object({
       name: NonEmptyStringSchema,

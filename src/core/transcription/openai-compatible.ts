@@ -21,20 +21,23 @@ type Connection = {
   key?: string;
   model: string;
   language?: string;
-  litellm?: boolean;
+  customEndpoint?: boolean;
 };
 export async function realtime(
-  { base, model, key, language, litellm = false }: Connection,
-  { emit, signal, fail }: TranscriptionContext,
+  { base, model, key, language, customEndpoint = false }: Connection,
+  { emit, signal, fail, headers: customHeaders }: TranscriptionContext,
 ): Promise<TranscriptionSession> {
-  const headers: Record<string, string> = key
-    ? { Authorization: "Bearer " + key }
-    : {};
-  // LiteLLM needs both model and intent, which the SDK treats as mutually exclusive.
-  const live = litellm
+  const headers = new Headers(customHeaders);
+  if (key && !headers.has("authorization"))
+    headers.set("authorization", "Bearer " + key);
+  // Custom endpoints can require both model and intent, which the SDK treats as mutually exclusive.
+  const live = customEndpoint
     ? undefined
     : new (await import("openai-voice/realtime/ws")).OpenAIRealtimeWS(
-        { intent: "transcription", options: { handshakeTimeout: 10000 } },
+        {
+          intent: "transcription",
+          options: { handshakeTimeout: 10000, headers: customHeaders },
+        },
         { apiKey: key!, baseURL: base + "/v1" },
       );
   const url = new URL(
@@ -44,7 +47,7 @@ export async function realtime(
   const socket =
     live?.socket ??
     new (await import("ws")).WebSocket(url, {
-      headers,
+      headers: Object.fromEntries(headers),
       handshakeTimeout: 10000,
     });
   const ready = Promise.withResolvers<void>();
@@ -59,8 +62,7 @@ export async function realtime(
     if (closed || signal.aborted) return;
     closed = true;
     const e = Error(
-      (litellm ? "LiteLLM" : "OpenAI") +
-        " realtime transcription disconnected. Check credentials and model routing.",
+      "OpenAI realtime transcription disconnected. Check credentials and model routing.",
     );
     ready.reject(e);
     pending?.reject(e);
@@ -123,7 +125,7 @@ export async function realtime(
         case "conversation.item.input_audio_transcription.completed": {
           if (!pending || !e.item_id || completed.has(e.item_id)) return;
           // Some gateways complete a pending turn without a commit acknowledgement.
-          if (committed ? committed !== e.item_id : !litellm) return;
+          if (committed ? committed !== e.item_id : !customEndpoint) return;
           const transcript = e.transcript.trim();
           completed.add(e.item_id);
           const { resolve } = pending;

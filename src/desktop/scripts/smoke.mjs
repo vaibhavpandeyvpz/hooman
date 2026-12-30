@@ -669,6 +669,7 @@ try {
         .filter({ visible: true })
         .first()
         .waitFor();
+      await click("LLM");
       const models = page
         .locator("section")
         .filter({ hasText: "Language models" });
@@ -676,6 +677,12 @@ try {
         .getByRole("button", { name: /^Edit / })
         .first()
         .click();
+      const advanced = page.getByText("Advanced options", { exact: true });
+      const temperature = page.getByLabel("Temperature");
+      assert.equal(await temperature.isVisible(), false);
+      await advanced.click({ timeout: 5000 });
+      await temperature.waitFor({ timeout: 5000 });
+      await advanced.click();
       const judge = page.getByRole("switch", { name: "Use as goal judge" });
       assert.equal(await judge.isChecked(), !firstRun);
       await judge.press("Space");
@@ -686,8 +693,123 @@ try {
         state: firstRun ? "visible" : "hidden",
         timeout: 5000,
       });
+      await models
+        .getByText("Default", { exact: true })
+        .waitFor({ timeout: 5000 });
+      await click("Transcription");
+      await page
+        .getByRole("button", { name: /^Edit / })
+        .first()
+        .waitFor({ timeout: 5000 });
+      await click("Speech");
+      assert.equal(
+        await page
+          .getByRole("button", { name: "Speech", exact: true })
+          .getAttribute("aria-pressed"),
+        "true",
+      );
+      await page
+        .getByRole("button", { name: "Edit Pocket TTS" })
+        .click({ timeout: 5000 });
+      if (process.env.HOOMAN_SCREENSHOTS)
+        await page.getByRole("dialog").screenshot({
+          path: path.join(process.env.HOOMAN_SCREENSHOTS, "speech-editor.png"),
+        });
+      const threads = page.getByLabel(/CPU threads/);
+      assert.equal(await threads.isVisible(), false);
+      await advanced.click({ timeout: 5000 });
+      await threads.waitFor({ timeout: 5000 });
+      if (process.env.HOOMAN_SCREENSHOTS)
+        await page.getByRole("dialog").screenshot({
+          path: path.join(
+            process.env.HOOMAN_SCREENSHOTS,
+            "speech-advanced.png",
+          ),
+        });
+      await click("Cancel");
+      if (firstRun) {
+        await page.getByLabel("New model name").fill("Local voice");
+        await click("Add model");
+        const dialog = page.getByRole("dialog");
+        await dialog
+          .getByLabel("Provider", { exact: true })
+          .selectOption({ label: "Native · system voice" }, { timeout: 5000 });
+        await dialog
+          .getByRole("button", { name: "Add model", exact: true })
+          .click();
+        await page
+          .getByText("Local voice", { exact: true })
+          .waitFor({ timeout: 5000 });
+        await click("Set default");
+        await page
+          .getByRole("button", { name: "Delete Local voice" })
+          .waitFor({ state: "detached", timeout: 5000 });
+        await shot("speech");
+        if (process.env.HOOMAN_SCREENSHOTS)
+          await page
+            .locator("section")
+            .filter({ hasText: "Local voice" })
+            .last()
+            .screenshot({
+              path: path.join(
+                process.env.HOOMAN_SCREENSHOTS,
+                "speech-list.png",
+              ),
+            });
+        await click("Set default");
+        await page
+          .getByRole("button", { name: "Delete Local voice" })
+          .click({ timeout: 5000 });
+        await click("Remove model");
+        await click("Providers");
+        await page.getByLabel("New provider name").fill("Routing");
+        await page.getByLabel("Provider type").selectOption("typesafe");
+        await click("Add provider");
+        await dialog
+          .locator("input[type=password]")
+          .fill("${secret:typesafe:api-key}", { timeout: 5000 });
+        await click("Save");
+        await page
+          .getByText("Routing", { exact: true })
+          .waitFor({ timeout: 5000 });
+        await click("Decisions");
+        await page.getByLabel("New model name").fill("Voice commands");
+        await click("Add model");
+        await dialog
+          .getByRole("button", { name: "Add model", exact: true })
+          .click();
+        await page
+          .getByText("Voice commands", { exact: true })
+          .waitFor({ timeout: 5000 });
+        const enabled = page.getByRole("switch", {
+          name: "Enable voice decisions",
+        });
+        assert.equal(await enabled.isChecked(), false);
+        await enabled.click();
+        await page
+          .locator('[aria-label="Enable voice decisions"][aria-checked=true]')
+          .waitFor({ timeout: 5000 });
+        await shot("decisions");
+        await enabled.click();
+      }
       await click("Voice");
       await shot("voice");
+      assert.equal(
+        await page.getByLabel("Default speech model", { exact: true }).count(),
+        0,
+      );
+      assert.equal(await page.getByLabel("New model name").count(), 0);
+      await click("Manage speech models");
+      await page
+        .getByRole("button", { name: "Edit Pocket TTS" })
+        .waitFor({ timeout: 5000 });
+      assert.equal(
+        await page
+          .getByRole("button", { name: "Speech", exact: true })
+          .getAttribute("aria-pressed"),
+        "true",
+      );
+      await click("Voice");
       await click("Project");
       await page
         .getByTitle(path.join(cwd, ".hooman", "config.json"), { exact: true })

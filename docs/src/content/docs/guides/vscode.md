@@ -53,13 +53,15 @@ Install it from the **[VS Code Marketplace](https://marketplace.visualstudio.com
 
 In a local desktop window, enter `/voice test` to check the microphone. Click the mic between Attach and Send, wait for **Listening**, then speak a request. Speak again during a task to steer it. Switching chat tabs or hiding the panel stops listening.
 
-Under **Voice**, choose audio.cpp for on-device transcription or spoken replies. Setup selects Cohere Transcribe 2.0 Nano and Pocket TTS with Alba. The first `/voice test` downloads only the recognizer and runtime. `/voice on` also prepares the selected speech model and voice when playback is enabled. Watch the download progress in chat. Choose other [audio.cpp models on Hugging Face](https://huggingface.co/audio-cpp/audio.cpp-gguf) or enter a local model path in Voice settings.
+Under **Models**, choose audio.cpp for on-device transcription or spoken replies. Setup selects Cohere Transcribe 2.0 Nano and Pocket TTS with Alba. The first `/voice test` downloads only the recognizer and runtime. `/voice on` also prepares the selected speech model and voice when playback is enabled. Watch the download progress in chat. Choose other [audio.cpp models on Hugging Face](https://huggingface.co/audio-cpp/audio.cpp-gguf) or enter a local model path in Models.
 
 Hooman follows [VS Code Workspace Trust](https://code.visualstudio.com/docs/editing/workspaces/workspace-trust) for project hooks and MCP servers. The project root must be inside a trusted workspace folder. Trusting a subfolder alone does not grant access to files in a parent repository. Use `/trust` to open VS Code’s trust settings. This leaves the shared CLI and Desktop trust setting unchanged.
 
-Open **Hooman: Open settings… → Open Hooman configuration → Voice** to configure **Transcription models**, **Voice decisions**, **Spoken replies** and **Window sharing**. Choose **Set default** to switch recognizers. Enable spoken replies to see the selected provider’s supported fields. Save the document and restart voice. If you opened a project config, choose **Open global configuration**. See [Voice chat](/hooman/guides/voice/) for defaults, examples and privacy.
+Open **Models → Providers** to save credentials, base URLs and connection settings once. Choose **LLM**, **Decisions**, **Transcription** or **Speech** to manage models independently. Choose **Add model**, enter a name, select a compatible provider and save. Use **Set default** to switch models. In the CLI, open a saved model and choose **Save and set default**. To delete a default, select another first. Removing the last decision model turns routing off.
 
-Under **Spoken replies**, OpenAI, LiteLLM and Gemini offer **Speech transport**. **Auto** tries HTTP first and can switch to Realtime on the same connection. Select **Speech API** for HTTP only or **Realtime** for a live WebSocket session. Enter the exact model ID or deployment alias. **Stream speech audio** controls when playback starts. Restart voice after saving.
+Use **Models → Decisions → Enable voice decisions** to route confirmed transcripts. Turning routing off preserves the saved models. **Voice** controls when to speak and which window details to share. The **Manage speech models** link opens **Models → Speech**. Restart voice to apply changes.
+
+Under **Models → Speech**, OpenAI and Gemini offer **Speech transport**. **Auto** tries HTTP first and can switch to Realtime on the same connection. Select **Speech API** for HTTP only or **Realtime** for a live WebSocket session. Enter the exact model ID or deployment alias. **Stream speech audio** controls when playback starts. Restart voice after saving.
 
 ## Work in the editor
 

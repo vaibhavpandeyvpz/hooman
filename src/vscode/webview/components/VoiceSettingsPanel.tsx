@@ -1,273 +1,58 @@
 import {
-  modelHint,
-  modelName,
-  starterInput,
-} from "../../../core/audio-cpp/settings";
-import {
-  supportsStreaming,
-  supportsTransport,
-  speechTransports,
-  speechTransport,
-  changeSpeechProvider,
-  setSpeechTransport,
-  ttsChoices,
-  ttsFields,
-  matchesTts,
-  editTts,
-  TtsSchema,
-  type Tts,
-} from "../../../core/tts/settings";
-import {
-  supportsDecisions,
-  decisionModel,
-} from "../../../core/decisions/settings";
-import {
   voiceSections,
   sharingOptions,
-  decisionHint,
   speechHint,
-  speechFieldHint,
-  streamingHint,
-  transcriptionTransportHint,
   connectionHint,
-  transcriptionLabel,
 } from "../../../core/voice/presentation";
-import { Mic, Monitor, Volume2, Workflow } from "lucide-solid";
 import {
-  playbackModes,
   playbackMode,
+  playbackModes,
   setPlaybackMode,
   type VoiceSettings,
 } from "../../../core/voice/types";
 import {
-  forProvider,
-  modelFields,
-  supportsTranscription,
-  saveTranscription,
-  removeTranscription,
-  resolveTranscription,
-  type Transcription,
-  defaultTranscription,
-} from "../../../core/transcription/config";
+  changeModel,
+  draftFields,
+  modelChoices,
+  modelGroups,
+  modelNotes,
+  modelRows,
+  modelSource,
+  saveModel,
+  toggleDecisions,
+  type ModelData,
+  type ModelDraft,
+  type ModelGroup,
+  type ModelUpdate,
+} from "../../../core/voice/models";
 import {
-  newTranscription,
-  selectOption,
-  optionChoices,
-  builtins,
-  presets,
-  type ResolvedTranscription,
-  type Kind,
-} from "../../../core/transcription/settings";
+  ArrowRight,
+  Mic,
+  Monitor,
+  Volume2,
+  Workflow,
+  Plus,
+} from "lucide-solid";
 import { createMemo, createSignal, For, Index, Show } from "solid-js";
-import type { ConfigProviderEntryState } from "../../src/shared/settings";
 import { sendConfigEditorAction } from "../store";
 import {
   Section,
+  AdvancedOptions,
   Field,
   ToggleRow,
   inputClass,
   SummaryCard,
   Drawer,
   DrawerActions,
+  primaryButtonClass,
 } from "./SettingsControls";
 
 export function VoiceSettingsPanel(props: {
   value: VoiceSettings;
-  models: Transcription[];
-  providers: ConfigProviderEntryState[];
+  openSpeech: () => void;
 }) {
-  const tts = () => props.value.tts ?? TtsSchema.parse({});
-  const fields = createMemo(() => ttsFields(tts()));
-  const choices = () => ttsChoices(props.providers);
-  const [ttsError, setTtsError] = createSignal("");
-  function saveTts(next: Tts) {
-    setTtsError("");
-    sendConfigEditorAction({
-      type: "saveVoice",
-      voice: { ...props.value, tts: next },
-    });
-  }
-  const [removing, setRemoving] = createSignal(false);
-  const [draft, setDraft] = createSignal<ResolvedTranscription>();
-  const [original, setOriginal] = createSignal<string>();
-  const [error, setError] = createSignal("");
-  function edit(p: ResolvedTranscription, original?: string) {
-    setRemoving(false);
-    setOriginal(original);
-    setDraft(p);
-    setError("");
-  }
-  function save(transcriptions: Transcription[]) {
-    sendConfigEditorAction({ type: "saveTranscriptions", transcriptions });
-    setDraft(undefined);
-    setError("");
-  }
-
-  function close() {
-    setDraft(undefined);
-  }
   return (
     <>
-      <p class="text-xs leading-5 text-muted">
-        Save the global configuration and restart voice after changes. Use{" "}
-        <code>/voice test</code> to check transcription only.
-      </p>
-      <Section
-        title={voiceSections.transcription}
-        icon={<Mic size={15} class="text-accent" />}
-      >
-        <div class="grid gap-2">
-          <Field
-            label="Add a model"
-            note="audio.cpp downloads missing models on first use and runs locally. Saved Google, Bedrock and OpenAI connections reuse their credentials. Direct OpenAI and Deepgram models need an API key or secret reference."
-          >
-            <select
-              aria-label="Add a model"
-              class={inputClass}
-              onChange={(e) => {
-                const el = e.currentTarget;
-                if (el.value.startsWith("saved:")) {
-                  const saved = props.providers.find(
-                    (p) => p.name === el.value.slice(6),
-                  );
-                  if (saved) edit(forProvider(saved));
-                } else if (el.value) edit(newTranscription(el.value as Kind));
-                el.value = "";
-              }}
-            >
-              <option value="">Choose a transcription provider…</option>
-              <For each={props.providers.filter(supportsTranscription)}>
-                {(p) => (
-                  <option value={"saved:" + p.name}>
-                    {presets[forProvider(p).kind].label} · {p.name} · Saved
-                  </option>
-                )}
-              </For>
-              <For each={builtins}>
-                {(k) => <option value={k}>{presets[k].label}</option>}
-              </For>
-            </select>
-          </Field>
-
-          <p class="text-[11px] leading-4 text-muted">
-            Cloud services receive microphone audio. New models become the
-            default. Editing a saved model keeps the current default.
-          </p>
-        </div>
-        <div class="mt-2">
-          <For
-            each={props.models.map((m) =>
-              resolveTranscription(m, props.providers),
-            )}
-          >
-            {(model) => {
-              const active = () =>
-                defaultTranscription(props.models).name === model.name;
-              return (
-                <SummaryCard
-                  title={model.name}
-                  subtitle={[
-                    transcriptionLabel(model),
-                    model.kind === "audio-cpp"
-                      ? modelName(model.options.model ?? "")
-                      : model.options.model,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                  accent={active() ? "Default" : undefined}
-                  onEdit={() => edit(model, model.name)}
-                  extraAction={
-                    active()
-                      ? undefined
-                      : {
-                          label: "Set default",
-                          onClick: () =>
-                            save(
-                              props.models.map((entry) => ({
-                                ...entry,
-                                default: entry.name === model.name,
-                              })),
-                            ),
-                        }
-                  }
-                />
-              );
-            }}
-          </For>
-        </div>
-      </Section>
-      <Section
-        title={voiceSections.decisions}
-        icon={<Workflow size={15} class="text-accent" />}
-      >
-        <div class="grid gap-2">
-          <Field label="Decision provider">
-            <select
-              aria-label="Decision provider"
-              class={inputClass}
-              value={props.value.decision?.provider ?? ""}
-              onChange={(e) => {
-                const provider = props.providers.find(
-                  (p) => p.name === e.currentTarget.value,
-                );
-                sendConfigEditorAction({
-                  type: "saveVoice",
-                  voice: {
-                    ...props.value,
-                    decision: provider
-                      ? {
-                          provider: provider.name,
-                          model: decisionModel(provider),
-                        }
-                      : undefined,
-                  },
-                });
-              }}
-            >
-              <option value="">Off · send requests to chat</option>
-              <For each={props.providers.filter(supportsDecisions)}>
-                {(p) => (
-                  <option
-                    value={p.name}
-                    selected={p.name === props.value.decision?.provider}
-                  >
-                    {p.name}
-                  </option>
-                )}
-              </For>
-            </select>
-          </Field>
-          <Show when={props.value.decision}>
-            {(decision) => (
-              <Field label="Decision model or LiteLLM alias">
-                <input
-                  class={inputClass}
-                  aria-label="Decision model or LiteLLM alias"
-                  value={decision().model}
-                  onChange={(e) => {
-                    const model = e.currentTarget.value.trim();
-                    if (!model) {
-                      e.currentTarget.value = decision().model;
-                      return;
-                    }
-                    sendConfigEditorAction({
-                      type: "saveVoice",
-                      voice: {
-                        ...props.value,
-                        decision: { ...decision(), model },
-                      },
-                    });
-                  }}
-                />
-              </Field>
-            )}
-          </Show>
-          <p class="text-[11px] leading-4 text-muted">
-            {decisionHint} {connectionHint}
-          </p>
-        </div>
-      </Section>
-
       <Section
         title={voiceSections.playback}
         icon={<Volume2 size={15} class="text-accent" />}
@@ -305,158 +90,14 @@ export function VoiceSettingsPanel(props: {
             Speak to interrupt playback. Progress mode also reads brief updates
             during tasks.
           </p>
-          <Show
-            when={playbackMode(props.value) !== "off"}
-            fallback={
-              <p class="text-xs text-muted">
-                Your text to speech settings are retained while spoken replies
-                are off.
-              </p>
-            }
+
+          <button
+            type="button"
+            class="inline-flex items-center gap-1 justify-self-start text-xs text-accent hover:underline"
+            onClick={props.openSpeech}
           >
-            <Field label="Speech provider" note={speechHint(tts())}>
-              <select
-                class={inputClass}
-                aria-label="Speech provider"
-                value={String(choices().findIndex((c) => matchesTts(tts(), c)))}
-                onChange={(e) => {
-                  const choice = choices()[Number(e.currentTarget.value)];
-                  if (choice) saveTts(changeSpeechProvider(tts(), choice));
-                }}
-              >
-                <For each={choices()}>
-                  {(choice, i) => (
-                    <option value={i()} selected={matchesTts(tts(), choice)}>
-                      {choice.label}
-                    </option>
-                  )}
-                </For>
-              </select>
-            </Field>
-            <p class="text-[11px] leading-4 text-muted">
-              Cloud providers receive the text read aloud. Changing provider
-              resets the model, voice and transport. Google Cloud requires
-              Google ADC. {connectionHint}
-            </p>
-            <Show when={supportsTransport(tts())}>
-              <Field
-                label="Speech transport"
-                note={speechTransport(tts()).detail}
-              >
-                <select
-                  class={inputClass}
-                  aria-label="Speech transport"
-                  value={speechTransport(tts()).value}
-                  onChange={(event) => {
-                    const choice = speechTransports.find(
-                      (t) => t.value === event.currentTarget.value,
-                    );
-                    if (choice)
-                      saveTts(setSpeechTransport(tts(), choice.value));
-                  }}
-                >
-                  <For each={speechTransports}>
-                    {(choice) => (
-                      <option
-                        value={choice.value}
-                        selected={choice.value === speechTransport(tts()).value}
-                      >
-                        {choice.label}
-                      </option>
-                    )}
-                  </For>
-                </select>
-              </Field>
-            </Show>
-            <Show when={supportsStreaming(tts())}>
-              <ToggleRow
-                label="Stream speech audio"
-                checked={tts().streaming}
-                description={streamingHint}
-                onChange={(streaming) => saveTts({ ...tts(), streaming })}
-              />
-            </Show>
-            <For each={fields().map((f) => f.key)}>
-              {(key) => (
-                <Show when={fields().find((f) => f.key === key)}>
-                  {(field) => (
-                    <Field
-                      label={field().label}
-                      note={speechFieldHint(tts(), key)}
-                    >
-                      <Show
-                        when={field().choices}
-                        fallback={
-                          <input
-                            aria-label={field().label}
-                            class={inputClass}
-                            value={field().value}
-                            placeholder="Default"
-                            type={field().numeric ? "number" : "text"}
-                            min={field().min}
-                            max={field().max}
-                            step={field().numeric ? "any" : undefined}
-                            onChange={(e) => {
-                              try {
-                                if (e.currentTarget.validity.badInput)
-                                  throw Error("Invalid number");
-                                const next = editTts(
-                                  tts(),
-                                  field(),
-                                  e.currentTarget.value,
-                                );
-                                e.currentTarget.value =
-                                  ttsFields(next).find(
-                                    (f) => f.key === field().key,
-                                  )?.value ?? "";
-                                saveTts(next);
-                              } catch {
-                                setTtsError(
-                                  "Check " +
-                                    field().label +
-                                    ". Clear to restore the default.",
-                                );
-                                e.currentTarget.value = field().value;
-                              }
-                            }}
-                          />
-                        }
-                      >
-                        {(choices) => (
-                          <select
-                            class={inputClass}
-                            aria-label={field().label}
-                            value={field().value}
-                            onChange={(e) =>
-                              saveTts(
-                                editTts(tts(), field(), e.currentTarget.value),
-                              )
-                            }
-                          >
-                            <For each={choices()}>
-                              {([id, label]) => (
-                                <option
-                                  value={id}
-                                  selected={field().value === id}
-                                >
-                                  {label}
-                                </option>
-                              )}
-                            </For>
-                          </select>
-                        )}
-                      </Show>
-                    </Field>
-                  )}
-                </Show>
-              )}
-            </For>
-            <Show when={ttsError()}>
-              <p role="alert" class="text-xs text-error">
-                {ttsError()}
-              </p>
-            </Show>
-          </Show>
+            Manage speech models <ArrowRight size={13} aria-hidden="true" />
+          </button>
         </div>
       </Section>
       <Section
@@ -487,164 +128,368 @@ export function VoiceSettingsPanel(props: {
           </p>
         </Show>
       </Section>
-      <Show when={draft()}>
-        {(d) => (
-          <Drawer
-            title={
-              original()
-                ? "Edit transcription model"
-                : "Add transcription model"
-            }
-            onClose={close}
+    </>
+  );
+}
+export function VoiceModels(props: {
+  group: ModelGroup;
+  data: ModelData;
+  openProviders: () => void;
+}) {
+  const rows = createMemo(() => modelRows(props.group, props.data));
+  const choices = createMemo(() => modelChoices(props.group, props.data));
+  const [draft, setDraft] = createSignal<ModelDraft>();
+  const [name, setName] = createSignal("");
+  const [original, setOriginal] = createSignal<string>();
+  const [remove, setRemove] = createSignal<string>();
+  const [query, setQuery] = createSignal("");
+  const [error, setError] = createSignal("");
+  const [invalid, setInvalid] = createSignal<Record<string, string>>({});
+  const fields = createMemo(() => (draft() ? draftFields(draft()!) : []));
+  function open(model: ModelDraft, original?: string) {
+    setOriginal(original);
+    setDraft(model);
+    setInvalid({});
+    setError("");
+  }
+  function close() {
+    setDraft(undefined);
+    setRemove(undefined);
+    setError("");
+  }
+  function apply(build: () => ModelUpdate) {
+    try {
+      const update = build();
+      if ("voice" in update)
+        sendConfigEditorAction({ type: "saveVoice", ...update });
+      else
+        sendConfigEditorAction({
+          type: "saveTranscriptions",
+          originalName: draft() ? original() : undefined,
+          ...update,
+        });
+      if (draft() && !original()) setName("");
+      close();
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  function message(e: unknown) {
+    if (e instanceof Error && "issues" in e && Array.isArray(e.issues))
+      return String(e.issues[0]?.message);
+    return (e as Error).message;
+  }
+  const filtered = () =>
+    rows().filter((r) =>
+      (r.draft.name + " " + r.subtitle)
+        .toLowerCase()
+        .includes(query().trim().toLowerCase()),
+    );
+  const icon = () =>
+    props.group === "decisions"
+      ? Workflow
+      : props.group === "speech"
+        ? Volume2
+        : Mic;
+  const Icon = icon();
+  return (
+    <Section
+      title={modelGroups[props.group]}
+      icon={<Icon size={15} class="text-accent" />}
+    >
+      <Show
+        when={props.group === "decisions"}
+        fallback={
+          <p class="mb-3 text-xs leading-5 text-muted">
+            {modelNotes[props.group]}
+          </p>
+        }
+      >
+        <div class="mb-3">
+          <ToggleRow
+            label="Enable voice decisions"
+            checked={!!props.data.voice.decision}
+            disabled={!rows().length}
+            description={modelNotes.decisions}
+            onChange={(v) => apply(() => toggleDecisions(props.data, v))}
+          />
+        </div>
+      </Show>
+      <Show
+        when={choices().length}
+        fallback={
+          <button
+            type="button"
+            class={primaryButtonClass}
+            onClick={props.openProviders}
           >
-            <p class="mb-3 text-xs text-muted">
-              Provider · {transcriptionLabel(d())}
+            <Plus size={14} /> Add provider
+          </button>
+        }
+      >
+        <div class="mb-3 flex flex-wrap items-stretch gap-2">
+          <input
+            class={inputClass + " min-w-0 flex-1 basis-36"}
+            aria-label="New model name"
+            placeholder="New model name"
+            value={name()}
+            onInput={(e) => setName(e.currentTarget.value)}
+          />
+          <button
+            type="button"
+            class={primaryButtonClass}
+            onClick={() =>
+              open({ ...choices()[0]!.draft, name: name().trim() })
+            }
+          >
+            <Plus size={14} /> Add model
+          </button>
+        </div>
+      </Show>
+      <Show when={!rows().length}>
+        <p class="py-2 text-xs text-muted">
+          {choices().length
+            ? "Add your first decision model, then enable voice decisions."
+            : "Save a TypeSafe, Google or OpenAI provider to add decision models."}
+        </p>
+      </Show>
+      <Show when={rows().length > 5 || query()}>
+        <input
+          type="search"
+          aria-label="Filter models"
+          placeholder="Filter models"
+          class={inputClass}
+          value={query()}
+          onInput={(e) => setQuery(e.currentTarget.value)}
+        />
+        <Show when={!filtered().length}>
+          <p class="py-2 text-xs text-muted">No matching models.</p>
+        </Show>
+      </Show>
+      <For each={filtered()}>
+        {(row) => (
+          <SummaryCard
+            title={row.draft.name}
+            subtitle={row.subtitle}
+            isDefault={row.active}
+            onEdit={() => open(row.draft, row.draft.name)}
+            onDelete={
+              !row.active ||
+              (props.group === "decisions" && rows().length === 1)
+                ? () => setRemove(row.draft.name)
+                : undefined
+            }
+            extraAction={
+              row.active
+                ? undefined
+                : {
+                    label: "Set default",
+                    onClick: () =>
+                      apply(() =>
+                        changeModel(
+                          props.data,
+                          props.group,
+                          row.draft.name,
+                          "default",
+                        ),
+                      ),
+                  }
+            }
+          />
+        )}
+      </For>
+      <p class="mt-3 text-[11px] leading-4 text-muted">
+        Save the global configuration and restart voice to apply changes.
+      </p>
+      <Show when={remove()}>
+        {(target) => (
+          <Drawer title="Remove model?" onClose={close}>
+            <p class="break-words text-xs">
+              Remove “{target()}” from {modelGroups[props.group]}?{" "}
+              {props.group === "decisions" && rows().length === 1
+                ? "This also turns off voice decisions."
+                : ""}
             </p>
-            <div class="grid gap-3">
-              <Field label="Transcription model name">
-                <input
-                  class={inputClass}
-                  value={d().name}
-                  onInput={(e) =>
-                    setDraft({ ...d(), name: e.currentTarget.value })
-                  }
-                />
-              </Field>
-              <For each={modelFields(d()).map(([key]) => key)}>
-                {(key) => (
-                  <Field
-                    note={
-                      d().kind === "audio-cpp" && key === "model"
-                        ? modelHint
-                        : key === "apiKey"
-                          ? "Use ${secret:service:name} or a literal API key."
-                          : key === "transport"
-                            ? transcriptionTransportHint(d().options.transport)
-                            : undefined
-                    }
-                    label={
-                      (presets[d().kind].fields as Record<string, string>)[key]
-                    }
-                  >
-                    <Show
-                      when={optionChoices(d(), key).length > 0}
-                      fallback={
-                        <input
-                          class={inputClass}
-                          aria-label={
-                            (
-                              presets[d().kind].fields as Record<string, string>
-                            )[key]
-                          }
-                          type={key === "apiKey" ? "password" : "text"}
-                          value={d().options[key] ?? ""}
-                          onInput={(e) =>
-                            setDraft(
-                              selectOption(
-                                d(),
-                                key,
-                                e.currentTarget.value.trim(),
-                              ),
-                            )
-                          }
-                        />
-                      }
-                    >
-                      <select
-                        class={inputClass}
-                        aria-label={
-                          (presets[d().kind].fields as Record<string, string>)[
-                            key
-                          ]
-                        }
-                        value={d().options[key]}
-                        onChange={(e) =>
-                          setDraft(
-                            selectOption(d(), key, e.currentTarget.value),
-                          )
-                        }
-                      >
-                        <For each={optionChoices(d(), key)}>
-                          {([value, title]) => (
-                            <option
-                              value={value}
-                              selected={value === d().options[key]}
-                            >
-                              {title}
-                            </option>
-                          )}
-                        </For>
-                      </select>
-                    </Show>
-                  </Field>
-                )}
-              </For>
-
-              <Show when={error()}>
-                <span role="alert" class="text-xs text-error">
-                  {error()}
-                </span>
-              </Show>
-              <Show when={original()}>
-                <Show
-                  when={removing()}
-                  fallback={
-                    <button
-                      type="button"
-                      class="btn btn-ghost justify-self-start text-error"
-                      onClick={() => setRemoving(true)}
-                    >
-                      Remove model…
-                    </button>
-                  }
-                >
-                  <div class="flex flex-wrap items-center gap-2 text-xs">
-                    <span class="w-full [overflow-wrap:anywhere]">
-                      Remove “{original()}”?{" "}
-                      {props.models.length === 1
-                        ? starterInput.displayName + " will be restored."
-                        : ""}
-                    </span>
-                    <button
-                      type="button"
-                      class="btn btn-secondary"
-                      onClick={() => setRemoving(false)}
-                    >
-                      Keep model
-                    </button>
-                    <button
-                      type="button"
-                      class="btn btn-ghost text-error"
-                      onClick={() =>
-                        save(removeTranscription(props.models, original()!))
-                      }
-                    >
-                      Remove
-                    </button>
-                  </div>
-                </Show>
-              </Show>
-            </div>
             <DrawerActions
+              saveLabel="Remove model"
               onCancel={close}
-              saveLabel={original() ? "Save changes" : "Save and use"}
-              onSave={() => {
-                try {
-                  save(
-                    saveTranscription(
-                      props.models,
-                      { ...d(), name: d().name.trim() },
-                      original(),
-                    ),
-                  );
-                } catch (e) {
-                  setError((e as Error).message);
-                }
-              }}
+              onSave={() =>
+                apply(() =>
+                  changeModel(props.data, props.group, target(), "remove"),
+                )
+              }
             />
           </Drawer>
         )}
       </Show>
-    </>
+      <Show when={draft()}>
+        {(model) => {
+          const advanced = () => fields().filter((f) => f.advanced);
+          const renderField = (key: string) => {
+            const field = () => fields().find((f) => f.key === key)!;
+            function update(value: string) {
+              const errors = { ...invalid() };
+              try {
+                setDraft(field().apply(value));
+                delete errors[key];
+                if (key === "transport" && value === "realtime")
+                  delete errors.speed;
+                setError("");
+              } catch (e) {
+                errors[key] = message(e);
+              }
+              setInvalid(errors);
+            }
+            if (key === "streaming")
+              return (
+                <div class="sm:col-span-2">
+                  <ToggleRow
+                    label={field().label}
+                    description={field().note}
+                    checked={field().value === "true"}
+                    onChange={(v) => update(String(v))}
+                  />
+                </div>
+              );
+            return (
+              <Field
+                label={field().label}
+                note={field().note}
+                error={invalid()[key]}
+              >
+                <Show
+                  when={field().choices?.length}
+                  fallback={
+                    <input
+                      class={inputClass}
+                      aria-label={field().label}
+                      type={field().sensitive ? "password" : "text"}
+                      value={field().value}
+                      onChange={(e) => update(e.currentTarget.value)}
+                    />
+                  }
+                >
+                  <select
+                    class={inputClass}
+                    aria-label={field().label}
+                    value={field().value}
+                    onChange={(e) => update(e.currentTarget.value)}
+                  >
+                    <For each={field().choices}>
+                      {([id, label]) => (
+                        <option value={id} selected={id === field().value}>
+                          {label}
+                        </option>
+                      )}
+                    </For>
+                  </select>
+                </Show>
+              </Field>
+            );
+          };
+          const current = () =>
+            choices().findIndex(
+              (c) => modelSource(c.draft) === modelSource(model()),
+            );
+          return (
+            <Drawer
+              title={
+                (original() ? "Edit " : "Add ") +
+                (props.group === "decisions" ? "decision" : props.group) +
+                " model"
+              }
+              onClose={close}
+            >
+              <div class="grid gap-3 sm:grid-cols-2">
+                <Field label="Name">
+                  <input
+                    class={inputClass}
+                    aria-label="Name"
+                    value={model().name}
+                    onInput={(e) =>
+                      setDraft({ ...model(), name: e.currentTarget.value })
+                    }
+                  />
+                </Field>
+                <Field label="Provider">
+                  <select
+                    class={inputClass}
+                    aria-label="Provider"
+                    value={String(current())}
+                    onChange={(e) => {
+                      const choice = choices()[Number(e.currentTarget.value)];
+                      if (choice)
+                        open(
+                          { ...choice.draft, name: model().name },
+                          original(),
+                        );
+                    }}
+                  >
+                    <Show when={current() === -1}>
+                      <option value="-1" selected disabled>
+                        Direct connection
+                      </option>
+                    </Show>
+                    <For each={choices()}>
+                      {(choice, index) => (
+                        <option
+                          value={index()}
+                          selected={index() === current()}
+                        >
+                          {choice.label}
+                        </option>
+                      )}
+                    </For>
+                  </select>
+                </Field>
+                <p class="text-[11px] leading-4 text-muted sm:col-span-2">
+                  {(() => {
+                    const m = model();
+                    return m.group === "speech"
+                      ? speechHint(m.settings)
+                      : connectionHint;
+                  })()}
+                </p>
+                <For
+                  each={fields()
+                    .filter((f) => !f.advanced)
+                    .map((f) => f.key)}
+                >
+                  {renderField}
+                </For>
+              </div>
+              <Show when={advanced().length}>
+                <AdvancedOptions
+                  hint={advanced()
+                    .map((f) => f.label.replace(/ \(.*\)$/, ""))
+                    .join(" · ")}
+                  hasError={advanced().some((f) => !!invalid()[f.key])}
+                >
+                  <For each={advanced().map((f) => f.key)}>{renderField}</For>
+                </AdvancedOptions>
+              </Show>
+              <Show when={error()}>
+                <p class="mt-3 text-xs text-warning" role="alert">
+                  {error()}
+                </p>
+              </Show>
+              <DrawerActions
+                onCancel={close}
+                saveLabel={original() ? "Save changes" : "Add model"}
+                onSave={() => {
+                  if (!fields().some((f) => invalid()[f.key]))
+                    apply(() => saveModel(props.data, model(), original()));
+                }}
+              />
+            </Drawer>
+          );
+        }}
+      </Show>
+      <Show when={error() && !draft()}>
+        <p class="text-xs text-warning" role="alert">
+          {error()}
+        </p>
+      </Show>
+    </Section>
   );
 }

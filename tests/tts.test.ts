@@ -103,7 +103,7 @@ test("only compatible saved connections can receive speech", () => {
       "audio-cpp",
       "native",
       "elevenlabs",
-      "litellm",
+      "openai",
       "openai",
       "google",
       "gemini",
@@ -112,8 +112,8 @@ test("only compatible saved connections can receive speech", () => {
   );
   for (const [provider, connection] of [
     ["google", "studio"],
-    ["litellm", "unsafe"],
-    ["openai", "custom"],
+    ["openai", "unsafe"],
+    ["openai", "missing"],
     ["native", "direct"],
     ["gemini", "missing"],
   ])
@@ -176,7 +176,7 @@ test("interruption aborts synthesis and ignores late playback completion", async
   assert.equal(callbacks, 1);
 });
 
-test("LiteLLM uses the saved gateway, sends PCM options and blocks redirects without retry", async (t) => {
+test("OpenAI uses the saved gateway, sends PCM options and blocks redirects without retry", async (t) => {
   const requests: string[] = [];
   const server = createServer(async (req, res) => {
     requests.push(req.url!);
@@ -216,7 +216,7 @@ test("LiteLLM uses the saved gateway, sends PCM options and blocks redirects wit
   });
   const run = synthesizer(
     TtsSchema.parse({
-      provider: "litellm",
+      provider: "openai",
       connection: "gateway",
       model: "deployment",
       voice: "nova",
@@ -238,7 +238,7 @@ test("editors default to Auto on compatible providers and preserve only streamin
     voice: "example",
     streaming: false,
   });
-  for (const provider of ["openai", "litellm", "gemini"] as const) {
+  for (const provider of ["openai", "gemini"] as const) {
     assert.equal(resolveTts(TtsSchema.parse({ provider })).transport, "auto");
     const next = changeSpeechProvider(before, {
       provider,
@@ -260,7 +260,7 @@ test("editors default to Auto on compatible providers and preserve only streamin
 });
 
 test("transport selection is independent of the model and streaming", () => {
-  for (const provider of ["openai", "litellm", "gemini"]) {
+  for (const provider of ["openai", "gemini"]) {
     const t = TtsSchema.parse({
       provider,
       model: "custom",
@@ -280,7 +280,7 @@ test("transport selection is independent of the model and streaming", () => {
     );
   }
   const speech = TtsSchema.parse({
-    provider: "litellm",
+    provider: "openai",
     model: "speech-alias",
     transport: "speech",
     speed: 1.2,
@@ -404,7 +404,7 @@ test("realtime speech streams isolated lines and closes on interruption or failu
   });
   const run = synthesizer(
     TtsSchema.parse({
-      provider: "litellm",
+      provider: "openai",
       connection: "gateway",
       model: "custom",
       voice: "Kore",

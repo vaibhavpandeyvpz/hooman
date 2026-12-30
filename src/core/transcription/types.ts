@@ -4,6 +4,7 @@ import type { ResolvedTranscription } from "./settings.js";
 export const TranscriptionSchema = z.strictObject({
   name: z.string().min(1),
   provider: z.string().min(1),
+  engine: z.enum(["deepgram", "google-cloud"]).optional(),
   options: z.record(z.string(), z.union([z.string(), z.number().int()])),
   default: z.boolean().default(false),
 });
@@ -14,6 +15,7 @@ export type Transcription = z.infer<typeof TranscriptionSchema>;
 export type Emit = (type: "partial" | "status", text: string) => void;
 export type Options = ResolvedTranscription["options"];
 export type TranscriptionContext = {
+  headers?: Record<string, string>;
   signal: AbortSignal;
   emit: Emit;
   fail(error: Error): void;

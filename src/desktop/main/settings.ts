@@ -11,7 +11,7 @@ import { VoiceOptionsSchema } from "../../core/voice/types.js";
 import { TranscriptionSchema } from "../../core/transcription/types.js";
 import * as doc from "../../vscode/src/settings-document.js";
 import {
-  SUPPORTED_PROVIDER_TYPES,
+  SETTINGS_PROVIDER_TYPES,
   SEARCH_PROVIDERS,
   PROVIDER_FIELD_DEFINITIONS,
 } from "../../vscode/src/shared/settings.js";
@@ -40,6 +40,7 @@ const configAction = z.union([
   z.object({ type: z.literal("saveVoice"), voice: VoiceOptionsSchema }),
   z.object({
     type: z.literal("saveTranscriptions"),
+    originalName: z.string().optional(),
     transcriptions: z.array(TranscriptionSchema),
   }),
   z.object({
@@ -52,7 +53,7 @@ const configAction = z.union([
   }),
   entry.extend({
     type: z.literal("saveProvider"),
-    providerType: z.enum(SUPPORTED_PROVIDER_TYPES),
+    providerType: z.enum(SETTINGS_PROVIDER_TYPES),
   }),
   entry.extend({ type: z.literal("saveLlm") }),
   named.extend({
@@ -131,8 +132,10 @@ function restore<T>(data: T, prior: unknown): T {
   return copy;
 }
 
-export function updateConfig(text: string, raw: unknown) {
+export function updateConfig(text: string, raw: unknown, project = false) {
   const a = configAction.parse(raw);
+  if (project && (a.type === "saveVoice" || a.type === "saveTranscriptions"))
+    throw Error("Edit voice settings in the global configuration.");
   const prior = doc.loadConfigState(doc.homeConfigPath(), text);
   switch (a.type) {
     case "saveGeneral":
@@ -149,7 +152,15 @@ export function updateConfig(text: string, raw: unknown) {
         a.transcriptions.map((row) =>
           restore(
             row,
-            prior.transcriptions.find((p) => p.name === row.name),
+            prior.transcriptions.find(
+              (p) => p.name === row.name && p.provider === row.provider,
+            ) ??
+              prior.transcriptions.find(
+                (p) =>
+                  p.name === a.originalName &&
+                  p.provider === row.provider &&
+                  !a.transcriptions.some((t) => t.name === p.name),
+              ),
           ),
         ),
       );
@@ -162,7 +173,9 @@ export function updateConfig(text: string, raw: unknown) {
         a.providerType,
         restore(
           a.fields,
-          prior.providers.find((p) => p.name === a.originalName)?.fields,
+          prior.providers.find(
+            (p) => p.name === a.originalName && p.provider === a.providerType,
+          )?.fields,
         ),
       );
     case "saveLlm":
@@ -202,7 +215,7 @@ export function settingsDocument(
       ? "{}"
       : doc.defaultMcpScaffold();
   let text = before;
-  if (config) text = updateConfig(text, raw);
+  if (config) text = updateConfig(text, raw, project);
   else {
     const a = mcpAction.parse(raw);
     const { servers, restriction } = doc.loadMcpDocument(file, text, cwd);
