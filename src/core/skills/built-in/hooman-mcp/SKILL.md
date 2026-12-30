@@ -7,16 +7,16 @@ description: Read and update ~/.hooman/mcp.json. Use when the user asks to list,
 
 Use this skill when the user asks you to inspect or change the agent's MCP server configuration.
 
-Prefer `${secret:service:name}` in credential fields. Type the reference directly or use **Copy reference** in VS Code. Never use `secret get` to populate config. Verify the destination and preserve existing references. Keep values out of chat, logs, URLs and arguments. Use references in MCP `env` and `headers` values or `oauth.clientId` and `oauth.clientSecret`. For example, `"Authorization": "Bearer ${secret:demo:token}"`.
+Prefer `${secret:service:name}` in credential fields. Type the reference directly or use **Copy reference** in VS Code. Never use `secret get` to populate config. Verify the destination and preserve existing references. Keep values out of chat, logs, URLs and arguments. Use references in MCP `env` and `headers` values or `clientId` and `clientSecret` under `extensions["com.vaibhavpandey.hooman"].oauth`. For example, `"Authorization": "Bearer ${secret:demo:token}"`.
 
 ## Source Of Truth
 
-- MCP server settings are stored in `~/.hooman/mcp.json`: one top-level `mcpServers` object where each key is a server name and each value is a transport object.
-- Minimal valid file: `{"mcpServers": {}}`.
+- MCP server settings are stored in `~/.hooman/mcp.json`: the only top-level keys are `$schema` and `mcpServers`. Every server needs an explicit `type`. Preserve other extension data when editing.
+- Minimal valid file: `{"$schema":"https://agent-plugins.org/schemas/1.1.0/mcp.schema.json","mcpServers":{}}`.
 
 ## Read/Write Rules
 
-1. Read `~/.hooman/mcp.json` before changing it. If it does not exist, create it with `{"mcpServers": {}}`.
+1. Read `~/.hooman/mcp.json` before changing it. If it does not exist, create it with `{"$schema":"https://agent-plugins.org/schemas/1.1.0/mcp.schema.json","mcpServers":{}}`.
 2. Preserve existing servers unless the user explicitly asks to replace or delete them.
 3. Make the smallest JSON edit needed: add, update, or remove one server entry. Keep JSON valid; comments are not supported.
 4. Treat `env` and `headers` as potentially secret-bearing maps. Do not expose or rewrite secrets unnecessarily.
@@ -29,10 +29,11 @@ Supported `type` values: `"stdio"`, `"streamable-http"`, `"sse"`.
 
 ### Stdio (local subprocess servers)
 
-Required: `type: "stdio"` and `command` (e.g. `npx`, `node`, `python`, `uvx`, or an absolute binary path). Optional: `args` (string array), `env` (string map), `cwd` (working directory).
+Required: `type: "stdio"` and `command` (e.g. `npx`, `node`, `python`, `uvx`, or an absolute binary path). Optional: `args` (string array), `env` (string map), `cwd` (path starting with `./` relative to Hooman’s working directory). Never set `PLUGIN_ROOT` or `PLUGIN_DATA` in `env`.
 
 ```json
 {
+  "$schema": "https://agent-plugins.org/schemas/1.1.0/mcp.schema.json",
   "mcpServers": {
     "filesystem": {
       "type": "stdio",
@@ -41,7 +42,7 @@ Required: `type: "stdio"` and `command` (e.g. `npx`, `node`, `python`, `uvx`, or
       "env": {
         "TOKEN": "${secret:demo:token}"
       },
-      "cwd": "/optional/working/directory"
+      "cwd": "./"
     }
   }
 }
@@ -49,10 +50,11 @@ Required: `type: "stdio"` and `command` (e.g. `npx`, `node`, `python`, `uvx`, or
 
 ### Streamable HTTP (modern remote servers)
 
-Required: `type: "streamable-http"` and `url` (full HTTP/HTTPS URL). Optional: `headers` (string map).
+Required: `type: "streamable-http"` and `url` (HTTPS or loopback HTTP without credentials or fragment). Optional: `headers` (string map).
 
 ```json
 {
+  "$schema": "https://agent-plugins.org/schemas/1.1.0/mcp.schema.json",
   "mcpServers": {
     "remote": {
       "type": "streamable-http",

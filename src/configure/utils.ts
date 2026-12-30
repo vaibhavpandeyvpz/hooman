@@ -1,7 +1,7 @@
 import { basename, dirname } from "node:path";
 import { z } from "zod";
 import type { McpOAuthConfig } from "../core/mcp/oauth/types.js";
-import type { McpTransport } from "../core/mcp/types.js";
+import { mcpOAuth, type McpTransport } from "../core/mcp/types.js";
 import type { SkillListEntry } from "../core/skills/registry.js";
 import { theme } from "../core/theme.js";
 import type { Notice } from "./types.js";
@@ -132,7 +132,7 @@ export function transportSummary(transport: McpTransport): string {
       return `${transport.type} • ${truncate(transport.command, 36)}`;
     case "streamable-http":
     case "sse":
-      return `${transport.type} • ${truncate(transport.url, 56)}${formatOAuthSummary(transport.oauth)}`;
+      return `${transport.type} • ${truncate(transport.url, 56)}${formatOAuthSummary(mcpOAuth(transport))}`;
     default:
       return String(transport);
   }

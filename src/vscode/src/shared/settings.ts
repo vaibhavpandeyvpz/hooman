@@ -760,7 +760,7 @@ export const MCP_STDIO_FIELDS = [
   {
     key: "cwd",
     label: "Working directory",
-    placeholder: "/absolute/path",
+    placeholder: "./path",
   },
 ] as const;
 
@@ -856,13 +856,14 @@ export function truncate(value: string, max: number): string {
 
 export function formatTransportSummary(
   transport: Record<string, unknown>,
+  hasOAuth: boolean,
 ): string {
-  const type = String(transport.type ?? "stdio") as McpTransportType;
+  const type = transport.type;
   if (type === "stdio") {
     return `stdio • ${truncate(String(transport.command ?? ""), 36)}`;
   }
   const url = truncate(String(transport.url ?? ""), 56);
-  const oauth = transport.oauth ? " • oauth" : "";
+  const oauth = hasOAuth ? " • oauth" : "";
   return `${type} • ${url}${oauth}`;
 }
 

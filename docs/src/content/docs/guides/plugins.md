@@ -83,7 +83,7 @@ Hooman reads only immediate `.md` files with lowercase kebab-case names. It repo
 
 ### MCP servers
 
-An optional `mcp.json` defines explicit `stdio` or `streamable-http` transports. HTTP is limited to loopback. Keep credentials out of the package. Use `hooman mcp status` and `hooman mcp auth <server>` for supported OAuth connections. MCP tools use the same search, activation and permissions as other Hooman MCP tools.
+An optional `mcp.json` defines explicit `stdio` or `streamable-http` transports. HTTP is limited to loopback. The [same MCP schema and OAuth extension](/hooman/guides/mcp/) apply to global and project files. Keep credentials out of the package. Plugins cannot resolve Hooman secret references. References in OAuth client credentials cause the server to be skipped. Use `hooman mcp status` and `hooman mcp auth <server>` for supported OAuth connections. MCP tools use the same search, activation and permissions as other Hooman MCP tools.
 
 ```json
 {

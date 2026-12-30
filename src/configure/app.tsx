@@ -22,6 +22,8 @@ import {
 import { McpOAuthConfigSchema } from "../core/mcp/oauth/types.js";
 import {
   McpTransportSchema,
+  mcpOAuth,
+  editMcpExtensions,
   type Sse,
   type Stdio,
   type StreamableHttp,
@@ -104,7 +106,7 @@ const MCP_STDIO_FIELDS: McpDraftField[] = [
   {
     key: "cwd",
     label: "Working directory",
-    placeholder: "/absolute/path",
+    placeholder: "./path",
     note: "Optional working directory for the subprocess.",
   },
 ];
@@ -1324,6 +1326,10 @@ export function ConfigureApp({
         if (!currentEntry) {
           throw new Error(`MCP server "${currentName}" does not exist.`);
         }
+        transport.extensions = editMcpExtensions(
+          currentEntry.transport,
+          mcpOAuth(transport),
+        );
         if (currentName === nextName) {
           mcpConfig.updateInPath(
             currentEntry.sourcePath,
@@ -1368,27 +1374,24 @@ export function ConfigureApp({
       currentName?: string,
       initial?: StreamableHttp | Sse,
     ) => {
+      const oauth = mcpOAuth(initial);
       setMcpDraft({
         name: currentName ?? "",
         url: initial?.url ?? "",
         headers: initial?.headers ? compactJson(initial.headers) : "",
-        oauthEnabled: initial?.oauth ? "yes" : "no",
-        clientId: initial?.oauth?.clientId ?? "",
-        clientSecret: initial?.oauth?.clientSecret ?? "",
-        scopes: initial?.oauth?.scopes ? compactJson(initial.oauth.scopes) : "",
-        audiences: initial?.oauth?.audiences
-          ? compactJson(initial.oauth.audiences)
-          : "",
+        oauthEnabled: oauth ? "yes" : "no",
+        clientId: oauth?.clientId ?? "",
+        clientSecret: oauth?.clientSecret ?? "",
+        scopes: oauth?.scopes ? compactJson(oauth.scopes) : "",
+        audiences: oauth?.audiences ? compactJson(oauth.audiences) : "",
         callbackPort:
-          initial?.oauth?.callbackPort !== undefined
-            ? String(initial.oauth.callbackPort)
-            : "",
-        redirectUri: initial?.oauth?.redirectUri ?? "",
-        issuer: initial?.oauth?.issuer ?? "",
-        authorizationUrl: initial?.oauth?.authorizationUrl ?? "",
-        tokenUrl: initial?.oauth?.tokenUrl ?? "",
-        registrationUrl: initial?.oauth?.registrationUrl ?? "",
-        tokenParamName: initial?.oauth?.tokenParamName ?? "",
+          oauth?.callbackPort !== undefined ? String(oauth.callbackPort) : "",
+        redirectUri: oauth?.redirectUri ?? "",
+        issuer: oauth?.issuer ?? "",
+        authorizationUrl: oauth?.authorizationUrl ?? "",
+        tokenUrl: oauth?.tokenUrl ?? "",
+        registrationUrl: oauth?.registrationUrl ?? "",
+        tokenParamName: oauth?.tokenParamName ?? "",
       });
       setScreen({
         kind: "mcp-remote-edit",
@@ -1559,7 +1562,7 @@ export function ConfigureApp({
         type: transportType,
         url,
         ...(headers && Object.keys(headers).length > 0 ? { headers } : {}),
-        ...(oauth ? { oauth } : {}),
+        extensions: editMcpExtensions(undefined, oauth),
       }) as StreamableHttp | Sse;
       return { name, transport };
     },

@@ -102,14 +102,21 @@ test("OAuth resolves client credentials without modifying configuration", async 
   const spec = {
     type: "sse",
     url: "https://example.invalid",
-    oauth: { clientId: "${secret:demo:id}", clientSecret: ref },
+    extensions: {
+      "com.vaibhavpandey.hooman": {
+        oauth: { clientId: "${secret:demo:id}", clientSecret: ref },
+      },
+    },
   } as const;
   const provider = createMcpOAuthService().getProvider("demo", spec);
   assert.deepEqual(await provider.clientInformation(), {
     client_id: "resolved-id",
     client_secret: "resolved-key",
   });
-  assert.equal(spec.oauth.clientSecret, ref);
+  assert.equal(
+    spec.extensions["com.vaibhavpandey.hooman"].oauth.clientSecret,
+    ref,
+  );
 });
 
 test(

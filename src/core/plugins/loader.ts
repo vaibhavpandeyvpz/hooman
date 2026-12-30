@@ -7,24 +7,24 @@ import {
   realpathSync,
   statSync,
 } from "node:fs";
-import { validateHeaderName, validateHeaderValue } from "node:http";
-import { isIPv4 } from "node:net";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { Skill } from "@strands-agents/sdk/vended-plugins/skills";
 import type { NamedMcpTransport } from "../mcp/config.js";
-import type { McpTransport } from "../mcp/types.js";
+import {
+  HOOMAN_NAMESPACE,
+  McpTransportSchema,
+  mcpServerEntries,
+  mcpOAuth,
+  type McpTransport,
+} from "../mcp/types.js";
 import { hookEvents, type HookEventName } from "../agent/hook-config.js";
 import {
   parseSubagentMarkdown,
   type SubagentSource,
 } from "../subagents/registry.js";
 import manifest from "./schemas/plugin.schema.json" with { type: "json" };
-import mcp from "./schemas/mcp.schema.json" with { type: "json" };
 import hooks from "./schemas/hooks.schema.json" with { type: "json" };
-
-// Agent Plugins §8.2 permits a file-only extension under a reverse-domain directory.
-const HOOMAN_NAMESPACE = "com.vaibhavpandey.hooman";
 
 type Manifest = {
   name: string;
@@ -53,10 +53,7 @@ export type Plugin = {
 // Compile once, from the bundled schemas. Never resolve a package-supplied URL.
 const ajv = new Ajv2020({ ownProperties: true });
 const validManifest = ajv.compile<Manifest>(manifest);
-ajv.addSchema(mcp).addSchema(hooks);
-const validServer = ajv.compile<McpTransport>({
-  $ref: mcp.$id + "#/$defs/server",
-});
+ajv.addSchema(hooks);
 const validHandler = ajv.compile<Executable>({
   $ref: hooks.$id + "#/$defs/handler",
 });
@@ -106,37 +103,6 @@ function executable(root: string, command: string) {
   if (!/^[^\s/\\:]+$/.test(command) || command === "." || command === "..")
     throw Error("Expected a bare executable or ./path");
   return command;
-}
-
-function validateRemote(url: string, headers: Record<string, string> = {}) {
-  const parsed = new URL(url);
-  // URL normalizes shorthand, encoded hosts and non-decimal IPv4 addresses.
-  // Only allow HTTP for an explicit loopback literal or localhost.
-  const authority = /^https?:\/\/([^/?#]+)/i.exec(url)?.[1];
-  const host = authority?.replace(/:\d*$/, "").toLowerCase();
-  const loopback =
-    host === "localhost" ||
-    (host?.startsWith("[") && parsed.hostname === "[::1]") ||
-    (host?.startsWith("127.") && isIPv4(host));
-  if (
-    !authority ||
-    authority.includes("@") ||
-    /[\s\\#]/.test(url) ||
-    parsed.username ||
-    parsed.password ||
-    (parsed.protocol !== "https:" && !loopback)
-  )
-    throw Error(
-      "Expected HTTPS (HTTP on loopback only) without user info or fragment",
-    );
-  const names = new Set<string>();
-  for (const [key, value] of Object.entries(headers)) {
-    validateHeaderName(key);
-    validateHeaderValue(key, value);
-    const lower = key.toLowerCase();
-    if (names.has(lower)) throw Error("Duplicate HTTP header");
-    names.add(lower);
-  }
 }
 
 // Model-visible identifiers must survive both skill validation and MCP slugification.
@@ -268,24 +234,15 @@ export function loadPlugin(
     });
   if (files.includes("mcp.json"))
     attempt("mcp.json", () => {
-      const servers = config(root, "mcp.json", mcp.$id, "mcpServers");
-      for (const [id, server] of Object.entries(servers))
+      for (const [id, raw] of mcpServerEntries(read(root, "mcp.json")))
         attempt(`mcp.json/${id}`, () => {
-          if (!validServer(server))
-            throw Error(ajv.errorsText(validServer.errors));
+          const server = McpTransportSchema.parse(raw);
           let transport: McpTransport;
           if (server.type === "stdio") {
             prepareData();
             const command = executable(root, server.command);
             const extra = Object.fromEntries(
               Object.entries(server.env ?? {}).map(([key, value]) => {
-                if (
-                  !key ||
-                  /[=\0]/.test(key) ||
-                  (process.platform === "win32" &&
-                    Object.hasOwn(env, key.toUpperCase()))
-                )
-                  throw Error("Invalid or reserved environment key");
                 // The SDK inherits uppercase keys on Windows. Overlay those
                 // exact keys so Node cannot pick the inherited value instead.
                 return [
@@ -303,7 +260,7 @@ export function loadPlugin(
                 throw Error("Expected a working directory");
             }
             transport = {
-              type: "stdio",
+              ...server,
               command,
               args: server.args?.map(expand),
               env: { ...extra, ...env },
@@ -312,12 +269,16 @@ export function loadPlugin(
           } else {
             if (server.type === "sse")
               throw Error("Unsupported transport: sse");
-            validateRemote(server.url, server.headers);
-            transport = {
-              type: server.type,
-              url: server.url,
-              headers: server.headers,
-            };
+            const oauth = mcpOAuth(server);
+            if (
+              [oauth?.clientId, oauth?.clientSecret].some((value) =>
+                value?.includes("${secret:"),
+              )
+            )
+              throw Error(
+                "Plugin OAuth credentials cannot reference Hooman secrets",
+              );
+            transport = server;
           }
           plugin.servers.push({
             name: qualified(name, id, 32),

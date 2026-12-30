@@ -196,7 +196,11 @@ export function settingsDocument(
       (existsSync(file) && !lstatSync(file).isFile()))
   )
     throw Error("A regular project file is required.");
-  const before = existsSync(file) ? readFileSync(file, "utf8") : "{}";
+  const before = existsSync(file)
+    ? readFileSync(file, "utf8")
+    : config
+      ? "{}"
+      : doc.defaultMcpScaffold();
   let text = before;
   if (config) text = updateConfig(text, raw);
   else {

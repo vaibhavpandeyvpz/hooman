@@ -1,13 +1,14 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { z } from "zod";
-import { McpTransportSchema, type McpTransport } from "./types.js";
+import {
+  emptyMcpFile,
+  parseMcpFile,
+  type McpServersFile,
+  type McpTransport,
+} from "./types.js";
 
-const McpServersFileSchema = z.object({
-  mcpServers: z.record(z.string().min(1), McpTransportSchema).default({}),
-});
+export type { McpServersFile } from "./types.js";
 
-export type McpServersFile = z.infer<typeof McpServersFileSchema>;
 export type ConfigOptions = {
   overlayPaths?: readonly string[];
   projectPath?: string;
@@ -32,9 +33,7 @@ export type McpWriteTarget = {
   scope: McpConfigScope;
 };
 
-/**
- * Read/write `{"mcpServers": { "<name>": <transport> }}` on disk.
- */
+/** Global and project MCP files, merged in overlay order. */
 export class Config {
   private readonly path: string;
   private readonly overlayPaths: string[];
@@ -53,25 +52,10 @@ export class Config {
     this.reload();
   }
 
-  private readJson(path: string, fallback: McpServersFile): McpServersFile {
-    if (!existsSync(path)) {
-      return fallback;
-    }
+  private parse(path: string): McpServersFile {
+    if (!existsSync(path)) return emptyMcpFile();
     try {
-      const raw = readFileSync(path, "utf8");
-      return JSON.parse(raw) as McpServersFile;
-    } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "Unknown configuration error.";
-      throw new Error(`Failed to load MCP config from "${path}": ${message}`, {
-        cause: error instanceof Error ? error : undefined,
-      });
-    }
-  }
-
-  private parse(path: string, fallback: McpServersFile): McpServersFile {
-    try {
-      return McpServersFileSchema.parse(this.readJson(path, fallback));
+      return parseMcpFile(JSON.parse(readFileSync(path, "utf8")));
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "Unknown configuration error.";
@@ -90,9 +74,10 @@ export class Config {
   }
 
   private mergedEntries(): Record<string, NamedMcpTransportWithSource> {
-    const entries: Record<string, NamedMcpTransportWithSource> = {};
+    const entries: Record<string, NamedMcpTransportWithSource> =
+      Object.create(null);
     for (const path of this.sourcePaths()) {
-      const file = this.parse(path, { mcpServers: {} });
+      const file = this.parse(path);
       for (const [name, transport] of Object.entries(file.mcpServers)) {
         entries[name] = {
           name,
@@ -110,7 +95,7 @@ export class Config {
     const wasMissing = !existsSync(this.path);
     this.entries = this.mergedEntries();
     if (wasMissing) {
-      this.persistFile(this.path, { mcpServers: {} });
+      this.persistFile(this.path, emptyMcpFile());
     }
   }
 
@@ -151,7 +136,7 @@ export class Config {
 
   private persistFile(path: string, data: McpServersFile): void {
     mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, JSON.stringify(data, null, 2), "utf8");
+    writeFileSync(path, JSON.stringify(parseMcpFile(data), null, 2), "utf8");
   }
 
   private requireVisibleEntry(name: string): NamedMcpTransportWithSource {
@@ -183,11 +168,11 @@ export class Config {
       throw new Error(`MCP server "${name}" already exists.`);
     }
     const resolvedTargetPath = resolve(targetPath);
-    const file = this.parse(resolvedTargetPath, { mcpServers: {} });
-    if (file.mcpServers[name]) {
+    const file = this.parse(resolvedTargetPath);
+    if (Object.hasOwn(file.mcpServers, name)) {
       throw new Error(`MCP server "${name}" already exists.`);
     }
-    file.mcpServers[name] = transport;
+    file.mcpServers = { ...file.mcpServers, [name]: transport };
     this.persistFile(resolvedTargetPath, file);
     this.reload();
   }
@@ -204,8 +189,8 @@ export class Config {
         `MCP server "${name}" is defined in "${entry.sourcePath}", not "${resolvedTargetPath}".`,
       );
     }
-    const file = this.parse(resolvedTargetPath, { mcpServers: {} });
-    if (!file.mcpServers[name]) {
+    const file = this.parse(resolvedTargetPath);
+    if (!Object.hasOwn(file.mcpServers, name)) {
       throw new Error(`MCP server "${name}" does not exist.`);
     }
     file.mcpServers[name] = transport;
@@ -234,8 +219,8 @@ export class Config {
     if (existing) {
       throw new Error(`MCP server "${nextName}" already exists.`);
     }
-    const file = this.parse(resolvedTargetPath, { mcpServers: {} });
-    if (!file.mcpServers[currentName]) {
+    const file = this.parse(resolvedTargetPath);
+    if (!Object.hasOwn(file.mcpServers, currentName)) {
       throw new Error(`MCP server "${currentName}" does not exist.`);
     }
     const { [currentName]: _removed, ...remaining } = file.mcpServers;
@@ -252,8 +237,8 @@ export class Config {
         `MCP server "${name}" is defined in "${entry.sourcePath}", not "${resolvedTargetPath}".`,
       );
     }
-    const file = this.parse(resolvedTargetPath, { mcpServers: {} });
-    if (!file.mcpServers[name]) {
+    const file = this.parse(resolvedTargetPath);
+    if (!Object.hasOwn(file.mcpServers, name)) {
       throw new Error(`MCP server "${name}" does not exist.`);
     }
     const { [name]: _removed, ...remaining } = file.mcpServers;

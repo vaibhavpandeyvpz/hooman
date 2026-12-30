@@ -66,7 +66,7 @@ export class Service {
     const provider = this.getProvider(serverName, transport);
     provider.resetFlow();
 
-    const callbackServer = await this.createCallbackServer(provider, transport);
+    const callbackServer = await this.createCallbackServer(provider);
     provider.setRedirectUrl(callbackServer.redirectUri);
 
     let authorizationUrl: URL | undefined;
@@ -172,16 +172,16 @@ export class Service {
 
   private async createCallbackServer(
     provider: HoomanMcpOAuthProvider,
-    transport: OAuthRemoteTransport,
   ): Promise<CallbackServer> {
     // An explicit redirect URI always wins, then an explicit port. Otherwise
     // reuse the redirect a prior dynamic client registration was bound to so
     // the authorization request matches what the OAuth server has on record.
     // With nothing to reuse (first-time registration), fall back to a random
     // ephemeral port.
+    const oauth = provider.oauthConfig();
     const redirectUri =
-      transport.oauth?.redirectUri ??
-      (transport.oauth?.callbackPort
+      oauth?.redirectUri ??
+      (oauth?.callbackPort
         ? undefined
         : await provider.registeredRedirectUri());
     if (redirectUri) {
@@ -192,7 +192,7 @@ export class Service {
       });
     }
     return startCallbackServer({
-      port: transport.oauth?.callbackPort,
+      port: oauth?.callbackPort,
     });
   }
 }

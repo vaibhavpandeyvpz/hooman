@@ -7,7 +7,7 @@ description: Use for authorized website and app sign-ins and for entering passwo
 
 Keep secret values out of chat, model context, tool arguments and output, screenshots, logs, traces, and artifacts. A credential being known to the user or available locally does not make it safe to read or pass as ordinary form text.
 
-Prefer `${secret:service:name}` in credential fields. Type the reference directly or use **Copy reference** in VS Code. Never use `secret get` to populate config. Verify the destination and preserve existing references. Keep values out of chat, logs, URLs and arguments. Supported fields include provider `apiKey`, `headers` values, `hfToken`, AWS `accessKeyId`, `secretAccessKey` and `sessionToken`, and search `apiKey`. Use references in MCP `env` and `headers` values or `oauth.clientId` and `oauth.clientSecret`. For example, `"Authorization": "Bearer ${secret:demo:token}"`.
+Prefer `${secret:service:name}` in credential fields. Type the reference directly or use **Copy reference** in VS Code. Never use `secret get` to populate config. Verify the destination and preserve existing references. Keep values out of chat, logs, URLs and arguments. Supported fields include provider `apiKey`, `headers` values, `hfToken`, AWS `accessKeyId`, `secretAccessKey` and `sessionToken`, and search `apiKey`. Use references in MCP `env` and `headers` values or `clientId` and `clientSecret` under `extensions["com.vaibhavpandey.hooman"].oauth`. For example, `"Authorization": "Bearer ${secret:demo:token}"`.
 
 ## Find a saved login
 

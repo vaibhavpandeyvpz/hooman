@@ -1,3 +1,11 @@
+import {
+  editMcpExtensions,
+  emptyMcpFile,
+  mcpOAuth,
+  parseMcpFile,
+  type McpServersFile,
+  type McpTransport,
+} from "../../core/mcp/types.js";
 import { defaultLocalLlms } from "../../core/models/local-presets";
 import { providerUses } from "../../core/voice/presentation";
 import { defaultTts, validateTts } from "../../core/tts/settings";
@@ -106,37 +114,6 @@ type ConfigJson = JsonObject & {
   compaction?: JsonObject;
   reasoning?: "collapsed" | "full";
 };
-
-type McpTransport =
-  | {
-      type: "stdio";
-      command: string;
-      args?: string[];
-      env?: Record<string, string>;
-      cwd?: string;
-    }
-  | {
-      type: "streamable-http" | "sse";
-      url: string;
-      headers?: Record<string, string>;
-      oauth?: {
-        enabled?: boolean;
-        clientId?: string;
-        clientSecret?: string;
-        authorizationUrl?: string;
-        tokenUrl?: string;
-        issuer?: string;
-        registrationUrl?: string;
-        scopes?: string[];
-        audiences?: string[];
-        redirectUri?: string;
-        callbackPort?: number;
-        tokenParamName?: string;
-        clientMetadataUrl?: string;
-      };
-    };
-
-type McpJson = { mcpServers?: Record<string, McpTransport> };
 
 type StoredMcpOAuthEntry = {
   serverName: string;
@@ -255,7 +232,7 @@ export function defaultConfigScaffold(isGlobal: boolean): string {
 }
 
 export function defaultMcpScaffold(): string {
-  return '{\n  "mcpServers": {}\n}\n';
+  return stringifyJson(emptyMcpFile());
 }
 
 function parseJsonObject(text: string, label: string): JsonObject {
@@ -404,17 +381,8 @@ function getConfigDoc(text: string): ConfigJson {
   return parseJsonObject(text, "config.json") as ConfigJson;
 }
 
-function getMcpDoc(text: string): McpJson {
-  const parsed = parseJsonObject(text, "mcp.json") as McpJson;
-  return {
-    ...parsed,
-    mcpServers:
-      parsed.mcpServers &&
-      typeof parsed.mcpServers === "object" &&
-      !Array.isArray(parsed.mcpServers)
-        ? parsed.mcpServers
-        : {},
-  };
+function getMcpDoc(text: string): McpServersFile {
+  return parseMcpFile(parseJsonObject(text, "mcp.json"));
 }
 
 function configProviders(doc: ConfigJson): NamedProviderEntry[] {
@@ -1281,79 +1249,6 @@ export function setDefaultConfigLlm(text: string, name: string): string {
   });
 }
 
-function inferMcpTransport(value: unknown): McpTransport | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return null;
-  }
-  const record = value as JsonObject;
-  const type =
-    typeof record.type === "string"
-      ? record.type
-      : typeof record.command === "string"
-        ? "stdio"
-        : typeof record.url === "string"
-          ? "streamable-http"
-          : undefined;
-  if (type === "stdio" && typeof record.command === "string") {
-    return {
-      type: "stdio",
-      command: record.command,
-      args: Array.isArray(record.args)
-        ? record.args.filter((item): item is string => typeof item === "string")
-        : undefined,
-      env:
-        record.env &&
-        typeof record.env === "object" &&
-        !Array.isArray(record.env)
-          ? Object.fromEntries(
-              Object.entries(record.env).filter(
-                ([, v]) => typeof v === "string",
-              ) as Array<[string, string]>,
-            )
-          : undefined,
-      cwd: typeof record.cwd === "string" ? record.cwd : undefined,
-    };
-  }
-  if (
-    (type === "streamable-http" || type === "sse") &&
-    typeof record.url === "string"
-  ) {
-    const oauth =
-      record.oauth &&
-      typeof record.oauth === "object" &&
-      !Array.isArray(record.oauth)
-        ? (record.oauth as McpTransport extends { oauth?: infer T } ? T : never)
-        : undefined;
-    return {
-      type,
-      url: record.url,
-      headers:
-        record.headers &&
-        typeof record.headers === "object" &&
-        !Array.isArray(record.headers)
-          ? Object.fromEntries(
-              Object.entries(record.headers).filter(
-                ([, v]) => typeof v === "string",
-              ) as Array<[string, string]>,
-            )
-          : undefined,
-      oauth,
-    };
-  }
-  return null;
-}
-
-function mcpServers(doc: McpJson): Record<string, McpTransport> {
-  const result: Record<string, McpTransport> = {};
-  for (const [name, value] of Object.entries(doc.mcpServers ?? {})) {
-    const transport = inferMcpTransport(value);
-    if (transport) {
-      result[name] = transport;
-    }
-  }
-  return result;
-}
-
 function canonicalizeRemoteServerUrl(input: string): string {
   const url = new URL(input);
   url.hash = "";
@@ -1414,7 +1309,7 @@ function authStatusForServer(
   name: string,
   transport: McpTransport,
 ): McpAuthStatus {
-  if (transport.type === "stdio" || !transport.oauth) {
+  if (transport.type === "stdio" || !mcpOAuth(transport)) {
     return "unsupported";
   }
   const key = remoteTransportFingerprint(name, transport);
@@ -1449,29 +1344,24 @@ function mcpFieldMap(
       cwd: transport.cwd ?? "",
     };
   }
+  const oauth = mcpOAuth(transport);
   return {
     name,
     url: transport.url,
     headers: transport.headers ? JSON.stringify(transport.headers) : "",
-    oauthEnabled: transport.oauth ? "yes" : "no",
-    clientId: transport.oauth?.clientId ?? "",
-    clientSecret: transport.oauth?.clientSecret ?? "",
-    scopes: transport.oauth?.scopes
-      ? JSON.stringify(transport.oauth.scopes)
-      : "",
-    audiences: transport.oauth?.audiences
-      ? JSON.stringify(transport.oauth.audiences)
-      : "",
+    oauthEnabled: oauth ? "yes" : "no",
+    clientId: oauth?.clientId ?? "",
+    clientSecret: oauth?.clientSecret ?? "",
+    scopes: oauth?.scopes ? JSON.stringify(oauth.scopes) : "",
+    audiences: oauth?.audiences ? JSON.stringify(oauth.audiences) : "",
     callbackPort:
-      transport.oauth?.callbackPort === undefined
-        ? ""
-        : String(transport.oauth.callbackPort),
-    redirectUri: transport.oauth?.redirectUri ?? "",
-    issuer: transport.oauth?.issuer ?? "",
-    authorizationUrl: transport.oauth?.authorizationUrl ?? "",
-    tokenUrl: transport.oauth?.tokenUrl ?? "",
-    registrationUrl: transport.oauth?.registrationUrl ?? "",
-    tokenParamName: transport.oauth?.tokenParamName ?? "",
+      oauth?.callbackPort === undefined ? "" : String(oauth.callbackPort),
+    redirectUri: oauth?.redirectUri ?? "",
+    issuer: oauth?.issuer ?? "",
+    authorizationUrl: oauth?.authorizationUrl ?? "",
+    tokenUrl: oauth?.tokenUrl ?? "",
+    registrationUrl: oauth?.registrationUrl ?? "",
+    tokenParamName: oauth?.tokenParamName ?? "",
   };
 }
 
@@ -1490,25 +1380,27 @@ export function loadMcpDocument(
     relatedPath && existsSync(relatedPath)
       ? getMcpDoc(readFileSync(relatedPath, "utf8"))
       : undefined;
-  const currentServers = mcpServers(doc);
-  const relatedServers = relatedDoc ? mcpServers(relatedDoc) : {};
+  const currentServers = doc.mcpServers;
+  const relatedServers = relatedDoc?.mcpServers ?? {};
   const servers: McpServerEntryState[] = Object.entries(currentServers)
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([name, transport]) => ({
       name,
       transportType: transport.type,
-      summary: formatTransportSummary(
-        transport as unknown as Record<string, unknown>,
-      ),
-      transport: transport as unknown as Record<string, unknown>,
+      summary: formatTransportSummary(transport, !!mcpOAuth(transport)),
+      // Logout needs only the transport identity. Keep opaque extensions out of the webview.
+      transport:
+        transport.type === "stdio"
+          ? { type: transport.type }
+          : { type: transport.type, url: transport.url },
       fields: mcpFieldMap(name, transport),
       authStatus: authStatusForServer(name, transport),
       shadows:
-        relatedPath && relatedServers[name] && !isGlobal
+        relatedPath && Object.hasOwn(relatedServers, name) && !isGlobal
           ? truncate(relatedPath, 90)
           : undefined,
       shadowedBy:
-        relatedPath && relatedServers[name] && isGlobal
+        relatedPath && Object.hasOwn(relatedServers, name) && isGlobal
           ? truncate(relatedPath, 90)
           : undefined,
     }));
@@ -1523,10 +1415,13 @@ export function loadMcpDocument(
   };
 }
 
-function updateMcpText(text: string, updater: (doc: McpJson) => void): string {
+function updateMcpText(
+  text: string,
+  updater: (doc: McpServersFile) => void,
+): string {
   const doc = getMcpDoc(text);
   updater(doc);
-  return stringifyJson(doc);
+  return stringifyJson(parseMcpFile(doc));
 }
 
 export function saveMcpServer(
@@ -1540,13 +1435,14 @@ export function saveMcpServer(
     throw new Error("Server name is required.");
   }
   return updateMcpText(text, (doc) => {
-    const servers = { ...mcpServers(doc) };
-    if (!originalName && servers[name]) {
+    const servers = { ...doc.mcpServers };
+    if (originalName !== name && Object.hasOwn(servers, name)) {
       throw new Error(`MCP server "${name}" already exists.`);
     }
-    if (originalName && originalName !== name && servers[name]) {
-      throw new Error(`MCP server "${name}" already exists.`);
-    }
+    const previous =
+      originalName && Object.hasOwn(servers, originalName)
+        ? servers[originalName]
+        : undefined;
     let transport: McpTransport;
     if (transportType === "stdio") {
       const command = (fields.command ?? "").trim();
@@ -1559,6 +1455,7 @@ export function saveMcpServer(
         args: parseStringArray(fields.args ?? "", "Arguments"),
         env: parseStringRecord(fields.env ?? "", "Environment variables"),
         cwd: normalizeOptional(fields.cwd),
+        extensions: editMcpExtensions(previous),
       };
     } else {
       const url = (fields.url ?? "").trim();
@@ -1572,46 +1469,48 @@ export function saveMcpServer(
         type: transportType,
         url,
         headers: parseStringRecord(fields.headers ?? "", "Headers"),
-        oauth: oauthEnabled
-          ? {
-              enabled: true,
-              clientId: normalizeOptional(fields.clientId),
-              clientSecret: normalizeOptional(fields.clientSecret),
-              authorizationUrl: normalizeOptional(fields.authorizationUrl),
-              tokenUrl: normalizeOptional(fields.tokenUrl),
-              issuer: normalizeOptional(fields.issuer),
-              registrationUrl: normalizeOptional(fields.registrationUrl),
-              scopes: parseStringArray(fields.scopes ?? "", "OAuth scopes"),
-              audiences: parseStringArray(
-                fields.audiences ?? "",
-                "OAuth audiences",
-              ),
-              redirectUri: normalizeOptional(fields.redirectUri),
-              callbackPort: parseOptionalNumber(
-                fields.callbackPort ?? "",
-                "OAuth callback port",
-                {
-                  integer: true,
-                  min: 1,
-                },
-              ),
-              tokenParamName: normalizeOptional(fields.tokenParamName),
-            }
-          : undefined,
+        extensions: editMcpExtensions(
+          previous,
+          oauthEnabled
+            ? {
+                enabled: true,
+                clientId: normalizeOptional(fields.clientId),
+                clientSecret: normalizeOptional(fields.clientSecret),
+                authorizationUrl: normalizeOptional(fields.authorizationUrl),
+                tokenUrl: normalizeOptional(fields.tokenUrl),
+                issuer: normalizeOptional(fields.issuer),
+                registrationUrl: normalizeOptional(fields.registrationUrl),
+                scopes: parseStringArray(fields.scopes ?? "", "OAuth scopes"),
+                audiences: parseStringArray(
+                  fields.audiences ?? "",
+                  "OAuth audiences",
+                ),
+                redirectUri: normalizeOptional(fields.redirectUri),
+                callbackPort: parseOptionalNumber(
+                  fields.callbackPort ?? "",
+                  "OAuth callback port",
+                  {
+                    integer: true,
+                    min: 1,
+                  },
+                ),
+                tokenParamName: normalizeOptional(fields.tokenParamName),
+              }
+            : undefined,
+        ),
       };
     }
     if (originalName && originalName !== name) {
       delete servers[originalName];
     }
-    servers[name] = transport;
-    doc.mcpServers = servers;
+    doc.mcpServers = { ...servers, [name]: transport };
   });
 }
 
 export function deleteMcpServer(text: string, name: string): string {
   return updateMcpText(text, (doc) => {
-    const servers = { ...mcpServers(doc) };
-    if (!servers[name]) {
+    const servers = { ...doc.mcpServers };
+    if (!Object.hasOwn(servers, name)) {
       throw new Error(`MCP server "${name}" does not exist.`);
     }
     delete servers[name];

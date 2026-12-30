@@ -7,31 +7,35 @@ Hooman connects to Model Context Protocol (MCP) servers for on-demand tools, and
 
 When an MCP server exposes a large tool surface, Hooman keeps those MCP tools hidden by default to save context. The agent can discover them with `search_tools` and expose selected ones with `activate_tools`. Built-in Hooman tools remain available directly; the discovery/activation flow only applies to MCP-discovered tools.
 
-`mcp.json` is stored as:
+Global, project and [plugin](/hooman/guides/plugins/#mcp-servers) files use the [Agent Plugins MCP schema](https://agent-plugins.org/schemas/1.1.0/mcp.schema.json). Every file requires the exact `$schema` below and an `mcpServers` object. Every server requires an explicit `type`. Hooman rejects invalid global and project files. For plugins, an invalid top level disables the plugin’s MCP configuration. If an individual server is invalid, Hooman skips that server and loads the others.
 
 ```json
 {
+  "$schema": "https://agent-plugins.org/schemas/1.1.0/mcp.schema.json",
   "mcpServers": {}
 }
 ```
 
 At runtime, project-local `.hooman/mcp.json` files are merged on top of `~/.hooman/mcp.json` from git root to the current directory. On name conflicts, the nearest `mcpServers.<name>` entry wins — see [repo-local overlays](/hooman/guides/configuration/#repo-local-runtime-overlays).
 
-Use [credential references](/hooman/guides/credentials/#use-secrets-in-configuration) such as `${secret:openai:api-key}` to keep values in the OS credential store. Create the matching entry with `hooman secret create openai:api-key` or use **Copy reference** in VS Code. References work in stdio `env`, HTTP and SSE `headers`, `oauth.clientId` and `oauth.clientSecret`. Review project overrides before connecting.
+Use [credential references](/hooman/guides/credentials/#use-secrets-in-configuration) such as `${secret:openai:api-key}` to keep values in the OS credential store. Create the matching entry with `hooman secret create openai:api-key` or use **Copy reference** in VS Code. In global and project files, references work in stdio `env`, HTTP and SSE `headers`, and the `clientId` and `clientSecret` fields under `extensions["com.vaibhavpandey.hooman"].oauth`. Plugins cannot resolve these references. Review project overrides before connecting.
 
 ## Server types
 
 ### stdio
 
+In global and project files, omit `cwd` or use a path starting with `./` relative to Hooman’s working directory. Only plugins can use `${PLUGIN_ROOT}` or `${PLUGIN_DATA}` as their working directory. The environment keys `PLUGIN_ROOT` and `PLUGIN_DATA` are reserved.
+
 ```json
 {
+  "$schema": "https://agent-plugins.org/schemas/1.1.0/mcp.schema.json",
   "mcpServers": {
     "filesystem": {
       "type": "stdio",
       "command": "npx",
       "args": ["-y", "@modelcontextprotocol/server-filesystem", "/tmp"],
       "env": { "EXAMPLE": "1" },
-      "cwd": "/tmp"
+      "cwd": "./"
     }
   }
 }
@@ -39,8 +43,11 @@ Use [credential references](/hooman/guides/credentials/#use-secrets-in-configura
 
 ### streamable-http
 
+Both remote transports require HTTPS except on loopback. URLs must omit credentials and fragments. Header names must be unique regardless of case.
+
 ```json
 {
+  "$schema": "https://agent-plugins.org/schemas/1.1.0/mcp.schema.json",
   "mcpServers": {
     "remote": {
       "type": "streamable-http",
@@ -55,6 +62,7 @@ Use [credential references](/hooman/guides/credentials/#use-secrets-in-configura
 
 ```json
 {
+  "$schema": "https://agent-plugins.org/schemas/1.1.0/mcp.schema.json",
   "mcpServers": {
     "legacy": {
       "type": "sse",
@@ -67,19 +75,24 @@ Use [credential references](/hooman/guides/credentials/#use-secrets-in-configura
 
 ## OAuth
 
-Remote servers can require authorization. Hooman supports Dynamic Client Registration and Client ID Metadata Documents in addition to static clients.
+Put per-server OAuth settings in `extensions["com.vaibhavpandey.hooman"].oauth`. Hooman preserves other extension namespaces on edit. Hooman supports Dynamic Client Registration and Client ID Metadata Documents in addition to static clients.
 
 ```json
 {
+  "$schema": "https://agent-plugins.org/schemas/1.1.0/mcp.schema.json",
   "mcpServers": {
     "linear": {
       "type": "streamable-http",
       "url": "https://example.com/mcp",
-      "oauth": {
-        "enabled": true,
-        "clientId": "optional-pre-registered-client",
-        "scopes": ["read", "write"],
-        "callbackPort": 19876
+      "extensions": {
+        "com.vaibhavpandey.hooman": {
+          "oauth": {
+            "enabled": true,
+            "clientId": "optional-pre-registered-client",
+            "scopes": ["read", "write"],
+            "callbackPort": 19876
+          }
+        }
       }
     }
   }
@@ -111,13 +124,18 @@ Override the default per server:
 
 ```json
 {
+  "$schema": "https://agent-plugins.org/schemas/1.1.0/mcp.schema.json",
   "mcpServers": {
     "slack": {
       "type": "streamable-http",
       "url": "https://mcp.slack.com/mcp",
-      "oauth": {
-        "enabled": true,
-        "clientMetadataUrl": "https://vaibhavpandey.com/hooman/oauth/client-metadata.json"
+      "extensions": {
+        "com.vaibhavpandey.hooman": {
+          "oauth": {
+            "enabled": true,
+            "clientMetadataUrl": "https://vaibhavpandey.com/hooman/oauth/client-metadata.json"
+          }
+        }
       }
     }
   }

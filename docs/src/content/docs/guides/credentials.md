@@ -79,12 +79,13 @@ In `config.json`, put the reference directly in the credential field. For exampl
 | Web search             | Each keyed provider's `apiKey`, including LiteLLM virtual keys                                                                                                                                                                              |
 | Voice                  | Saved providers supply transcription, decisions and TTS credentials. Direct OpenAI and Deepgram transcription use `options.apiKey`. ElevenLabs reads `voice.tts.secret` as a plain `service:name` reference (default `elevenlabs:api-key`). |
 | MCP stdio              | Each `env` value, for example `"TOKEN": "${secret:demo:token}"`                                                                                                                                                                             |
-| MCP HTTP and SSE       | Each `headers` value, plus `oauth.clientId` and `oauth.clientSecret`                                                                                                                                                                        |
+| MCP HTTP and SSE       | Each `headers` value, plus `clientId` and `clientSecret` under `extensions["com.vaibhavpandey.hooman"].oauth`                                                                                                                               |
 
 For example, after creating `demo:token`, a remote entry in `mcp.json` can combine a literal prefix with the reference.
 
 ```json
 {
+  "$schema": "https://agent-plugins.org/schemas/1.1.0/mcp.schema.json",
   "mcpServers": {
     "demo": {
       "type": "streamable-http",

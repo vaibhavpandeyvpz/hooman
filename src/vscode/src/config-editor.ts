@@ -15,6 +15,7 @@ import {
   homeMcpPath,
   homeConfigPath,
   defaultConfigScaffold,
+  defaultMcpScaffold,
   ensureTextFile,
   isHoomanConfigPath,
   isHoomanMcpPath,
@@ -566,6 +567,7 @@ export class HoomanMcpEditorProvider
     try {
       const uri = vscode.Uri.file(path);
       if (isHoomanMcpPath(path)) {
+        await ensureTextFile(path, defaultMcpScaffold());
         await this.revealDocument(uri);
       } else if (isHoomanConfigPath(path)) {
         await vscode.window.showTextDocument(uri);

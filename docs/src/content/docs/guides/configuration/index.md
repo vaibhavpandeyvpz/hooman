@@ -199,6 +199,7 @@ For app config (`config.json`):
 
 For MCP config (`mcp.json`):
 
+- Each file must include the [MCP schema identifier](/hooman/guides/mcp/) and an explicit `type` on each server.
 - `mcpServers` is merged by server name (nearest entry with the same name wins)
 
 Notes:

@@ -127,12 +127,16 @@ export type {
   StoredMcpOAuthTokens,
 } from "./core/mcp/oauth/index.js";
 export {
+  emptyMcpFile,
+  parseMcpFile,
+  mcpOAuth,
   McpTransportSchema,
   SseSchema,
   StdioSchema,
   StreamableHttpSchema,
 } from "./core/mcp/types.js";
 export type {
+  McpExtensions,
   McpTransport,
   Sse,
   Stdio,

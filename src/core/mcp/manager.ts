@@ -19,7 +19,12 @@ import lodash from "lodash";
 import { z } from "zod";
 import { Config, type NamedMcpTransport } from "./config.js";
 import { type McpOAuthService, createMcpOAuthService } from "./oauth/index.js";
-import type { McpTransport, Sse, StreamableHttp } from "./types.js";
+import {
+  mcpOAuth,
+  type McpTransport,
+  type Sse,
+  type StreamableHttp,
+} from "./types.js";
 import { normalizeAttachmentPaths } from "../utils/attachments.js";
 
 const { get } = lodash;
@@ -168,7 +173,7 @@ function isOAuthRemoteTransport(
   // has no OAuth config is not an OAuth server. The SDK only invokes the OAuth
   // flow on a 401, so such servers never store tokens — reporting them as
   // "unauthenticated" would wrongly trip the status-bar "needs attention" flag.
-  if (transport.oauth) {
+  if (mcpOAuth(transport)) {
     return true;
   }
   const hasAuthHeader = Object.keys(transport.headers ?? {}).some(

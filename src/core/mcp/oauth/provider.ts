@@ -7,7 +7,7 @@ import type {
   OAuthDiscoveryState,
   OAuthTokens,
 } from "@modelcontextprotocol/client";
-import type { Sse, StreamableHttp } from "../types.js";
+import { mcpOAuth, type Sse, type StreamableHttp } from "../types.js";
 import { createRemoteTransportIdentity } from "./identity.js";
 import { Store } from "./store.js";
 import type { McpOAuthConfig, StoredMcpOAuthEntry } from "./types.js";
@@ -59,28 +59,26 @@ export class HoomanMcpOAuthProvider implements OAuthClientProvider {
     // interactive vs non-interactive auth (and only uses it if it has to start
     // a fresh authorization). Returning a deterministic fallback keeps the
     // refresh path working instead of throwing and aborting the whole connect.
-    const explicit =
-      this._redirectUrl ?? this.options.transport.oauth?.redirectUri;
+    const explicit = this._redirectUrl ?? this.oauthConfig()?.redirectUri;
     if (explicit) {
       return explicit;
     }
-    const port = this.options.transport.oauth?.callbackPort;
+    const port = this.oauthConfig()?.callbackPort;
     const host = port ? `127.0.0.1:${port}` : "127.0.0.1";
     return `http://${host}/mcp/oauth/callback`;
   }
 
   public get clientMetadata(): OAuthClientMetadata {
+    const scopes = this.oauthConfig()?.scopes;
     return {
       redirect_uris: [this.redirectUrl],
-      token_endpoint_auth_method: this.options.transport.oauth?.clientSecret
+      token_endpoint_auth_method: this.oauthConfig()?.clientSecret
         ? "client_secret_post"
         : "none",
       grant_types: ["authorization_code", "refresh_token"],
       response_types: ["code"],
       client_name: this.clientLabel,
-      ...(this.options.transport.oauth?.scopes?.length
-        ? { scope: this.options.transport.oauth.scopes.join(" ") }
-        : {}),
+      ...(scopes?.length ? { scope: scopes.join(" ") } : {}),
     };
   }
 
@@ -90,10 +88,7 @@ export class HoomanMcpOAuthProvider implements OAuthClientProvider {
    * auth server advertises `client_id_metadata_document_supported: true`.
    */
   public get clientMetadataUrl(): string | undefined {
-    return (
-      this.options.transport.oauth?.clientMetadataUrl ??
-      DEFAULT_CLIENT_METADATA_URL
-    );
+    return this.oauthConfig()?.clientMetadataUrl ?? DEFAULT_CLIENT_METADATA_URL;
   }
 
   public setRedirectUrl(url: string | URL): void {
@@ -125,7 +120,7 @@ export class HoomanMcpOAuthProvider implements OAuthClientProvider {
   public async clientInformation(): Promise<
     OAuthClientInformationMixed | undefined
   > {
-    const oauth = this.options.transport.oauth;
+    const oauth = this.oauthConfig();
     if (oauth?.clientId) {
       const credentials = await resolveCredentials({
         clientId: oauth.clientId,
@@ -272,7 +267,7 @@ export class HoomanMcpOAuthProvider implements OAuthClientProvider {
   }
 
   public oauthConfig(): McpOAuthConfig | undefined {
-    return this.options.transport.oauth;
+    return mcpOAuth(this.options.transport);
   }
 
   /**

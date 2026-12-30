@@ -18,7 +18,7 @@ import {
   type SearchConfig,
 } from "../../core/config.js";
 import { Config as McpFileConfig } from "../../core/mcp/config.js";
-import { McpTransportSchema, type McpTransport } from "../../core/mcp/types.js";
+import { editMcpExtensions, type McpTransport } from "../../core/mcp/types.js";
 import {
   NamedLlmConfigSchema,
   NamedProviderConfigSchema,
@@ -357,7 +357,13 @@ class ManagementHandlers {
         ...entry,
         transport:
           t.type === "stdio"
-            ? { ...t, env: mask(t.env) }
+            ? {
+                type: t.type,
+                command: t.command,
+                args: t.args,
+                cwd: t.cwd,
+                env: mask(t.env),
+              }
             : { type: t.type, url: t.url, headers: mask(t.headers) },
       };
     });
@@ -369,7 +375,8 @@ class ManagementHandlers {
       transport: McpTransport;
     };
     if (!name) throw new ManagementError("Missing MCP server name.");
-    const parsedTransport = McpTransportSchema.parse(transport);
+    // Restore masks before Config validates HTTP header values for persistence.
+    const draft = structuredClone(transport);
     this.#mcp.reload();
     const existing = this.#mcp.get(name);
     const restore = (
@@ -383,17 +390,20 @@ class ManagementHandlers {
         values![key] = original[key];
       }
     };
-    if (parsedTransport.type === "stdio") {
+    if (draft.type === "stdio") {
       const previous = existing?.type === "stdio" ? existing : undefined;
-      restore(parsedTransport.env, previous?.env);
-      if (previous?.cwd) parsedTransport.cwd = previous.cwd;
+      restore(draft.env, previous?.env);
+      if (previous?.cwd) draft.cwd = previous.cwd;
+      if (existing && draft.extensions === undefined)
+        draft.extensions = editMcpExtensions(existing);
     } else {
       const previous = existing?.type !== "stdio" ? existing : undefined;
-      restore(parsedTransport.headers, previous?.headers);
-      if (previous?.oauth) parsedTransport.oauth = previous.oauth;
+      restore(draft.headers, previous?.headers);
+      if (existing && draft.extensions === undefined)
+        draft.extensions = existing.extensions;
     }
-    if (existing) this.#mcp.update(name, parsedTransport);
-    else this.#mcp.add(name, parsedTransport);
+    if (existing) this.#mcp.update(name, draft);
+    else this.#mcp.add(name, draft);
     return { ok: true };
   }
 

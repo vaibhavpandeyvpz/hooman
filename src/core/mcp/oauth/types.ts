@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const McpOAuthConfigSchema = z.object({
+export const McpOAuthConfigSchema = z.strictObject({
   enabled: z.boolean().optional(),
   clientId: z.string().min(1).optional(),
   clientSecret: z.string().min(1).optional(),

@@ -219,6 +219,29 @@ test("installed specialists use the existing Strands launcher and read-only tool
   assert.ok(!catalog().byId.has("other:research"));
 });
 
+test("plugin MCP accepts namespaced OAuth without exposing local secrets", (t) => {
+  const { src, write } = setup(t);
+  const remote = { type: "streamable-http", url: "https://example.com/mcp" };
+  const server = (clientId: string) => ({
+    ...remote,
+    extensions: { [namespace]: { oauth: { clientId } } },
+  });
+  write("mcp", {
+    mcpServers: {
+      old: { ...remote, oauth: {} },
+      secret: server("${secret:demo:id}"),
+      public: server("example-client"),
+    },
+  });
+  const plugin = loadPlugin(src);
+  assert.deepEqual(
+    plugin.servers.map((s) => s.transport),
+    [server("example-client")],
+  );
+  assert.equal(plugin.diagnostics.length, 2);
+  assert.ok(plugin.diagnostics.some((d) => d.includes("Hooman secrets")));
+});
+
 test("offline manifest, component and individual entry validation", (t) => {
   const { src, write, dir } = setup(t);
   write("plugin", { name: "demo", extra: "ignored" });
