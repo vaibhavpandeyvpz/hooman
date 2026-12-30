@@ -183,7 +183,7 @@ import {
   type SessionIndexEntry,
 } from "./sessions/store.js";
 import { FlatFileStorage } from "../core/sessions/flat-file-storage.js";
-import { sessionsPath } from "../core/utils/paths.js";
+import { offloadedContentPath, sessionsPath } from "../core/utils/paths.js";
 
 /** Max sessions returned per `session/list` page. */
 const LIST_PAGE_SIZE = 40;
@@ -843,8 +843,13 @@ export class HoomanAcpAgent {
       : "Fork Chat";
 
     const cloned = await new FlatFileStorage(
-      this.#snapshotsRoot,
+      sessionsPath(sourceEntry.cwd),
+      offloadedContentPath(sourceEntry.cwd),
     ).cloneLatestSnapshot({
+      targetStorage: new FlatFileStorage(
+        sessionsPath(params.cwd),
+        offloadedContentPath(params.cwd),
+      ),
       sourceSessionId: params.sessionId,
       targetSessionId: sessionId,
       sourceTitle: title,

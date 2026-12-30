@@ -2,6 +2,7 @@ import {
   Offload,
   type ContextStrategy,
 } from "@strands-agents/sdk/context-manager";
+import { withCodePreviews } from "./code-preview.js";
 import type { Agent } from "@strands-agents/sdk";
 import type { CompactionConfig } from "../config.js";
 
@@ -33,9 +34,12 @@ export function createContextStrategies(
   compaction: CompactionConfig,
 ): ContextStrategy[] {
   return [
-    Offload.truncate("toolResults", {
-      previewTokens: TOOL_RESULT_PREVIEW_TOKENS,
-    }).when({ blockThreshold: TOOL_RESULT_TRUNCATE_TOKENS }),
+    withCodePreviews(
+      Offload.truncate("toolResults", {
+        previewTokens: TOOL_RESULT_PREVIEW_TOKENS,
+      }).when({ blockThreshold: TOOL_RESULT_TRUNCATE_TOKENS }),
+      TOOL_RESULT_PREVIEW_TOKENS * 4,
+    ),
     Offload.summarize("*").when({
       contextUtilization: utilizationTrigger(compaction.ratio),
       preserveRecent: compaction.keep,

@@ -1,9 +1,10 @@
 import { deleteMlxSnapshot } from "../models/mlx/snapshots.js";
 import { deleteSessionKv } from "../models/llama-cpp/kv-cache.js";
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { offloadedContentPath } from "../utils/paths.js";
+import { cp, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { TITLE_STATE_KEY } from "../state/session-title.js";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import type {
   Snapshot,
   SnapshotLocation,
@@ -20,7 +21,10 @@ export function latestSnapshotPath(baseDir: string, sessionId: string): string {
  * `<baseDir>/<sessionId>/snapshot_latest.json`.
  */
 export class FlatFileStorage implements SnapshotStorage {
-  constructor(private readonly baseDir: string) {}
+  constructor(
+    private readonly baseDir: string,
+    private readonly archiveDir?: string,
+  ) {}
 
   async saveSnapshot(params: {
     location: SnapshotLocation;
@@ -76,7 +80,16 @@ export class FlatFileStorage implements SnapshotStorage {
     sourceSessionId: string;
     targetSessionId: string;
     sourceTitle?: string | null;
+    targetStorage?: FlatFileStorage;
   }): Promise<boolean> {
+    const target = params.targetStorage ?? this;
+    if (
+      ![params.sourceSessionId, params.targetSessionId].every((id) =>
+        /^[a-z0-9_-]+$/.test(id),
+      ) ||
+      params.sourceSessionId === params.targetSessionId
+    )
+      throw new Error("Expected distinct valid session ids for fork");
     const source = await this.loadSnapshot({
       location: {
         sessionId: params.sourceSessionId,
@@ -109,7 +122,35 @@ export class FlatFileStorage implements SnapshotStorage {
       }
     }
     clone.createdAt = new Date().toISOString();
-    await this.saveSnapshot({
+    // Durable snapshots contain only an external archive marker. Copy the
+    // entire namespace (including nested summary refs) before publishing it.
+    const archive = data?.archive ?? data?.stash;
+    if (
+      Array.isArray(data?.messages) &&
+      data.messages.length &&
+      archive &&
+      typeof archive === "object" &&
+      "location" in archive &&
+      archive.location === "external"
+    ) {
+      const sourceRoot = join(
+        this.archiveDir ?? offloadedContentPath(),
+        "context",
+        params.sourceSessionId,
+      );
+      const targetRoot = join(
+        target.archiveDir ?? offloadedContentPath(),
+        "context",
+        params.targetSessionId,
+      );
+      await cp(sourceRoot, targetRoot, {
+        recursive: true,
+        force: false,
+        errorOnExist: true,
+        filter: (path) => !basename(path).includes(".__strands_tmp_"),
+      });
+    }
+    await target.saveSnapshot({
       location: {
         sessionId: params.targetSessionId,
         scope: "agent",

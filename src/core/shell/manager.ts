@@ -357,15 +357,15 @@ export class ShellJobManager {
   }
 
   #snapshot(job: InternalJob, tailLines?: number): ShellJobOutputSnapshot {
-    job.info.outputTruncated = job.buffer.truncated;
     const output =
       tailLines !== undefined
         ? job.buffer.readTailLines(tailLines)
-        : job.buffer.readTail();
+        : job.buffer.readAll();
+    job.info.outputTruncated ||= job.buffer.truncated;
     return {
       jobId: job.info.id,
       output,
-      truncated: job.buffer.truncated,
+      truncated: job.info.outputTruncated,
       status: job.info.status,
       ready: job.info.ready,
       exitCode: job.info.exitCode,
@@ -397,8 +397,8 @@ export class ShellJobManager {
     const onData = (chunk: Buffer | string) => {
       this.#appendOutput(job, chunk.toString());
     };
-    child.stdout?.on("data", onData);
-    child.stderr?.on("data", onData);
+    child.stdout?.setEncoding("utf8").on("data", onData);
+    child.stderr?.setEncoding("utf8").on("data", onData);
 
     child.stdin?.end();
 
@@ -460,6 +460,7 @@ export class ShellJobManager {
     job.syncInFlight = true;
     try {
       const snap = await job.backend.readOutput(job.terminalId);
+      job.info.outputTruncated ||= snap.truncated;
       const current = job.buffer.readAll();
       if (snap.output.length > current.length) {
         this.#appendOutput(job, snap.output.slice(current.length));

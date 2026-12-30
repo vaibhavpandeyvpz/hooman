@@ -90,7 +90,6 @@ export class OutputBuffer {
         const removed = this.#ring.slice(0, drop);
         this.#ring = this.#ring.slice(drop);
         this.#ringBytes -= Buffer.byteLength(removed, "utf8");
-        this.#truncated = true;
       }
     }
 
@@ -107,6 +106,7 @@ export class OutputBuffer {
     try {
       return readFileSync(this.#spillPath, "utf8");
     } catch {
+      this.#truncated = true;
       return this.#ring;
     }
   }
@@ -123,7 +123,7 @@ export class OutputBuffer {
     if (lines <= 0) {
       return "";
     }
-    const all = this.readTail(Math.max(lines * 200, 4_000));
+    const all = this.readAll();
     const parts = all.split("\n");
     return parts.slice(-lines).join("\n");
   }

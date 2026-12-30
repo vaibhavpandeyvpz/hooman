@@ -28,9 +28,6 @@ const DEFAULT_TIMEOUT_SECONDS = Number.parseInt(
   10,
 );
 const SIGKILL_TIMEOUT_MS = 200;
-const MAX_OUTPUT_CHARS = 12_000;
-/** Output bytes the host terminal should retain before truncating. */
-const TERMINAL_OUTPUT_BYTE_LIMIT = 1_048_576;
 
 const NotifyOnOutputSchema = z.object({
   pattern: z
@@ -115,13 +112,6 @@ type BackgroundShellResult = {
 
 function toJsonValue(value: unknown): JSONValue {
   return JSON.parse(JSON.stringify(value)) as JSONValue;
-}
-
-function trimOutput(output: string): string {
-  if (output.length <= MAX_OUTPUT_CHARS) {
-    return output;
-  }
-  return `${output.slice(0, MAX_OUTPUT_CHARS)}\n...[output truncated]`;
 }
 
 function which(command: string): string | undefined {
@@ -280,11 +270,13 @@ async function executeViaTerminal(
     args: cfg.args,
     cwd,
     timeoutMs: item.timeoutSeconds * 1000,
-    outputByteLimit: TERMINAL_OUTPUT_BYTE_LIMIT,
     cancelSignal: context.agent.cancelSignal,
   });
 
-  const output = trimOutput(result.output);
+  // Preserve the host response for the archive. Only the context manager previews it.
+  const output = result.truncated
+    ? `[Output truncated by terminal host]\n${result.output}`
+    : result.output;
   const exitCode = result.timedOut
     ? 124
     : (result.exitCode ?? (result.signal ? 137 : 1));
@@ -332,11 +324,11 @@ async function executeOne(
     windowsHide: cfg.windowsHide ?? false,
   });
 
-  child.stdout?.on("data", (chunk: Buffer | string) => {
-    stdout += chunk.toString();
+  child.stdout?.setEncoding("utf8").on("data", (chunk: string) => {
+    stdout += chunk;
   });
-  child.stderr?.on("data", (chunk: Buffer | string) => {
-    stderr += chunk.toString();
+  child.stderr?.setEncoding("utf8").on("data", (chunk: string) => {
+    stderr += chunk;
   });
 
   if (item.stdin !== undefined) {
@@ -369,8 +361,8 @@ async function executeOne(
         cwd,
         exit_code: 1,
         status: "error",
-        stdout: trimOutput(stdout),
-        stderr: trimOutput(`${stderr}\n${error.message}`.trim()),
+        stdout,
+        stderr: `${stderr}\n${error.message}`,
         timed_out: timedOut,
         duration_ms: Date.now() - startedAt,
       });
@@ -388,8 +380,8 @@ async function executeOne(
         cwd,
         exit_code: exitCode,
         status: exitCode === 0 && !timedOut ? "success" : "error",
-        stdout: trimOutput(stdout),
-        stderr: trimOutput(stderr),
+        stdout,
+        stderr,
         timed_out: timedOut,
         duration_ms: Date.now() - startedAt,
       });
@@ -552,7 +544,6 @@ async function executeBackground(
     cwd,
     description,
     timeoutMs: item.timeoutSeconds * 1000,
-    outputByteLimit: TERMINAL_OUTPUT_BYTE_LIMIT,
     toolUseId: context.toolUse?.toolUseId,
     notifyOnOutput: input.notify_on_output,
     ready: input.ready,

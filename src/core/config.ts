@@ -96,7 +96,7 @@ const ToolsPartialSchema = z.object({
   subagents: SubagentsPartialSchema.optional(),
 });
 
-const DEFAULT_COMPACTION = { ratio: 0.75, keep: 5 } as const;
+export const DEFAULT_COMPACTION = { ratio: 0.75, keep: 5 } as const;
 const DEFAULT_DAEMON = {
   sessions: { max: 10, timeout: 300_000 },
 } as const;
@@ -312,10 +312,7 @@ const defaultConfigData = (): ConfigData => ({
     sleep: { enabled: true },
     subagents: { enabled: true },
   },
-  compaction: {
-    ratio: 0.75,
-    keep: 5,
-  },
+  compaction: { ...DEFAULT_COMPACTION },
   reasoning: DEFAULT_REASONING,
   daemon: {
     sessions: { ...DEFAULT_DAEMON.sessions },

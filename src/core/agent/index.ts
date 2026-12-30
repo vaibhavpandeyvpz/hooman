@@ -180,6 +180,7 @@ function createTools({
     });
     const subagentTools = createSubagentTools({
       parent: config.name,
+      compaction: config.compaction,
       registry: subagentRegistry,
       tools,
       modelNames: config.llms.map((entry) => entry.name),
@@ -484,16 +485,19 @@ export function createContext(
 } {
   // Archive on disk so truncated/summarized content stays retrievable via
   // `retrieve_context` across restarts of a resumed session.
+  const archiveRoot = offloadedContentPath();
+  const storage = new FlatFileStorage(sessionsRoot, archiveRoot);
+  const lazy = sessionId ? undefined : new LazySessionManager({ storage });
+  const archive = new LocalFileStorage(archiveRoot);
   const contextManager = new ContextManager({
     strategies: createContextStrategies(compaction),
-    archive: { storage: new LocalFileStorage(offloadedContentPath()) },
+    archive: { storage: lazy ? lazy.archiveStorage(archive) : archive },
   });
-  const storage = new FlatFileStorage(sessionsRoot);
   const memoryManager = createMemoryManager(getModel);
 
-  if (!sessionId) {
+  if (lazy) {
     return {
-      plugins: [new LazySessionManager({ storage })],
+      plugins: [lazy],
       contextManager,
       memoryManager,
     };

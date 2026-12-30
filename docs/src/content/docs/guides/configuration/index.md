@@ -131,7 +131,7 @@ Inside each `projects/<uuid>/` directory:
 
 `sessions`, `memory`, `attachments`, and `plans` are scoped per project rather than shared globally. On first use in a working directory, Hooman resolves the project root (the nearest git root, falling back to the cwd), mints a UUID for it, and records the mapping in `~/.hooman/projects.json`. Each entry stores `id`. Until you decide, `trusted` is absent. Desktop remembers both grants (`true`) and declines (`false`) across restarts. Project hooks and MCP servers require trust. Project `config.json` overlays still load independently.
 
-Hooman enables the Strands `ContextOffloader` by default with file-backed storage under the project-scoped `~/.hooman/projects/<uuid>/offloaded-content`, so large tool results can be previewed in-context and retrieved later without bloating the active conversation window.
+Hooman enables the Strands `ContextManager` by default with file-backed storage under the project-scoped `~/.hooman/projects/<uuid>/offloaded-content`, so large tool results can be previewed in-context and retrieved later without bloating the active conversation window.
 
 ## Global reasoning display
 

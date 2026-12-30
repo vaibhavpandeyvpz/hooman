@@ -1,5 +1,11 @@
 import { Agent, tool, type Tool, type ToolContext } from "@strands-agents/sdk";
 import type { BaseModelConfig, Model } from "@strands-agents/sdk";
+import { randomUUID } from "node:crypto";
+import { ContextManager } from "@strands-agents/sdk/context-manager";
+import { LocalFileStorage } from "@strands-agents/sdk/storage";
+import { createContextStrategies } from "../agent/context-strategies.js";
+import { DEFAULT_COMPACTION, type CompactionConfig } from "../config.js";
+import { offloadedContentPath } from "../utils/paths.js";
 import { z } from "zod";
 import { createTurnTimePlugin } from "../agent/turn-time-plugin.js";
 import { hooksFor } from "../agent/command-hooks.js";
@@ -26,6 +32,7 @@ const LaunchSubagentBaseSchema = z.object({
 
 type CreateSubagentToolsOptions = {
   parent: string;
+  compaction?: CompactionConfig;
   registry: SubagentRegistry;
   tools: readonly Tool[];
   /** Configured LLM names (`config.llms[].name`) offered as the optional `model` arg. */
@@ -165,7 +172,20 @@ export function createSubagentTools(
           model = await options.createModel(modelName);
           // Delegation shares tool interventions, never root session or prompt hooks.
           const hooks = hooksFor(context.agent);
+          const metadata = await options.resolveMetadata(modelName);
+          if (metadata?.context)
+            model.updateConfig({ contextWindowLimit: metadata.context });
+          // Each delegation gets its own archive, even for concurrent calls of the same kind.
+          const storage = new LocalFileStorage(
+            offloadedContentPath(),
+          ).namespace(`subagents/${randomUUID()}`);
           const child = new Agent({
+            contextManager: new ContextManager({
+              strategies: createContextStrategies(
+                options.compaction ?? DEFAULT_COMPACTION,
+              ),
+              archive: { storage },
+            }),
             name: `${options.parent}-${kind.id}`,
             systemPrompt: kind.instructions,
             plugins: [createTurnTimePlugin()],
@@ -198,7 +218,7 @@ export function createSubagentTools(
               kind: kind.id,
               ...(modelName ? { modelName } : {}),
               usage: toAdditiveUsage(usage, child.model),
-              metadata: await options.resolveMetadata(modelName),
+              metadata,
             });
           }
           return extractText(response);

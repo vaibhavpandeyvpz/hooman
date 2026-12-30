@@ -211,7 +211,7 @@ test("installed specialists use the existing Strands launcher and read-only tool
   assert.doesNotMatch(prompt, /Parent context/);
   assert.deepEqual(
     child.lastOptions?.toolSpecs?.map((spec) => spec.name),
-    ["think"],
+    ["think", "retrieve_context"],
   );
   await registry.setEnabled("demo", false);
   assert.ok(!catalog().byId.has("demo:research"));

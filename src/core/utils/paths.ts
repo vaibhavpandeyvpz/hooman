@@ -46,14 +46,15 @@ export const mcpOauthJsonPath = () => join(basePath(), "mcp-oauth.json");
 
 export const memoryPath = () => join(projectPath(), "memory");
 
-export const offloadedContentPath = () =>
-  join(projectPath(), "offloaded-content");
+export const offloadedContentPath = (cwd?: string) =>
+  join(projectPath(cwd), "offloaded-content");
 
 export const plansPath = () => join(projectPath(), "plans");
 
 export const ripgrepPath = () =>
   join(binPath(), process.platform === "win32" ? "rg.exe" : "rg");
 
-export const sessionsPath = () => join(projectPath(), "sessions");
+export const sessionsPath = (cwd?: string) =>
+  join(projectPath(cwd), "sessions");
 
 export const skillsPath = () => join(basePath(), "skills");

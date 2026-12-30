@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import type { Storage } from "@strands-agents/sdk/storage";
 import {
   AfterInvocationEvent,
   BeforeInvocationEvent,
@@ -48,12 +50,16 @@ export class LazySessionManager implements Plugin {
   private readonly defaultSessionId: string;
   private readonly appStateKey: string;
   private readonly scopeId: string;
+  private activeSessionId: string;
+  private archiveBackend?: Storage;
+  private initialState: Record<string, JSONValue> = {};
 
   constructor(config: LazySessionManagerConfig) {
     this.storage = config.storage;
     this.defaultSessionId = sanitize(
       config.defaultSessionId ?? DEFAULT_SESSION_ID,
     );
+    this.activeSessionId = this.defaultSessionId;
     this.appStateKey = config.appStateKey ?? DEFAULT_APP_STATE_KEY;
     this.scopeId = sanitize(config.scopeId ?? DEFAULT_SCOPE_ID);
   }
@@ -63,6 +69,7 @@ export class LazySessionManager implements Plugin {
   }
 
   initAgent(agent: LocalAgent): void {
+    this.initialState = structuredClone(agent.appState.getAll());
     agent.addHook(BeforeInvocationEvent, async (event) => {
       await this.restore(event.agent);
     });
@@ -71,14 +78,56 @@ export class LazySessionManager implements Plugin {
     });
   }
 
-  /** Removes the persisted history for the given session, if present. */
-  async deleteSession(sessionId: string): Promise<void> {
-    await this.storage.deleteSession({ sessionId: sanitize(sessionId) });
+  /**
+   * Strands chooses context/<session>/ once, at agent initialization. Translate
+   * just that component for each invocation, keeping the agent scope and keys.
+   * list() must return keys in the SDK's original namespace as well.
+   */
+  archiveStorage(storage: Storage): Storage {
+    this.archiveBackend = storage;
+    const route = (key: string) => {
+      const prefix = /^context\/[^/]+\//.exec(key)?.[0];
+      if (!prefix)
+        throw new Error("Expected a session-scoped Strands archive key");
+      const root = `context/${this.activeSessionId}/`;
+      return { key: root + key.slice(prefix.length), prefix, root };
+    };
+    return {
+      read: (key) => storage.read(route(key).key),
+      write: (key, data) => storage.write(route(key).key, data),
+      delete: (key) => storage.delete(route(key).key),
+      list: async (query) => {
+        const { key, prefix, root } = route(query);
+        return (await storage.list(key)).map(
+          (entry) => prefix + entry.slice(root.length),
+        );
+      },
+    };
   }
 
-  private location(agent: LocalAgent): SnapshotLocation {
+  /** Removes the persisted history for the given session, if present. */
+  async deleteSession(sessionId: string): Promise<void> {
+    const id = sanitize(sessionId);
+    const legacy = legacyId(sessionId);
+    if (legacy && legacy !== id) {
+      const snapshot = await this.storage.loadSnapshot({
+        location: { ...this.location(), sessionId: legacy },
+      });
+      if (storedId(snapshot, this.appStateKey) === sessionId.trim()) {
+        await this.storage.deleteSession({ sessionId: legacy });
+      }
+    }
+    await this.storage.deleteSession({ sessionId: id });
+    const archive = this.archiveBackend;
+    if (archive) {
+      for (const key of await archive.list(`context/${id}/`))
+        await archive.delete(key);
+    }
+  }
+
+  private location(): SnapshotLocation {
     return {
-      sessionId: this.getSessionId(agent),
+      sessionId: this.activeSessionId,
       scope: "agent",
       scopeId: this.scopeId,
     };
@@ -91,12 +140,32 @@ export class LazySessionManager implements Plugin {
   }
 
   private async restore(agent: LocalAgent): Promise<void> {
+    this.activeSessionId = this.getSessionId(agent);
     const runtimeState = this.captureRuntimeState(agent);
-    const snapshot = await this.storage.loadSnapshot({
-      location: this.location(agent),
-    });
+    const location = this.location();
+    let snapshot = await this.storage.loadSnapshot({ location });
+    // Older snapshots used a lossy filename. Only adopt one if its saved
+    // channel id matches exactly, then save to the unambiguous location.
+    const raw = runtimeState.get(this.appStateKey);
+    if (typeof raw === "string" && raw.trim()) {
+      const previous = legacyId(raw);
+      if (!snapshot && previous !== location.sessionId) {
+        const legacy = await this.storage.loadSnapshot({
+          location: { ...location, sessionId: previous },
+        });
+        if (storedId(legacy, this.appStateKey) === raw.trim())
+          snapshot = legacy;
+      }
+      const saved = storedId(snapshot, this.appStateKey);
+      if (saved && saved !== raw.trim()) snapshot = null;
+    }
     agent.messages.length = 0;
     if (!snapshot) {
+      agent.appState.clear();
+      for (const [key, value] of Object.entries(
+        structuredClone(this.initialState),
+      ))
+        agent.appState.set(key, value);
       this.restoreRuntimeState(agent, runtimeState);
       return;
     }
@@ -107,7 +176,7 @@ export class LazySessionManager implements Plugin {
   private async save(agent: LocalAgent): Promise<void> {
     const snapshot = takeSnapshot(agent);
     await this.storage.saveSnapshot({
-      location: this.location(agent),
+      location: this.location(),
       snapshotId: "latest",
       isLatest: true,
       snapshot,
@@ -137,9 +206,24 @@ export class LazySessionManager implements Plugin {
   }
 }
 
+function storedId(snapshot: Snapshot | null, key: string) {
+  const state = snapshot?.data.state;
+  if (!state || typeof state !== "object" || Array.isArray(state)) return;
+  const id = (state as Record<string, unknown>)[key];
+  return typeof id === "string" ? id.trim() : undefined;
+}
+
+function legacyId(value: string) {
+  return value.trim().toLowerCase().replace(UNSAFE_CHARS, "_");
+}
+
 function sanitize(value: string): string {
-  const trimmed = value.trim().toLowerCase().replace(UNSAFE_CHARS, "_");
-  return trimmed.length > 0 ? trimmed : DEFAULT_SESSION_ID;
+  const id = value.trim();
+  if (!id) return DEFAULT_SESSION_ID;
+  const normalized = legacyId(id);
+  if (normalized === id) return id;
+  // Distinct channel ids can normalize to the same file name.
+  return `${normalized}-${createHash("sha256").update(id).digest("hex").slice(0, 16)}`;
 }
 
 function takeSnapshot(agent: LocalAgent): Snapshot {
@@ -152,6 +236,9 @@ function takeSnapshot(agent: LocalAgent): Snapshot {
       message.toJSON(),
     ) as unknown as JSONValue,
     state: persistedState as JSONValue,
+    ...(agent.contextManager?.archiveIsDurable && {
+      archive: { location: "external" },
+    }),
     systemPrompt:
       agent.systemPrompt !== undefined
         ? (systemPromptToData(agent.systemPrompt) as JSONValue)
