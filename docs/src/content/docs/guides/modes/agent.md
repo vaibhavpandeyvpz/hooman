@@ -3,7 +3,7 @@ title: Agent
 description: Default session mode — full tool surface for implementation, edits, and shell.
 ---
 
-![Hooman Agent mode showing the readingProgress edit, test run and Changes panel in VS Code](/hooman/screenshots/agent-mode.png)
+![Agent mode showing a fix for zero-duration trips, the test run and Changes panel in VS Code](/hooman/screenshots/agent-mode.png)
 
 **Agent** is the default session mode. Use it when you want Hooman to implement, edit files, run commands, and drive the full built-in tool surface.
 

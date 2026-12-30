@@ -1,78 +1,157 @@
 ---
+import BrandIcon from "./BrandIcon.astro";
 const base = import.meta.env.BASE_URL;
-
-const features = [
-  {
-    title: "Four agent surfaces",
-    description: "Stateful chat TUI, one-shot exec, channel-driven daemon, and ACP for editors — one core, every workflow.",
-    href: `${base}/guides/cli/`,
-  },
-  {
-    title: "Design mode",
-    description: "HTML under .hooman/design with DESIGN.md, craft shells, live preview, and export to PDF, PowerPoint-ready .pptx, Figma-ready .fig / .deck, or Sketch-ready .sketch.",
-    href: `${base}/guides/modes/design/`,
-  },
-  {
-    title: "MCP + OAuth",
-    description: "stdio, streamable-http, and sse — with DCR and CIMD OAuth and lazy tool discovery.",
-    href: `${base}/guides/mcp/`,
-  },
-  {
-    title: "Skills & modes",
-    description: "Built-ins plus ~/.hooman/skills and project .hooman/skills. Agent / Plan / Ask / Design modes with a separate Yolo toggle.",
-    href: `${base}/guides/skills/`,
-  },
-  {
-    title: "Browser use",
-    description: "Inspect rendered pages, navigate tabs and verify forms in a fresh browser or an authorized Chrome profile.",
-    href: `${base}/guides/browser/`,
-  },
-  {
-    title: "Computer use",
-    description: "Work with native apps and dialogs using accessibility controls and scoped desktop sessions.",
-    href: `${base}/guides/computer/`,
-  },
-  {
-    title: "Passwords and secrets",
-    description: "Manage encrypted logins and OS secrets from the CLI or VS Code. Fill verified fields by name.",
-    href: `${base}/guides/credentials/`,
-  },
-  {
-    title: "Subagents",
-    description: "Read-only research, code review, quality analysis, and design-review subagents that keep the main thread focused.",
-    href: `${base}/guides/tools/`,
-  },
-  {
-    title: "Human in the loop",
-    description: "Destructive tools need approval by default across chat, exec, and ACP. Yolo auto-approves — except switch_mode.",
-    href: `${base}/guides/tools/#approvals`,
-  },
+const models = `${base}/guides/configuration/models`;
+const guides = [
+  [
+    "VS Code",
+    "visualstudiocode",
+    "Review diffs and keep or undo edits inside your editor.",
+    "quickstart-vscode",
+  ],
+  [
+    "Terminal",
+    "terminal",
+    "Run npx hoomanjs to chat or use hooman exec in a script.",
+    "quickstart-cli",
+  ],
+  [
+    "Zed and ACP",
+    "zedindustries",
+    "Connect your editor to the local agent with hooman acp.",
+    "guides/acp",
+  ],
 ];
 ---
 
-<section id="features" class="relative py-24 sm:py-32">
-  <div class="mx-auto max-w-6xl px-6">
-    <div class="reveal-target mx-auto max-w-2xl text-center">
-      <h2 class="text-3xl font-bold tracking-tight text-white sm:text-4xl">Most-featured by design</h2>
-      <p class="mt-4 text-lg text-slate-400">
-        Not a thin chat wrapper — a full agentic stack with modes, MCP, skills, subagents, and delivery exports.
+<section class="wrap block-section" id="providers">
+  <div class="eyebrow">First run</div>
+  <h2>Start with a local model</h2>
+  <ol>
+    <li>
+      <h3>Choose a runtime</h3>
+      <p>
+        Pick <a href={`${models}/llama-cpp/`}>llama.cpp</a> on any supported
+        platform or <a href={`${models}/mlx/`}>MLX</a> on Apple silicon. You can
+        also connect an existing <a href={`${models}/ollama/`}>Ollama</a>{" "}
+        server.
       </p>
-    </div>
+    </li>
+    <li>
+      <h3>Download the weights</h3>
+      <p>
+        Try Gemma 4 E2B or Qwen3.5 2B. The first request downloads the model.
+        After that, you can run local inference offline. Web search and hosted
+        services still need a connection.
+      </p>
+    </li>
+    <li>
+      <h3>Open a project</h3>
+      <p>
+        Start in <a href={`${base}/guides/modes/ask/`}>Ask mode</a> with “How do
+        I run the tests here?” Switch to{" "}
+        <a href={`${base}/guides/modes/agent/`}>Agent mode</a> to make a change,
+        inspect the diff and run the relevant tests.
+      </p>
+    </li>
+  </ol>
+  <p id="enterprise">
+    Hooman has no telemetry. You can also{" "}
+    <a href={`${models}/`}>bring your own API key or inference endpoint</a>.
+    Requests go to the provider you select.
+  </p>
+</section>
 
-    <div class="mt-16 grid grid-cols-1 gap-px overflow-hidden rounded-lg border border-white/10 bg-white/10 sm:grid-cols-2 lg:grid-cols-3">
-      {
-        features.map((f, i) => (
-          <a
-            href={f.href}
-            class="reveal-target group relative bg-ink-950 p-8 transition hover:bg-white/[0.04]"
-            style={`transition-delay: ${(i % 3) * 80}ms`}
-          >
-            <div class="h-1 w-8 bg-gradient-to-r from-hooman-cyan to-hooman-indigo opacity-70" />
-            <h3 class="mt-5 text-lg font-semibold text-white">{f.title}</h3>
-            <p class="mt-2.5 text-sm leading-relaxed text-slate-400">{f.description}</p>
-          </a>
-        ))
-      }
+<section class="wrap block-section" id="features">
+  <div class="eyebrow">More ways to work</div>
+  <h2>Use the same setup in your editor</h2>
+  <div class="guides">
+    {guides.map(([name, icon, description, slug]) => (
+      <a href={`${base}/${slug}/`}>
+        <BrandIcon slug={icon} class="guide-icon" />
+        <h3>{name} →</h3>
+        <p>{description}</p>
+      </a>
+    ))}
+  </div>
+  <div id="design">
+    <a href={`${base}/screenshots/design-mode.png`}>
+      <img
+        src={`${base}/screenshots/design-mode.png`}
+        alt="Sample Trailhead landing page preview in VS Code"
+        width="1280"
+        height="720"
+        loading="lazy"
+      />
+    </a>
+    <div>
+      <h3>Design a page in your project</h3>
+      <p>
+        Preview HTML alongside your chat, refine the layout and export to Figma,
+        Sketch, PowerPoint or PDF.
+      </p>
+      <a class="link" href={`${base}/guides/modes/design/`}>
+        Explore Design mode →
+      </a>
     </div>
   </div>
+  <p id="automation">
+    You can also <a href={`${base}/guides/voice/`}>dictate a task</a>,{" "}
+    <a href={`${base}/guides/browser/`}>check a page in the browser</a> or{" "}
+    <a href={`${base}/guides/mcp/channels/`}>
+      automate work from chat channels
+    </a>
+    .
+  </p>
 </section>
+
+<style>
+  ol,
+  .guides {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 40px;
+    margin: 42px 0;
+  }
+  li {
+    counter-increment: step;
+    border-top: var(--hooman-border);
+    padding-top: 24px;
+  }
+  li::before {
+    content: "0" counter(step);
+    font: 16px monospace;
+    color: var(--hooman-secondary);
+  }
+  h3 {
+    margin: 14px 0 8px;
+  }
+  .guides a:hover h3 {
+    color: var(--hooman-info);
+  }
+  #design {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr;
+    gap: 5%;
+    align-items: center;
+    border-block: var(--hooman-border);
+    padding: 40px 0;
+    margin: 40px 0 26px;
+  }
+  #design p {
+    margin-bottom: 18px;
+  }
+  img {
+    border: var(--hooman-border-strong);
+    border-radius: var(--hooman-radius-lg);
+  }
+  @media (max-width: 720px) {
+    ol,
+    .guides,
+    #design {
+      grid-template-columns: 1fr;
+      gap: 24px;
+      margin: 28px 0;
+    }
+  }
+</style>

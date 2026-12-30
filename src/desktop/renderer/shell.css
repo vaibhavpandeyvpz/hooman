@@ -331,11 +331,11 @@ dialog {
   scrollbar-width: thin;
 }
 .conversation {
-  --gutter: max(26px, calc((100% - 820px) / 2));
+  --gutter: max(26px, calc((100cqi - 820px) / 2));
   container-type: inline-size;
 }
 .feed > .scroll-thin {
-  padding: 28px var(--gutter) 16px;
+  padding: 28px 0 16px;
   gap: 18px;
 }
 .feed .group > .markdown-body,
@@ -343,6 +343,9 @@ dialog {
   font-size: 14.5px;
   line-height: 1.7;
   overflow-wrap: anywhere;
+}
+.feed .group > .markdown-body {
+  padding-inline: 0;
 }
 .feed .items-end > .bg-input {
   border-radius: 12px;
@@ -356,10 +359,15 @@ dialog {
   border-color: transparent;
 }
 .turn-status {
-  padding-inline: var(--gutter);
   max-height: 32vh;
   overflow-y: auto;
   flex-shrink: 0;
+}
+/* Keep the same edges as the composer even when a scrollbar takes up space. */
+.feed .transcript-content,
+.turn-status > * {
+  margin-inline: var(--gutter) 0;
+  width: calc(100cqi - 2 * var(--gutter));
 }
 .compose {
   margin: 6px var(--gutter) 21px;

@@ -1,15 +1,25 @@
 ---
 title: Getting Started
-description: Install the full-stack Hooman agent — CLI or VS Code — local-first, BYOK, MIT licensed.
+description: Install Hooman Desktop and run your first coding task with a local model on macOS, Windows or Linux.
 ---
 
-Hooman is the **full-stack open-source agentic ecosystem**: CLI, VS Code, ACP, daemon channels, and Design mode on one local-first runtime. Built with TypeScript, the [Strands Agents SDK](https://www.npmjs.com/package/@strands-agents/sdk), and [Ink](https://github.com/vadimdemedes/ink).
+Hooman is an open-source coding agent. Run a model on your own computer to understand a project, edit files and run tests. Local models need no account or API key.
 
-Hooman shares home configuration across surfaces, stores sessions per project and uses the OS credential store for [secrets and the password encryption key](/hooman/guides/credentials/). **No account. No telemetry.** MIT licensed — BYOK, custom inference endpoints, or fully offline with llama.cpp / MLX.
+## Start with Desktop
 
-In the terminal or a local VS Code window, try [voice chat](/hooman/guides/voice/) to start a task or correct one while it runs. Setup configures audio.cpp with Cohere Transcribe 2.0 Nano for transcription and Pocket TTS with Alba for spoken replies. The CLI and VS Code show download progress when you first use voice.
+1. [Download Hooman Desktop](/hooman/#download) for macOS, Windows or Linux. Desktop includes its own CLI and runtime.
+2. Launch the app and select **llama.cpp** or, on Apple silicon, **MLX**. Choose **Skip web search** to start locally.
+3. Open a repository using the folder button. If you haven't reviewed the project's hooks and MCP servers, choose **Continue without trust**.
+4. In **Ask** mode, try “Which file starts this app, and how do I run its tests?” The first request downloads your model. Once cached, local inference works offline.
+5. Switch to **Agent** mode to make a small change. Review the diff and test output before choosing **Keep** or **Undo**.
 
-## Pick your path
+![Hooman Desktop showing a change to a trip speed calculation and a test run](/hooman/screenshots/desktop.png)
+
+This sample project uses scripted model replies, Medium reasoning and Yolo auto-approval. Leave Yolo off if you want to review approval requests. Undoing a file edit cannot reverse a shell command or external action.
+
+Desktop, VS Code and the CLI share configuration in `~/.hooman`. Hooman stores sessions per project and uses the OS credential store for [secrets and the password encryption key](/hooman/guides/credentials/).
+
+## Other ways to install
 
 <div class="sl-flex" style="gap: 1rem; flex-wrap: wrap; margin-top: 1.5rem;">
   <a href="/hooman/quickstart-cli/" class="hooman-path-card">

@@ -1,115 +1,97 @@
 <div align="center">
-  <img src="docs/src/assets/logo.svg" alt="Hooman logo" width="128" />
+  <img src="docs/src/assets/logo.svg" alt="" width="84" />
   <h1>Hooman</h1>
+  <p><strong>Your coding agent. Your hardware.</strong></p>
+  <p>Run AI models on your computer to edit code, run tests and review changes.<br />
+  Open source under MIT. No Hooman account, subscription or telemetry.</p>
   <p>
-    <strong>The full-stack open-source agentic ecosystem.</strong><br />
-    Local-first with llama.cpp &amp; MLX. BYOK or your own inference endpoints.<br />
-    CLI · VS Code · ACP · daemon channels · Design mode — one MIT-licensed runtime.
-  </p>
-  <p>
-    <a href="https://nodejs.org"><img src="https://img.shields.io/badge/runtime-Node.js-5FA04E?logo=nodedotjs&logoColor=white" alt="Node.js" /></a>
-    <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/language-TypeScript-3178C6?logo=typescript&logoColor=white" alt="TypeScript" /></a>
-    <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/license-MIT-0091cd" alt="MIT" /></a>
-    <a href="https://github.com/vaibhavpandeyvpz/hooman/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/vaibhavpandeyvpz/hooman/ci.yml?branch=main&label=ci" alt="CI" /></a>
-    <a href="https://github.com/vaibhavpandeyvpz/hooman/actions/workflows/docs.yml"><img src="https://img.shields.io/github/actions/workflow/status/vaibhavpandeyvpz/hooman/docs.yml?branch=main&label=docs" alt="Docs" /></a>
-    <a href="https://github.com/vaibhavpandeyvpz/hooman/stargazers"><img src="https://img.shields.io/github/stars/vaibhavpandeyvpz/hooman?style=flat" alt="GitHub Repo stars" /></a>
-    <a href="https://github.com/vaibhavpandeyvpz/hooman/commits/main"><img src="https://img.shields.io/github/last-commit/vaibhavpandeyvpz/hooman" alt="GitHub last commit" /></a>
-  </p>
-  <p>
-    <img src="docs/public/screenshots/ask-mode.png" alt="Hooman Ask mode explaining how to count unread books in JavaScript" width="640" />
-    <img src="docs/public/screenshots/agent-mode.png" alt="Hooman Agent mode reviewing a reading progress function in VS Code" width="800" />
-    <img src="docs/public/screenshots/daemon-command.png" alt="Hooman daemon showing idle, running and disposed book club sessions" width="800" />
-  </p>
-  <p>
-    <strong><a href="https://vaibhavpandey.com/hooman/">Website</a></strong> ·
-    <strong><a href="https://vaibhavpandey.com/hooman/getting-started/">Docs</a></strong> ·
-    <strong><a href="https://vaibhavpandey.com/hooman/guides/vscode/">VS Code Extension</a></strong>
+    <strong><a href="https://vaibhavpandey.com/hooman/#download">Download Hooman Desktop</a></strong> ·
+    <a href="https://vaibhavpandey.com/hooman/getting-started/">Getting started</a> ·
+    <a href="https://marketplace.visualstudio.com/items?itemName=VPZ.hoomanjs-vscode">VS Code</a> ·
+    <a href="#terminal">Terminal</a>
   </p>
 </div>
 
-Hooman is a mature, local-first AI agent runtime for teams that want the full stack — not a thin chat wrapper. It reads your codebase, edits files, runs commands, automates channels, and ships design artifacts — from a terminal, VS Code, or any [Agent Client Protocol](https://agentclientprotocol.com) client.
+## Download Hooman Desktop
 
-**Open source (MIT). No account. No telemetry.** Bring your own keys, point at private inference endpoints, or run fully offline with llama.cpp / MLX. Home configuration and sessions live under `~/.hooman`. Named secrets and the password encryption key live in the OS credential store.
+Choose the installer for your computer. Desktop includes the Hooman CLI and its runtime, so you can start without a separate Node.js installation.
 
-| Surface         | What it is                                                                                                                  |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `hooman chat`   | Stateful Ink TUI with modes, slash commands, and live cost/context                                                          |
-| `hooman exec`   | One-shot agent runs for scripts and CI                                                                                      |
-| `hooman daemon` | Channel-driven MCP automation (Slack, Telegram, cron, …) with a live terminal dashboard                                     |
-| `hooman acp`    | ACP agent over stdio — powers the [VS Code extension](https://vaibhavpandey.com/hooman/guides/vscode/) and editors like Zed |
-| Design mode     | HTML → preview → Figma / Sketch / PDF / PPTX                                                                                |
+| Platform | Downloads                                                                   |
+| -------- | --------------------------------------------------------------------------- |
+| macOS    | [Apple silicon or Intel (.dmg)](https://vaibhavpandey.com/hooman/#macos)    |
+| Windows  | [x64 (.exe)](https://vaibhavpandey.com/hooman/#windows)                     |
+| Linux    | [x64 or ARM64 (.AppImage or .deb)](https://vaibhavpandey.com/hooman/#linux) |
 
-## Quick start
+[All releases, ZIP archives and SHA-256 checksums](https://github.com/vaibhavpandeyvpz/hooman/releases/latest)
 
-macOS & Linux:
+![Hooman Desktop showing a change to speed.mjs, a test run and the option to keep or undo the edit](docs/public/screenshots/desktop.png)
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/vaibhavpandeyvpz/hooman/main/install.sh | bash
+_In this example, scripted model replies drive a real edit and test run in a temporary project. Medium reasoning and Yolo auto-approval are enabled._
+
+## Try your first local task
+
+1. Open Hooman Desktop and select [llama.cpp](https://vaibhavpandey.com/hooman/guides/configuration/models/llama-cpp/) or, on Apple silicon, [MLX](https://vaibhavpandey.com/hooman/guides/configuration/models/mlx/). Choose **Skip web search** for a local-only start.
+2. Open a project with the folder button. Choose **Gemma 4 E2B** or **Qwen3.5 2B**. The first request downloads the model from Hugging Face. Once cached, local inference works offline.
+3. In **Ask** mode, try “Where are the tests for this project, and how do I run just one?”
+4. Switch to **Agent** mode and try “Find an edge case the tests miss. Add a test for it, run it and show me the diff.” Review the commands and keep or undo the file changes.
+
+Leave **Yolo** off to review approval requests. Reverting a turn cannot undo shell commands or external actions.
+
+Configuration and sessions live under `~/.hooman`. Hooman uses the OS credential store for named secrets and the password encryption key. You can also [connect Ollama, a private endpoint or a hosted provider](https://vaibhavpandey.com/hooman/guides/configuration/models/). Hosted inference, web search and remote tools send requests to the services you choose.
+
+## Other ways to run Hooman
+
+### VS Code and Zed
+
+Install [Hooman for VS Code](https://marketplace.visualstudio.com/items?itemName=VPZ.hoomanjs-vscode) and open the Hooman panel in the activity bar. The extension includes the CLI. For Zed or another [ACP client](https://vaibhavpandey.com/hooman/guides/acp/), configure `hooman acp` as the agent command.
+
+### Terminal
+
+With Node.js 24 or newer, try Hooman without installing it globally.
+
+```sh
+npx hoomanjs
 ```
 
-Windows (PowerShell):
+Install globally to use `hooman` from any project. Here’s how to run a single task after setup.
 
-```powershell
-irm https://raw.githubusercontent.com/vaibhavpandeyvpz/hooman/main/install.ps1 | iex
+```sh
+npm install -g hoomanjs
+hooman setup
+hooman exec "Find the test command for this repository and explain what it covers."
 ```
 
-You can also run `npx hoomanjs` or `bunx hoomanjs`, install globally with `npm i -g hoomanjs` or `bun add -g hoomanjs`, or use [Docker](https://vaibhavpandey.com/hooman/guides/docker/).
+Run `hooman` for interactive chat. See the [CLI quickstart](https://vaibhavpandey.com/hooman/quickstart-cli/) for macOS, Linux, Windows and Bun installers, or [run with Docker](https://vaibhavpandey.com/hooman/guides/docker/).
 
-Run `hooman` after installation. On first launch, choose an inference provider and optionally set up web search. Run `hooman setup` to change these choices later. See [Getting started](https://vaibhavpandey.com/hooman/getting-started/) for a walkthrough.
+## Explore more workflows
 
-## Why Hooman
-
-- **Full-stack, not single-surface** — CLI, VS Code, ACP, daemon channels, and Design mode share one runtime and one local config.
-- **Local-first by default** — first-run setup offers llama.cpp (GGUF) and Apple Silicon MLX; weights download on demand; no API key required to start. Setup enables [llama.cpp prompt caching](https://vaibhavpandey.com/hooman/guides/configuration/models/llama-cpp/#sessions-and-prompt-caching) with `"promptCache": true` in provider options. Omitting the field disables prompt reuse in memory and on disk. [MLX setup](https://vaibhavpandey.com/hooman/guides/configuration/models/mlx/#sessions-and-prompt-caching) enables memory reuse with `"promptCache": {}`. Disk snapshots require `"persist": true` inside that object.
-- **Enterprise-friendly** — MIT license, BYOK, OpenAI-compatible custom base URLs, no telemetry, data residency under your control.
-- **Most-featured agent toolkit** — Agent / Plan / Ask / Design modes, MCP + OAuth, skills, subagents, approvals, background shell jobs, context & cost tracking.
-
-## Features
-
-- [Models](https://vaibhavpandey.com/hooman/guides/configuration/models/) — run locally, connect to a hosted provider like [Google](https://vaibhavpandey.com/hooman/guides/configuration/models/google/), or use an OpenAI-compatible endpoint.
-- [Modes](https://vaibhavpandey.com/hooman/guides/modes/) — switch between Agent, Plan, Ask and [Design](https://vaibhavpandey.com/hooman/guides/modes/design/).
-- [Voice chat](https://vaibhavpandey.com/hooman/guides/voice/) — dictate requests, steer a running task and hear replies in the CLI or VS Code.
-- [Browser](https://vaibhavpandey.com/hooman/guides/browser/) and [desktop](https://vaibhavpandey.com/hooman/guides/computer/) automation — navigate pages, interact with apps and fill forms.
-- [Passwords and secrets](https://vaibhavpandey.com/hooman/guides/credentials/) — manage encrypted logins and OS vault entries, then [reference secrets in configuration](https://vaibhavpandey.com/hooman/guides/credentials/#use-secrets-in-configuration).
-- [MCP](https://vaibhavpandey.com/hooman/guides/mcp/) — connect local and remote tools, authenticate with OAuth and automate channels with `hooman daemon`.
-- [Skills](https://vaibhavpandey.com/hooman/guides/skills/) — use built-in workflows or add your own for a project or user account.
-- [Plugins](https://vaibhavpandey.com/hooman/guides/plugins/) — install Agent Plugins with skills, MCP servers, hooks and read-only subagents using `hooman plugin`.
-- [Tools](https://vaibhavpandey.com/hooman/guides/tools/) — search files, run background commands and delegate read-only tasks to subagents.
-- [Desktop notifications](https://vaibhavpandey.com/hooman/guides/cli/#desktop-notifications) — get alerts for questions, approvals and completed turns.
-- [VS Code](https://vaibhavpandey.com/hooman/guides/vscode/) — chat, track plans, review edits and manage background terminals in the editor.
-
-See the [full documentation](https://vaibhavpandey.com/hooman/) for CLI commands, configuration, provider setup, and more.
-
-## Related
-
-**Looking for a focused web UI** for chat and agent configuration with a lighter surface on top of the same stack? See [**Zero**](https://github.com/vaibhavpandeyvpz/zero) — [README](https://github.com/vaibhavpandeyvpz/zero#readme).
+- [Plan a feature](https://vaibhavpandey.com/hooman/guides/modes/plan/) and review the checklist before starting implementation.
+- [Design a page or presentation](https://vaibhavpandey.com/hooman/guides/modes/design/), preview the HTML and export to Figma, Sketch, PDF or PowerPoint.
+- [Dictate a request](https://vaibhavpandey.com/hooman/guides/voice/), [test a page in a browser](https://vaibhavpandey.com/hooman/guides/browser/) or [work in a desktop app](https://vaibhavpandey.com/hooman/guides/computer/).
+- Add [skills](https://vaibhavpandey.com/hooman/guides/skills/), [plugins](https://vaibhavpandey.com/hooman/guides/plugins/) and [MCP tools](https://vaibhavpandey.com/hooman/guides/mcp/), or run `hooman daemon` for [channel automation](https://vaibhavpandey.com/hooman/guides/mcp/channels/).
 
 ## Development
 
-```bash
-npm install
-npm run dev -- --help    # run the CLI with tsx
-npm run lint             # ESLint for TypeScript, including the VS Code extension
-npm run typecheck        # tsc --noEmit
-npm run build            # tsc + copy bundled assets to dist/
-npm run bundle:cli       # native CLI release runtime in dist-bundles/runtime/
-```
-
-After making any code change, run both `npm run typecheck` and `npm run build`. See [`AGENTS.md`](AGENTS.md) for the full repository layout and contributor notes, and [Development](https://vaibhavpandey.com/hooman/development/) in the docs for the release workflow.
-
-### Desktop app
-
-With Node.js 24 and the root dependencies installed, run these commands from the repository root.
+Use Node.js 24 and npm from the repository root.
 
 ```sh
+npm ci
+npm run dev -- --help
+npm run lint
+npm run typecheck
+npm run build
+```
+
+To run the desktop app from source, also install the editor and desktop dependencies.
+
+```sh
+npm --prefix src/vscode ci
 npm --prefix src/desktop ci
 npm run desktop:dev
 ```
 
-The Electron app shares the CLI's Hooman profile. On first launch, choose a model provider in the app. See [Desktop development](src/desktop/README.md) for verification and platform packaging.
+See the [contributor notes](AGENTS.md), [desktop development guide](src/desktop/README.md) and [release workflow](https://vaibhavpandey.com/hooman/development/). For a web interface, see [Zero](https://github.com/vaibhavpandeyvpz/zero).
 
 ## License
 
-MIT. See [`LICENSE`](LICENSE).
-
-Built by [Vaibhav Pandey](https://vaibhavpandey.com/) · [GitHub](https://github.com/vaibhavpandeyvpz) · [LinkedIn](https://www.linkedin.com/in/vaibhavpandeyvpz/)
+[MIT](LICENSE) · Built by [Vaibhav Pandey](https://vaibhavpandey.com/) · [GitHub](https://github.com/vaibhavpandeyvpz) · [LinkedIn](https://www.linkedin.com/in/vaibhavpandeyvpz/)

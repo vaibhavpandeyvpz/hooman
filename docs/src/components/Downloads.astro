@@ -1,0 +1,108 @@
+---
+import { version } from "../../../package.json";
+const releases = "https://github.com/vaibhavpandeyvpz/hooman/releases";
+const prefix = `${releases}/download/v${version}/hoomanjs-desktop-${version}-`;
+const platforms = [
+  {
+    name: "macOS",
+    builds: [
+      ["Apple silicon", "darwin-arm64", "dmg"],
+      ["Intel", "darwin-x64", "dmg"],
+    ],
+  },
+  { name: "Windows", builds: [["x64", "win32-x64", "exe"]] },
+  {
+    name: "Linux",
+    builds: [
+      ["x64", "linux-x64", "AppImage"],
+      ["x64", "linux-x64", "deb"],
+      ["ARM64", "linux-arm64", "AppImage"],
+      ["ARM64", "linux-arm64", "deb"],
+    ],
+  },
+];
+---
+
+<section id="download" class="wrap block-section">
+  <div class="eyebrow">Desktop · v{version}</div>
+  <h2>Download Hooman Desktop</h2>
+  <p>
+    The app includes the CLI. Start with a local model without installing
+    Node.js, creating an account or entering an API key.
+  </p>
+  <div class="platforms">
+    {platforms.map(({ name, builds }) => (
+      <div class="platform" id={name.toLowerCase()}>
+        <h3>{name}</h3>
+        <div class="links">
+          {builds.map(([arch, target, ext]) => (
+            <a
+              href={`${prefix}${target}.${ext}`}
+              aria-label={`Download Hooman for ${name} ${arch} (.${ext})`}
+            >
+              <span aria-hidden="true">↓</span> {arch} <small>.{ext}</small>
+            </a>
+          ))}
+        </div>
+      </div>
+    ))}
+  </div>
+  <a class="link" href={`${releases}/tag/v${version}`}>
+    ZIP files, checksums and release notes ↗
+  </a>
+</section>
+
+<style>
+  .platforms {
+    margin: 32px 0 22px;
+    border-top: var(--hooman-border);
+  }
+  .platform {
+    display: flex;
+    align-items: center;
+    padding: 20px 0;
+    border-bottom: var(--hooman-border);
+    gap: 16px;
+  }
+  h3 {
+    flex: 0 0 21%;
+  }
+  .links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .links a {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--hooman-ink-800);
+    border: var(--hooman-border-strong);
+    border-radius: var(--hooman-radius-md);
+    padding: 9px 15px;
+    color: white;
+    font-size: 14px;
+  }
+  .links a:hover {
+    border-color: var(--hooman-secondary);
+  }
+  span {
+    color: var(--hooman-info);
+    font-size: 17px;
+  }
+  small {
+    color: var(--hooman-muted);
+    font: 13px monospace;
+  }
+  @media (max-width: 640px) {
+    .platform {
+      display: block;
+    }
+    h3 {
+      margin-bottom: 14px;
+    }
+    .links a {
+      padding: 8px 10px;
+    }
+  }
+</style>

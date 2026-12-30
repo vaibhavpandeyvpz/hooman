@@ -14,7 +14,7 @@ export default defineConfig({
     starlight({
       title: "Hooman",
       description:
-        "Full-stack open-source agentic ecosystem — local-first CLI, VS Code, ACP, daemon, and Design mode. BYOK, custom endpoints, llama.cpp & MLX.",
+        "Run Hooman, an open-source coding agent, with local models on macOS, Windows and Linux. Get started with Desktop, VS Code or the CLI.",
       logo: {
         src: "./src/assets/logo.svg",
         replacesTitle: false,

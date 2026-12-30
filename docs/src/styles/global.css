@@ -1,107 +1,131 @@
 @import "tailwindcss";
 @import "./tokens.css";
 
-@theme inline {
-  --color-hooman-cyan: var(--hooman-cyan);
-  --color-hooman-blue: var(--hooman-blue);
-  --color-hooman-indigo: var(--hooman-indigo);
-  --color-hooman-primary: var(--hooman-primary);
-  --color-hooman-warning: var(--hooman-warning);
-  --color-hooman-face: var(--hooman-face);
-  --color-hooman-blush: var(--hooman-blush);
-
-  --color-ink-950: var(--hooman-ink-950);
-  --color-ink-900: var(--hooman-ink-900);
-  --color-ink-800: var(--hooman-ink-800);
-  --color-ink-700: var(--hooman-ink-700);
-  --color-ink-600: var(--hooman-ink-600);
-  --color-ink-500: var(--hooman-ink-500);
-
-  --font-sans: "Sora", ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-mono:
-    "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
-
-  --radius-sm: var(--hooman-radius-sm);
-  --radius-md: var(--hooman-radius-md);
-  --radius-lg: var(--hooman-radius-lg);
-
-  --animate-float: float 6s ease-in-out infinite;
-  --animate-shimmer: shimmer 6s ease-in-out infinite;
-  --animate-blink: blink 1.05s step-end infinite;
-}
-
-@keyframes float {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-10px);
-  }
-}
-
-@keyframes shimmer {
-  0%,
-  100% {
-    background-position: 0% 50%;
-  }
-  50% {
-    background-position: 100% 50%;
-  }
-}
-
-@keyframes blink {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.001ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.001ms !important;
-    scroll-behavior: auto !important;
-  }
-}
-
 html {
   scroll-behavior: smooth;
+  scroll-padding-top: 16px;
+  background: var(--hooman-ink-950);
+  color-scheme: dark;
 }
-
 body {
-  background-color: var(--hooman-ink-950);
+  color: #fff;
+  font-family: "Sora", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
-
-.gradient-text {
-  background-image: linear-gradient(
-    100deg,
-    var(--hooman-cyan),
-    var(--hooman-blue) 45%,
-    var(--hooman-indigo)
-  );
-  background-size: 200% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: var(--animate-shimmer);
+.wrap {
+  width: min(1120px, 90%);
+  margin-inline: auto;
 }
-
-.reveal {
-  opacity: 0;
-  transform: translateY(16px);
+.glyph {
+  width: 18px;
+  height: 18px;
+}
+.guide-icon {
+  width: 28px;
+  height: 28px;
+  color: var(--hooman-info);
+}
+a {
   transition:
-    opacity 0.6s ease,
-    transform 0.6s ease;
+    color 0.15s,
+    background-color 0.15s,
+    border-color 0.15s;
 }
-
-.reveal.is-visible {
-  opacity: 1;
-  transform: translateY(0);
+a:hover {
+  color: var(--hooman-info);
+}
+:focus-visible {
+  outline: 3px solid var(--hooman-info);
+  outline-offset: 4px;
+}
+.button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  min-height: 50px;
+  padding: 0 22px;
+  border-radius: var(--hooman-radius-md);
+  background: var(--hooman-info);
+  color: var(--hooman-ink-950);
+}
+.button:hover {
+  background: white;
+  color: var(--hooman-ink-950);
+}
+.secondary {
+  border: var(--hooman-border-strong);
+  background: var(--hooman-ink-900);
+  color: white;
+}
+.secondary:hover {
+  background: var(--hooman-ink-700);
+  color: white;
+}
+.block-section {
+  max-width: 1024px;
+  padding-block: 72px;
+}
+.block-section + .block-section {
+  border-top: var(--hooman-border);
+}
+.eyebrow {
+  font:
+    600 13px/1.5 ui-monospace,
+    monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--hooman-secondary);
+  margin-bottom: 14px;
+}
+h2,
+h3 {
+  font-weight: 600;
+  line-height: 1.2;
+}
+h2 {
+  font-size: clamp(30px, 3.3vw, 46px);
+  letter-spacing: -0.05em;
+  margin-bottom: 18px;
+  text-wrap: balance;
+}
+h3 {
+  font-size: 20px;
+  letter-spacing: -0.03em;
+}
+p {
+  line-height: 1.8;
+  font-size: 16px;
+  color: color-mix(in srgb, var(--hooman-muted), white 35%);
+  max-width: 72ch;
+}
+.link,
+p a {
+  color: var(--hooman-info);
+}
+.link:hover,
+p a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+@media (max-width: 680px) {
+  .block-section {
+    padding-block: 44px;
+  }
+  p {
+    font-size: 15px;
+  }
+  .button {
+    font-size: 14px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  a {
+    transition: none;
+  }
 }
