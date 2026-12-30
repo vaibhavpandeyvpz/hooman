@@ -76,6 +76,23 @@ test("project trust selects the git root, persists trust and preserves IDs acros
   assert.equal(projectId(cwd), id);
 });
 
+test("a project ID leaves trust undecided until a decline or grant is saved", (t) => {
+  const { root, cwd, home } = setup(t);
+  const id = projectId(cwd);
+  const record = () =>
+    JSON.parse(readFileSync(projectRegistryPath(), "utf8")).projects[root];
+  assert.deepEqual(record(), { id });
+  assert.equal(projectTrust(root).trusted, undefined);
+  setProjectTrust(false, cwd, root);
+  resetProjectRegistryCache();
+  projectId(home);
+  assert.deepEqual(record(), { id, trusted: false });
+  assert.deepEqual(projectTrust(root), { root, trusted: false });
+  assert.equal(projectTrust(home).trusted, undefined);
+  setProjectTrust(true, root);
+  assert.deepEqual(record(), { id, trusted: true });
+});
+
 function mcpText(command: string, args?: string[]) {
   return JSON.stringify({
     ...emptyMcpFile(),
@@ -161,7 +178,7 @@ test("VS Code workspace trust replaces saved trust for MCP and hooks without cha
     );
     assert.equal(readFileSync(projectRegistryPath(), "utf8"), before);
   };
-  projectId(root);
+  setProjectTrust(false, root);
   check([home, root], true);
   assert.equal(projectTrust(root).trusted, false);
   setProjectTrust(true, cwd);
@@ -243,7 +260,7 @@ test("explicit MCP files require their own project trust even from a trusted cwd
       },
     );
   assert.match(statusFromEditor([root]), /demo\s+stdio/);
-  assert.equal(projectTrust(cwd).trusted, false);
+  assert.equal(projectTrust(cwd).trusted, undefined);
   setProjectTrust(true, cwd);
   assert.equal(mcpFileRestriction(file), undefined);
   assert.throws(() => statusFromEditor([]), /trusted VS Code workspace/);

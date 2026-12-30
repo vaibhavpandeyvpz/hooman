@@ -36,7 +36,7 @@ Each command runs in the directory containing its `hooks.json`. Use a bare execu
 Project hooks and [project MCP servers](/hooman/guides/mcp/) require trust. Review both files before enabling them.
 
 - In terminal chat or Desktop, use `/trust` for the open project. You can also run `hooman project trust` from the project. Start a new chat for changes to take effect.
-- Desktop asks before the first new chat in an untrusted project. Choose **Continue without trust** to keep working with project hooks and servers disabled.
+- Desktop asks before the first new chat in a project with no saved decision. **Continue without trust** keeps project hooks and MCP servers disabled across restarts. Use `/trust` later to enable them.
 - VS Code follows [Workspace Trust](https://code.visualstudio.com/docs/editing/workspaces/workspace-trust) independently. The workspace must cover the project root. In VS Code, `/trust` opens the editor’s trust settings and leaves Hooman’s saved flag unchanged.
 
 To revoke a CLI or Desktop grant, set the project’s `trusted` value to `false` in `~/.hooman/projects.json` and close existing sessions.

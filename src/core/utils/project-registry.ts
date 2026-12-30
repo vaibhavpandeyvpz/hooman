@@ -17,7 +17,8 @@ const PROJECTS_DIR = "projects";
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-type ProjectEntry = { id: string; trusted: boolean };
+// Omitted until the user decides. Explicit false suppresses future prompts.
+type ProjectEntry = { id: string; trusted?: boolean };
 type RegistryData = { projects: Record<string, ProjectEntry> };
 
 /** Container for all per-project storage: `<home>/projects`. */
@@ -60,7 +61,7 @@ function readRegistry() {
     // Preserve storage IDs when converting the UUID-only registry on first use.
     if (typeof entry === "string" && UUID_RE.test(entry)) {
       upgrade = true;
-      projects[root] = { id: entry, trusted: false };
+      projects[root] = { id: entry };
     } else if (
       entry &&
       typeof entry === "object" &&
@@ -70,7 +71,10 @@ function readRegistry() {
     ) {
       projects[root] = {
         id: entry.id,
-        trusted: "trusted" in entry && entry.trusted === true,
+        trusted:
+          "trusted" in entry && typeof entry.trusted === "boolean"
+            ? entry.trusted
+            : undefined,
       };
     }
   }
@@ -81,7 +85,7 @@ function readRegistry() {
 export function projectTrust(cwd: string = getCwd()) {
   const root = currentProjectRoot(cwd);
   try {
-    return { root, trusted: readRegistry().projects[root]?.trusted === true };
+    return { root, trusted: readRegistry().projects[root]?.trusted };
   } catch {
     return { root, trusted: false };
   }
@@ -92,7 +96,7 @@ export function isProjectTrusted(
   cwd: string = getCwd(),
   workspaceRoots?: readonly string[],
 ): boolean {
-  if (workspaceRoots === undefined) return projectTrust(cwd).trusted;
+  if (workspaceRoots === undefined) return projectTrust(cwd).trusted === true;
   const root = currentProjectRoot(cwd);
   return workspaceRoots.some((folder) => {
     const path = relative(folder, root);
@@ -131,7 +135,7 @@ function updateProject(root: string, trusted?: boolean): ProjectEntry {
     }
     const entry = {
       id: previous?.id ?? randomUUID(),
-      trusted: trusted ?? previous?.trusted ?? false,
+      trusted: trusted ?? previous?.trusted,
     };
     data.projects[root] = entry;
     saveRegistry(data);
@@ -151,8 +155,8 @@ export function setProjectTrust(
   const root = findGitRoot(realpathSync(cwd));
   if (expectedRoot !== undefined && root !== expectedRoot)
     throw Error("The project changed. Refresh settings and try again.");
-  const entry = updateProject(root, trusted);
-  return { root, trusted: entry.trusted };
+  updateProject(root, trusted);
+  return { root, trusted };
 }
 
 /** Stable UUID for the current project, minted and persisted on first use. */

@@ -67,7 +67,7 @@ test("project hooks require explicit registry trust and append in root-to-cwd or
   const path = projectRegistryPath();
   const id = projectId(cwd);
   const read = () => JSON.parse(readFileSync(path, "utf8"));
-  assert.deepEqual(read().projects[root], { id, trusted: false });
+  assert.deepEqual(read().projects[root], { id });
   const trust = (trusted: unknown) =>
     writeFileSync(
       path,
@@ -105,7 +105,7 @@ test("upgrading UUID-only project records preserves storage and never grants tru
   assert.equal(isProjectTrusted(root), false);
   assert.deepEqual(
     JSON.parse(readFileSync(projectRegistryPath(), "utf8")).projects[root],
-    { id, trusted: false },
+    { id },
   );
 });
 

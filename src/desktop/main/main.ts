@@ -568,7 +568,7 @@ async function attachment(file: string) {
   };
 }
 
-// Share an in-flight prompt and remember a decline across new chats in this run.
+// Concurrent new chats in the same checkout share one dialog.
 const trustPrompts = new Map<string, Promise<void>>();
 async function askProjectTrust(cwd: string, explicit = false) {
   const { root, trusted } = projectTrust(cwd);
@@ -580,7 +580,9 @@ async function askProjectTrust(cwd: string, explicit = false) {
       });
     return;
   }
-  if (!explicit && trustPrompts.has(root)) return trustPrompts.get(root);
+  if (!explicit && trusted === false) return;
+  const pending = trustPrompts.get(root);
+  if (pending) return pending;
   const prompt = (async () => {
     const options = {
       type: "warning" as const,
@@ -598,14 +600,13 @@ async function askProjectTrust(cwd: string, explicit = false) {
     const { response } = await (mainWindow
       ? dialog.showMessageBox(mainWindow, options)
       : dialog.showMessageBox(options));
-    if (response === 1) setProjectTrust(true, cwd, root);
+    setProjectTrust(response === 1, cwd, root);
   })();
   trustPrompts.set(root, prompt);
   try {
     await prompt;
-  } catch (error) {
+  } finally {
     trustPrompts.delete(root);
-    throw error;
   }
 }
 

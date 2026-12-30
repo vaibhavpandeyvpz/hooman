@@ -697,14 +697,23 @@ try {
       await click("Skills");
       await page.getByText("Hooman skills", { exact: true }).waitFor();
       await click("Back to chat");
+      const registry = path.join(home, "projects.json");
+      assert.equal(
+        JSON.parse(await readFile(registry, "utf8")).projects[cwd]?.trusted,
+        false,
+      );
       if (!firstRun) {
+        // Restoring a chat already skips the prompt. A new chat must also honor the decline.
+        await click("New chat");
+        await page
+          .getByRole("button", { name: /^Explore project/ })
+          .waitFor({ timeout: 10000 });
         assert.equal(
           await app.evaluate(() => globalThis.trustPrompts.length),
           0,
         );
         await composer.fill("/trust");
         await composer.press("Enter");
-        const registry = path.join(home, "projects.json");
         const deadline = Date.now() + 5000;
         while (
           Date.now() < deadline &&
