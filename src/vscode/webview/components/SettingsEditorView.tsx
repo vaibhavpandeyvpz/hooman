@@ -330,31 +330,6 @@ function ConfigModeView(props: {
           </div>
         </Section>
 
-        <Show when={cfg().projectTrust}>
-          {(project) => (
-            <Section
-              title="Project"
-              icon={<Shield size={15} class="text-accent" />}
-            >
-              <p class="break-all px-2 font-mono text-xs text-muted">
-                {project().root}
-              </p>
-              <ToggleRow
-                label="Trust this project"
-                description="Allow project hooks to run commands as you, read prompts and approve tool calls in new sessions."
-                checked={project().trusted}
-                onChange={(trusted) =>
-                  sendConfigEditorAction({
-                    type: "setProjectTrust",
-                    root: project().root,
-                    trusted,
-                  })
-                }
-              />
-            </Section>
-          )}
-        </Show>
-
         <Section
           title="Prompts"
           icon={<FileText size={15} class="text-accent" />}
@@ -801,6 +776,13 @@ function McpModeView(props: {
         title="MCP servers"
         icon={<Shield size={15} class="text-accent" />}
       >
+        <Show when={mcp().restriction}>
+          {(reason) => (
+            <p role="status" class="mb-3 text-xs text-muted">
+              {reason()}
+            </p>
+          )}
+        </Show>
         <div class="mb-3 flex flex-wrap items-stretch gap-2">
           <input
             class={`${inputClass} min-w-0 flex-1 basis-36`}
@@ -849,8 +831,14 @@ function McpModeView(props: {
                 title={server.name}
                 subtitle={`${transportTypeLabel(server.transportType)} · ${server.summary}`}
                 accent={displayMcpAuthStatus(server)}
-                onTest={() =>
-                  sendMcpEditorAction({ type: "testServer", name: server.name })
+                onTest={
+                  mcp().restriction
+                    ? undefined
+                    : () =>
+                        sendMcpEditorAction({
+                          type: "testServer",
+                          name: server.name,
+                        })
                 }
                 onEdit={() => setEditingServer(server)}
                 onDelete={() =>

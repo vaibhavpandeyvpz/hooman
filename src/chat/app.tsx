@@ -1,3 +1,4 @@
+import { setProjectTrust } from "../core/utils/project-registry.js";
 import { sessionsPath } from "../core/utils/paths.js";
 import type { ReasoningEffort } from "../core/models/types.js";
 import { commandText, initPrompt } from "../core/prompts/commands.js";
@@ -429,6 +430,10 @@ function listModelsText(config: Config): string {
 
 const SLASH_COMMANDS = [
   GOAL_COMMAND,
+  {
+    name: "trust",
+    description: "Trust this project for hooks and MCP servers.",
+  },
   { name: "tools", description: "Inspect completed tool calls, newest first." },
   {
     name: "status",
@@ -1830,6 +1835,35 @@ export function ChatApp({
       }
       const command = parseChatCommand(value.text);
       if (command && value.attachments.length === 0) {
+        if (command.name === "trust") {
+          try {
+            if (command.args)
+              throw Error(
+                "Use /trust without arguments to trust the current project.",
+              );
+            const { root } = setProjectTrust(true);
+            appendLine({
+              id: nowId(),
+              role: "system",
+              title: "trust",
+              content: `Trusted ${root}. Start a new chat to enable project hooks and MCP servers.`,
+              done: true,
+            });
+          } catch (error) {
+            appendLine({
+              id: nowId(),
+              role: "system",
+              title: "trust",
+              content:
+                error instanceof Error
+                  ? error.message
+                  : "Could not trust project.",
+              done: true,
+            });
+          }
+          setInput("");
+          return;
+        }
         if (command.name === "plugins") {
           void import("../core/plugins/index.js")
             .then(({ PluginRegistry, describeInstallation }) => {

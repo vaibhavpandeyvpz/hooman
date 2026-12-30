@@ -1,3 +1,4 @@
+import { trustedWorkspaceRoots } from "./workspace-trust";
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -517,6 +518,7 @@ export class HoomanChatViewProvider
         sessionId,
         cwd: state.cwd,
         mcpServers: [],
+        _meta: { "hoomanjs/trustedWorkspaceRoots": trustedWorkspaceRoots() },
       });
       state.loadState = "ready";
       state.configOptions = response.configOptions ?? [];
@@ -963,6 +965,9 @@ export class HoomanChatViewProvider
 
   async #onMessage(message: InboundMessage): Promise<void> {
     switch (message.type) {
+      case "manageWorkspaceTrust":
+        await vscode.commands.executeCommand("workbench.trust.manage");
+        return;
       case "ready":
         this.#webviewReady = true;
         this.#post({
@@ -1475,6 +1480,7 @@ export class HoomanChatViewProvider
       const response = await agent.request(methods.agent.session.new, {
         cwd: placeholderState.cwd,
         mcpServers: [],
+        _meta: { "hoomanjs/trustedWorkspaceRoots": trustedWorkspaceRoots() },
       });
       if (!this.#sessions.has(sessionId)) {
         // The placeholder was closed while session/new was in flight.

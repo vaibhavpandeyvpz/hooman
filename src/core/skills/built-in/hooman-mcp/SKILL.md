@@ -5,6 +5,8 @@ description: Read and update ~/.hooman/mcp.json. Use when the user asks to list,
 
 # MCP server configuration
 
+Project `.hooman/mcp.json` files only load in trusted projects. Leave the trust decision to the user. They can use `/trust` in terminal chat or Desktop, `hooman project trust` in a shell, or Workspace Trust in VS Code. Start a new session or restart the daemon after granting trust.
+
 Use this skill when the user asks you to inspect or change the agent's MCP server configuration.
 
 Prefer `${secret:service:name}` in credential fields. Type the reference directly or use **Copy reference** in VS Code. Never use `secret get` to populate config. Verify the destination and preserve existing references. Keep values out of chat, logs, URLs and arguments. Use references in MCP `env` and `headers` values or `clientId` and `clientSecret` under `extensions["com.vaibhavpandey.hooman"].oauth`. For example, `"Authorization": "Bearer ${secret:demo:token}"`.

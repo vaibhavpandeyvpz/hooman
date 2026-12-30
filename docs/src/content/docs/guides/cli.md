@@ -65,6 +65,7 @@ Type `/` inside a chat session to discover slash commands:
 | `/yolo`       | Toggle auto-approve of tool calls (`on` / `off`).                                                                                                                                                      |
 | `/goal`       | Run one task with LLM feedback and retries.                                                                                                                                                            |
 | `/init`       | Generate or refresh `AGENTS.md` for the current project.                                                                                                                                               |
+| `/trust`      | Enable project hooks and MCP servers for new chats in this project.                                                                                                                                    |
 | `/compact`    | Compact the conversation history now and persist the result.                                                                                                                                           |
 | `/new`        | Start a fresh chat session.                                                                                                                                                                            |
 | `/sessions`   | Browse and resume saved sessions.                                                                                                                                                                      |
@@ -145,17 +146,9 @@ See the [Modes overview](/hooman/guides/modes/). In `chat`, `/mode` switches bet
 
 `--model` selects a named entry from `config.json` `llms` (and persists it as the default when that entry exists in the home config). `--effort` sets the initial effort for this invocation only. New and resumed chats start off by default. Use `/effort` to change it for the current session, even if you switch models. Titles never inherit chat effort.
 
-## `hooman project`
+## `hooman project trust`
 
-Manage [project hook trust](/hooman/guides/configuration/hooks/#trust-a-project). Run these commands inside the project. Hooman uses the nearest Git root, or the current directory outside Git.
-
-```bash
-hooman project list       # Show registered roots and trust status
-hooman project trust      # Enable this project's hooks for new sessions
-hooman project untrust    # Disable them for new sessions
-```
-
-You can also use **General → Trust this project** in `hooman config`, VS Code or Desktop. Trust allows project hooks to run commands as your user. Review the hooks before enabling them.
+Run `hooman project trust` inside a project or use `/trust` in chat. Review the project’s hooks and MCP servers first. They can run commands as your user. Hooman saves [project trust](/hooman/guides/configuration/hooks/#trust-a-project) for the nearest Git root, or the current directory outside Git. Start a new chat to load them.
 
 ## `hooman sessions`
 
@@ -226,7 +219,7 @@ Runtime tool and prompt switches, controlled from `config.json` (see [Configurat
 Remote MCP OAuth helpers, independent of `hooman config`:
 
 ```bash
-hooman mcp auth <server>                # OAuth login for a configured MCP server
+hooman mcp auth <server> [--file <path>] # OAuth login for a configured MCP server
 hooman mcp logout <server>              # Clear stored OAuth credentials
 hooman mcp logout <server> --scope all  # Scope: all, client, tokens, discovery
 hooman mcp status                       # Show MCP server auth status

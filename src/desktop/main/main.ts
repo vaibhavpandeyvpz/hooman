@@ -1,3 +1,7 @@
+import {
+  projectTrust,
+  setProjectTrust,
+} from "../../core/utils/project-registry.js";
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { stat, readFile, realpath } from "node:fs/promises";
@@ -408,6 +412,9 @@ app.whenReady().then(() => {
 
   ipcMain.handle("hooman:new-session", async (_event, rawRequest) => {
     const { projectId } = projectOnlyRequest.parse(rawRequest);
+    const project = registry.get(projectId);
+    if (!project) throw Error("This project is closed.");
+    await askProjectTrust(project.cwd);
     const { sessionId, configOptions } = await registry.newSession(projectId);
     subscribeIfNeeded(projectId, sessionId);
     return { sessionId, configOptions: configOptions ?? [] };
@@ -561,6 +568,47 @@ async function attachment(file: string) {
   };
 }
 
+// Share an in-flight prompt and remember a decline across new chats in this run.
+const trustPrompts = new Map<string, Promise<void>>();
+async function askProjectTrust(cwd: string, explicit = false) {
+  const { root, trusted } = projectTrust(cwd);
+  if (trusted) {
+    if (explicit)
+      await dialog.showMessageBox({
+        message: "This project is already trusted.",
+        detail: root,
+      });
+    return;
+  }
+  if (!explicit && trustPrompts.has(root)) return trustPrompts.get(root);
+  const prompt = (async () => {
+    const options = {
+      type: "warning" as const,
+      message: "Trust this project?",
+      detail:
+        root +
+        "\n\nProject hooks and MCP servers can run commands as you and access your data. " +
+        (explicit
+          ? "Start a new chat after granting trust."
+          : "You can continue without trust and use /trust later."),
+      buttons: ["Continue without trust", "Trust project"],
+      defaultId: 0,
+      cancelId: 0,
+    };
+    const { response } = await (mainWindow
+      ? dialog.showMessageBox(mainWindow, options)
+      : dialog.showMessageBox(options));
+    if (response === 1) setProjectTrust(true, cwd, root);
+  })();
+  trustPrompts.set(root, prompt);
+  try {
+    await prompt;
+  } catch (error) {
+    trustPrompts.delete(root);
+    throw error;
+  }
+}
+
 async function confirm(message: string, detail?: string) {
   const { response } = await dialog.showMessageBox({
     message,
@@ -661,6 +709,8 @@ function registerActions() {
     if (!project) throw Error("This project is closed.");
     const { supervisor, cwd } = project;
     switch (type) {
+      case "trustProject":
+        return askProjectTrust(cwd, true);
       case "settings": {
         const { kind, local, action } = z
           .object({
@@ -686,7 +736,7 @@ function registerActions() {
           const server = name.parse(action.name);
           const result = await runCli(
             action.type === "authenticate"
-              ? ["mcp", "auth", server]
+              ? ["mcp", "auth", server, "--file", state.path]
               : ["mcp", "status", "--file", state.path, "--test", server],
             local ? cwd : homedir(),
           );

@@ -1,7 +1,4 @@
-import {
-  projectTrust,
-  setProjectTrust,
-} from "../../core/utils/project-registry.js";
+import { mcpFileRestriction } from "../../core/mcp/trust.js";
 import {
   editMcpExtensions,
   emptyMcpFile,
@@ -703,22 +700,8 @@ function configStateFromDoc(
 export function loadConfigState(
   path: string,
   text: string,
-  cwd?: string,
 ): ConfigEditorStateInfo {
-  const state = configStateFromDoc(path, getConfigDoc(text));
-  if (cwd) state.projectTrust = projectTrust(cwd);
-  return state;
-}
-
-// A renderer can echo the displayed root, but only the host chooses the directory.
-export function saveProjectTrust(
-  cwd: string | undefined,
-  root: string,
-  trusted: boolean,
-): void {
-  if (!cwd || typeof root !== "string")
-    throw Error("Open a project before changing trust.");
-  setProjectTrust(trusted, cwd, root);
+  return configStateFromDoc(path, getConfigDoc(text));
 }
 
 function updateConfigText(
@@ -1387,7 +1370,9 @@ export function loadMcpDocument(
   path: string,
   text: string,
   folder?: string,
+  workspaceRoots?: readonly string[],
 ): McpEditorStateInfo {
+  const restriction = mcpFileRestriction(path, workspaceRoots);
   const doc = getMcpDoc(text);
   const isGlobal = scopeForPath(path) === "global";
   const relatedProjectPath = folder
@@ -1395,7 +1380,10 @@ export function loadMcpDocument(
     : undefined;
   const relatedPath = isGlobal ? relatedProjectPath : resolve(homeMcpPath());
   const relatedDoc =
-    relatedPath && existsSync(relatedPath)
+    !restriction &&
+    relatedPath &&
+    !mcpFileRestriction(relatedPath, workspaceRoots) &&
+    existsSync(relatedPath)
       ? getMcpDoc(readFileSync(relatedPath, "utf8"))
       : undefined;
   const currentServers = doc.mcpServers;
@@ -1412,7 +1400,9 @@ export function loadMcpDocument(
           ? { type: transport.type }
           : { type: transport.type, url: transport.url },
       fields: mcpFieldMap(name, transport),
-      authStatus: authStatusForServer(name, transport),
+      authStatus: restriction
+        ? "unsupported"
+        : authStatusForServer(name, transport),
       shadows:
         relatedPath && Object.hasOwn(relatedServers, name) && !isGlobal
           ? truncate(relatedPath, 90)
@@ -1427,6 +1417,7 @@ export function loadMcpDocument(
     name: basename(path),
     dirty: false,
     scope: scopeForPath(path),
+    restriction,
     relatedGlobalPath: isGlobal ? undefined : homeMcpPath(),
     relatedProjectPath: isGlobal ? relatedProjectPath : undefined,
     servers,

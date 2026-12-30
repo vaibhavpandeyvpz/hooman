@@ -1,7 +1,12 @@
+import { isAcpVscodeHost, workspaceRoots } from "../acp/meta/vscode.js";
+import { mcpFileRestriction } from "../core/mcp/trust.js";
 import { existsSync } from "node:fs";
 import { type Command, Option } from "commander";
 import type { Manager } from "../core/mcp/index.js";
-import { createRuntimeMcpConfig } from "../core/runtime-config.js";
+import {
+  createRuntimeMcpConfig,
+  mcpOverlayPaths,
+} from "../core/runtime-config.js";
 import { finalizeExit } from "./runtime.js";
 
 async function withManager(
@@ -14,7 +19,28 @@ async function withManager(
   try {
     if (file !== undefined && (!file || !existsSync(file)))
       throw new Error("MCP configuration file not found.");
-    const config = file ? new Config(file) : createRuntimeMcpConfig();
+    const roots = isAcpVscodeHost()
+      ? workspaceRoots(
+          JSON.parse(process.env.HOOMAN_X_VSCODE_TRUSTED_FOLDERS ?? "[]"),
+        )
+      : undefined;
+    const restriction = (path: string) => mcpFileRestriction(path, roots);
+    if (file) {
+      const reason = restriction(file);
+      if (reason) {
+        console.error(reason);
+        return;
+      }
+    }
+    if (!file) {
+      const reason = mcpOverlayPaths(process.cwd())
+        .map(restriction)
+        .find(Boolean);
+      if (reason) console.warn(reason);
+    }
+    const config = file
+      ? new Config(file, { restriction })
+      : createRuntimeMcpConfig(process.cwd(), roots);
     const { pluginServers, resolvePlugins } =
       await import("../core/plugins/index.js");
     manager = createMcpManager(
@@ -45,11 +71,12 @@ export function registerMcp(program: Command) {
     .command("auth")
     .description("Authenticate a remote MCP server with OAuth.")
     .argument("<server>", "Configured MCP server name.")
-    .action(async (serverName: string) => {
+    .option("--file <path>", "Read only this MCP configuration file.")
+    .action(async (serverName: string, options: { file?: string }) => {
       await withManager(async (manager) => {
         await manager.authenticate(serverName.trim());
         console.log(`Authenticated MCP server "${serverName.trim()}".`);
-      });
+      }, options.file);
     });
 
   mcp

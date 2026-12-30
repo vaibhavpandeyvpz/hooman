@@ -201,6 +201,7 @@ export interface ShellJobInfo {
 
 /** Messages sent from the webview to the extension host. */
 export type InboundMessage =
+  | { type: "manageWorkspaceTrust" }
   | { type: "voice"; sessionId: string; enabled: boolean; test?: boolean }
   | { type: "ready" }
   | {

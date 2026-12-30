@@ -10,7 +10,8 @@ import {
 export type { McpServersFile } from "./types.js";
 
 export type ConfigOptions = {
-  overlayPaths?: readonly string[];
+  overlayPaths?: readonly string[] | (() => readonly string[]);
+  restriction?: (path: string) => string | undefined;
   projectPath?: string;
 };
 
@@ -36,15 +37,15 @@ export type McpWriteTarget = {
 /** Global and project MCP files, merged in overlay order. */
 export class Config {
   private readonly path: string;
-  private readonly overlayPaths: string[];
+  private readonly overlayPaths: NonNullable<ConfigOptions["overlayPaths"]>;
+  public readonly restriction?: ConfigOptions["restriction"];
   private readonly projectPath?: string;
   private entries: Record<string, NamedMcpTransportWithSource>;
 
   public constructor(path: string, options?: ConfigOptions) {
     this.path = resolve(path);
-    this.overlayPaths = [...(options?.overlayPaths ?? [])].map((overlayPath) =>
-      resolve(overlayPath),
-    );
+    this.overlayPaths = options?.overlayPaths ?? [];
+    this.restriction = options?.restriction;
     this.projectPath = options?.projectPath
       ? resolve(options.projectPath)
       : undefined;
@@ -66,7 +67,11 @@ export class Config {
   }
 
   private sourcePaths(): string[] {
-    return [this.path, ...this.overlayPaths];
+    const paths =
+      typeof this.overlayPaths === "function"
+        ? this.overlayPaths()
+        : this.overlayPaths;
+    return [this.path, ...paths.map((path) => resolve(path))];
   }
 
   private scopeForPath(path: string): McpConfigScope {
@@ -77,6 +82,11 @@ export class Config {
     const entries: Record<string, NamedMcpTransportWithSource> =
       Object.create(null);
     for (const path of this.sourcePaths()) {
+      const restriction = this.restriction?.(path);
+      if (restriction) {
+        if (path === this.path) throw new Error(restriction);
+        continue;
+      }
       const file = this.parse(path);
       for (const [name, transport] of Object.entries(file.mcpServers)) {
         entries[name] = {

@@ -118,7 +118,7 @@ Tool approvals are session-scoped and are **not** persisted in `config.json` —
 | `skills/`          | Installed [skills](/hooman/guides/skills/) (global catalog; project-local skills may also live under `<cwd>/.hooman/skills`).                                 |
 | `bin/`             | Runtime-managed helper binaries (including bootstrapped `rg` for the `grep` tool when system `rg` is unavailable).                                            |
 | `cache/`           | Runtime caches used by tools and subsystems.                                                                                                                  |
-| `projects.json`    | Registry mapping each project root to its stable UUID and [hook trust setting](/hooman/guides/configuration/hooks/#trust-a-project).                          |
+| `projects.json`    | Registry mapping each project root to its stable UUID and [trust setting](/hooman/guides/configuration/hooks/#trust-a-project).                               |
 | `projects/<uuid>/` | Per-project storage, scoped to the project (git root, falling back to cwd) the session runs in.                                                               |
 
 Inside each `projects/<uuid>/` directory:
@@ -129,7 +129,7 @@ Inside each `projects/<uuid>/` directory:
 - `attachments/` — saved attachments (e.g. clipboard images)
 - `plans/` — plan-mode markdown documents
 
-`sessions`, `memory`, `attachments`, and `plans` are scoped per project rather than shared globally. On first use in a working directory, Hooman resolves the project root (the nearest git root, falling back to the cwd), mints a UUID for it, and records the mapping in `~/.hooman/projects.json`. Each entry stores `id` and `trusted`. Existing UUIDs are preserved and trust defaults to `false`. Config and MCP resolution are unaffected by this — see the overlays below.
+`sessions`, `memory`, `attachments`, and `plans` are scoped per project rather than shared globally. On first use in a working directory, Hooman resolves the project root (the nearest git root, falling back to the cwd), mints a UUID for it, and records the mapping in `~/.hooman/projects.json`. Each entry stores `id` and `trusted`. Existing UUIDs are preserved and trust defaults to `false`. Project hooks and MCP servers require trust. Project `config.json` overlays still load independently.
 
 Hooman enables the Strands `ContextOffloader` by default with file-backed storage under the project-scoped `~/.hooman/projects/<uuid>/offloaded-content`, so large tool results can be previewed in-context and retrieved later without bloating the active conversation window.
 
@@ -200,6 +200,7 @@ For app config (`config.json`):
 
 For MCP config (`mcp.json`):
 
+- Only [trusted projects](/hooman/guides/configuration/hooks/#trust-a-project) contribute MCP overlays.
 - Each file must include the [MCP schema identifier](/hooman/guides/mcp/) and an explicit `type` on each server.
 - `mcpServers` is merged by server name (nearest entry with the same name wins)
 
@@ -207,7 +208,7 @@ Notes:
 
 - Runtime overlays apply to `chat`, `exec`, `daemon`, and `acp` bootstraps.
 - `hooman config` opens the interactive configuration UI; `hooman config --debug` dumps the merged effective `config.json` shape with credential-like values redacted.
-- The config UI (`hooman config` / chat `/config`) and `hooman mcp auth/logout/status` still target home config (`~/.hooman/*`) directly.
+- MCP settings can inspect and edit inactive project servers. The MCP CLI uses the active merged configuration unless you specify a file.
 - Keep provider credentials out of version control. Home and project configuration files can contain plaintext values. Saving a [named secret](/hooman/guides/credentials/) does not automatically populate a provider field.
 - Skills are additive rather than deep-merged: built-ins, `~/.hooman/skills`, and `<cwd>/.hooman/skills` (when present) are all loaded — see [Skills](/hooman/guides/skills/).
 

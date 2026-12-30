@@ -28,11 +28,6 @@ const entry = z.object({
 const common = z.object({ type: z.enum(["refresh", "openRaw"]) });
 const configAction = z.union([
   common,
-  z.strictObject({
-    type: z.literal("setProjectTrust"),
-    root: z.string().min(1),
-    trusted: z.boolean(),
-  }),
   z.object({
     type: z.literal("saveGeneral"),
     appName: z.string(),
@@ -136,13 +131,10 @@ function restore<T>(data: T, prior: unknown): T {
   return copy;
 }
 
-export function updateConfig(text: string, raw: unknown, cwd?: string) {
+export function updateConfig(text: string, raw: unknown) {
   const a = configAction.parse(raw);
   const prior = doc.loadConfigState(doc.homeConfigPath(), text);
   switch (a.type) {
-    case "setProjectTrust":
-      doc.saveProjectTrust(cwd, a.root, a.trusted);
-      return text;
     case "saveGeneral":
       return doc.saveConfigGeneral(text, a);
     case "setPromptToggle":
@@ -210,10 +202,10 @@ export function settingsDocument(
       ? "{}"
       : doc.defaultMcpScaffold();
   let text = before;
-  if (config) text = updateConfig(text, raw, cwd);
+  if (config) text = updateConfig(text, raw);
   else {
     const a = mcpAction.parse(raw);
-    const { servers } = doc.loadMcpDocument(file, text, cwd);
+    const { servers, restriction } = doc.loadMcpDocument(file, text, cwd);
     if (a.type === "saveServer")
       text = doc.saveMcpServer(
         text,
@@ -230,6 +222,7 @@ export function settingsDocument(
       a.type === "authenticate" ||
       a.type === "testServer"
     ) {
+      if (restriction) throw Error(restriction);
       const server = servers.find((s) => s.name === a.name);
       if (!server || server.name.startsWith("-"))
         throw Error("Invalid server.");
@@ -238,7 +231,7 @@ export function settingsDocument(
     }
   }
   const state = config
-    ? doc.loadConfigState(file, text, cwd)
+    ? doc.loadConfigState(file, text)
     : doc.loadMcpDocument(file, text, cwd);
   if (
     text !== before ||

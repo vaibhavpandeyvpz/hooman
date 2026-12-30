@@ -12,8 +12,14 @@ import {
 } from "../src/core/mcp/index.js";
 import { createSkillsRegistry } from "../src/core/skills/index.js";
 import { runWithCwd } from "../src/core/utils/cwd-context.js";
-import { isProjectTrusted } from "../src/core/utils/project-registry.js";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { emptyMcpFile } from "../src/core/mcp/types.js";
+import {
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  mkdirSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EmptyChatBanner } from "../src/chat/components/EmptyChatBanner.js";
@@ -547,7 +553,7 @@ test("voice settings show active options at terminal widths", async () => {
   );
 });
 
-test("General toggles project trust from the terminal", async (t) => {
+test("terminal editor shows inactive project MCP servers only on inspection", async (t) => {
   const cwd = realpathSync(mkdtempSync(join(tmpdir(), "hooman-trust-ui-")));
   const old = process.env.HOOMAN_HOME;
   process.env.HOOMAN_HOME = join(cwd, "home");
@@ -557,6 +563,14 @@ test("General toggles project trust from the terminal", async (t) => {
     rmSync(cwd, { recursive: true, force: true });
   });
   await runWithCwd(cwd, async () => {
+    mkdirSync(join(cwd, ".hooman"));
+    writeFileSync(
+      join(cwd, ".hooman", "mcp.json"),
+      JSON.stringify({
+        ...emptyMcpFile(),
+        mcpServers: { demo: { type: "stdio", command: "node" } },
+      }),
+    );
     const config = new Config(join(cwd, "config.json"));
     const mcpConfig = new McpConfig(join(cwd, "mcp.json"));
     const mcpManager = createMcpManager(mcpConfig);
@@ -569,9 +583,8 @@ test("General toggles project trust from the terminal", async (t) => {
       skills,
       onExit: noop,
     });
-    const screen = await frame(app, 100, 32, ["\r", "/", "trust", "\r"]);
-    assert.match(screen, /Trust this project/);
-    assert.ok(screen.includes(cwd), screen);
-    assert.ok(isProjectTrusted(cwd), screen);
+    const screen = await frame(app, 110, 32, ["/", "MCP servers", "\r"]);
+    assert.match(screen, /demo/);
+    assert.match(screen, /inactive/);
   });
 });

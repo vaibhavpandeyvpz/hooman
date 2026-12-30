@@ -1,4 +1,4 @@
-import { basename, dirname } from "node:path";
+import { basename } from "node:path";
 import * as vscode from "vscode";
 import { confirmDelete } from "./confirm";
 import type { ConfigEditorAction, McpEditorAction } from "./shared/settings";
@@ -23,7 +23,6 @@ import {
   loadMcpState,
   logoutMcpServer,
   openTextFile,
-  saveProjectTrust,
   saveConfigGeneral,
   saveConfigLlm,
   saveConfigPromptToggle,
@@ -36,16 +35,6 @@ import {
   scopeForPath,
   setDefaultConfigLlm,
 } from "./settings-utils";
-
-function configProjectFolder(document: vscode.TextDocument) {
-  if (document.uri.scheme !== "file") return undefined;
-  if (scopeForPath(document.uri.fsPath) === "project")
-    return isHoomanConfigPath(document.uri.fsPath)
-      ? dirname(dirname(document.uri.fsPath))
-      : undefined;
-  const folder = vscode.workspace.workspaceFolders?.[0]?.uri;
-  return folder?.scheme === "file" ? folder.fsPath : undefined;
-}
 
 function reportEditorError(error: unknown) {
   void vscode.window.showErrorMessage(
@@ -192,13 +181,6 @@ export class HoomanConfigEditorProvider
           }
         }
         return;
-      case "setProjectTrust":
-        saveProjectTrust(
-          configProjectFolder(document),
-          action.root,
-          action.trusted,
-        );
-        return;
       case "saveGeneral":
         await this.#replaceDocumentText(
           document,
@@ -326,11 +308,7 @@ export class HoomanConfigEditorProvider
       return;
     }
     const state: ConfigEditorStateInfo = {
-      ...loadConfigState(
-        document.uri.fsPath,
-        document.getText(),
-        configProjectFolder(document),
-      ),
+      ...loadConfigState(document.uri.fsPath, document.getText()),
       dirty: document.isDirty,
     };
     const route: Extract<WebviewRoute, `/config/${string}`> =
@@ -539,44 +517,43 @@ export class HoomanMcpEditorProvider
         return;
       case "testServer":
       case "authenticate":
-        if (action.type === "testServer") {
-          if (
-            !vscode.workspace.isTrusted ||
-            document.isDirty ||
-            document.uri.scheme !== "file"
-          ) {
-            void vscode.window.showWarningMessage(
-              "Test a saved MCP file in a trusted workspace.",
-            );
-            return;
-          }
-          const server = loadMcpState(
-            document.uri.fsPath,
-            document.getText(),
-          ).servers.find((entry) => entry.name === action.name);
-          if (!server) return;
-          if (
-            server.transportType === "stdio" &&
-            (await vscode.window.showWarningMessage(
-              "Start the configured local command for " +
-                server.name +
-                " to list its tools?",
-              { modal: true },
-              "Test",
-            )) !== "Test"
-          )
-            return;
-        }
-        await runMcpServerAction(action.name, document.uri.fsPath, action.type);
-        return;
       case "logout": {
+        if (
+          !vscode.workspace.isTrusted ||
+          document.isDirty ||
+          document.uri.scheme !== "file"
+        ) {
+          void vscode.window.showWarningMessage(
+            "Use a saved MCP file in a trusted workspace.",
+          );
+          return;
+        }
         const state = loadMcpState(document.uri.fsPath, document.getText());
+        if (state.restriction) {
+          void vscode.window.showWarningMessage(state.restriction);
+          return;
+        }
         const server = state.servers.find(
           (entry) => entry.name === action.name,
         );
-        if (server) {
+        if (!server || server.name.startsWith("-")) return;
+        if (action.type === "logout") {
           logoutMcpServer(action.name, server.transport);
+          return;
         }
+        if (
+          action.type === "testServer" &&
+          server.transportType === "stdio" &&
+          (await vscode.window.showWarningMessage(
+            "Start the configured local command for " +
+              server.name +
+              " to list its tools?",
+            { modal: true },
+            "Test",
+          )) !== "Test"
+        )
+          return;
+        await runMcpServerAction(action.name, document.uri.fsPath, action.type);
         return;
       }
     }

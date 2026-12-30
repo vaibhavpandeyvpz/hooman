@@ -21,6 +21,7 @@ import {
   run,
   navigate,
   chooseProject,
+  trustProject,
   newChat,
   image,
   setImage,
@@ -110,6 +111,11 @@ const commands: HostCommand[] = [
     name: "sessions",
     description: "Browse saved sessions",
     run: openSessionsPanel,
+  },
+  {
+    name: "trust",
+    description: "Trust this project for hooks and MCP servers",
+    run: trustProject,
   },
   { name: "new", description: "Start a new chat", run: newChat },
   {

@@ -159,7 +159,7 @@ import { createAcpToolApprovalIntervention } from "./approvals.js";
 import { createAcpAskUserBackend } from "./questions.js";
 import { createAcpBrowserPreviewBackend } from "./browser.js";
 import { extractAcpClientUserId } from "./meta/user-id.js";
-import { isAcpVscodeHost } from "./meta/vscode.js";
+import { isAcpVscodeHost, workspaceRoots } from "./meta/vscode.js";
 import { isAcpDaemonHost } from "./meta/daemon.js";
 import { extractAcpPromptOrigin } from "./meta/origin.js";
 import { deriveSessionTitleFromEcho } from "./sessions/title.js";
@@ -785,6 +785,7 @@ export class HoomanAcpAgent {
       undefined,
       vscode,
       daemon,
+      params._meta?.["hoomanjs/trustedWorkspaceRoots"],
     );
     this.#subscribeSubagentUsage(record, this.#requireClient(), sessionId);
     this.#sessions.set(sessionId, record);
@@ -1073,6 +1074,7 @@ export class HoomanAcpAgent {
       existing.model,
       vscode,
       daemon,
+      params.meta?.["hoomanjs/trustedWorkspaceRoots"],
     );
 
     // The snapshot restore replaces appState wholesale, so re-apply the
@@ -2185,6 +2187,7 @@ export class HoomanAcpAgent {
     preferredModel?: string,
     vscode = false,
     daemon = false,
+    trustedRoots?: unknown,
   ): Promise<SessionRecord> {
     const client = this.#requireClient();
     const sessionConfig = createSessionConfig();
@@ -2245,6 +2248,7 @@ export class HoomanAcpAgent {
           acp: {
             mcpServers: mcpServers ?? [],
             vscode,
+            workspaceRoots: vscode ? workspaceRoots(trustedRoots) : undefined,
             desktop: process.env.HOOMAN_X_DESKTOP === "true" && !daemon,
             daemon,
             cwd,

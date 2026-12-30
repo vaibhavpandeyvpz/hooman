@@ -1,3 +1,6 @@
+import { getCwd } from "../core/utils/cwd-context.js";
+import { createMcpEditorConfig } from "../core/runtime-config.js";
+import { mcpFileRestriction } from "../core/mcp/trust.js";
 import type { MlxPromptCacheConfig } from "../core/models/types.js";
 import {
   LOCAL_CONTEXT_TOKENS,
@@ -33,11 +36,6 @@ import type {
   SkillListEntry,
   SkillSearchResult,
 } from "../core/skills/registry.js";
-import { getCwd } from "../core/utils/cwd-context.js";
-import {
-  projectTrust,
-  setProjectTrust,
-} from "../core/utils/project-registry.js";
 import { instructionsMdPath } from "../core/utils/paths.js";
 import { BusyScreen } from "./components/BusyScreen.js";
 import { Confirmation, MenuScreen } from "./components/MenuScreen.js";
@@ -906,12 +904,13 @@ function formatConfigureError(error: unknown): string {
 
 export function ConfigureApp({
   config,
-  mcpConfig,
+  mcpConfig: runtimeMcpConfig,
   mcpManager,
   skills,
   onExit,
 }: ConfigureAppProps): React.JSX.Element {
   const { exit } = useApp();
+  const [mcpConfig, setMcpConfig] = useState(runtimeMcpConfig);
   const [screen, setScreen] = useState<Screen>({ kind: "home" });
   const [prompt, setPrompt] = useState<PromptState | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -1627,7 +1626,7 @@ export function ConfigureApp({
       {
         section: "Preferences",
         label: "General",
-        summary: "Name, prompts and project trust",
+        summary: "Name, prompts and tools",
         value: () => setScreen({ kind: "config-general" }),
       },
       {
@@ -1667,7 +1666,10 @@ export function ConfigureApp({
         section: "Integrations",
         label: "MCP servers",
         summary: mcpServers.length + " configured",
-        value: () => setScreen({ kind: "mcp" }),
+        value: () => {
+          setMcpConfig(createMcpEditorConfig(getCwd()));
+          setScreen({ kind: "mcp" });
+        },
       },
       {
         section: "Integrations",
@@ -1694,8 +1696,6 @@ export function ConfigureApp({
   };
 
   const renderGeneralMenu = () => {
-    const cwd = getCwd();
-    const project = projectTrust(cwd);
     const enabledPrompts = Object.values(configData.prompts).filter(
       Boolean,
     ).length;
@@ -1808,24 +1808,6 @@ export function ConfigureApp({
         },
       },
       {
-        key: "project-trust",
-        section: "Project",
-        label: "Trust this project",
-        detail: project.root,
-        checked: project.trusted,
-        value: () => {
-          const { trusted } = setProjectTrust(
-            !project.trusted,
-            cwd,
-            project.root,
-          );
-          refresh();
-          setSuccess(
-            `Project hooks ${trusted ? "enabled" : "disabled"} for new sessions.`,
-          );
-        },
-      },
-      {
         label: "Back",
         value: () => setScreen({ kind: "home" }),
       },
@@ -1834,12 +1816,7 @@ export function ConfigureApp({
     return (
       <MenuScreen
         title="General"
-        description="Manage app preferences and project trust."
-        footerHint={(item) =>
-          item?.key === "project-trust"
-            ? "Trusted project hooks can run commands as you, read prompts and approve tool calls in new sessions."
-            : "↑↓ Move · Enter Select · Esc Back"
-        }
+        description="Manage app-wide settings loaded from ~/.hooman/config.json."
         items={items}
         onActionError={handleActionError}
       />
@@ -3766,7 +3743,10 @@ export function ConfigureApp({
 
   const renderMcpMenu = () => {
     const serverItems: MenuItem[] = mcpServers.map((server) => {
-      const oauthStatus = mcpAuthStatuses[server.name];
+      const restriction = mcpFileRestriction(server.sourcePath);
+      const oauthStatus = restriction
+        ? "unsupported"
+        : mcpAuthStatuses[server.name];
       return {
         key: `mcp-server:${server.name}`,
         detail: [
@@ -3775,14 +3755,14 @@ export function ConfigureApp({
           oauthStatus && oauthStatus !== "unsupported"
             ? "OAuth " + oauthStatus
             : "",
-          "T Test connection",
+          restriction ?? "T Test connection",
         ]
           .filter(Boolean)
           .join(" · "),
         label: `Edit ${server.name} • ${formatMcpServerLabel(
           server.transport,
           oauthStatus,
-        )} • ${formatMcpScope(server.scope)}`,
+        )} • ${formatMcpScope(server.scope)}${restriction ? " · inactive" : ""}`,
         boldSubstring: server.name,
         oauthStatus:
           oauthStatus === "authenticated" ||
@@ -3851,6 +3831,13 @@ export function ConfigureApp({
           }
           const status = mcpAuthStatuses[server.name];
           const key = input.toLowerCase();
+          if (["t", "r", "l"].includes(key)) {
+            const reason = mcpFileRestriction(server.sourcePath);
+            if (reason) {
+              handleActionError(Error(reason));
+              return;
+            }
+          }
           if (key === "t") {
             await runTask("Checking " + server.name, async () => {
               mcpManager.reload();
@@ -4321,7 +4308,12 @@ function formatMcpFooterHint(
   const server = findMcpServerFromMenuItem(item, servers);
   const status = server ? statuses[server.name] : undefined;
   const parts = [server ? "Enter Edit" : "Enter Select"];
-  if (server && server.transport.type !== "stdio" && status !== "unsupported") {
+  if (
+    server &&
+    !mcpFileRestriction(server.sourcePath) &&
+    server.transport.type !== "stdio" &&
+    status !== "unsupported"
+  ) {
     parts.push(status === "authenticated" ? "R Sign in again" : "R Sign in");
     if (status === "authenticated" || status === "expired") {
       parts.push("L Sign out");

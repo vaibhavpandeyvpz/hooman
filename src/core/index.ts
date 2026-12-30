@@ -50,6 +50,7 @@ export type AcpMeta = {
    * extension (`HOOMAN_X_VSCODE=true`).
    */
   vscode?: boolean;
+  workspaceRoots?: readonly string[];
   /** The desktop app also manages and loads local MCP servers. */
   desktop?: boolean;
   /**
@@ -74,7 +75,10 @@ export async function bootstrap(
   mcp: { config: McpServersConfig; manager: McpConnectionManager };
   registry: Registry;
 }> {
-  const mcpConfig = createRuntimeMcpConfig(meta.acp?.cwd);
+  const workspaceRoots = meta.acp?.vscode
+    ? (meta.acp.workspaceRoots ?? [])
+    : undefined;
+  const mcpConfig = createRuntimeMcpConfig(meta.acp?.cwd, workspaceRoots);
   // In ACP mode MCP servers are session-scoped (supplied by the client) and
   // the local mcp.json is skipped — unless the client is a trusted first-party
   // surface that asked for the regular local config to load as well.
@@ -104,6 +108,7 @@ export async function bootstrap(
   ];
   const agent = await createAgent(config, system, mcp, print, {
     plugins,
+    workspaceRoots,
     userId: meta?.userId ?? meta?.sessionId,
     sessionId: meta?.sessionId,
     yolo: meta?.yolo,

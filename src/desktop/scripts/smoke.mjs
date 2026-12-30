@@ -16,7 +16,9 @@ import { setTimeout as delay } from "node:timers/promises";
 import { _electron as electron } from "playwright";
 
 // Exercise the real app and both CLI children, without using a user's config or a real model.
-const root = await mkdtemp(path.join(tmpdir(), "hooman desktop "));
+const root = await realpath(
+  await mkdtemp(path.join(tmpdir(), "hooman desktop ")),
+);
 const profile = path.join(root, "profile");
 const cwd = path.join(root, "project");
 const home = path.join(root, ".hooman");
@@ -101,13 +103,27 @@ try {
     });
     const page = await app.firstWindow();
     // Exercise Electron's click handler without displaying system alerts in CI.
-    await app.evaluate(({ Notification }) => {
-      globalThis.alerts = [];
-      Notification.isSupported = () => true;
-      Notification.prototype.show = function () {
-        globalThis.alerts.push(this);
-      };
-    });
+    await app.evaluate(
+      ({ Notification, dialog }, { cwd, acceptTrust }) => {
+        globalThis.trustPrompts = [];
+        const show = dialog.showMessageBox;
+        dialog.showMessageBox = async (...args) => {
+          const options = args.at(-1);
+          if (options.message !== "Trust this project?") return show(...args);
+          globalThis.trustPrompts.push(options);
+          return {
+            response:
+              acceptTrust && options.detail.startsWith(cwd + "\n") ? 1 : 0,
+          };
+        };
+        globalThis.alerts = [];
+        Notification.isSupported = () => true;
+        Notification.prototype.show = function () {
+          globalThis.alerts.push(this);
+        };
+      },
+      { cwd, acceptTrust: !firstRun },
+    );
     const clickAlert = async (expected) => {
       const deadline = Date.now() + 15000;
       while (
@@ -645,17 +661,6 @@ try {
         await page.setViewportSize({ width: 1184, height: 761 });
       }
       await page.getByRole("button", { name: "Settings", exact: true }).click();
-      const trust = page.getByRole("switch", { name: "Trust this project" });
-      for (const trusted of [true, false]) {
-        await trust.click();
-        await page
-          .getByRole("switch", { name: "Trust this project", checked: trusted })
-          .waitFor();
-        const { projects } = JSON.parse(
-          await readFile(path.join(home, "projects.json"), "utf8"),
-        );
-        assert.equal(projects[await realpath(cwd)].trusted, trusted);
-      }
       await page.getByRole("button", { name: "Models", exact: true }).click();
       await page.getByText("Providers", { exact: true }).first().waitFor();
       await shot("settings");
@@ -677,9 +682,44 @@ try {
       await click("MCP servers");
       await page.getByText("Hooman MCP", { exact: true }).waitFor();
       await page.getByText("No servers yet.", { exact: false }).waitFor();
+      const related = page.getByRole("button", {
+        name: "Open related file",
+        disabled: false,
+      });
+      await related.click({ timeout: 5000 });
+      await page
+        .getByText("Project MCP servers are inactive.", { exact: false })
+        .waitFor({ timeout: 5000 });
+      await related.click({ timeout: 5000 });
+      await page
+        .getByText("Project MCP servers are inactive.", { exact: false })
+        .waitFor({ state: "hidden", timeout: 5000 });
       await click("Skills");
       await page.getByText("Hooman skills", { exact: true }).waitFor();
       await click("Back to chat");
+      if (!firstRun) {
+        assert.equal(
+          await app.evaluate(() => globalThis.trustPrompts.length),
+          0,
+        );
+        await composer.fill("/trust");
+        await composer.press("Enter");
+        const registry = path.join(home, "projects.json");
+        const deadline = Date.now() + 5000;
+        while (
+          Date.now() < deadline &&
+          !JSON.parse(await readFile(registry, "utf8")).projects[cwd]?.trusted
+        )
+          await delay(100);
+        assert.equal(
+          JSON.parse(await readFile(registry, "utf8")).projects[cwd]?.trusted,
+          true,
+        );
+      }
+      const prompts = await app.evaluate(() => globalThis.trustPrompts);
+      assert.equal(prompts.length, 1);
+      assert.ok(prompts[0].detail.includes(cwd));
+      assert.equal(prompts[0].defaultId, 0);
       await page.getByTitle(/Toggle sidebar/).click();
       await page.setViewportSize({ width: 760, height: 560 });
       const folder = page.getByRole("button", { name: "Switch project" });

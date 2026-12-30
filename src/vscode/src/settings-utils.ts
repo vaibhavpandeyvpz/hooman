@@ -1,3 +1,4 @@
+import { trustedWorkspaceRoots } from "./workspace-trust";
 import { homedir } from "node:os";
 import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -14,12 +15,10 @@ export function loadMcpState(path: string, text: string) {
     path,
     text,
     vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+    trustedWorkspaceRoots(),
   );
 }
-/**
- * Directory to run `hooman mcp auth` from so the CLI's walk-up discovery
- * finds the same mcp.json the editor is showing.
- */
+/** Use the project directory for relative stdio commands. */
 function mcpAuthCwd(mcpPath: string): string {
   if (scopeForPath(mcpPath) === "project") {
     return dirname(dirname(resolve(mcpPath)));
@@ -36,7 +35,7 @@ export async function runMcpServerAction(
   const invocation = await resolveHoomanLaunch(
     test
       ? ["mcp", "status", "--file", mcpPath, "--test", name]
-      : ["mcp", "auth", name],
+      : ["mcp", "auth", name, "--file", mcpPath],
   );
   const title = "Hooman · " + (test ? "Testing " : "Signing in to ") + name;
   try {
@@ -57,7 +56,12 @@ export async function runMcpServerAction(
             invocation.args,
             {
               cwd: mcpAuthCwd(mcpPath),
-              env: invocation.env,
+              env: {
+                ...invocation.env,
+                HOOMAN_X_VSCODE_TRUSTED_FOLDERS: JSON.stringify(
+                  trustedWorkspaceRoots(),
+                ),
+              },
               maxBuffer: 10 * 1024 * 1024,
               signal: controller.signal,
             },

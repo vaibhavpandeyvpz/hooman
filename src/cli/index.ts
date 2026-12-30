@@ -81,7 +81,7 @@ Examples:
   ${program.name()} --goal "Summarize this project in three bullets"
   ${program.name()} exec "Summarize the changes in this project"
   ${program.name()} config
-  ${program.name()} project list
+  ${program.name()} project trust
   ${program.name()} mcp status
   ${program.name()} daemon --no-dashboard`,
   );

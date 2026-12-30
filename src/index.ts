@@ -43,7 +43,6 @@ export {
 export {
   currentProjectRoot,
   isProjectTrusted,
-  listProjects,
   projectTrust,
   setProjectTrust,
   projectId,

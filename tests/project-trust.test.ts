@@ -7,6 +7,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -15,7 +16,6 @@ import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadCommandHooks } from "../src/core/agent/hook-config.js";
 import {
-  listProjects,
   projectId,
   projectRegistryPath,
   projectTrust,
@@ -23,10 +23,15 @@ import {
   setProjectTrust,
 } from "../src/core/utils/project-registry.js";
 import { settingsDocument } from "../src/desktop/main/settings.js";
+import { loadMcpDocument } from "../src/vscode/src/settings-document.js";
 import {
-  loadConfigState,
-  saveProjectTrust,
-} from "../src/vscode/src/settings-document.js";
+  createRuntimeMcpConfig,
+  runtimeConfigSources,
+} from "../src/core/runtime-config.js";
+import { createMcpManager } from "../src/core/mcp/index.js";
+import { mcpFileRestriction } from "../src/core/mcp/trust.js";
+import { workspaceRoots } from "../src/acp/meta/vscode.js";
+import { emptyMcpFile } from "../src/core/mcp/types.js";
 
 function setup(t: TestContext) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "hooman-trust-")));
@@ -46,7 +51,7 @@ function setup(t: TestContext) {
   return { home, root, cwd };
 }
 
-test("project commands select the git root, persist trust and preserve IDs across processes", (t) => {
+test("project trust selects the git root, persists trust and preserves IDs across processes", (t) => {
   const { root, cwd } = setup(t);
   const cli = (action: string) =>
     execFileSync(
@@ -60,30 +65,82 @@ test("project commands select the git root, persist trust and preserve IDs acros
       ],
       { cwd, encoding: "utf8", windowsHide: true },
     );
-  assert.match(cli("list"), /No projects registered/);
+  const help = cli("--help");
+  assert.match(help, /trust/);
+  assert.doesNotMatch(help, /untrust|\blist\b/);
   assert.equal(existsSync(projectRegistryPath()), false);
-  assert.ok(cli("trust").includes(root));
   const id = projectId(cwd);
-  assert.deepEqual(listProjects(), [{ id, root, trusted: true }]);
-  assert.deepEqual(
-    cli("list")
-      .trim()
-      .split(/\s{2,}/),
-    ["Trusted", root],
-  );
-  assert.ok(cli("untrust").includes(root));
-  assert.deepEqual(listProjects(), [{ id, root, trusted: false }]);
+  assert.ok(cli("trust").includes(root));
+  resetProjectRegistryCache();
+  assert.deepEqual(projectTrust(cwd), { root, trusted: true });
+  assert.equal(projectId(cwd), id);
 });
 
-test("VS Code and Desktop settings share trust without touching either config file", (t) => {
+function mcpText(command: string, args?: string[]) {
+  return JSON.stringify({
+    ...emptyMcpFile(),
+    mcpServers: { demo: { type: "stdio", command, args } },
+  });
+}
+
+test("runtime skips untrusted files before parsing and rechecks overlays on reload", async (t) => {
   const { home, root, cwd } = setup(t);
-  const config = join(home, "config.json");
-  const projectConfig = join(cwd, ".hooman", "config.json");
-  const refresh = { type: "refresh" };
-  const state = () => loadConfigState(config, "{}", cwd).projectTrust;
-  assert.equal(loadConfigState(config, "{}").projectTrust, undefined);
-  assert.deepEqual(state(), { root, trusted: false });
+  const global = join(home, "mcp.json");
+  const top = join(root, ".hooman", "mcp.json");
+  const local = join(cwd, ".hooman", "mcp.json");
+  for (const dir of [home, join(root, ".hooman"), join(cwd, ".hooman")])
+    mkdirSync(dir);
+  writeFileSync(global, mcpText("global"));
+  writeFileSync(top, mcpText("root"));
+  writeFileSync(local, "{");
+  assert.deepEqual(runtimeConfigSources(cwd).mcp.overlayPaths, []);
+  const config = createRuntimeMcpConfig(cwd);
+  const manager = createMcpManager(config);
+  assert.equal(config.getEntry("demo")?.sourcePath, global);
+  assert.equal(
+    loadMcpDocument(global, mcpText("global"), cwd).servers[0]?.shadowedBy,
+    undefined,
+  );
+  const marker = join(home, "started");
+  writeFileSync(
+    local,
+    mcpText(process.execPath, [
+      "-e",
+      "require('node:fs').writeFileSync(process.argv[1],'started')",
+      marker,
+    ]),
+  );
+  const editor = settingsDocument("mcp", cwd, true, { type: "refresh" });
+  assert.ok("servers" in editor);
+  assert.equal(editor.servers[0]?.name, "demo");
+  assert.match(editor.restriction ?? "", /inactive/);
+  for (const type of ["testServer", "authenticate", "logout"]) {
+    assert.throws(
+      () => settingsDocument("mcp", cwd, true, { type, name: "demo" }),
+      /inactive/,
+    );
+  }
+  setProjectTrust(true, cwd);
+  config.reload();
+  assert.deepEqual(runtimeConfigSources(cwd).mcp.overlayPaths, [top, local]);
+  assert.equal(config.getEntry("demo")?.sourcePath, local);
+  assert.doesNotThrow(() =>
+    settingsDocument("mcp", cwd, true, { type: "testServer", name: "demo" }),
+  );
+  manager.reload();
+  setProjectTrust(false, root);
+  await assert.rejects(manager.testConnection("demo"), /connect/i);
+  assert.equal(existsSync(marker), false);
+  config.reload();
+  assert.equal(config.getEntry("demo")?.sourcePath, global);
+  await manager.disconnect();
+});
+
+test("VS Code workspace trust replaces saved trust for MCP and hooks without changing it", (t) => {
+  const { root, cwd, home } = setup(t);
   mkdirSync(join(root, ".hooman"));
+  const path = join(root, ".hooman", "mcp.json");
+  writeFileSync(path, mcpText("project"));
   writeFileSync(
     join(root, ".hooman", "hooks.json"),
     JSON.stringify({
@@ -91,30 +148,105 @@ test("VS Code and Desktop settings share trust without touching either config fi
       hooks: { Stop: [{ command: "node" }] },
     }),
   );
-  const id = projectId(cwd);
-  saveProjectTrust(cwd, root, true);
-  assert.equal(loadCommandHooks(cwd).length, 1);
-  for (const local of [false, true]) {
-    const desktop = settingsDocument("config", cwd, local, refresh);
-    assert.ok("projectTrust" in desktop);
-    assert.deepEqual(desktop.projectTrust, { root, trusted: true });
+  const check = (roots: string[], expected: boolean) => {
+    const before = readFileSync(projectRegistryPath(), "utf8");
+    assert.equal(!!createRuntimeMcpConfig(cwd, roots).get("demo"), expected);
+    assert.equal(
+      loadCommandHooks(cwd, undefined, roots).length,
+      Number(expected),
+    );
+    assert.equal(
+      !loadMcpDocument(path, mcpText("project"), cwd, roots).restriction,
+      expected,
+    );
+    assert.equal(readFileSync(projectRegistryPath(), "utf8"), before);
+  };
+  projectId(root);
+  check([home, root], true);
+  assert.equal(projectTrust(root).trusted, false);
+  setProjectTrust(true, cwd);
+  check([], false);
+  check([cwd], false);
+  check([root + "-other"], false);
+  check(workspaceRoots([root, 42]), false);
+  assert.equal(projectTrust(root).trusted, true);
+  assert.throws(() => setProjectTrust(true, cwd, home), /project changed/);
+});
+
+test("a project MCP directory cannot redirect discovery outside a trusted root", (t) => {
+  const { root, home } = setup(t);
+  mkdirSync(home);
+  const external = join(home, "external");
+  mkdirSync(external);
+  writeFileSync(join(external, "mcp.json"), mcpText("redirected"));
+  symlinkSync(external, join(root, ".hooman"), "junction");
+  setProjectTrust(true, root);
+  assert.equal(createRuntimeMcpConfig(root).get("demo"), undefined);
+  assert.equal(createRuntimeMcpConfig(root, [root]).get("demo"), undefined);
+});
+
+test("explicit MCP files require their own project trust even from a trusted cwd", (t) => {
+  const { root, cwd, home } = setup(t);
+  mkdirSync(join(root, ".hooman"));
+  const file = join(root, ".hooman", "mcp.json");
+  writeFileSync(file, "{");
+  const other = join(home, "other");
+  mkdirSync(other, { recursive: true });
+  setProjectTrust(true, other);
+  assert.equal(mcpFileRestriction(join(home, "mcp.json")), undefined);
+  assert.ok(mcpFileRestriction(file));
+  for (const args of [
+    ["status", "--test", "demo"],
+    ["auth", "demo"],
+  ]) {
+    assert.throws(
+      () =>
+        execFileSync(
+          process.execPath,
+          [
+            "--import",
+            import.meta.resolve("tsx"),
+            fileURLToPath(new URL("../src/cli.ts", import.meta.url)),
+            "mcp",
+            ...args,
+            "--file",
+            file,
+          ],
+          { cwd: other, windowsHide: true, stdio: "pipe" },
+        ),
+      /Project MCP servers are inactive/,
+    );
   }
-  const change = (root: string, trusted: unknown) =>
-    settingsDocument("config", cwd, true, {
-      type: "setProjectTrust",
-      root,
-      trusted,
-    });
-  change(root, false);
-  assert.equal(loadCommandHooks(cwd).length, 0);
-  assert.deepEqual(state(), { root, trusted: false });
-  assert.throws(() => change(home, true), /project changed/);
-  assert.throws(() => change(root, "true"));
-  assert.throws(() => saveProjectTrust(undefined, root, true));
-  assert.throws(() => saveProjectTrust(cwd, home, true), /project changed/);
-  assert.deepEqual(listProjects(), [{ id, root, trusted: false }]);
-  assert.equal(existsSync(config), false);
-  assert.equal(existsSync(projectConfig), false);
+  writeFileSync(file, mcpText("project"));
+  const statusFromEditor = (folders: string[]) =>
+    execFileSync(
+      process.execPath,
+      [
+        "--import",
+        import.meta.resolve("tsx"),
+        fileURLToPath(new URL("../src/cli.ts", import.meta.url)),
+        "mcp",
+        "status",
+        "--file",
+        file,
+      ],
+      {
+        cwd: other,
+        windowsHide: true,
+        stdio: "pipe",
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          HOOMAN_X_VSCODE: "true",
+          HOOMAN_X_VSCODE_TRUSTED_FOLDERS: JSON.stringify(folders),
+        },
+      },
+    );
+  assert.match(statusFromEditor([root]), /demo\s+stdio/);
+  assert.equal(projectTrust(cwd).trusted, false);
+  setProjectTrust(true, cwd);
+  assert.equal(mcpFileRestriction(file), undefined);
+  assert.throws(() => statusFromEditor([]), /trusted VS Code workspace/);
 });
 
 test("trust edits preserve other roots and refuse to overwrite corrupt JSON", (t) => {
@@ -127,7 +259,7 @@ test("trust edits preserve other roots and refuse to overwrite corrupt JSON", (t
   setProjectTrust(false, root);
   assert.deepEqual(projectTrust(other), { root: other, trusted: true });
   assert.equal(projectId(other), id);
-  assert.equal(listProjects().length, 2);
+  assert.equal(projectTrust(root).trusted, false);
   writeFileSync(projectRegistryPath(), "{");
   assert.equal(projectTrust(other).trusted, false);
   assert.throws(() => setProjectTrust(true, cwd));

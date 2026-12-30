@@ -6,7 +6,7 @@ import {
   renameSync,
   writeFileSync,
 } from "node:fs";
-import { isAbsolute, join, resolve } from "node:path";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { lockSync } from "proper-lockfile";
 import { getCwd } from "./cwd-context.js";
 import { findGitRoot } from "./discover-files.js";
@@ -87,8 +87,17 @@ export function projectTrust(cwd: string = getCwd()) {
   }
 }
 
-export function isProjectTrusted(cwd: string = getCwd()): boolean {
-  return projectTrust(cwd).trusted;
+// An editor's workspace decision is authoritative, including an empty list.
+export function isProjectTrusted(
+  cwd: string = getCwd(),
+  workspaceRoots?: readonly string[],
+): boolean {
+  if (workspaceRoots === undefined) return projectTrust(cwd).trusted;
+  const root = currentProjectRoot(cwd);
+  return workspaceRoots.some((folder) => {
+    const path = relative(folder, root);
+    return !isAbsolute(path) && path !== ".." && !path.startsWith(".." + sep);
+  });
 }
 
 function saveRegistry(data: RegistryData): void {
@@ -101,12 +110,6 @@ function saveRegistry(data: RegistryData): void {
   );
   renameSync(tmp, target);
   cache = { path: target, data };
-}
-
-export function listProjects() {
-  return Object.entries(readRegistry().projects)
-    .map(([root, entry]) => ({ root, ...entry }))
-    .sort((a, b) => a.root.localeCompare(b.root));
 }
 
 // Re-read under the same lock for UUID creation and trust changes so a

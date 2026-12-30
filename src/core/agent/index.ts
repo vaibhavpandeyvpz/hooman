@@ -213,6 +213,7 @@ export async function create(
     fixedMode?: boolean;
     interventions?: InterventionHandler[];
     plugins?: AgentPlugin[];
+    workspaceRoots?: readonly string[];
     /** Notified when the session-title plugin generates a title (e.g. ACP `session_info_update`). */
     onSessionTitle?: SessionTitleCallback;
   },
@@ -364,7 +365,7 @@ export async function create(
     return sessionManager?.sessionId ?? lazySessionManager?.getSessionId(agent);
   }
   const handlers = [
-    ...loadCommandHooks(cwd),
+    ...loadCommandHooks(cwd, undefined, meta.workspaceRoots),
     ...(meta.plugins?.flatMap((plugin) => plugin.handlers) ?? []),
   ];
   const portable = handlers.length

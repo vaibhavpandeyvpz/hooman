@@ -1,5 +1,6 @@
+import { realpathSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
-import { candidateWalkUpPaths } from "./utils/discover-files.js";
+import { mcpFileRestriction } from "./mcp/trust.js";
 import { Config, type ConfigOptions } from "./config.js";
 import { Config as McpConfig } from "./mcp/config.js";
 import { APP_FOLDER, configJsonPath, mcpJsonPath } from "./utils/paths.js";
@@ -19,6 +20,18 @@ function overlayPathsFor(
   return discoverWalkUpFiles(join(APP_FOLDER, filename), cwd)
     .map((path) => resolve(path))
     .filter((path) => path !== primaryResolved);
+}
+
+// Anchor discovery to the same physical checkout as hooks and project IDs.
+export function mcpOverlayPaths(cwd: string): string[] {
+  let folder: string;
+  try {
+    folder = realpathSync(cwd);
+  } catch {
+    return [];
+  }
+  const path = mcpJsonPath();
+  return overlayPathsFor(basename(path), path, folder);
 }
 
 export function runtimeConfigOptions(
@@ -42,29 +55,34 @@ export function runtimeConfigSources(
     },
     mcp: {
       primaryPath: mcpPath,
-      overlayPaths: overlayPathsFor(basename(mcpPath), mcpPath, cwd),
+      overlayPaths: mcpOverlayPaths(cwd).filter(
+        (path) => !mcpFileRestriction(path),
+      ),
     },
   };
 }
 
 export function createRuntimeConfig(cwd: string = process.cwd()): Config {
-  const sources = runtimeConfigSources(cwd);
-  return new Config(sources.config.primaryPath, {
-    overlayPaths: sources.config.overlayPaths,
+  return new Config(configJsonPath(), runtimeConfigOptions(cwd));
+}
+
+export function createRuntimeMcpConfig(
+  cwd: string = process.cwd(),
+  workspaceRoots?: readonly string[],
+): McpConfig {
+  const path = mcpJsonPath();
+  return new McpConfig(path, {
+    overlayPaths: () => mcpOverlayPaths(cwd),
+    restriction: (file) => mcpFileRestriction(file, workspaceRoots),
+    projectPath: resolve(cwd, APP_FOLDER, basename(path)),
   });
 }
 
-export function createRuntimeMcpConfig(cwd: string = process.cwd()): McpConfig {
-  const sources = runtimeConfigSources(cwd);
-  const projectPath = resolve(
-    candidateWalkUpPaths(
-      join(APP_FOLDER, basename(sources.mcp.primaryPath)),
-      cwd,
-    ).at(-1) ??
-      join(resolve(cwd), APP_FOLDER, basename(sources.mcp.primaryPath)),
-  );
-  return new McpConfig(sources.mcp.primaryPath, {
-    overlayPaths: sources.mcp.overlayPaths,
-    projectPath,
+// Only construct this when a user explicitly opens the editor. Never attach it to a manager.
+export function createMcpEditorConfig(cwd: string = process.cwd()): McpConfig {
+  const path = mcpJsonPath();
+  return new McpConfig(path, {
+    overlayPaths: () => mcpOverlayPaths(cwd),
+    projectPath: resolve(cwd, APP_FOLDER, basename(path)),
   });
 }

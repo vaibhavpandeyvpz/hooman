@@ -16,7 +16,9 @@ Global, project and [plugin](/hooman/guides/plugins/#mcp-servers) files use the 
 }
 ```
 
-At runtime, project-local `.hooman/mcp.json` files are merged on top of `~/.hooman/mcp.json` from git root to the current directory. On name conflicts, the nearest `mcpServers.<name>` entry wins — see [repo-local overlays](/hooman/guides/configuration/#repo-local-runtime-overlays).
+**Project servers require [project trust](/hooman/guides/configuration/hooks/#trust-a-project).** You can inspect and edit an inactive project file in settings. Hooman skips it during discovery, testing and authentication, including when you specify `--file`. After reviewing the project, use `/trust` in terminal chat or Desktop, or run `hooman project trust`. In VS Code, use Workspace Trust. Start a new session or restart the daemon to pick up the change.
+
+In trusted projects, project-local `.hooman/mcp.json` files are merged on top of `~/.hooman/mcp.json` from git root to the current directory. On name conflicts, the nearest `mcpServers.<name>` entry wins — see [repo-local overlays](/hooman/guides/configuration/#repo-local-runtime-overlays).
 
 Use [credential references](/hooman/guides/credentials/#use-secrets-in-configuration) such as `${secret:openai:api-key}` to keep values in the OS credential store. Create the matching entry with `hooman secret create openai:api-key` or use **Copy reference** in VS Code. In global and project files, references work in stdio `env`, HTTP and SSE `headers`, and the `clientId` and `clientSecret` fields under `extensions["com.vaibhavpandey.hooman"].oauth`. Plugins cannot resolve these references. Review project overrides before connecting.
 

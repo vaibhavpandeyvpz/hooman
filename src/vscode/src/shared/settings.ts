@@ -100,7 +100,6 @@ export interface ConfigLlmEntryState {
 }
 
 export interface ConfigEditorStateInfo {
-  projectTrust?: { root: string; trusted: boolean };
   path: string;
   name: string;
   dirty: boolean;
@@ -140,6 +139,7 @@ export interface McpServerEntryState {
 }
 
 export interface McpEditorStateInfo {
+  restriction?: string;
   path: string;
   name: string;
   dirty: boolean;
@@ -177,7 +177,6 @@ export interface SkillsViewStateInfo {
 }
 
 export type ConfigEditorAction =
-  | { type: "setProjectTrust"; root: string; trusted: boolean }
   | { type: "refresh" }
   | { type: "openRaw" }
   | { type: "openRelatedGlobal" }

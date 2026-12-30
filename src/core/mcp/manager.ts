@@ -188,13 +188,13 @@ export function configuredTransport(
   name: string,
   spec: McpTransport,
   oauth: McpOAuthService,
+  restriction?: () => string | undefined,
 ): Transport {
   const values = spec.type === "stdio" ? spec.env : spec.headers;
-  if (
-    !values ||
-    !Object.values(values).some((value) => value.includes("${secret:"))
-  )
-    return transportFor(name, spec, oauth);
+  const secrets =
+    values &&
+    Object.values(values).some((value) => value.includes("${secret:"));
+  if (!restriction && !secrets) return transportFor(name, spec, oauth);
   let active: Transport | undefined;
   let closed = false;
   return {
@@ -205,7 +205,9 @@ export function configuredTransport(
       active?.setProtocolVersion?.(version);
     },
     async start() {
-      const resolved = await resolveValues(values);
+      const reason = restriction?.();
+      if (reason) throw Error(reason);
+      const resolved = secrets ? await resolveValues(values) : undefined;
       if (closed) throw Error("MCP connection closed.");
       active = transportFor(name, spec, oauth, resolved);
       active.onmessage = (message, extra) => this.onmessage?.(message, extra);
@@ -376,18 +378,27 @@ export class Manager {
     }
     const previous = this.instances;
     const next = new Map<string, McpClient>();
+    const restriction = this.config.restriction;
     const transports = [
       ...(this.acp
         ? []
-        : this.config.list().map((server) => ({ ...server, local: true }))),
+        : this.config
+            .listWithSources()
+            .map((server) => ({ ...server, local: true as const }))),
       // Session-scoped servers override local config entries on name conflicts.
-      ...this.servers.map((server) => ({ ...server, local: false })),
+      ...this.servers.map((server) => ({ ...server, local: false as const })),
     ];
-    for (const { name, transport, local, plugin } of transports) {
+    for (const server of transports) {
+      const { name, transport, local, plugin } = server;
       const client = new McpClient({
         applicationName: "Hooman",
         transport: local
-          ? configuredTransport(name, transport, this.oauth)
+          ? configuredTransport(
+              name,
+              transport,
+              this.oauth,
+              restriction && (() => restriction(server.sourcePath)),
+            )
           : transportFor(name, transport, this.oauth, undefined, plugin),
       });
       this.readOnlyHints.set(client, trackReadOnlyHints(client));

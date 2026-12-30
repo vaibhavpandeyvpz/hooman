@@ -151,6 +151,7 @@ export function parseHookResult(
 export function loadCommandHooks(
   cwd: string,
   warn: (message: string) => void = console.warn,
+  workspaceRoots?: readonly string[],
 ): HookHandler[] {
   const home = join(basePath(), "hooks.json");
   const handlers: HookHandler[] = [];
@@ -189,7 +190,7 @@ export function loadCommandHooks(
   } catch {
     return handlers;
   }
-  if (isProjectTrusted(workdir)) {
+  if (isProjectTrusted(workdir, workspaceRoots)) {
     for (const path of discoverWalkUpFiles(
       join(APP_FOLDER, "hooks.json"),
       workdir,

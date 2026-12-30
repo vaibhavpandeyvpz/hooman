@@ -846,6 +846,15 @@ async function config(chat: Chat, id: string, value: string | boolean) {
   if (state.route.startsWith("/plans/") && state.planView)
     await openLink(state.planView.path);
 }
+export function trustProject(args: string) {
+  const current = project();
+  if (!current || args.trim()) {
+    setError("Open a project and use /trust without arguments.");
+    return;
+  }
+  run(api.action({ type: "trustProject", projectId: current.projectId }));
+}
+
 export function newChat() {
   if (project()) run(open(project()!));
   else run(chooseProject());

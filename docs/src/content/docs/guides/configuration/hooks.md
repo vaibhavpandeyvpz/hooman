@@ -33,9 +33,13 @@ Each command runs in the directory containing its `hooks.json`. Use a bare execu
 
 ## Trust a project
 
-Project hooks are off by default. Run `hooman project trust` from the project to enable them or `hooman project untrust` to revoke trust. Use `hooman project list` to see all registered roots and their status.
+Project hooks and [project MCP servers](/hooman/guides/mcp/) require trust. Review both files before enabling them.
 
-In `hooman config`, VS Code or Desktop, open **General → Trust this project**. Check the displayed root before enabling the switch. All three interfaces save the setting immediately in `~/.hooman/projects.json`. Start a new session for changes to take effect.
+- In terminal chat or Desktop, use `/trust` for the open project. You can also run `hooman project trust` from the project. Start a new chat for changes to take effect.
+- Desktop asks before the first new chat in an untrusted project. Choose **Continue without trust** to keep working with project hooks and servers disabled.
+- VS Code follows [Workspace Trust](https://code.visualstudio.com/docs/editing/workspaces/workspace-trust) independently. The workspace must cover the project root. In VS Code, `/trust` opens the editor’s trust settings and leaves Hooman’s saved flag unchanged.
+
+To revoke a CLI or Desktop grant, set the project’s `trusted` value to `false` in `~/.hooman/projects.json` and close existing sessions.
 
 Hooman keeps the same project ID when you change trust. A registry entry looks like this.
 
@@ -50,7 +54,7 @@ Hooman keeps the same project ID when you change trust. A registry entry looks l
 }
 ```
 
-**Trust grants permission to run project code as your user.** Review hook commands before granting trust and after repository updates. Hooks can receive prompts, tool inputs and results. A `PreToolUse` handler can satisfy a discretionary approval. Revoking trust leaves existing sessions and their loaded handlers running until you close them.
+**Trust grants permission to run project code as your user.** Review hook commands and MCP servers after repository updates. Hooks can receive prompts, tool inputs and results. A `PreToolUse` handler can satisfy a discretionary approval. Revoking trust leaves existing sessions and their loaded handlers running until you close them.
 
 Hooman loads the home file, then adds handlers from each trusted `.hooman/hooks.json` between the Git root and the working directory. Outside Git, the working directory is the project root. Each handler is independent. There are no ID-based overrides. A malformed file is skipped. A bad event or handler leaves valid siblings active.
 
