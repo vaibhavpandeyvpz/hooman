@@ -1,6 +1,6 @@
 {
   "name": "hoomanjs",
-  "version": "1.77.1",
+  "version": "1.78.0",
   "description": "Local-first AI coding agent and Node.js SDK. Run Hooman in your terminal or build agents with JavaScript and TypeScript. Local models need no API key.",
   "author": {
     "name": "Vaibhav Pandey",

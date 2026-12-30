@@ -2,6 +2,13 @@
 
 All notable changes to the Hooman VS Code extension are documented in this file.
 
+## [1.78.0]
+
+- **VS Code and Desktop** — Cancelling an Ollama request now stops it even while the model is preparing its first response. Other requests can continue.
+- **Agent SDK** — Use `exec()` for one prompt or `create()` for a conversation. Both are available from `hoomanjs/sdk` and `hoomanjs`. The [SDK guide](https://vaibhavpandey.com/hooman/guides/sdk/) covers streaming, approvals, custom tools, MCP servers, plugins and skills.
+- **Project settings** — SDK sessions load instructions, design guidance and configuration from the project selected with `cwd`.
+- **CLI** — `hooman exec` now runs through the public SDK, including goal retries and session resumption.
+
 ## [1.77.1]
 
 - **VS Code** — Updated the quick start to walk through running a local model, adding a selection to chat and reviewing edits. The extension includes the CLI and uses VS Code’s runtime.
