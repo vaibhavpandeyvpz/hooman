@@ -61,7 +61,7 @@ async function frame(
   element: ReactElement,
   columns: number,
   rows: number,
-  keys: string[] = [],
+  keys: (string | RegExp)[] = [],
 ) {
   const stdout = Object.assign(new PassThrough(), {
     columns,
@@ -90,6 +90,12 @@ async function frame(
   try {
     await wait(80);
     for (const key of keys) {
+      if (key instanceof RegExp) {
+        const deadline = Date.now() + 3000;
+        while (!key.test(result) && Date.now() < deadline) await wait(20);
+        assert.match(result, key);
+        continue;
+      }
       stdin.write(key);
       await wait(50);
     }
@@ -553,6 +559,45 @@ test("voice settings show active options at terminal widths", async () => {
   );
 });
 
+test("terminal editor can select and clear a goal judge with the keyboard", async (t) => {
+  const cwd = mkdtempSync(join(tmpdir(), "hooman-goal-ui-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const config = new Config(join(cwd, "config.json"));
+  const mcpConfig = new McpConfig(join(cwd, "mcp.json"));
+  const skills = createSkillsRegistry(cwd);
+  t.mock.method(skills, "list", async () => []);
+  const app = h(ConfigureApp, {
+    config,
+    mcpConfig,
+    mcpManager: createMcpManager(mcpConfig),
+    skills,
+    onExit: noop,
+  });
+  const toggle = [
+    /Settings/,
+    "/",
+    "Models",
+    /❯ Models/,
+    "\r",
+    /❯ LLMs/,
+    "\r",
+    /❯ Add LLM/,
+    "j",
+    "\r",
+    /Edit LLM/,
+    "/",
+    "Use as goal judge",
+    /❯ Use as goal judge/,
+    "\u0015",
+    /Space Toggle & save/,
+    " ",
+  ];
+  await frame(app, 80, 24, [...toggle, /Use as goal judge.*● On/]);
+  assert.equal(config.llms[0]?.goal, true);
+  await frame(app, 80, 24, [...toggle, /Use as goal judge.*○ Off/]);
+  assert.equal(config.llms[0]?.goal, undefined);
+});
+
 test("terminal editor shows inactive project MCP servers only on inspection", async (t) => {
   const cwd = realpathSync(mkdtempSync(join(tmpdir(), "hooman-trust-ui-")));
   const old = process.env.HOOMAN_HOME;
@@ -568,7 +613,12 @@ test("terminal editor shows inactive project MCP servers only on inspection", as
       join(cwd, ".hooman", "mcp.json"),
       JSON.stringify({
         ...emptyMcpFile(),
-        mcpServers: { demo: { type: "stdio", command: "node" } },
+        mcpServers: {
+          demo: {
+            type: "streamable-http",
+            url: "https://example.com/servers/with/a/long/path/to/mcp",
+          },
+        },
       }),
     );
     const config = new Config(join(cwd, "config.json"));
@@ -583,8 +633,19 @@ test("terminal editor shows inactive project MCP servers only on inspection", as
       skills,
       onExit: noop,
     });
-    const screen = await frame(app, 110, 32, ["/", "MCP servers", "\r"]);
-    assert.match(screen, /demo/);
-    assert.match(screen, /inactive/);
+    const screen = await frame(app, 48, 16, [
+      "/",
+      "MCP servers",
+      "\r",
+      /❯ Add stdio server/,
+      "j",
+      "j",
+      "j",
+      /❯ Edit demo/,
+    ]);
+    assert.match(screen, /demo • project · inactive/);
+    assert.match(screen, /\/trust/);
+    assert.doesNotMatch(screen, /Test connection|Sign in/);
+    assert.match(screen, /Enter Edit · D Delete/);
   });
 });

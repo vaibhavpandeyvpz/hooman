@@ -669,6 +669,23 @@ try {
         .filter({ visible: true })
         .first()
         .waitFor();
+      const models = page
+        .locator("section")
+        .filter({ hasText: "Language models" });
+      await models
+        .getByRole("button", { name: /^Edit / })
+        .first()
+        .click();
+      const judge = page.getByRole("switch", { name: "Use as goal judge" });
+      assert.equal(await judge.isChecked(), !firstRun);
+      await judge.press("Space");
+      assert.equal(await judge.isChecked(), firstRun);
+      await shot("goal-judge");
+      await click("Save");
+      await models.getByText(/Goal judge/).waitFor({
+        state: firstRun ? "visible" : "hidden",
+        timeout: 5000,
+      });
       await click("Voice");
       await shot("voice");
       await click("Project");
@@ -682,6 +699,10 @@ try {
       await click("MCP servers");
       await page.getByText("Hooman MCP", { exact: true }).waitFor();
       await page.getByText("No servers yet.", { exact: false }).waitFor();
+      await page
+        .getByText("Global MCP")
+        .filter({ hasText: "Current file" })
+        .waitFor({ timeout: 5000 });
       const related = page.getByRole("button", {
         name: "Open related file",
         disabled: false,
@@ -690,6 +711,21 @@ try {
       await page
         .getByText("Project MCP servers are inactive.", { exact: false })
         .waitFor({ timeout: 5000 });
+      await page
+        .getByText("Project MCP", { exact: false })
+        .filter({ hasText: "Current file" })
+        .waitFor({ timeout: 5000 });
+      await shot(firstRun ? "inactive-mcp-light" : "inactive-mcp-dark");
+      await page.getByLabel("New server name").fill("demo");
+      await click("Add server");
+      const directory = page.getByPlaceholder("./path");
+      await directory.fill("/absolute/path");
+      await click("Save");
+      await page
+        .getByText("Start the path with ./ or leave it blank.")
+        .waitFor({ timeout: 5000 });
+      await shot("mcp-directory");
+      await click("Cancel");
       await related.click({ timeout: 5000 });
       await page
         .getByText("Project MCP servers are inactive.", { exact: false })

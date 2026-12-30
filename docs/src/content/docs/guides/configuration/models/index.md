@@ -56,7 +56,7 @@ Every `llms` entry, regardless of provider, carries the same normalized `options
 
 ## Goal judge
 
-Set `"goal": true` on one entry in `llms`, alongside `"default": true` or on a different model. You can also select the judge in the model settings. If no entry is marked, Hooman uses the current default model. If several are marked, the first wins.
+Set `"goal": true` on one entry in `llms`, alongside `"default": true` or on a different model. In **Models**, edit an LLM and turn on **Use as goal judge**. Selecting a judge replaces the previous selection in that file. If no entry is marked, Hooman uses the current default model. If several are marked, the first wins.
 
 Only [goal requests](/hooman/guides/cli/#goals) use the judge. Choose a model that supports structured tool output. Its provider receives the goal and conversation transcript, which can include earlier messages and tool results.
 

@@ -1,28 +1,21 @@
-# Browser and terminal choices for Hooman desktop
+# Browser and terminal in Hooman Desktop
 
-Reviewed on 23 December 2026. Hooman already ships Electron and a sandboxed SolidJS renderer on macOS, Windows and Linux. The VS Code extension asks the host to open Simple Browser. Its ACP terminal backend serves agent requests. Desktop needs a user-controlled shell that remains independent of agent jobs and their approval flow.
+Desktop uses Electron and a sandboxed SolidJS renderer on macOS, Windows and Linux. Each project owns its terminals, and each chat has its own browser. A terminal that the user opens stays separate from agent jobs and their approval flow.
 
-## Reference implementations
+## Terminal
 
-- [Hyper](https://hyper.is/) at [890a332](https://github.com/vercel/hyper/tree/890a332) separates [PTY ownership, output batching and exit handling](https://github.com/vercel/hyper/blob/890a332/app/session.ts) from [terminal input, fitting and search](https://github.com/vercel/hyper/blob/890a332/lib/components/term.tsx). Its [repository](https://github.com/vercel/hyper) was archived on 4 November 2026. Use its architecture for reference. Its older xterm package names and build scripts are unnecessary here.
-- [Tabby](https://tabby.sh/) at [4f0654d](https://github.com/Eugeny/tabby/tree/4f0654d) separates [local profiles and environment](https://github.com/Eugeny/tabby/blob/4f0654d/tabby-local/src/session.ts), the [PTY and output queue](https://github.com/Eugeny/tabby/blob/4f0654d/app/lib/pty.ts) and the [xterm frontend](https://github.com/Eugeny/tabby/blob/4f0654d/tabby-terminal/src/frontends/xtermFrontend.ts). The useful detail for large builds is acknowledging output after rendering to throttle the producer. Hooman uses xterm's write callback and high and low watermarks. Tabby's SSH, serial and plugin subsystems are independent of local project shells.
-- [Wave Terminal](https://github.com/wavetermdev/waveterm) offers both [terminal and web widgets](https://docs.waveterm.dev/customwidgets) in a single workspace. It is a useful reference for keeping a local server running while navigating its pages independently.
-- VS Code documents [integrated browsing](https://code.visualstudio.com/docs/debugtest/integrated-browser) and [interactive terminals](https://code.visualstudio.com/docs/terminal/basics). Its workspace layout and per-project working directory are useful interaction references.
+The main process owns the pseudoterminal through [node-pty](https://github.com/microsoft/node-pty). It starts the shell in the selected project and manages its lifetime. The renderer uses [xterm.js](https://github.com/xtermjs/xterm.js) for keyboard input, scrollback, resizing and search.
 
-## Cross-platform candidates
+Large builds can produce output faster than the renderer can display it. The renderer acknowledges output in the xterm write callback. High and low watermarks let the main process pause and resume the producer as the queue fills and drains. See [xterm flow control](https://xtermjs.org/docs/guides/flowcontrol/).
 
-The following upstream repositories were unarchived and showed pushes in December 2026 at review time. Target-specific release checks remain necessary.
+## Browser
 
-| Component                                                                                                           | Fit for Hooman                                                                                                                                                                                                                                                  |
-| ------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Electron WebContentsView](https://www.electronjs.org/docs/latest/api/web-contents-view)                            | Uses the app's Chromium and provides a distinct webContents with navigation history, isolation and lifecycle controls. The native child sits above HTML, so it must follow the pane bounds and hide for overlays.                                               |
-| [Wry](https://github.com/tauri-apps/wry)                                                                            | Rust webview library used by Tauri. Good for a native host using WebView2, WKWebView and WebKitGTK. Would require another host integration and testing three platform engines.                                                                                  |
-| [Chromium Embedded Framework](https://github.com/chromiumembedded/cef)                                              | Native embedding with extensive Chromium control. Adds a second Chromium distribution and native build pipeline here.                                                                                                                                           |
-| [xterm.js](https://github.com/xtermjs/xterm.js) and [node-pty](https://github.com/microsoft/node-pty)               | The renderer handles ANSI, keyboard input, scrollback, fitting and search. The main process owns a real pseudoterminal using ConPTY on Windows and a Unix PTY on macOS and Linux. Native binaries and helper permissions need target-specific packaging checks. |
-| [WezTerm](https://github.com/wezterm/wezterm) and [portable-pty](https://docs.rs/portable-pty/latest/portable_pty/) | An alternative for a Rust terminal host. The PTY library could power a sidecar, at the cost of a second runtime boundary and a new transport.                                                                                                                   |
-
-Electron's [embedding guidance](https://www.electronjs.org/docs/latest/tutorial/web-embeds) discourages the webview tag. An iframe also depends on the site's framing policy. The desktop app uses WebContentsView and keeps its privileged preload exclusive to the host. See [Electron security guidance](https://www.electronjs.org/docs/latest/tutorial/security) and [xterm flow control](https://xtermjs.org/docs/guides/flowcontrol/).
+[WebContentsView](https://www.electronjs.org/docs/latest/api/web-contents-view) gives the browser its own navigation history and lifecycle. The privileged preload belongs only to the host. The native browser view sits above the renderer, so Desktop must keep it aligned with the pane and hide it when an overlay opens. See Electron’s [embedding](https://www.electronjs.org/docs/latest/tutorial/web-embeds) and [security](https://www.electronjs.org/docs/latest/tutorial/security) guides.
 
 ## Release checks
 
-Run the [desktop checks](README.md#verify) on the target OS and repeat the smoke test against the packaged executable. Verify that a command writes to the selected project, output survives hiding the shell, and closing the project releases its terminals. For native packaging, check that node-pty loads outside the ASAR and that macOS can execute spawn-helper. Test a large build, Ctrl+C, an interactive editor, Unicode input and resizing on each platform. For the browser, check live updates, blocked off-origin preview navigation, chat switching, open dialogs and window resizing.
+Run the [desktop checks](README.md#verify) on each target OS and repeat the smoke test against the packaged executable.
+
+- Verify that a command writes to the selected project, output survives hiding the shell and closing a project releases its terminals.
+- Check that node-pty loads outside the ASAR and macOS can execute spawn-helper. Test a large build, Ctrl+C, an interactive editor, Unicode input and resizing.
+- Check browser live updates, blocked off-origin preview navigation, chat switching, open dialogs and window resizing.

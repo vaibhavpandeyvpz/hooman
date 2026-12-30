@@ -14,7 +14,7 @@ export function mcpFileRestriction(
     basename(directory) === APP_FOLDER ? dirname(directory) : directory;
   if (!isProjectTrusted(cwd, workspaceRoots)) {
     return workspaceRoots === undefined
-      ? "Project MCP servers are inactive. Review the project, then use /trust or hooman project trust."
+      ? "Project MCP servers are inactive. After review, use /trust or hooman project trust."
       : "Project MCP servers are inactive. Open the project root in a trusted VS Code workspace.";
   }
   try {

@@ -15,7 +15,7 @@ npm run desktop:dev
 
 Development builds the root CLI, the Electron main process and preload, and the Vite renderer before opening the window. Re-run the command after changes. The app shares `~/.hooman` with the CLI. Set `HOOMAN_HOME` to an absolute directory before launching to try an independent profile.
 
-A new profile prompts for a provider. Choose a search provider or skip search and configure it later in Settings. Local models may download weights on first use. The app reopens the last project, falling back to the home directory. Use the folder button to select another workspace. Opening a project loads its local MCP configuration, so choose trusted folders.
+A new profile prompts for a provider. Choose a search provider or skip search and configure it later in Settings. Local models may download weights on first use. The app reopens the last project, falling back to the home directory. Use the folder button to select another workspace. Before the first new chat in a project, Desktop asks whether to trust its hooks and MCP servers. Choose **Continue without trust** to keep them inactive. Desktop remembers your choice across restarts. After reviewing the project, use `/trust` in chat and start a new chat to enable them.
 
 ## Desktop controls
 

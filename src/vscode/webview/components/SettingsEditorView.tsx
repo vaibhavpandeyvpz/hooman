@@ -15,6 +15,7 @@ import {
 import { VoiceSettingsPanel } from "./VoiceSettingsPanel";
 import { createMemo, createSignal, For, Show, type JSX } from "solid-js";
 import {
+  CircleAlert,
   ArrowUpRight,
   Settings2,
   Mic,
@@ -766,6 +767,9 @@ function McpModeView(props: {
   state: NonNullable<typeof state.mcpEditorView>;
 }) {
   const mcp = () => props.state;
+  const connectionNotice = () =>
+    mcp().restriction ??
+    (mcp().dirty ? "Save mcp.json to test connections or sign in." : undefined);
   const [serverDraftName, setServerDraftName] = createSignal("");
   const [editingServer, setEditingServer] =
     createSignal<McpServerEntryState | null>(null);
@@ -776,9 +780,17 @@ function McpModeView(props: {
         title="MCP servers"
         icon={<Shield size={15} class="text-accent" />}
       >
-        <Show when={mcp().restriction}>
+        <Show when={connectionNotice()}>
           {(reason) => (
-            <p role="status" class="mb-3 text-xs text-muted">
+            <p
+              role="status"
+              class="mb-3 flex items-start gap-2 rounded-md bg-warning-bg px-3 py-2 text-xs leading-5"
+            >
+              <CircleAlert
+                size={14}
+                aria-hidden="true"
+                class="mt-0.5 shrink-0 text-warning"
+              />
               {reason()}
             </p>
           )}
@@ -830,9 +842,11 @@ function McpModeView(props: {
               <SummaryCard
                 title={server.name}
                 subtitle={`${transportTypeLabel(server.transportType)} · ${server.summary}`}
-                accent={displayMcpAuthStatus(server)}
+                accent={
+                  connectionNotice() ? undefined : displayMcpAuthStatus(server)
+                }
                 onTest={
-                  mcp().restriction
+                  connectionNotice()
                     ? undefined
                     : () =>
                         sendMcpEditorAction({
@@ -848,6 +862,7 @@ function McpModeView(props: {
                   })
                 }
                 extraAction={
+                  !connectionNotice() &&
                   server.transportType !== "stdio" &&
                   server.authStatus !== "unsupported"
                     ? {
@@ -876,12 +891,18 @@ function McpModeView(props: {
         <div class="grid gap-3 md:grid-cols-2">
           <RelatedFileCard
             label="Global MCP"
-            path={mcp().relatedGlobalPath}
+            current={mcp().scope === "global"}
+            path={
+              mcp().scope === "global" ? mcp().path : mcp().relatedGlobalPath
+            }
             onOpen={() => sendMcpEditorAction({ type: "openRelatedGlobal" })}
           />
           <RelatedFileCard
             label="Project MCP"
-            path={mcp().relatedProjectPath}
+            current={mcp().scope === "project"}
+            path={
+              mcp().scope === "project" ? mcp().path : mcp().relatedProjectPath
+            }
             onOpen={() => sendMcpEditorAction({ type: "openRelatedProject" })}
           />
         </div>
@@ -1301,19 +1322,14 @@ function LlmDrawer(props: {
             }
           />
         </Field>
-        <label class="flex items-center gap-2 text-xs">
-          <input
-            type="checkbox"
-            checked={draft().goal === "true"}
-            onChange={(event) =>
-              setDraft((current) => ({
-                ...current,
-                goal: String(event.currentTarget.checked),
-              }))
-            }
-          />
-          Use as goal judge
-        </label>
+        <ToggleRow
+          label="Use as goal judge"
+          description="Review /goal conversations in place of the current judge."
+          checked={draft().goal === "true"}
+          onChange={(enabled) =>
+            setDraft((current) => ({ ...current, goal: String(enabled) }))
+          }
+        />
         <For each={LLM_FIELD_DEFINITIONS}>
           {(field) => (
             <Field label={field.label} error={errors()[field.key]}>
@@ -1383,6 +1399,9 @@ function McpDrawer(props: {
     if (transportType() === "stdio") {
       if (!(draft().command ?? "").trim())
         next.command = "Command is required.";
+      const cwd = draft().cwd?.trim();
+      if (cwd && !cwd.startsWith("./"))
+        next.cwd = "Start the path with ./ or leave it blank.";
       if ((draft().args ?? "").trim()) {
         try {
           const parsed = JSON.parse(draft().args ?? "[]") as unknown;
@@ -1556,10 +1575,13 @@ function McpDrawer(props: {
             </Field>
             <Field
               label="Working directory"
-              note="Optional absolute path to run the command from."
+              error={errors().cwd}
+              note="Optional path relative to Hooman’s working directory. Start with ./"
             >
               <input
-                class={inputClass}
+                class={inputClassFor(errors().cwd)}
+                placeholder="./path"
+                aria-invalid={!!errors().cwd}
                 value={draft().cwd ?? ""}
                 onInput={(event) =>
                   setDraft((current) => ({
@@ -1841,23 +1863,30 @@ function InstalledSkillCard(props: {
 
 function RelatedFileCard(props: {
   label: string;
+  current: boolean;
   path?: string;
   onOpen: () => void;
 }) {
   return (
     <div class="rounded-md border border-border bg-panel/40 p-3">
-      <div class="mb-1 text-xs font-medium">{props.label}</div>
-      <div class="font-mono text-[11px] leading-4 text-muted [overflow-wrap:anywhere]">
-        {props.path ?? "Not available"}
+      <div class="mb-1 flex items-center justify-between gap-2 text-xs font-medium">
+        {props.label}
+        <Show when={props.current}>
+          <span class="text-[11px] text-secondary">Current file</span>
+        </Show>
       </div>
-      <button
-        type="button"
-        class={`${ghostButtonClass} mt-3`}
-        disabled={!props.path}
-        onClick={props.onOpen}
-      >
-        <ArrowUpRight size={13} /> Open related file
-      </button>
+      <div class="font-mono text-[11px] leading-4 text-muted [overflow-wrap:anywhere]">
+        {props.path ?? "Open a project to edit its MCP servers."}
+      </div>
+      <Show when={!props.current && props.path}>
+        <button
+          type="button"
+          class={`${ghostButtonClass} mt-3`}
+          onClick={props.onOpen}
+        >
+          <ArrowUpRight size={13} /> Open related file
+        </button>
+      </Show>
     </div>
   );
 }

@@ -392,17 +392,20 @@ export class HoomanMcpEditorProvider
     panel.webview.html = this.#html(panel.webview, document);
     this.#panels.set(panel, { ready: false, disposed: false });
 
-    const changeDoc = vscode.workspace.onDidChangeTextDocument((event) => {
-      if (event.document.uri.toString() !== document.uri.toString()) {
-        return;
-      }
+    const refresh = () => {
       void this.#postState(panel, document).catch(reportEditorError);
+    };
+    const trust = vscode.workspace.onDidGrantWorkspaceTrust(refresh);
+    const folders = vscode.workspace.onDidChangeWorkspaceFolders(refresh);
+    const save = vscode.workspace.onDidSaveTextDocument((saved) => {
+      if (saved === document) refresh();
+    });
+    const changeDoc = vscode.workspace.onDidChangeTextDocument((event) => {
+      if (event.document === document) refresh();
     });
 
     const changeViewState = panel.onDidChangeViewState(() => {
-      if (panel.active) {
-        void this.#postState(panel, document).catch(reportEditorError);
-      }
+      if (panel.active) refresh();
     });
 
     const receiveMessage = panel.webview.onDidReceiveMessage(
@@ -417,6 +420,9 @@ export class HoomanMcpEditorProvider
         state.disposed = true;
       }
       this.#panels.delete(panel);
+      trust.dispose();
+      folders.dispose();
+      save.dispose();
       changeDoc.dispose();
       changeViewState.dispose();
       receiveMessage.dispose();
@@ -605,6 +611,13 @@ export class HoomanMcpEditorProvider
       ...loadMcpState(document.uri.fsPath, document.getText()),
       dirty: document.isDirty,
     };
+    if (!vscode.workspace.isTrusted) {
+      state.restriction =
+        "Use /trust in chat to review VS Code Workspace Trust before testing connections or signing in.";
+    } else if (document.uri.scheme !== "file") {
+      state.restriction =
+        "Open a local MCP file to test connections or sign in.";
+    }
     const route: Extract<WebviewRoute, `/mcp/${string}`> =
       `/mcp/${encodeURIComponent(basename(document.uri.fsPath))}`;
     try {

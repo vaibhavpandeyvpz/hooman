@@ -110,7 +110,7 @@ const MCP_STDIO_FIELDS: McpDraftField[] = [
     key: "cwd",
     label: "Working directory",
     placeholder: "./path",
-    note: "Optional working directory for the subprocess.",
+    note: "Optional path relative to Hooman’s working directory. Start with ./",
   },
 ];
 
@@ -1424,6 +1424,12 @@ export function ConfigureApp({
         placeholder: field.placeholder,
         note: field.note,
         onSubmit: async (value) => {
+          if (
+            field.key === "cwd" &&
+            value.trim() &&
+            !value.trim().startsWith("./")
+          )
+            throw new Error("Start the path with ./ or leave it blank.");
           updateMcpDraftField(field.key, value);
           setPrompt(null);
         },
@@ -2714,7 +2720,14 @@ export function ConfigureApp({
   const renderLlmsMenu = () => {
     const llmItems: MenuItem[] = config.llms.map((m) => ({
       key: `llm:${m.name}`,
-      label: `${m.name} • ${llmSummary(m)}${m.default ? " • default" : ""}${m.goal ? " • goal judge" : ""}`,
+      label: [
+        m.name,
+        m.default && "default",
+        m.goal && "goal judge",
+        llmSummary(m),
+      ]
+        .filter(Boolean)
+        .join(" • "),
       boldSubstring: m.name,
       value: () => setScreen({ kind: "config-llm-edit", name: m.name }),
     }));
@@ -3208,8 +3221,12 @@ export function ConfigureApp({
         },
       },
       {
-        label: entry.goal ? "Clear goal judge" : "Set as goal judge",
-        value: () =>
+        label: "Use as goal judge",
+        checked: !!entry.goal,
+        detail: entry.goal
+          ? "Turn off to use the default model for /goal reviews."
+          : "Review conversations for /goal requests. Replaces the current judge.",
+        value: () => {
           updateConfig(
             {
               llms: config.llms.map((llm) => ({
@@ -3220,7 +3237,8 @@ export function ConfigureApp({
             entry.goal
               ? "Goals will use the default model."
               : `Set "${entry.name}" as goal judge.`,
-          ),
+          );
+        },
       },
       ...(isOnly || isDefault
         ? []
@@ -3749,20 +3767,22 @@ export function ConfigureApp({
         : mcpAuthStatuses[server.name];
       return {
         key: `mcp-server:${server.name}`,
-        detail: [
-          formatMcpScope(server.scope),
-          server.transport.type,
-          oauthStatus && oauthStatus !== "unsupported"
-            ? "OAuth " + oauthStatus
-            : "",
-          restriction ?? "T Test connection",
-        ]
-          .filter(Boolean)
-          .join(" · "),
-        label: `Edit ${server.name} • ${formatMcpServerLabel(
+        detail:
+          restriction ??
+          [
+            formatMcpScope(server.scope),
+            server.transport.type,
+            oauthStatus && oauthStatus !== "unsupported"
+              ? "OAuth " + oauthStatus
+              : "",
+            "T Test connection",
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        label: `Edit ${server.name} • ${formatMcpScope(server.scope)}${restriction ? " · inactive" : ""} • ${formatMcpServerLabel(
           server.transport,
           oauthStatus,
-        )} • ${formatMcpScope(server.scope)}${restriction ? " · inactive" : ""}`,
+        )}`,
         boldSubstring: server.name,
         oauthStatus:
           oauthStatus === "authenticated" ||

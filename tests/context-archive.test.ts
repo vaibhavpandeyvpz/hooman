@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { beforeEach, test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 import {
   Agent,
   Model,
+  ZodTool,
   tool,
   type Tool,
   type Message,
@@ -27,16 +28,16 @@ import { createSubagentTools } from "../src/core/subagents/tool.js";
 import { runWithCwd } from "../src/core/utils/cwd-context.js";
 import { offloadedContentPath, sessionsPath } from "../src/core/utils/paths.js";
 
+const previousHome = process.env.HOOMAN_HOME;
 let home: string;
-beforeEach(async (t) => {
-  const prev = process.env.HOOMAN_HOME;
+beforeEach(async () => {
   home = await mkdtemp(join(tmpdir(), "hooman-archive-"));
   process.env.HOOMAN_HOME = home;
-  t.after(async () => {
-    if (prev === undefined) delete process.env.HOOMAN_HOME;
-    else process.env.HOOMAN_HOME = prev;
-    await rm(home, { recursive: true, force: true });
-  });
+});
+afterEach(async () => {
+  if (previousHome === undefined) delete process.env.HOOMAN_HOME;
+  else process.env.HOOMAN_HOME = previousHome;
+  await rm(home, { recursive: true, force: true });
 });
 
 type Call = { name: string; input: object; id?: string };
@@ -115,7 +116,8 @@ async function make(
   await agent.initialize();
   const retrieve = contextManager
     .getTools()
-    .find((t) => t.name === "retrieve_context")!;
+    .find((t) => t.name === "retrieve_context");
+  assert.ok(retrieve instanceof ZodTool);
   const archive = contextManager.archive!;
   return {
     agent,
