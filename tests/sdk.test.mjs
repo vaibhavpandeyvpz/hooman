@@ -95,6 +95,8 @@ before(async () => {
         options: { model: name },
         metadata: { name, context: 8192 },
       })),
+      // This fixture scripts the conversation and goal judge, not a graph extractor.
+      knowledge: false,
       search: { enabled: false },
     }),
   );

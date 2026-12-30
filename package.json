@@ -45,6 +45,10 @@
       "types": "./dist/sdk/index.d.ts",
       "import": "./dist/sdk/index.js"
     },
+    "./knowledge": {
+      "types": "./dist/core/knowledge/index.d.ts",
+      "import": "./dist/core/knowledge/index.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -54,7 +58,12 @@
   ],
   "scripts": {
     "lint": "eslint .",
-    "test:sdk": "node --test --test-timeout=60000 tests/sdk.test.mjs && tsc --ignoreConfig --strict --noEmit --module nodenext --target es2024 tests/sdk.types.mts",
+    "pretest": "npm run build",
+    "test": "npm run test:node && npm run test:browser && npm run test:sdk:types",
+    "test:node": "node --import tsx --test-global-setup=./tests/setup.mjs --test-concurrency=4 --test-timeout=120000 --test \"tests/**/!(vscode-settings).test.{js,cjs,mjs,ts,cts,mts,tsx,jsx}\"",
+    "test:browser": "node --conditions=browser --import tsx --test-global-setup=./tests/setup.mjs --test tests/vscode-settings.test.ts",
+    "test:sdk:types": "tsc --ignoreConfig --strict --noEmit --module nodenext --target es2024 tests/sdk.types.mts",
+    "test:sdk": "node --test --test-timeout=60000 tests/sdk.test.mjs && npm run test:sdk:types",
     "build": "tsc -p tsconfig.json && node scripts/copy-bundled-assets.mjs",
     "bundle:cli": "npm run build && node scripts/bundle-cli.mjs",
     "clean": "rm -rf dist",

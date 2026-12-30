@@ -84,7 +84,11 @@ import {
   ToolVisibilityIntervention,
 } from "./tool-visibility-plugin.js";
 import { clearTodoState } from "../state/todos.js";
-import { MODE_STATE_KEY, type SessionMode } from "../state/session-mode.js";
+import {
+  getModeState,
+  MODE_STATE_KEY,
+  type SessionMode,
+} from "../state/session-mode.js";
 import { YOLO_STATE_KEY } from "../state/yolo.js";
 import { setLlmModality } from "../state/llm-modality.js";
 import {
@@ -379,6 +383,21 @@ export async function create(
     ? [new CommandHooks(handlers, cwd, currentSessionId, tools)]
     : [];
 
+  const graphPlugins: Plugin[] = [];
+  if (config.knowledge) {
+    const { KnowledgeGraphPlugin, projectKnowledgeStore, modelExtractor } =
+      await import("../knowledge/index.js");
+    graphPlugins.push(
+      new KnowledgeGraphPlugin({
+        store: projectKnowledgeStore(cwd),
+        extraction: {
+          extract: modelExtractor(() => createLiveModel(undefined)),
+          session: currentSessionId,
+          canWrite: (a) => getModeState(a).mode === "agent",
+        },
+      }),
+    );
+  }
   const agent: Agent = new Agent({
     name: config.name,
     systemPrompt,
@@ -390,6 +409,7 @@ export async function create(
       ...(meta.mode ? { [MODE_STATE_KEY]: meta.mode } : {}),
     },
     plugins: [
+      ...graphPlugins,
       skillsPlugin,
       sessionModePlugin,
       createTurnTimePlugin(),

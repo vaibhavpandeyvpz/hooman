@@ -54,6 +54,16 @@ console.log(text);
 
 Use `create()` for follow-up questions, streamed responses and custom tools. Hooman declines requests that need approval unless you supply an approval callback. [Read the SDK guide](https://vaibhavpandey.com/hooman/guides/sdk/).
 
+### Project knowledge graph
+
+Knowledge is enabled by default. Set `"knowledge": false` in `config.json` to disable automatic graph activity and its five native tools: `knowledge_record`, `knowledge_search`, `knowledge_graph`, `knowledge_history`, and `knowledge_review`. No MCP server is needed. Graph records live in the shared `hooman.db`, scoped to the current project UUID, independently of agent memory.
+
+For example, ask the agent to record that the API uses SQLite, citing `docs/storage.md` at a specific Git revision. Search returns the assertion as a **candidate** with its source. After checking the citation, review it to confirm. To correct it, record a new candidate with `supersedesId`; confirming the replacement retires the old assertion without losing its evidence or history. Exact retries reuse the assertion, while independent citations add supporting evidence. Graph traversal accepts entity names or aliases and follows directed edges in either direction, up to three hops.
+
+On user turns the agent retrieves matching evidence, up to 32,768 characters. After agent-mode turns it sends bounded excerpts from user messages and successful web searches to the configured model and saves proposed facts, not raw transcripts. Extraction can incur model costs; graph facts and source locators are **not encrypted**, so do not use them for secrets.
+
+For TypeScript use, `projectKnowledgeStore(cwd)` from `hoomanjs/knowledge` exposes the same project-scoped operations. To attach it to a Strands agent, pass `new KnowledgeGraphPlugin({ store: projectKnowledgeStore(cwd) })` in `plugins`.
+
 ## Other ways to run Hooman
 
 ### VS Code and Zed

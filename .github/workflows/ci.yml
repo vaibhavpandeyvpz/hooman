@@ -41,20 +41,14 @@ jobs:
         working-directory: src/vscode
         run: npm run typecheck
 
-      - name: Test VS Code settings with browser store proxies
-        run: node --conditions=browser --import tsx --test tests/vscode-settings.test.ts
-
       - name: ESLint
         run: npm run lint
 
       - name: Prettier check
         run: npx prettier . --check
 
-      - name: Build root
-        run: npm run build
-
-      - name: Test the public JavaScript and TypeScript SDK
-        run: npm run test:sdk
+      - name: Build and test the root project
+        run: npm test
 
       - name: Compile VS Code extension
         working-directory: src/vscode

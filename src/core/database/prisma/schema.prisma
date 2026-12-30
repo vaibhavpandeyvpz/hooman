@@ -10,8 +10,116 @@ datasource db {
 }
 
 model Password {
-  name       String @id
+  name       String  @id
   ciphertext Bytes
   username   String?
   app        String?
+}
+
+/// Project IDs come from Hooman's project registry. Every graph foreign key
+/// includes the project so shared storage cannot link two projects by mistake.
+model KnowledgeEntity {
+  projectId String
+  id        String           @default(uuid())
+  kind      String
+  key       String
+  name      String
+  createdAt DateTime         @default(now())
+  aliases   KnowledgeAlias[]
+  outgoing  KnowledgeFact[]  @relation("KnowledgeSubject")
+  incoming  KnowledgeFact[]  @relation("KnowledgeObject")
+
+  @@id([projectId, id])
+  @@unique([projectId, kind, key])
+}
+
+/// Each revision identifies immutable evidence, e.g. a path at a Git commit.
+model KnowledgeSource {
+  projectId  String
+  id         String              @default(uuid())
+  kind       String
+  locator    String
+  revision   String
+  reportedAt DateTime?
+  recordedAt DateTime            @default(now())
+  evidence   KnowledgeEvidence[]
+
+  @@id([projectId, id])
+  @@unique([projectId, kind, locator, revision])
+}
+
+enum KnowledgeStatus {
+  candidate
+  confirmed
+  superseded
+  rejected
+}
+
+/// An observation has a literal value, a relationship has an object entity.
+/// The migration enforces exactly one. Identity keys distinguish separate
+/// occurrences of the same assertion from retries of the same occurrence.
+model KnowledgeFact {
+  projectId     String
+  id            String          @default(uuid())
+  key           String
+  subjectId     String
+  predicate     String
+  objectId      String?
+  value         String?
+  status        KnowledgeStatus @default(candidate)
+  validFrom     DateTime?
+  validUntil    DateTime?
+  recordedAt    DateTime        @default(now())
+  invalidatedAt DateTime?
+  supersedesId  String?
+
+  subject    KnowledgeEntity     @relation("KnowledgeSubject", fields: [projectId, subjectId], references: [projectId, id], onDelete: Restrict, onUpdate: Restrict)
+  object     KnowledgeEntity?    @relation("KnowledgeObject", fields: [projectId, objectId], references: [projectId, id], onDelete: Restrict, onUpdate: Restrict)
+  supersedes KnowledgeFact?      @relation("KnowledgeHistory", fields: [projectId, supersedesId], references: [projectId, id], onDelete: Restrict, onUpdate: Restrict)
+  events     KnowledgeEvent[]
+  successors KnowledgeFact[]     @relation("KnowledgeHistory")
+  evidence   KnowledgeEvidence[]
+
+  @@id([projectId, id])
+  @@unique([projectId, key])
+  @@index([projectId, subjectId, predicate, recordedAt])
+  @@index([projectId, objectId, predicate])
+  @@index([projectId, supersedesId])
+}
+
+/// One source can support many facts, and independent sources can corroborate a fact.
+model KnowledgeEvidence {
+  projectId  String
+  factId     String
+  sourceId   String
+  anchor     String          @default("")
+  recordedAt DateTime        @default(now())
+  fact       KnowledgeFact   @relation(fields: [projectId, factId], references: [projectId, id], onDelete: Cascade, onUpdate: Restrict)
+  source     KnowledgeSource @relation(fields: [projectId, sourceId], references: [projectId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([projectId, factId, sourceId, anchor])
+  @@index([projectId, sourceId])
+}
+
+model KnowledgeAlias {
+  projectId String
+  entityId  String
+  name      String
+  entity    KnowledgeEntity @relation(fields: [projectId, entityId], references: [projectId, id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@id([projectId, entityId, name])
+  @@index([projectId, name])
+}
+
+model KnowledgeEvent {
+  projectId  String
+  id         String          @default(uuid())
+  factId     String
+  status     KnowledgeStatus
+  reason     String
+  recordedAt DateTime        @default(now())
+  fact       KnowledgeFact   @relation(fields: [projectId, factId], references: [projectId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([projectId, id])
+  @@index([projectId, factId, recordedAt])
 }

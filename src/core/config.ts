@@ -121,6 +121,7 @@ const ConfigSchema = z
     transcriptions: z.array(TranscriptionSchema).optional(),
     search: SearchPartialSchema.nullish(),
     prompts: PromptsPartialSchema.nullish(),
+    knowledge: z.boolean().default(true),
     tools: ToolsPartialSchema.nullish(),
     compaction: CompactionPartialSchema.nullish(),
     reasoning: ReasoningDisplaySchema.nullish(),
@@ -171,6 +172,7 @@ const ConfigSchema = z
     }
   })
   .transform((input) => ({
+    knowledge: input.knowledge,
     name: input.name,
     providers: input.providers,
     llms: input.llms,
@@ -232,6 +234,7 @@ const ConfigOverlaySchema = z
     llms: z.array(NamedLlmConfigSchema).optional(),
     search: SearchPartialSchema.optional(),
     prompts: PromptsPartialSchema.optional(),
+    knowledge: z.boolean().optional(),
     tools: ToolsPartialSchema.optional(),
     compaction: CompactionPartialSchema.optional(),
     reasoning: ReasoningDisplaySchema.optional(),
@@ -300,6 +303,7 @@ const defaultConfigData = (): ConfigData => ({
     serper: { apiKey: undefined },
     tavily: { apiKey: undefined },
   },
+  knowledge: true,
   prompts: { ...DEFAULT_PROMPTS },
   tools: {
     todo: { enabled: true },
@@ -470,6 +474,10 @@ export class Config {
 
   get prompts(): PromptsConfig {
     return clone(this.data.prompts);
+  }
+
+  get knowledge() {
+    return this.data.knowledge;
   }
 
   get tools(): ToolsConfig {

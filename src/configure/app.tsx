@@ -1000,6 +1000,7 @@ export function ConfigureApp({
         transcriptions: config.transcriptions,
         search: config.search,
         prompts: config.prompts,
+        knowledge: config.knowledge,
         tools: config.tools,
         compaction: config.compaction,
         reasoning: config.reasoning,

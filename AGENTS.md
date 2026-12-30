@@ -41,7 +41,7 @@ Reuse semantic tokens in `src/core/theme.ts`, `src/vscode/webview/index.css`, `s
 
 Rebuild each affected package after code changes. Root checks alone do not validate either client or the docs.
 
-- **Root** — Run `npm run typecheck`, `npm run build` and `node dist/cli.js --help`. Run relevant Node tests, for example `node --import tsx --test tests/goal.test.ts`. There is no catch-all `npm test` script.
+- **Root** — Run `npm run typecheck`, `npm run build` and `node dist/cli.js --help`. `npm test` builds the root, discovers the tests under `tests/`, and checks SDK consumer types. For a focused run, use e.g. `node --import tsx --test tests/goal.test.ts`.
 - **SDK and exec** — After building the root, run `npm run test:sdk`. It exercises the built SDK and CLI against a local model fixture and checks TypeScript consumers in `tests/sdk.types.mts`.
 - **VS Code** — Run `npm --prefix src/vscode run typecheck` and `npm --prefix src/vscode run compile`. Check settings with `node --conditions=browser --import tsx --test tests/vscode-settings.test.ts` and compiled scrolling with `node --test src/vscode/scripts/chat-scroll.test.mjs`. Watch builds use root `dist/cli.js`. Release builds use the staged CLI unless `hooman.acp.command` overrides it. Refresh with `npm --prefix src/vscode run stage:cli` after a root build.
 - **Desktop** — Run `npm run desktop:typecheck`, `node --import tsx --test tests/desktop.test.ts` and `npm run desktop:build`. For runtime changes run `npm run desktop:stage-runtime`, `npm run desktop:verify-runtime` and `npm run desktop:smoke`. Prefix the smoke command with `xvfb-run -a` on headless Linux.
