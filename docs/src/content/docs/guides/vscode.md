@@ -57,11 +57,11 @@ Under **Models**, choose audio.cpp for on-device transcription or spoken replies
 
 Hooman follows [VS Code Workspace Trust](https://code.visualstudio.com/docs/editing/workspaces/workspace-trust) for project hooks and MCP servers. The project root must be inside a trusted workspace folder. Trusting a subfolder alone does not grant access to files in a parent repository. Use `/trust` to open VS Code’s trust settings. This leaves the shared CLI and Desktop trust setting unchanged.
 
-Open **Models → Providers** to save credentials, base URLs and connection settings once. Choose **LLM**, **Decisions**, **Transcription** or **Speech** to manage models independently. Choose **Add model**, enter a name, select a compatible provider and save. Use **Set default** to switch models. In the CLI, open a saved model and choose **Save and set default**. To delete a default, select another first. Removing the last decision model turns routing off.
+Open **Models → Providers** to save credentials, base URLs and connection settings once. Choose **LLMs**, **Decisions**, **Transcription** or **Voice** to manage models independently. Choose **Add model**, enter a name, select a compatible provider and save. Use **Set default** to switch models. In the CLI, open a saved model and choose **Save and set default**. To delete a default, select another first. Removing the last decision model turns routing off.
 
-Use **Models → Decisions → Enable voice decisions** to route confirmed transcripts. Turning routing off preserves the saved models. **Voice** controls when to speak and which window details to share. The **Manage speech models** link opens **Models → Speech**. Restart voice to apply changes.
+Use **Models → Decisions → Enable voice decisions** to route confirmed transcripts. Turning routing off preserves the saved models. The top-level **Voice** settings control when to speak and which window details to share. Choose **Manage voice models** there to open **Models → Voice**. Restart voice to apply changes.
 
-Under **Models → Speech**, OpenAI and Gemini offer **Speech transport**. **Auto** tries HTTP first and can switch to Realtime on the same connection. Select **Speech API** for HTTP only or **Realtime** for a live WebSocket session. Enter the exact model ID or deployment alias. **Stream speech audio** controls when playback starts. Restart voice after saving.
+Under **Models → Voice**, OpenAI and Gemini offer **Speech transport**. **Auto** tries HTTP first and can switch to Realtime on the same connection. Select **Speech API** for HTTP only or **Realtime** for a live WebSocket session. Enter the exact model ID or deployment alias. **Stream speech audio** controls when playback starts. Restart voice after saving.
 
 ## Work in the editor
 

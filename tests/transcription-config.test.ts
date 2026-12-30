@@ -361,8 +361,8 @@ test("voice settings distinguish saved references from active options", () => {
     tts: { provider: "openai", connection: "gateway", streaming: true },
   });
   assert.deepEqual(providerUses("gateway", [], [], voice), [
-    "Voice decisions",
-    "Spoken replies",
+    "Decisions",
+    "Voice",
   ]);
   assert.deepEqual(
     providerUses(

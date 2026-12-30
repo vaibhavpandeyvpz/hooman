@@ -47,9 +47,19 @@ import {
 export const modelGroups = {
   decisions: "Decisions",
   transcription: "Transcription",
-  speech: "Speech",
+  speech: "Voice",
+} as const;
+export const modelTabs = {
+  providers: "Providers",
+  llm: "LLMs",
+  ...modelGroups,
 } as const;
 export type ModelGroup = keyof typeof modelGroups;
+export function modelEditorTitle(group: ModelGroup, editing: boolean) {
+  const kind =
+    group === "decisions" ? "decision" : modelGroups[group].toLowerCase();
+  return (editing ? "Edit " : "Add ") + kind + " model";
+}
 export const modelNotes = {
   decisions:
     "Voice decisions send confirmed transcripts to the default model. Turn them off to send transcripts directly to chat.",

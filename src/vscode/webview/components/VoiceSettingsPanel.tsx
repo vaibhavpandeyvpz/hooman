@@ -15,6 +15,7 @@ import {
   draftFields,
   modelChoices,
   modelGroups,
+  modelEditorTitle,
   modelNotes,
   modelRows,
   modelSource,
@@ -96,7 +97,7 @@ export function VoiceSettingsPanel(props: {
             class="inline-flex items-center gap-1 justify-self-start text-xs text-accent hover:underline"
             onClick={props.openSpeech}
           >
-            Manage speech models <ArrowRight size={13} aria-hidden="true" />
+            Manage voice models <ArrowRight size={13} aria-hidden="true" />
           </button>
         </div>
       </Section>
@@ -393,11 +394,7 @@ export function VoiceModels(props: {
             );
           return (
             <Drawer
-              title={
-                (original() ? "Edit " : "Add ") +
-                (props.group === "decisions" ? "decision" : props.group) +
-                " model"
-              }
+              title={modelEditorTitle(props.group, !!original())}
               onClose={close}
             >
               <div class="grid gap-3 sm:grid-cols-2">

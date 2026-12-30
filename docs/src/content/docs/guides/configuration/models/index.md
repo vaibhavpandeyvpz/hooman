@@ -11,7 +11,7 @@ Setup enables prompt caching in provider `options` with `"promptCache": true` fo
 
 ## Model management
 
-In Desktop, VS Code or `hooman config`, open **Models → Providers**. Save the credentials, base URL and other options under a reusable name. Select that name in **LLM**, **Decisions**, **Transcription** or **Speech**. Each list has its own default. A provider appears only where its API is supported.
+In Desktop, VS Code or `hooman config`, open **Models → Providers**. Save the credentials, base URL and other options under a reusable name. Select that name in **LLMs**, **Decisions**, **Transcription** or **Voice**. Each list has its own default. A provider appears only where its API is supported.
 
 OpenAI and Google can serve all four lists. Bedrock also supports transcription. For [voice models](/hooman/guides/voice/#voice-settings), add TypeSafe (`typesafe`) for decisions, Deepgram (`deepgram`) for transcription or ElevenLabs (`elevenlabs`) for speech. Each accepts an API key or secret reference in `options.apiKey`. Local audio.cpp models and native speech need no credentials.
 

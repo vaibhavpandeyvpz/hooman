@@ -507,10 +507,11 @@ test("voice settings show active options at terminal widths", async () => {
     /Cohere Transcribe 2\.0 Nano +\[Default\]/,
   );
   assert.match(overview, /Spoken replies +Final only · audio.cpp/);
-  assert.match(overview, /Manage speech models +Models → Speech/);
+  assert.match(overview, /Manage voice models +Models → Voice/);
   assert.match(await frame(view("speech", {}, "device"), 60, 15), /CUDA/);
   const audio = await frame(view("speech"), 100, 32);
   assert.match(audio, /PocketTTS-GGUF|pocket-tts-english/);
+  assert.match(audio, /Add voice model/);
   assert.match(audio, /alba/);
   assert.match(audio, /▸ Advanced options/);
   assert.doesNotMatch(audio, /CPU threads/);
@@ -614,7 +615,7 @@ test("terminal editor can select and clear a goal judge with the keyboard", asyn
     "\r",
     /❯ Providers/,
     "j",
-    /❯ LLM/,
+    /❯ LLMs\b/,
     "\r",
     /❯ Add LLM/,
     "j",
@@ -710,9 +711,15 @@ test("keyboard users can choose provider types and save decision models without 
     "\r",
     /❯ Spoken replies/,
     "j",
-    /❯ Manage speech models/,
+    /❯ Manage voice models/,
     "\r",
-    /Settings › Models › Speech/,
+    /Settings › Models › Voice/,
+    "j",
+    /❯ .*\[Default\]/,
+    "\r",
+    /Models › Voice › Edit voice model/,
+    "\u001b",
+    /❯ Add model/,
     "\u001b",
     /❯ Providers/,
   ]);

@@ -160,17 +160,17 @@ export function providerUses(
 ) {
   const uses: string[] = [];
   const chats = llms.filter((m) => m.provider === name).length;
-  if (chats) uses.push(chats === 1 ? "1 chat model" : chats + " chat models");
+  if (chats) uses.push(chats === 1 ? "1 LLM" : chats + " LLMs");
   if (models.some((m) => usesProvider(m, name))) uses.push("Transcription");
   if (
     voice.decision?.provider === name ||
     voice.decisions?.some((row) => row.settings.provider === name)
   )
-    uses.push("Voice decisions");
+    uses.push("Decisions");
   if (
     voice.tts?.connection === name ||
     voice.speech?.some((row) => row.settings.connection === name)
   )
-    uses.push("Spoken replies");
+    uses.push("Voice");
   return uses;
 }

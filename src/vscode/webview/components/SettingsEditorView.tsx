@@ -2,7 +2,7 @@ import {
   providerLabel as providerKindLabel,
   supportsLlm,
 } from "../../../core/models/connections";
-import { modelGroups, type ModelGroup } from "../../../core/voice/models";
+import { modelTabs, type ModelGroup } from "../../../core/voice/models";
 import {
   Section,
   Drawer,
@@ -235,7 +235,6 @@ function ConfigModeView(props: {
   const [tab, setTab] = createSignal<"providers" | "llm" | ModelGroup>(
     "providers",
   );
-  const groups = { providers: "Providers", llm: "LLM", ...modelGroups };
   const llmProviders = createMemo(() => cfg().providers.filter(supportsLlm));
   const voiceTab = () => {
     const t = tab();
@@ -379,7 +378,7 @@ function ConfigModeView(props: {
           aria-label="Model sections"
           class="flex flex-wrap gap-x-1 border-b border-border"
         >
-          <For each={Object.keys(groups) as (keyof typeof groups)[]}>
+          <For each={Object.keys(modelTabs) as (keyof typeof modelTabs)[]}>
             {(id) => (
               <button
                 type="button"
@@ -391,7 +390,7 @@ function ConfigModeView(props: {
                 aria-pressed={tab() === id}
                 onClick={() => setTab(id)}
               >
-                {groups[id]}
+                {modelTabs[id]}
                 <Show when={tab() === id}>
                   <span
                     aria-hidden="true"

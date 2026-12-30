@@ -669,7 +669,19 @@ try {
         .filter({ visible: true })
         .first()
         .waitFor();
-      await click("LLM");
+      const sections = page.getByRole("navigation", {
+        name: "Configuration sections",
+      });
+      const tabs = page.getByRole("navigation", { name: "Model sections" });
+      const voiceTab = tabs.getByRole("button", { name: "Voice", exact: true });
+      assert.deepEqual(await tabs.getByRole("button").allTextContents(), [
+        "Providers",
+        "LLMs",
+        "Decisions",
+        "Transcription",
+        "Voice",
+      ]);
+      await click("LLMs");
       const models = page
         .locator("section")
         .filter({ hasText: "Language models" });
@@ -701,16 +713,14 @@ try {
         .getByRole("button", { name: /^Edit / })
         .first()
         .waitFor({ timeout: 5000 });
-      await click("Speech");
-      assert.equal(
-        await page
-          .getByRole("button", { name: "Speech", exact: true })
-          .getAttribute("aria-pressed"),
-        "true",
-      );
+      await voiceTab.click();
+      assert.equal(await voiceTab.getAttribute("aria-pressed"), "true");
       await page
         .getByRole("button", { name: "Edit Pocket TTS" })
         .click({ timeout: 5000 });
+      await page
+        .getByText("Edit voice model", { exact: true })
+        .waitFor({ timeout: 5000 });
       if (process.env.HOOMAN_SCREENSHOTS)
         await page.getByRole("dialog").screenshot({
           path: path.join(process.env.HOOMAN_SCREENSHOTS, "speech-editor.png"),
@@ -792,24 +802,23 @@ try {
         await shot("decisions");
         await enabled.click();
       }
-      await click("Voice");
+      await sections
+        .getByRole("button", { name: "Voice", exact: true })
+        .click();
       await shot("voice");
       assert.equal(
-        await page.getByLabel("Default speech model", { exact: true }).count(),
+        await page.getByLabel(/Default (speech|voice) model/i).count(),
         0,
       );
       assert.equal(await page.getByLabel("New model name").count(), 0);
-      await click("Manage speech models");
+      await click("Manage voice models");
       await page
         .getByRole("button", { name: "Edit Pocket TTS" })
         .waitFor({ timeout: 5000 });
-      assert.equal(
-        await page
-          .getByRole("button", { name: "Speech", exact: true })
-          .getAttribute("aria-pressed"),
-        "true",
-      );
-      await click("Voice");
+      assert.equal(await voiceTab.getAttribute("aria-pressed"), "true");
+      await sections
+        .getByRole("button", { name: "Voice", exact: true })
+        .click();
       await click("Project");
       await page
         .getByTitle(path.join(cwd, ".hooman", "config.json"), { exact: true })

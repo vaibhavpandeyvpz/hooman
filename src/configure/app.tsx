@@ -1,5 +1,6 @@
 import {
   modelGroups,
+  modelTabs,
   modelRows,
   type ModelGroup,
 } from "../core/voice/models.js";
@@ -1810,12 +1811,12 @@ export function ConfigureApp({
   const renderConfigMenu = () => {
     const items: MenuItem[] = [
       {
-        label: "Providers",
+        label: modelTabs.providers,
         summary: config.providers.length + " configured",
         value: () => setScreen({ kind: "config-providers" }),
       },
       {
-        label: "LLM",
+        label: modelTabs.llm,
         summary:
           config.llms.length + " configured · Default " + defaultLlm.name,
         value: () => setScreen({ kind: "config-llms" }),
@@ -2761,7 +2762,7 @@ export function ConfigureApp({
 
     return (
       <MenuScreen
-        title="LLMs"
+        title={modelTabs.llm}
         filterable
         description="Add, edit, or remove named LLM configurations. The default is used for new sessions."
         items={items}

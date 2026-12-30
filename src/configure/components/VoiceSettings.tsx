@@ -15,6 +15,7 @@ import {
   draftFields,
   modelChoices,
   modelGroups,
+  modelEditorTitle,
   modelNotes,
   modelRows,
   modelSource,
@@ -81,8 +82,8 @@ export function VoiceSettings({
           value: () => openPage("playback"),
         },
         {
-          label: "Manage speech models",
-          summary: "Models → Speech",
+          label: "Manage voice models",
+          summary: "Models → " + modelGroups.speech,
           value: () => openPage("speech"),
         },
         {
@@ -238,10 +239,7 @@ export function VoiceSettings({
       />
     );
   }
-  const editor =
-    (original ? "Edit " : "Add ") +
-    (page === "decisions" ? "decision" : page) +
-    " model";
+  const editor = modelEditorTitle(page, !!original);
   const choose = (key: string) =>
     setVoiceDraft({ ...voiceDraft, choosing: key });
   items.push(

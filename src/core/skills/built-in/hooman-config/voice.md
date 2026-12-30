@@ -2,9 +2,9 @@
 
 Edit the global `config.json` in `HOOMAN_HOME` (default `~/.hooman`). Project overlays reject `voice` and `transcriptions`.
 
-Open **Models → Providers** to save credentials, base URLs and connection settings once. Choose **LLM**, **Decisions**, **Transcription** or **Speech** to manage models independently. Choose **Add model**, enter a name, select a compatible provider and save. Use **Set default** to switch models. In the CLI, open a saved model and choose **Save and set default**. To delete a default, select another first. Removing the last decision model turns routing off.
+Open **Models → Providers** to save credentials, base URLs and connection settings once. Choose **LLMs**, **Decisions**, **Transcription** or **Voice** to manage models independently. Choose **Add model**, enter a name, select a compatible provider and save. Use **Set default** to switch models. In the CLI, open a saved model and choose **Save and set default**. To delete a default, select another first. Removing the last decision model turns routing off.
 
-Use **Models → Decisions → Enable voice decisions** to route confirmed transcripts. Turning routing off preserves the saved models. **Voice** controls when to speak and which window details to share. Restart voice to apply changes.
+Use **Models → Decisions → Enable voice decisions** to route confirmed transcripts. Turning routing off preserves the saved models. The top-level **Voice** settings control when to speak and which window details to share. Choose **Manage voice models** there to open **Models → Voice**. Restart voice to apply changes.
 
 Saved providers can use references such as `${secret:openai:api-key}` in their API key or AWS credential fields. Direct OpenAI and Deepgram transcription entries use `options.apiKey`. Saved providers supply their own credentials. Keep `credentialsFile` as a file path.
 
@@ -123,7 +123,7 @@ Example entries for direct OpenAI and a saved connection named `Example endpoint
 
 ## Text to speech
 
-Choose **Models → Speech** in the terminal or VS Code. Restart voice after saving. The global `voice.tts` setting is independent of transcription, decisions and the chat model. Omit it to use Pocket TTS with Alba. Changing providers resets the model, voice and transport. In JSON, replace `tts` when switching engines and preserve other `voice` fields. Cloud synthesis sends the text read aloud, including progress updates and local spoken answers, to the selected provider. Each line can incur a charge. A failure leaves the reply on screen and never sends it to another provider.
+Choose **Models → Voice** in the terminal or VS Code. Restart voice after saving. The global `voice.tts` setting is independent of transcription, decisions and the chat model. Omit it to use Pocket TTS with Alba. Changing providers resets the model, voice and transport. In JSON, replace `tts` when switching engines and preserve other `voice` fields. Cloud synthesis sends the text read aloud, including progress updates and local spoken answers, to the selected provider. Each line can incur a charge. A failure leaves the reply on screen and never sends it to another provider.
 
 Set `streaming` to `true` (default) to play audio as it arrives. Set it to `false` to wait for the complete audio for each line. Both modes speak completed assistant text. Native engines play directly. For Google Cloud voices that reject streaming, the speech client can request a complete line before playback. With `native`, omit `voice.tts.voice` for the operating system default. A speed of `1` means normal pace. Omit unsupported options, including `instructions` for `tts-1` and `tts-1-hd`. Speaking interrupts playback in either mode.
 
@@ -220,7 +220,7 @@ To use Gemini instead, replace the entire `tts` object. Either a saved Google AD
 
 ### Speech transport
 
-In **Models → Speech**, choose OpenAI or Gemini. These engines default to `auto` when `transport` is omitted. Omit `transport` for audio.cpp, native, ElevenLabs and Google Cloud Text-to-Speech. Both the CLI and VS Code offer **Speech transport**. Enter the exact model or deployment alias. Names do not determine which API handles the request.
+In **Models → Voice**, choose OpenAI or Gemini. These engines default to `auto` when `transport` is omitted. Omit `transport` for audio.cpp, native, ElevenLabs and Google Cloud Text-to-Speech. Both the CLI and VS Code offer **Speech transport**. Enter the exact model or deployment alias. Names do not determine which API handles the request.
 
 | Selection      | `voice.tts.transport` | Behavior                                                                                                                                                             |
 | -------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
