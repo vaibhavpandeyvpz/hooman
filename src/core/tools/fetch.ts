@@ -230,6 +230,9 @@ export function createFetchTools() {
       inputSchema,
       callback: async (input, context?: ToolContext) => {
         const saveAs = input.save_as?.trim();
+        if (saveAs && context?.agent.appState.get("hooman.subagentKind")) {
+          throw new Error("Read-only subagents cannot use fetch with save_as.");
+        }
         const timeoutSeconds =
           input.timeout ??
           (saveAs ? DEFAULT_DOWNLOAD_TIMEOUT_SECONDS : DEFAULT_TIMEOUT_SECONDS);

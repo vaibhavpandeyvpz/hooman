@@ -116,7 +116,7 @@ function buildInputSchema(
 
 function kindCatalog(registry: SubagentRegistry): string {
   return registry.kinds
-    .map((kind) => `- ${kind.id}: ${kind.description}`)
+    .map((kind) => `- ${kind.id} (${kind.name}) — ${kind.description}`)
     .join("\n");
 }
 
@@ -134,7 +134,6 @@ export function createSubagentTools(
   const description = [
     "Delegate a focused task to a specialized read-only subagent.",
     "Pass `kind` to select the specialist; optionally pass `model` (a configured LLM name) to override the current session model.",
-    "For design-review: pass every reviews/*.png path in the query and require binary reads — do not skip after export_design format:images.",
     "Kinds:",
     kindCatalog(options.registry),
   ].join("\n");

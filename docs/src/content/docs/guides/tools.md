@@ -375,6 +375,23 @@ Arguments:
 | `query`  | string | yes      | The focused task to delegate.                                                            |
 | `model`  | string | no       | Configured LLM name (`llms[].name`). When omitted, uses the current session model.       |
 
+### Built-in definitions
+
+Hooman loads each Markdown file in `src/core/prompts/agents/` as a built-in specialist. The filename supplies the `kind`, so `code-review.md` registers `code-review`. To add a built-in, create a file in that directory and rebuild Hooman.
+
+```md
+---
+name: Code Review
+description: Reviews code, changes, and plans for risks and regressions.
+inherit: true
+readOnly: true
+---
+
+Review the change for regressions. Cite the relevant files and explain how to verify each finding.
+```
+
+All four fields are required. The launcher shows the name and description. With `inherit: true`, the parent system prompt precedes the rendered Markdown body. With `inherit: false`, the body supplies the full instructions. Built-in specialists require `readOnly: true` and can only use enabled tools from the read-only set above. They cannot save downloads with `fetch`.
+
 ## Approvals
 
 By default, Hooman asks for approval before running tools that write, execute, or otherwise act with side effects (`shell`, `fetch`, `edit_file`, `edit_multiple_files`, `create_directory`, `move_file`, `switch_mode`, design tools outside `.hooman/design/`, etc.). Read-only and internal tools — `think`, `update_todos`, `sleep`, `ask_user`, `search_tools`, `activate_tools`, `shell_output`, `shell_stop`, `get_current_time`, `convert_time`, `directory_tree`, `get_file_info`, `list_directory`, `grep`, and `launch_subagent` — are always allowed and never prompt. Filesystem reads under trusted app-home directories (`~/.hooman/projects/<uuid>/attachments`, plans) are implicitly allowed; plan-mode writes under `~/.hooman/projects/<uuid>/plans` are too. In design mode, `edit_file` / `edit_multiple_files` operations under `.hooman/design/` are auto-allowed, as are `preview_design`, `stop_design_preview`, and `export_design` when `path` is under that tree.

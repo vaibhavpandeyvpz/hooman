@@ -1,5 +1,6 @@
 declare module "gray-matter" {
   type GrayMatterResult = {
+    content: string;
     data?: Record<string, unknown>;
   };
 
