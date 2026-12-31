@@ -1,3 +1,4 @@
+import { sideTurn } from "../core/side/context.js";
 import type { PromptDeadline } from "../core/approvals/prompt-deadline.js";
 import type {
   ApprovalDecision,
@@ -37,6 +38,7 @@ export class ChatApprovalController {
   ): Promise<ApprovalResolution> {
     const queued: ApprovalRequest = {
       id: String(this.nextId++),
+      ...(sideTurn.getStore() ? { side: true } : {}),
       expiresAt,
       toolName: request.toolName,
       description: request.description,

@@ -6,6 +6,7 @@ import ChatApp from "../../vscode/webview/App";
 import {
   state,
   requestStickToBottom,
+  changeSide,
   openLink,
   openSessionsPanel,
   sessionState,
@@ -330,6 +331,9 @@ export default function App() {
         setShortcuts(false);
         setSearching(false);
         setInspector(undefined);
+        const side = sessionState().side;
+        const open = side.permissions.some((p) => p.id === requestId);
+        if (side.open !== open) changeSide({ open });
         if (!requestId) requestStickToBottom();
         requestAnimationFrame(() => {
           if (state.activeSessionId !== sessionId) return;

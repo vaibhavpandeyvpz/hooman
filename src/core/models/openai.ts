@@ -43,6 +43,12 @@ export function create(
   const model = new OpenAIModel({
     api,
     modelId: llmOptions.model,
+    // Strands checkpoints durable input before per-turn context on supported
+    // Responses models. Only main has a session manager, so avoid a main-only
+    // routing key that would split its cache from the side conversation.
+    ...(api === "responses"
+      ? { cacheConfig: { messagesTTL: true, cacheKey: false } }
+      : {}),
     ...(providerOptions.apiKey ? { apiKey: providerOptions.apiKey } : {}),
     clientConfig: {
       ...clientConfig,
@@ -57,8 +63,7 @@ export function create(
       : {}),
     params,
   } as OpenAIModelOptions);
-  // OpenAI reports `input_tokens` inclusive of `cached_tokens` (Responses
-  // API; the Chat Completions path reports no cache detail at all).
+  // Responses input_tokens includes both cache reads and writes.
   markTotalInclusiveInputUsage(model);
   return model;
 }

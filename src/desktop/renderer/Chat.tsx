@@ -1,3 +1,4 @@
+import SideChat from "../../vscode/webview/components/SideChat";
 import {
   on,
   createEffect,
@@ -287,6 +288,7 @@ function Conversation(props: { commands: HostCommand[] }) {
     !sessionState().busy;
   function find(e: KeyboardEvent) {
     if (
+      sessionState().side.open ||
       e.key.toLowerCase() !== "f" ||
       !(e.ctrlKey || e.metaKey) ||
       state.sessionsOpen ||
@@ -322,8 +324,10 @@ function Conversation(props: { commands: HostCommand[] }) {
     <div class="conversation" classList={{ home: empty() }}>
       <div
         class="contents"
-        classList={{ invisible: !!selectedSubagent() }}
-        inert={!!selectedSubagent()}
+        classList={{
+          invisible: !!selectedSubagent() || sessionState().side.open,
+        }}
+        inert={!!selectedSubagent() || sessionState().side.open}
       >
         <div class="feed" role="region" aria-label="Conversation" ref={feed}>
           <Show when={!empty()} fallback={<Welcome />}>
@@ -390,6 +394,9 @@ function Conversation(props: { commands: HostCommand[] }) {
         </Show>
         <LoadingOverlay />
       </div>
+      <Show when={sessionState().side.open && !selectedSubagent()}>
+        <SideChat />
+      </Show>
       <Show when={selectedSubagent()?.id} keyed>
         {(_id) => <SubagentTranscript run={selectedSubagent()!} />}
       </Show>
@@ -401,7 +408,7 @@ export default function Chat(props: { commands: HostCommand[] }) {
   let area!: HTMLDivElement;
   createEffect(
     on(
-      () => selectedSubagent()?.id,
+      () => selectedSubagent()?.id || sessionState().side.open,
       (id) => {
         if (id && narrow()) setInspector(undefined);
         setSearching(false);
@@ -433,10 +440,22 @@ export default function Chat(props: { commands: HostCommand[] }) {
           <Plus size={17} />
         </button>
         <div class="ml-auto flex items-center gap-1">
-          <Show when={!selectedSubagent() && (!narrow() || !inspector())}>
+          <Show
+            when={
+              !selectedSubagent() &&
+              !sessionState().side.open &&
+              (!narrow() || !inspector())
+            }
+          >
             <PromptOutline />
           </Show>
-          <Show when={!selectedSubagent() && sessionState().items.length > 0}>
+          <Show
+            when={
+              !selectedSubagent() &&
+              !sessionState().side.open &&
+              sessionState().items.length > 0
+            }
+          >
             <button
               class="icon"
               title={`Find in chat (${modifier}+F)`}
@@ -452,7 +471,9 @@ export default function Chat(props: { commands: HostCommand[] }) {
           <button
             class="icon"
             title="Fork active chat"
-            disabled={!!selectedSubagent() || !canFork()}
+            disabled={
+              !!selectedSubagent() || sessionState().side.open || !canFork()
+            }
             onClick={fork}
           >
             <GitFork size={16} />

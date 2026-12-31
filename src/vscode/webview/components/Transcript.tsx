@@ -32,6 +32,8 @@ import RetryCard from "./RetryCard";
 export default function Transcript(props: {
   /** A supplied conversation is a read-only transcript, independent of the parent turn. */
   readOnlyItems?: TranscriptItem[];
+  permissions?: Extract<TranscriptItem, { kind: "permission" }>[];
+  onHandoff?: (text: string) => void;
   searching: boolean;
   closeSearch: () => void;
 }) {
@@ -85,7 +87,19 @@ export default function Transcript(props: {
 
   // Surface fork/copy actions on the final response of every turn. While the
   // agent is streaming, hide them on the response that is still being written.
-  const finalResponseIds = createMemo(() => finalAssistantResponseIds());
+  const finalResponseIds = createMemo(() => {
+    if (!props.readOnlyItems) return finalAssistantResponseIds();
+    const ids = new Set<string>();
+    if (props.onHandoff)
+      items().forEach((item, i) => {
+        if (
+          item.kind === "assistant" &&
+          (!items()[i + 1] || items()[i + 1]?.kind === "user")
+        )
+          ids.add(item.id);
+      });
+    return ids;
+  });
   const streamingAssistantId = createMemo(() =>
     sessionState().busy ? latestCompletedAssistantId() : null,
   );
@@ -130,8 +144,8 @@ export default function Transcript(props: {
                   {(assistant) => (
                     <AssistantMessage
                       text={assistant().text}
+                      onHandoff={props.onHandoff}
                       showActions={
-                        !props.readOnlyItems &&
                         finalResponseIds().has(assistant().id) &&
                         streamingAssistantId() !== assistant().id
                       }
@@ -184,6 +198,9 @@ export default function Transcript(props: {
                 </Match>
               </Switch>
             )}
+          </For>
+          <For each={props.permissions}>
+            {(item) => <PermissionCard item={item} />}
           </For>
         </div>
       </div>

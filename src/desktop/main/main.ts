@@ -380,6 +380,7 @@ app.whenReady().then(() => {
         (method: string, params: unknown) => {
           if (
             [
+              "_hoomanjs/side_delta",
               "_hoomanjs/voice",
               "_hoomanjs/model_download",
               "_hoomanjs/model_retry",
@@ -833,6 +834,18 @@ function registerActions() {
               sessionId: name,
               id: name,
               cancel: z.boolean().optional(),
+            })
+            .parse(raw),
+        );
+      case "side":
+        return supervisor.request(
+          "_hoomanjs/side",
+          z
+            .object({
+              sessionId: name,
+              id: name,
+              action: z.enum(["load", "ask", "cancel"]),
+              question: z.string().optional(),
             })
             .parse(raw),
         );

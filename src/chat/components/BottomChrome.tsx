@@ -164,6 +164,11 @@ export function BottomChrome({
 
       <QueuedPrompts prompts={queuedPrompts} />
 
+      {(pendingApproval ? approvalRequest?.side : pendingQuestion?.side) && (
+        <Text bold color={theme.secondary}>
+          Side chat
+        </Text>
+      )}
       <ChromePicker
         config={config}
         pendingApproval={pendingApproval}

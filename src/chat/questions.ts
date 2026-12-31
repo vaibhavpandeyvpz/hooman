@@ -1,3 +1,4 @@
+import { sideTurn } from "../core/side/context.js";
 import type {
   AskUserBackend,
   AskUserRequest,
@@ -5,6 +6,7 @@ import type {
 } from "../core/tools/ask-user.js";
 
 export type ChatQuestion = {
+  side?: boolean;
   id: string;
   expiresAt?: number;
   question: string;
@@ -41,6 +43,7 @@ export class ChatQuestionController {
   public request(request: AskUserRequest): Promise<AskUserResponse> {
     const queued: ChatQuestion = {
       id: String(this.nextId++),
+      ...(sideTurn.getStore() ? { side: true } : {}),
       expiresAt: request.expiresAt,
       question: request.question,
       options: request.options,

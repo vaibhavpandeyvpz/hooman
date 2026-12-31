@@ -28,6 +28,7 @@ import type { SecretRequest } from "./global";
 import {
   state,
   closeSessionsPanel,
+  changeSide,
   requestStickToBottom,
 } from "../../vscode/webview/store";
 
@@ -561,6 +562,8 @@ api.onSecretRequest((request) => {
     return;
   }
   trackRequest(chat, request.requestId);
+  if (state.sessions[request.sessionId]?.side.open)
+    changeSide({ open: false }, request.sessionId);
   setSecretRequests((rows) => [...rows, request]);
   requestStickToBottom(request.sessionId);
 });
@@ -573,6 +576,10 @@ api.onPermissionRequest(
     const question = _meta?.["hoomanjs/ask_user"] === true;
     send({
       type: "permission",
+      sideId:
+        typeof _meta?.["hoomanjs/side"] === "string"
+          ? _meta["hoomanjs/side"]
+          : undefined,
       sessionId,
       requestId,
       title: toolCall.title ?? "Tool call",
@@ -607,12 +614,19 @@ function stopVoice(text = "") {
   run(api.action({ type: "voice", ...keys(chat), generation, action: "stop" }));
 }
 export type Extra = { sessionId: string } & (
-  ModelRetryInfo | ModelDownloadInfo | (VoiceEvent & { generation: string })
+  | ModelRetryInfo
+  | ModelDownloadInfo
+  | import("../../core/side/types").SideDelta
+  | (VoiceEvent & { generation: string })
 );
 api.onExtra((method, data) => {
   const { sessionId } = data,
     chat = tabs.get(sessionId);
   if (!chat) return;
+  if (method === "_hoomanjs/side_delta" && "delta" in data) {
+    send({ type: "sideDelta", sessionId, id: data.id, delta: data.delta });
+    return;
+  }
   if (method === "_hoomanjs/model_download") {
     const download = data as ModelDownloadInfo;
     send({
@@ -940,6 +954,39 @@ async function handle(m: InboundMessage) {
       if (!m.cancel)
         send({ type: "suggestion", sessionId, id: m.id, text: result?.text });
       return;
+    }
+    case "side": {
+      try {
+        const result = await api.action<{
+          exchanges: import("../../core/side/types").SideExchange[];
+        }>({ ...m, projectId });
+        if (m.action !== "cancel")
+          send({
+            type: "sideResult",
+            sessionId,
+            id: m.id,
+            exchanges: result.exchanges,
+          });
+      } catch (e) {
+        send({ type: "sideResult", sessionId, id: m.id, error: describe(e) });
+      }
+      return;
+    }
+    case "sideHandoff": {
+      const item = { id: crypto.randomUUID(), text: m.text };
+      if (chat.busy) {
+        try {
+          await steer(chat, item);
+          return;
+        } catch (error) {
+          if (!describe(error).includes("No active turn to steer")) {
+            chat.queue.unshift(item);
+            queue(chat);
+            throw error;
+          }
+        }
+      }
+      return prompt(chat, item, true);
     }
     case "prompt":
       return prompt(chat, { ...m, id: crypto.randomUUID() });

@@ -1,3 +1,4 @@
+import { sideTurn } from "../core/side/context.js";
 import {
   type AgentContext,
   type PermissionOption,
@@ -176,6 +177,9 @@ export function createAcpToolApprovalIntervention(
             },
             options,
             _meta: {
+              ...(sideTurn.getStore()
+                ? { "hoomanjs/side": sideTurn.getStore() }
+                : {}),
               "hoomanjs/tool_name": request.toolName,
               ...(scope ? { "hoomanjs/approval_scope": scope } : {}),
               "hoomanjs/expires_at": deadline.expiresAt,

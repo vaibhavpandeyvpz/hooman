@@ -12,7 +12,9 @@ export type SubagentMessage = {
 };
 
 /** Pair parallel calls by ID, preserving their original positions in the conversation. */
-export function subagentMessages(run: SubagentSnapshot): SubagentMessage[] {
+export function subagentMessages(
+  run: Pick<SubagentSnapshot, "entries" | "query" | "startedAt" | "finishedAt">,
+): SubagentMessage[] {
   const messages: SubagentMessage[] = [
     {
       id: "assignment",

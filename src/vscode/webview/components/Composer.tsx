@@ -9,6 +9,7 @@ import {
 } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { suggestionDelayMs } from "../../../core/suggestions/settings";
+import { sideQuestion } from "../../../core/side/types";
 import {
   ArrowUp,
   Cpu,
@@ -32,6 +33,11 @@ import {
   cancelPrompt,
   dismissSuggestion,
   requestSuggestion,
+  openSide,
+  changeSide,
+  closeSide,
+  cancelSide,
+  sendSide,
   clearEditDraft,
   isActiveSessionLoading,
   openAttachment,
@@ -98,6 +104,7 @@ export type HostCommand = {
 };
 
 export default function Composer(props: {
+  side?: boolean;
   commands?: readonly HostCommand[];
   attachFolders?: () => void;
   droppedFileUri?: (file: File) => string | undefined;
@@ -109,15 +116,36 @@ export default function Composer(props: {
   let textareaRef: HTMLTextAreaElement | undefined;
 
   const loading = () => isActiveSessionLoading();
-  const text = () => sessionState().composerText;
+  const side = () => sessionState().side;
+  const reviewing = createMemo(
+    () => !!props.side && side().review !== undefined,
+  );
+  const text = () =>
+    props.side ? (side().review ?? side().draft) : sessionState().composerText;
+  const busy = () => (props.side ? !!side().request : sessionState().busy);
+  const stopping = () => !props.side && sessionState().stopping;
+  const hasAttachments = () =>
+    !props.side && sessionState().attachments.length > 0;
+  createEffect(() => {
+    if (!props.side) return;
+    void state.activeSessionId;
+    void reviewing();
+    queueMicrotask(() => {
+      autoresize();
+      textareaRef?.focus();
+    });
+  });
 
   const canSuggest = createMemo(
     () =>
-      !sessionState().busy &&
+      !props.side &&
+      !busy() &&
       !loading() &&
       !text() &&
-      !sessionState().attachments.length &&
+      !hasAttachments() &&
       !state.voice.active &&
+      !side().open &&
+      !side().request &&
       !sessionState().queue.length &&
       !sessionState().viewingSubagent &&
       sessionState().editDraft === null,
@@ -125,6 +153,7 @@ export default function Composer(props: {
   const suggestion = () =>
     canSuggest() ? sessionState().suggestion?.text : undefined;
   createEffect(() => {
+    if (props.side) return;
     const sessionId = state.activeSessionId;
     const id = sessionState().suggestion?.id;
     if (!sessionId || !id) return;
@@ -139,11 +168,13 @@ export default function Composer(props: {
     onCleanup(() => clearTimeout(timer));
   });
   onCleanup(() => {
-    dismissSuggestion();
+    if (!props.side) dismissSuggestion();
   });
   createEffect(() => {
-    void suggestion();
-    queueMicrotask(autoresize);
+    if (!props.side) {
+      void suggestion();
+      queueMicrotask(autoresize);
+    }
   });
   function acceptSuggestion() {
     const value = suggestion();
@@ -157,17 +188,20 @@ export default function Composer(props: {
   }
 
   const matchingCommands = createMemo(() => {
+    if (props.side) return [];
     const value = text();
     if (!value.startsWith("/") || value.includes("\n") || value.includes(" ")) {
       return [];
     }
     const needle = value.slice(1).toLowerCase();
     return [
+      { name: "side", description: "Ask alongside the main chat" },
       { name: "help", description: "Show keyboard shortcuts" },
       { name: "voice", description: "Toggle mic · /voice on, off, or test" },
       ...commands,
       ...sessionState().commands.filter(
         (c) =>
+          c.name !== "side" &&
           c.name !== "voice" &&
           c.name !== "help" &&
           !commands.some((command) => command.name === c.name),
@@ -198,6 +232,7 @@ export default function Composer(props: {
 
   // Queued edits, starter prompts and reused messages all land here.
   createEffect(() => {
+    if (props.side) return;
     const draft = sessionState().editDraft;
     if (draft === null) {
       return;
@@ -214,7 +249,27 @@ export default function Composer(props: {
     if (loading()) {
       return;
     }
+    if (props.side) {
+      const value = text().trim();
+      if (!value || busy()) return;
+      if (reviewing()) return sendSide(value);
+      const question = sideQuestion(value);
+      if (question === "") {
+        changeSide({ draft: "" });
+        closeSide();
+        return;
+      }
+      openSide(question ?? value);
+      autoresize();
+      return;
+    }
     if (!text().trim() && sessionState().attachments.length === 0) {
+      return;
+    }
+    const question = sideQuestion(text());
+    if (question !== undefined) {
+      setComposerText("");
+      openSide(question);
       return;
     }
     if (text().trim().toLowerCase() === "/help") {
@@ -284,6 +339,11 @@ export default function Composer(props: {
     if (loading()) {
       return;
     }
+    if (name === "side") {
+      setComposerText("");
+      openSide();
+      return;
+    }
     if (name === "help") {
       showHelp();
       return;
@@ -309,7 +369,13 @@ export default function Composer(props: {
   }
   function onKeyDown(event: KeyboardEvent) {
     if (event.isComposing) return;
-    if (event.key === "Escape" && state.voice.active) {
+    if (props.side && event.key === "Escape" && reviewing()) {
+      event.stopPropagation();
+      event.preventDefault();
+      changeSide({ review: undefined });
+      return;
+    }
+    if (!props.side && event.key === "Escape" && state.voice.active) {
       event.preventDefault();
       toggleVoice(false);
       if (sessionState().busy) cancelPrompt();
@@ -362,6 +428,25 @@ export default function Composer(props: {
 
   return (
     <div class="chat-composer relative shrink-0 border-t border-border bg-background p-2.5 pt-2">
+      <Show
+        when={
+          !props.side &&
+          (side().exchanges.length || side().request || side().draft)
+        }
+      >
+        <button
+          type="button"
+          class="btn btn-ghost mb-1"
+          onClick={() => openSide()}
+        >
+          <SquareSlash size={13} /> Side chat{" "}
+          {side().permissions.length
+            ? "· Needs your input"
+            : side().request
+              ? "· Working…"
+              : "· Resume"}
+        </button>
+      </Show>
       <dialog
         ref={help}
         aria-label="Keyboard shortcuts"
@@ -388,6 +473,7 @@ export default function Composer(props: {
               ["↑ ↓", "Move through commands"],
               ["Tab", "Accept a suggestion or select a command"],
               ["Esc", "Close shortcuts or dismiss commands"],
+              ["/side", "Ask alongside the main chat"],
               ["/voice", "Toggle the microphone"],
               ...commands.map((c) => ["/" + c.name, c.description]),
             ]}
@@ -403,7 +489,7 @@ export default function Composer(props: {
           </For>
         </dl>
       </dialog>
-      <Show when={state.voice.text}>
+      <Show when={!props.side && state.voice.text}>
         <div class="mb-1 flex h-7 items-center gap-2 px-1 text-[11px]">
           <span
             class="flex shrink-0 items-center gap-1.5 font-medium"
@@ -487,12 +573,12 @@ export default function Composer(props: {
         }`}
         onDragOver={(event) => {
           event.preventDefault();
-          setDragging(true);
+          if (!props.side) setDragging(true);
         }}
         onDragLeave={() => setDragging(false)}
-        onDrop={onDrop}
+        onDrop={props.side ? (e) => e.preventDefault() : onDrop}
       >
-        <Show when={sessionState().attachments.length > 0}>
+        <Show when={hasAttachments()}>
           <div class="flex flex-wrap gap-1">
             <For each={sessionState().attachments}>
               {(attachment) => (
@@ -531,11 +617,31 @@ export default function Composer(props: {
             </For>
           </div>
         </Show>
+        <Show when={reviewing()}>
+          <div class="flex items-center justify-between text-xs font-medium text-accent">
+            Review message to main
+            <button
+              type="button"
+              class="chat-action"
+              aria-label="Cancel handoff"
+              title="Cancel handoff (Esc)"
+              onClick={() => changeSide({ review: undefined })}
+            >
+              <X size={14} />
+            </button>
+          </div>
+        </Show>
         <div class="flex min-w-0 items-start gap-2">
           <textarea
             ref={textareaRef}
             aria-label={
-              sessionState().busy ? "Queue a follow-up" : "Ask Hooman"
+              props.side
+                ? reviewing()
+                  ? "Message for main"
+                  : "Side question"
+                : sessionState().busy
+                  ? "Queue a follow-up"
+                  : "Ask Hooman"
             }
             aria-autocomplete="list"
             aria-controls={
@@ -554,26 +660,36 @@ export default function Composer(props: {
                 : "Enter to send, Shift+Enter for a new line. Type / for commands."
             }
             onCompositionStart={() => {
-              dismissSuggestion();
+              if (!props.side) dismissSuggestion();
             }}
             placeholder={
               loading()
                 ? "Starting session…"
-                : sessionState().busy
-                  ? "Queue a follow-up…"
-                  : (suggestion() ?? "Ask Hooman…")
+                : props.side
+                  ? reviewing()
+                    ? "Message for main…"
+                    : "Ask a side question…"
+                  : sessionState().busy
+                    ? "Queue a follow-up…"
+                    : (suggestion() ?? "Ask Hooman…")
             }
             disabled={loading()}
             classList={{ "[field-sizing:content]": !!suggestion() }}
             class="max-h-40 min-h-[22px] min-w-0 w-full resize-none border-none bg-transparent text-[13px] leading-relaxed text-input-foreground outline-none placeholder:text-muted disabled:cursor-not-allowed disabled:opacity-60"
             value={text()}
             onInput={(event) => {
-              setComposerText(event.currentTarget.value);
+              if (props.side)
+                changeSide(
+                  reviewing()
+                    ? { review: event.currentTarget.value }
+                    : { draft: event.currentTarget.value },
+                );
+              else setComposerText(event.currentTarget.value);
               setSlashIndex(0);
               autoresize();
             }}
             onKeyDown={onKeyDown}
-            onPaste={onPaste}
+            onPaste={props.side ? undefined : onPaste}
           />
           <Show when={suggestion()}>
             <button
@@ -588,9 +704,17 @@ export default function Composer(props: {
           </Show>
         </div>
         <div class="flex items-end gap-1">
-          <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1">
+          <Show when={props.side}>
+            <span class="flex-1 truncate text-xs text-muted">
+              {reviewing() ? "Esc to cancel" : "Esc to return to main"}
+            </span>
+          </Show>
+          <div
+            class="flex min-w-0 flex-1 flex-wrap items-center gap-1"
+            classList={{ hidden: props.side }}
+          >
             <Show
-              when={!loading()}
+              when={!props.side && !loading()}
               fallback={
                 <>
                   <div class="h-6 w-28 animate-pulse rounded-md border border-border bg-panel" />
@@ -713,7 +837,7 @@ export default function Composer(props: {
               </For>
             </Show>
           </div>
-          <Show when={!text() || text() === "/"}>
+          <Show when={!props.side && (!text() || text() === "/")}>
             <button
               class="browse-commands btn-icon h-7 w-7 shrink-0"
               title="Browse commands (/)"
@@ -728,68 +852,79 @@ export default function Composer(props: {
               <SquareSlash size={15} />
             </button>
           </Show>
-          <Show when={props.attachFolders}>
+          <Show when={!props.side}>
+            <Show when={props.attachFolders}>
+              <button
+                type="button"
+                class="btn-icon h-7 w-7 shrink-0"
+                title="Attach folders"
+                disabled={loading()}
+                onClick={() => props.attachFolders?.()}
+              >
+                <Folder size={14} />
+              </button>
+            </Show>
             <button
               type="button"
               class="btn-icon h-7 w-7 shrink-0"
-              title="Attach folders"
+              title="Attach files"
               disabled={loading()}
-              onClick={() => props.attachFolders?.()}
+              onClick={() => pickFiles()}
             >
-              <Folder size={14} />
+              <Paperclip size={14} />
+            </button>
+            <button
+              type="button"
+              class="btn-icon h-7 w-7 shrink-0"
+              classList={{
+                "text-secondary bg-button-secondary": state.voice.active,
+              }}
+              disabled={loading() && !state.voice.active}
+              aria-pressed={state.voice.active}
+              aria-label={state.voice.active ? "Stop listening" : "Start voice"}
+              title={
+                state.voice.active
+                  ? "Stop listening (/voice)"
+                  : "Start voice (/voice)"
+              }
+              onClick={() => toggleVoice()}
+            >
+              <Show when={state.voice.active} fallback={<Mic size={15} />}>
+                <MicOff size={15} />
+              </Show>
             </button>
           </Show>
-          <button
-            type="button"
-            class="btn-icon h-7 w-7 shrink-0"
-            title="Attach files"
-            disabled={loading()}
-            onClick={() => pickFiles()}
-          >
-            <Paperclip size={14} />
-          </button>
-          <button
-            type="button"
-            class="btn-icon h-7 w-7 shrink-0"
-            classList={{
-              "text-secondary bg-button-secondary": state.voice.active,
-            }}
-            disabled={loading() && !state.voice.active}
-            aria-pressed={state.voice.active}
-            aria-label={state.voice.active ? "Stop listening" : "Start voice"}
-            title={
-              state.voice.active
-                ? "Stop listening (/voice)"
-                : "Start voice (/voice)"
-            }
-            onClick={() => toggleVoice()}
-          >
-            <Show when={state.voice.active} fallback={<Mic size={15} />}>
-              <MicOff size={15} />
-            </Show>
-          </button>
           <Show
             when={
-              sessionState().busy &&
-              !text().trim() &&
-              sessionState().attachments.length === 0
+              busy() && (props.side || (!text().trim() && !hasAttachments()))
             }
             fallback={
               <button
                 type="button"
                 class="btn btn-primary h-7 w-7 shrink-0 !rounded-md !px-0"
-                disabled={
-                  loading() ||
-                  (!text().trim() && sessionState().attachments.length === 0)
-                }
+                disabled={loading() || (!text().trim() && !hasAttachments())}
                 title={
-                  sessionState().busy
-                    ? "Queue (runs after the current turn)"
-                    : "Send"
+                  props.side
+                    ? reviewing()
+                      ? "Send to main"
+                      : "Send side question"
+                    : sessionState().busy
+                      ? "Queue (runs after the current turn)"
+                      : "Send"
                 }
+                aria-label={
+                  props.side
+                    ? reviewing()
+                      ? "Send to main"
+                      : "Send side question"
+                    : undefined
+                }
+                classList={{ "!w-auto !px-2": reviewing() }}
                 onClick={submit}
               >
-                <ArrowUp size={15} />
+                <Show when={reviewing()} fallback={<ArrowUp size={15} />}>
+                  Send to main
+                </Show>
               </button>
             }
           >
@@ -797,16 +932,24 @@ export default function Composer(props: {
               type="button"
               class="btn btn-primary h-7 w-7 shrink-0 !rounded-md !px-0"
               title={
-                sessionState().stopping ? "Stopping…" : "Stop the current turn"
+                props.side
+                  ? "Stop side answer"
+                  : stopping()
+                    ? "Stopping…"
+                    : "Stop the current turn"
               }
               aria-label={
-                sessionState().stopping ? "Stopping" : "Stop the current turn"
+                props.side
+                  ? "Stop side answer"
+                  : stopping()
+                    ? "Stopping"
+                    : "Stop the current turn"
               }
-              disabled={sessionState().stopping}
-              onClick={() => cancelPrompt()}
+              disabled={stopping()}
+              onClick={() => (props.side ? cancelSide() : cancelPrompt())}
             >
               <Show
-                when={sessionState().stopping}
+                when={stopping()}
                 fallback={<Square size={11} fill="currentColor" />}
               >
                 <Loader2 size={14} class="animate-spin-slow" />

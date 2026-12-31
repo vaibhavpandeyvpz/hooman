@@ -26,7 +26,7 @@ import { PrefixedMcpTool } from "../mcp/prefixed-mcp-tool.js";
 import { GitignoreGuardIntervention } from "../agent/gitignore-guard-intervention.js";
 import { createChatTurnSteeringIntervention } from "../agent/turn-steering.js";
 import type { HoomanToolApprovalIntervention } from "../approvals/intervention.js";
-import { approvalPreview } from "../approvals/presentation.js";
+import { streamTranscript } from "./stream.js";
 import { isYoloEnabled, setYoloEnabled } from "../state/yolo.js";
 import { SubagentRun, listSubagents, steerSubagent } from "./runs.js";
 import { emitSubagentUsage } from "./usage.js";
@@ -139,43 +139,7 @@ async function streamChild(
     cancelSignal: run.signal,
     invocationContext: context.invocationContext,
   });
-  let next = await stream.next();
-  while (!next.done) {
-    const event = next.value;
-    if (
-      event.type === "modelStreamUpdateEvent" &&
-      event.event.type === "modelContentBlockDeltaEvent"
-    ) {
-      const { delta } = event.event;
-      if (delta.type === "textDelta") run.append("output", delta.text);
-      if (delta.type === "reasoningContentDelta" && delta.text)
-        run.append("thinking", delta.text);
-    } else if (event.type === "beforeToolCallEvent") {
-      run.append(
-        "call",
-        approvalPreview(event.toolUse.input, 4000),
-        event.toolUse.name,
-        event.toolUse.toolUseId,
-      );
-    } else if (event.type === "afterToolCallEvent") {
-      const text = event.result.content
-        .map((block) => {
-          if (block.type === "textBlock") return block.text;
-          if (block.type === "jsonBlock")
-            return approvalPreview(block.json, 8000);
-          return "[" + block.type + "]";
-        })
-        .join("\n");
-      run.append(
-        event.result.status === "error" ? "error" : "result",
-        text || event.result.status,
-        event.toolUse.name,
-        event.toolUse.toolUseId,
-      );
-    }
-    next = await stream.next();
-  }
-  return next.value;
+  return streamTranscript(stream, run);
 }
 
 function asNonEmptyEnum(values: readonly string[]): [string, ...string[]] {

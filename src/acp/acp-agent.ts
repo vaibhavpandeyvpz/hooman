@@ -2,6 +2,8 @@ import type { ReasoningEffort } from "../core/models/types.js";
 import { resolveCredentials } from "../core/secrets/config.js";
 import { VoiceController } from "../core/voice/controller.js";
 import { suggestionsFor } from "../core/suggestions/prompt.js";
+import { sideChat, stopSideChat } from "../core/side/chat.js";
+import type { SideRequest, SideDelta } from "../core/side/types.js";
 import type { VoiceEvent } from "../core/voice/types.js";
 import { setSessionTitle } from "../core/state/session-title.js";
 import path from "node:path";
@@ -532,6 +534,25 @@ export class HoomanAcpAgent {
     }));
   }
 
+  async side(request: SideRequest) {
+    const rec = this.#sessions.get(request.sessionId);
+    if (!rec || !request.id || typeof request.id !== "string")
+      throw RequestError.invalidParams({
+        message: "Invalid side chat request.",
+      });
+    const client = this.#requireClient();
+    return runWithCwd(rec.cwd, async () => ({
+      exchanges: await sideChat(rec.agent).request(request, (delta) => {
+        void client
+          .notify<SideDelta>("_hoomanjs/side_delta", {
+            sessionId: request.sessionId,
+            id: request.id,
+            delta,
+          })
+          .catch(() => {});
+      }),
+    }));
+  }
   voice({ sessionId, action, generation, test }: VoiceRequest) {
     const rec = this.#sessions.get(sessionId);
     if (
@@ -797,6 +818,7 @@ export class HoomanAcpAgent {
       record.subagentUnsub?.();
       await this.#teardownShellJobs(params.sessionId, record);
       suggestionsFor(record.agent)?.cancel();
+      await stopSideChat(record.agent);
       await releaseModelContext(record.agent.model);
       await record.mcpDisconnect();
     }
@@ -2863,6 +2885,11 @@ export function createAcpApp(agent: HoomanAcpAgent): AgentApp {
       "_hoomanjs/suggest",
       (p) => p as Parameters<HoomanAcpAgent["suggest"]>[0],
       (ctx) => agent.suggest(ctx.params),
+    )
+    .onRequest(
+      "_hoomanjs/side",
+      (p) => p as SideRequest,
+      (ctx) => agent.side(ctx.params),
     )
     .onRequest(
       "_hoomanjs/voice",

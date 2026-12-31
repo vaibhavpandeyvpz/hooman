@@ -10,8 +10,15 @@ type AgentLike = {
   appState: AppStateLike;
 };
 
+const parents = new WeakMap<AgentLike, AgentLike>();
+
+/** Read the live session toggle at each approval, including mid-turn changes. */
+export function inheritYolo(child: AgentLike, parent: AgentLike) {
+  parents.set(child, parent);
+}
+
 export function isYoloEnabled(agent: AgentLike): boolean {
-  return agent.appState.get(YOLO_STATE_KEY) === true;
+  return (parents.get(agent) ?? agent).appState.get(YOLO_STATE_KEY) === true;
 }
 
 export function setYoloEnabled(agent: AgentLike, enabled: boolean): void {

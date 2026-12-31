@@ -202,6 +202,8 @@ export interface ShellJobInfo {
 /** Messages sent from the webview to the extension host. */
 export type InboundMessage =
   | { type: "suggest"; sessionId: string; id: string; cancel?: boolean }
+  | ({ type: "side" } & import("../../../core/side/types").SideRequest)
+  | { type: "sideHandoff"; sessionId: string; text: string }
   | { type: "manageWorkspaceTrust" }
   | { type: "voice"; sessionId: string; enabled: boolean; test?: boolean }
   | { type: "ready" }
@@ -293,6 +295,8 @@ export type InboundMessage =
 
 /** Messages sent from the extension host to the webview. */
 export type OutboundMessage =
+  | ({ type: "sideResult" } & import("../../../core/side/types").SideResponse)
+  | ({ type: "sideDelta" } & import("../../../core/side/types").SideDelta)
   | {
       type: "voice";
       active: boolean;
@@ -348,6 +352,7 @@ export type OutboundMessage =
     }
   | {
       type: "permission";
+      sideId?: string;
       sessionId: string;
       requestId: string;
       title: string;

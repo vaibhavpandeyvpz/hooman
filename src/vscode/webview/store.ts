@@ -1,4 +1,5 @@
 import { parseVoiceCommand } from "../../core/voice/commands";
+import { handoffText, type SideExchange } from "../../core/side/types";
 import type { GoalStatus } from "../../core/prompts/goal";
 import { createSignal } from "solid-js";
 import { createStore, produce, reconcile } from "solid-js/store";
@@ -114,6 +115,17 @@ export type Activity =
   | { type: "tool"; title: string };
 
 type SessionUiState = {
+  side: {
+    open: boolean;
+    loaded: boolean;
+    draft: string;
+    review?: string;
+    permissions: Extract<TranscriptItem, { kind: "permission" }>[];
+    exchanges: SideExchange[];
+    pending?: SideExchange;
+    request?: string;
+    error?: string;
+  };
   items: TranscriptItem[];
   viewingSubagent?: string;
   busy: boolean;
@@ -169,6 +181,13 @@ interface State {
 
 function createSessionState(): SessionUiState {
   return {
+    side: {
+      open: false,
+      loaded: false,
+      draft: "",
+      exchanges: [],
+      permissions: [],
+    },
     items: [],
     busy: false,
     stopping: false,
@@ -800,10 +819,7 @@ function showPermission(
   msg: Extract<OutboundMessage, { type: "permission" }>,
 ): void {
   ensureSession(sessionId);
-  const runtime = getRuntime(sessionId);
-  breakStream(sessionId);
-  runtime.pendingPermissions.add(msg.requestId);
-  pushItem(sessionId, {
+  const item: Extract<TranscriptItem, { kind: "permission" }> = {
     kind: "permission",
     id: msg.requestId,
     title: msg.title,
@@ -812,7 +828,18 @@ function showPermission(
     question: msg.question,
     expiresAt: msg.expiresAt,
     resolvedNote: null,
-  });
+  };
+  if (msg.sideId) {
+    if (state.sessions[sessionId]?.side.request === msg.sideId)
+      setState("sessions", sessionId, "side", "permissions", (items) => [
+        ...items,
+        item,
+      ]);
+    return;
+  }
+  breakStream(sessionId);
+  getRuntime(sessionId).pendingPermissions.add(msg.requestId);
+  pushItem(sessionId, item);
 }
 
 function resolvePermission(
@@ -821,6 +848,14 @@ function resolvePermission(
   note?: string,
 ): void {
   ensureSession(sessionId);
+  if (
+    state.sessions[sessionId]?.side.permissions.some((p) => p.id === requestId)
+  ) {
+    setState("sessions", sessionId, "side", "permissions", (items) =>
+      items.filter((p) => p.id !== requestId),
+    );
+    return;
+  }
   getRuntime(sessionId).pendingPermissions.delete(requestId);
   const index = itemIndex(sessionId, requestId);
   if (index === -1) {
@@ -927,6 +962,10 @@ onHostMessage((msg) => {
       ) {
         const session = state.sessions[previous];
         if (
+          !session.side.open &&
+          !session.side.request &&
+          !session.side.exchanges.length &&
+          !session.side.draft &&
           !session.composerText &&
           !session.attachments.length &&
           !session.busy
@@ -948,6 +987,7 @@ onHostMessage((msg) => {
           "composerText",
           previous.composerText,
         );
+        setState("sessions", msg.sessionId, "side", previous.side);
         setState("sessions", msg.sessionId, "editDraft", previous.editDraft);
         setState("sessions", msg.sessionId, "attachments", [
           ...previous.attachments,
@@ -1024,6 +1064,27 @@ onHostMessage((msg) => {
     case "update":
       handleSessionUpdate(msg.sessionId, msg.update);
       break;
+    case "sideDelta":
+    case "sideResult": {
+      const { sessionId, id } = msg;
+      const side = state.sessions[sessionId]?.side;
+      if (!side || side.request !== id) break;
+      if (msg.type === "sideDelta") {
+        setState("sessions", sessionId, "side", "pending", msg.delta);
+      } else {
+        setState("sessions", sessionId, "side", {
+          request: undefined,
+          pending: undefined,
+          permissions: [],
+          error: msg.error,
+          ...(msg.exchanges ? { exchanges: msg.exchanges, loaded: true } : {}),
+          ...(msg.error && side.pending?.question && !side.draft
+            ? { draft: side.pending?.question }
+            : {}),
+        });
+      }
+      break;
+    }
     case "voice":
       setState("voice", {
         active: msg.active,
@@ -1095,6 +1156,10 @@ onHostMessage((msg) => {
       upsertRetry(msg.sessionId, msg.retry);
       break;
     case "permission":
+      if (msg.sideId) {
+        showPermission(msg.sessionId, msg);
+        break;
+      }
       dismissSuggestion(msg.sessionId);
       setState("sessions", msg.sessionId, "viewingSubagent", undefined);
       showPermission(msg.sessionId, msg);
@@ -1194,6 +1259,65 @@ post({ type: "ready" });
 export function toggleVoice(enabled = !state.voice.active, test = false) {
   const sessionId = activeSessionId();
   if (sessionId) post({ type: "voice", sessionId, enabled, test });
+}
+export function changeSide(
+  patch: Partial<SessionUiState["side"]>,
+  sessionId = activeSessionId(),
+) {
+  if (sessionId) setState("sessions", sessionId, "side", patch);
+}
+export function openSide(question = "") {
+  const sessionId = activeSessionId();
+  if (!sessionId) return;
+  const side = sessionState().side;
+  changeSide({ open: true });
+  if (side.request) {
+    if (question) changeSide({ draft: question });
+    return;
+  }
+  if (!question && side.loaded) return;
+  const id = crypto.randomUUID();
+  changeSide({
+    request: id,
+    pending: question
+      ? { question, answer: "", entries: [], startedAt: Date.now() }
+      : undefined,
+    error: undefined,
+    ...(question ? { draft: "", review: undefined } : {}),
+  });
+  post({
+    type: "side",
+    action: question ? "ask" : "load",
+    question,
+    sessionId,
+    id,
+  });
+}
+export function cancelSide() {
+  const sessionId = activeSessionId();
+  const { request: id, pending, draft } = sessionState().side;
+  if (!sessionId || !id) return;
+  post({ type: "side", action: "cancel", sessionId, id });
+  changeSide({
+    request: undefined,
+    pending: undefined,
+    permissions: [],
+    draft: draft || pending?.question || "",
+  });
+}
+export function closeSide() {
+  changeSide({ open: false, review: undefined });
+  queueMicrotask(() =>
+    document
+      .querySelector<HTMLTextAreaElement>(".chat-composer textarea")
+      ?.focus(),
+  );
+}
+export function sendSide(text: string) {
+  const sessionId = activeSessionId();
+  if (!sessionId || !text.trim()) return;
+  post({ type: "sideHandoff", sessionId, text: handoffText(text) });
+  closeSide();
 }
 export function submitPrompt(): void {
   const sessionId = activeSessionId();

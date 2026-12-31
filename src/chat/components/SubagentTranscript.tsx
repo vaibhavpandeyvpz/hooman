@@ -9,13 +9,19 @@ import {
 } from "ink";
 import { stripVTControlCharacters } from "node:util";
 import type { SubagentSnapshot } from "../../core/subagents/types.js";
-import { subagentMessages } from "../../core/subagents/transcript.js";
+import {
+  subagentMessages,
+  type SubagentMessage,
+} from "../../core/subagents/transcript.js";
 import { theme } from "../../core/theme.js";
 import type { ChatLine } from "../types.js";
 import { LiveTranscript } from "./Transcript.js";
 
-function chatLines(run: SubagentSnapshot): ChatLine[] {
-  return subagentMessages(run).map((message) => ({
+export function transcriptLines(
+  messages: SubagentMessage[],
+  userTitle = "Parent",
+): ChatLine[] {
+  return messages.map((message) => ({
     id: message.id,
     role: message.role === "error" ? "system" : message.role,
     title:
@@ -23,7 +29,7 @@ function chatLines(run: SubagentSnapshot): ChatLine[] {
         ? "Error"
         : message.id === "assignment"
           ? "Assignment"
-          : "Parent",
+          : userTitle,
     content: stripVTControlCharacters(message.text),
     resultContent: message.result && stripVTControlCharacters(message.result),
     toolName: message.tool,
@@ -64,7 +70,10 @@ export function SubagentTranscript({
     runs.findIndex((r) => r.id === selected),
   );
   const run = runs[index];
-  const lines = useMemo(() => (run ? chatLines(run) : []), [run]);
+  const lines = useMemo(
+    () => (run ? transcriptLines(subagentMessages(run)) : []),
+    [run],
+  );
   useInput((input, key) => {
     if (key.escape || input === "q" || (key.ctrl && input === "c"))
       return onClose();

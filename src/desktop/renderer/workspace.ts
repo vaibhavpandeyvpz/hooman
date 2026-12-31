@@ -91,7 +91,9 @@ export function focusChat() {
   queueMicrotask(() =>
     document
       .querySelector<HTMLElement>(
-        '.compose textarea, .compose input[type="password"]',
+        sessionState().side.open
+          ? 'section[aria-label="Side chat transcript"] textarea'
+          : '.compose textarea, .compose input[type="password"]',
       )
       ?.focus(),
   );

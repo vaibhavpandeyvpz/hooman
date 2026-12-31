@@ -9,18 +9,32 @@ import { Target } from "lucide-solid";
 import { formatClock } from "../lib/format";
 import { activeTab, sessionState } from "../store";
 
-export default function StatusStrip() {
+export default function StatusStrip(props: { side?: boolean }) {
+  const busy = () =>
+    props.side ? !!sessionState().side.pending : sessionState().busy;
   const [now, setNow] = createSignal(Date.now());
   createEffect(() => {
-    if (!sessionState().busy) return;
+    if (!busy()) return;
     setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), 1000);
     onCleanup(() => clearInterval(timer));
   });
   const activityLabel = createMemo(() => {
     const session = sessionState();
+    if (props.side) {
+      const pending = session.side.permissions[0];
+      if (pending)
+        return pending.question
+          ? "Waiting for your answer"
+          : "Waiting for approval";
+      const last = session.side.pending?.entries.at(-1);
+      if (last?.type === "call") return "Running " + last.tool + "…";
+      return last?.type === "output" ? "Writing reply…" : "Thinking…";
+    }
     if (session.stopping) return "Stopping…";
-    if (activeTab()?.pendingPermissions) {
+    if (
+      (activeTab()?.pendingPermissions ?? 0) > session.side.permissions.length
+    ) {
       return session.items.some(
         (item) =>
           item.kind === "permission" && item.question && !item.resolvedNote,
@@ -41,8 +55,8 @@ export default function StatusStrip() {
     }
   });
   return (
-    <Show when={sessionState().busy}>
-      <Show when={sessionState().goal}>
+    <Show when={busy()}>
+      <Show when={!props.side && sessionState().goal}>
         {(goal) => (
           <div
             class="mx-2.5 mb-1.5 rounded-md border border-accent/25 bg-accent/5 px-2.5 py-2"
@@ -77,7 +91,12 @@ export default function StatusStrip() {
           {activityLabel()}
         </span>
         <span class="ml-auto font-mono tabular-nums">
-          {formatClock(now() - (sessionState().promptStartedAt ?? now()))}
+          {formatClock(
+            now() -
+              ((props.side
+                ? sessionState().side.pending?.startedAt
+                : sessionState().promptStartedAt) ?? now()),
+          )}
         </span>
       </div>
     </Show>

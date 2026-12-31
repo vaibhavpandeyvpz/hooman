@@ -219,6 +219,7 @@ export class HoomanChatViewProvider
     string,
     {
       sessionId: string;
+      sideId?: string;
       resolve: (response: RequestPermissionResponse) => void;
     }
   >();
@@ -242,6 +243,9 @@ export class HoomanChatViewProvider
     this.#disposables.push(
       this.client.onSessionUpdate((notification) =>
         this.#onSessionUpdate(notification),
+      ),
+      this.client.onSideDelta((delta) =>
+        this.#post({ ...delta, type: "sideDelta" }),
       ),
       this.client.onVoice(
         ({ sessionId, generation, type, text, screen, command }) => {
@@ -1006,6 +1010,50 @@ export class HoomanChatViewProvider
         if (!cancel) this.#post({ type: "suggestion", sessionId, id, text });
         return;
       }
+      case "side": {
+        let sessionId = message.sessionId;
+        const { id, action, question } = message;
+        try {
+          const actual = await this.#ensureSession(sessionId);
+          if (!actual || !this.#sessions.has(actual))
+            throw Error("Could not open the session.");
+          sessionId = actual;
+          const agent = await this.client.ensureStarted();
+          const result = (await agent.request("_hoomanjs/side", {
+            sessionId,
+            id,
+            action,
+            question,
+          })) as { exchanges: import("../../core/side/types").SideExchange[] };
+          if (action !== "cancel")
+            this.#post({
+              type: "sideResult",
+              sessionId,
+              id,
+              exchanges: result.exchanges,
+            });
+        } catch (error) {
+          this.#post({
+            type: "sideResult",
+            sessionId,
+            id,
+            error: describe(error),
+          });
+        }
+        return;
+      }
+      case "sideHandoff": {
+        const { sessionId, text } = message;
+        const chat = this.#sessions.get(sessionId);
+        if (!chat) return;
+        if (chat.busy && (await this.#steer(sessionId, text))) return;
+        const item = { id: randomUUID(), text };
+        if (chat.busy) {
+          chat.queue.push(item);
+          this.#postQueue(sessionId);
+        } else await this.#runDequeuedPrompt(sessionId, item, 0);
+        return;
+      }
       case "voice":
         if (message.enabled)
           await this.#startVoice(message.sessionId, message.test);
@@ -1744,7 +1792,7 @@ export class HoomanChatViewProvider
     // `session/request_permission` requests with the `cancelled` outcome as
     // soon as it sends `session/cancel`, rather than waiting for the agent to
     // cascade a `$/cancel_request` back.
-    this.#cancelPendingPermissionsForSession(sessionId);
+    this.#cancelPendingPermissionsForSession(sessionId, true);
     try {
       const agent = await this.client.ensureStarted();
       await agent.notify(methods.agent.session.cancel, { sessionId });
@@ -2671,9 +2719,13 @@ export class HoomanChatViewProvider
     }
   }
 
-  #cancelPendingPermissionsForSession(sessionId: string): void {
+  #cancelPendingPermissionsForSession(
+    sessionId: string,
+    mainOnly = false,
+  ): void {
     const entries = [...this.#pendingPermissions.entries()].filter(
-      ([, pending]) => pending.sessionId === sessionId,
+      ([, pending]) =>
+        pending.sessionId === sessionId && !(mainOnly && pending.sideId),
     );
     if (entries.length === 0) {
       return;
@@ -2713,6 +2765,8 @@ export class HoomanChatViewProvider
     // Surface the panel so the user actually sees the prompt.
     this.#view.show?.(true);
     const requestId = randomUUID();
+    const side = request._meta?.["hoomanjs/side"];
+    const sideId = typeof side === "string" ? side : undefined;
     const isQuestion = request._meta?.["hoomanjs/ask_user"] === true;
     const expiresAt = request._meta?.["hoomanjs/expires_at"];
     const detail = request.toolCall.content
@@ -2733,6 +2787,7 @@ export class HoomanChatViewProvider
     });
     this.#post({
       type: "permission",
+      sideId,
       sessionId: sessionKey,
       requestId,
       title: request.toolCall.title ?? "Tool call",
@@ -2749,6 +2804,7 @@ export class HoomanChatViewProvider
     });
     return new Promise<RequestPermissionResponse>((resolve) => {
       this.#pendingPermissions.set(requestId, {
+        sideId,
         sessionId: sessionKey,
         resolve,
       });

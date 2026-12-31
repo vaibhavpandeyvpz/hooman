@@ -3,6 +3,11 @@ import { ShellJobManager } from "./manager.js";
 /** Keyed by the Strands agent instance so managers are never serialized. */
 const managers = new WeakMap<object, ShellJobManager>();
 
+/** A side turn uses the session's job IDs, host terminal and teardown. */
+export function shareShellJobs(child: object, parent: object) {
+  managers.set(child, getShellJobManager(parent));
+}
+
 export function getShellJobManager(agent: object): ShellJobManager {
   let manager = managers.get(agent);
   if (!manager) {

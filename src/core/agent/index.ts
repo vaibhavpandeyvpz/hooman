@@ -4,6 +4,8 @@ import { createTitleModel } from "../sessions/title-model.js";
 import { resolveCredentials } from "../secrets/config.js";
 import { observationPlugin } from "./observations.js";
 import { registerPromptSuggestions } from "../suggestions/prompt.js";
+import { ChatTurnSteeringIntervention } from "./turn-steering.js";
+import { registerSideChat } from "../side/chat.js";
 import { isGoalRetry, registerGoalJudge } from "./goal.js";
 import {
   Agent,
@@ -322,7 +324,6 @@ export async function create(
     meta.skills,
   );
   const fixedMode = meta.fixedMode ?? false;
-  const sessionModePlugin = createSessionModePromptPlugin(fixedMode);
   // Insert prompt-cache breakpoints for providers that require them (Anthropic,
   // Bedrock). `config.llm` is read per call so runtime model switches apply.
   const promptCachePlugin = createPromptCachePlugin({
@@ -391,51 +392,97 @@ export async function create(
     ? [new CommandHooks(handlers, cwd, currentSessionId, tools)]
     : [];
 
-  const agent: Agent = new Agent({
-    name: config.name,
-    systemPrompt,
-    model,
-    appState: {
-      ...(userId ? { userId } : {}),
-      ...(sessionId ? { sessionId } : {}),
-      ...(meta.yolo ? { [YOLO_STATE_KEY]: true } : {}),
-      ...(meta.mode ? { [MODE_STATE_KEY]: meta.mode } : {}),
-    },
-    plugins: [
-      skillsPlugin,
-      sessionModePlugin,
-      createTurnTimePlugin(),
-      createToolHistoryRecoveryPlugin(),
-      sessionTitlePlugin,
-      createToolVisibilityPlugin(catalog),
-      observationPlugin,
-      promptCachePlugin,
-      ...contextPlugins,
-      ...portable,
-    ],
-    // Run portable hooks on each proposed call. An allow is consulted only
-    // by discretionary approval, after every mandatory guard has run.
-    interventions: [
-      ...portable,
-      new ToolVisibilityIntervention(),
-      new GitignoreGuardIntervention(),
-      ...(meta.interventions ?? []),
-    ],
-    tools,
-    // Shell jobs have their own process, output, and readiness lifecycle.
-    backgroundTasks: {
-      always: tools.filter(({ name }) => name === LAUNCH_SUBAGENT_TOOL_NAME),
-      agentic: tools.filter(
-        ({ name }) => name === "grep" || name === "web_search",
-      ),
-      never: ["*"],
-    },
-    retryStrategy: new HoomanDefaultModelRetryStrategy(),
-    printer: print,
-    contextManager,
-    ...(sessionManager ? { sessionManager } : {}),
-    ...agentContext,
-  });
+  function makeAgent(
+    model: Agent["model"],
+    messages?: Agent["messages"],
+  ): Agent {
+    // Only the parent owns session persistence, title generation and steering.
+    const side = messages !== undefined;
+    const instance = new Agent({
+      model,
+      messages,
+      systemPrompt,
+      printer: side ? false : print,
+      name: config.name,
+      appState: {
+        ...(userId ? { userId } : {}),
+        ...(sessionId ? { sessionId } : {}),
+        ...(meta.yolo ? { [YOLO_STATE_KEY]: true } : {}),
+        ...(meta.mode ? { [MODE_STATE_KEY]: meta.mode } : {}),
+      },
+      plugins: [
+        skillsPlugin,
+        createSessionModePromptPlugin(fixedMode),
+        createTurnTimePlugin(),
+        createToolHistoryRecoveryPlugin(),
+        ...(side ? [] : [sessionTitlePlugin]),
+        createToolVisibilityPlugin(catalog),
+        observationPlugin,
+        promptCachePlugin,
+        ...(side ? [] : contextPlugins),
+        ...portable,
+      ],
+      // Run portable hooks on each proposed call. An allow is consulted only
+      // by discretionary approval, after every mandatory guard has run.
+      interventions: [
+        ...portable,
+        new ToolVisibilityIntervention(),
+        new GitignoreGuardIntervention(),
+        ...(meta.interventions ?? []).flatMap(
+          (handler): InterventionHandler[] => {
+            if (!side) return [handler];
+            if (handler instanceof ChatTurnSteeringIntervention) return [];
+            return [
+              handler instanceof HoomanToolApprovalIntervention
+                ? handler.forSubagent()
+                : handler,
+            ];
+          },
+        ),
+      ],
+      tools,
+      // Shell jobs have their own process, output, and readiness lifecycle.
+      backgroundTasks: {
+        always: tools.filter(({ name }) => name === LAUNCH_SUBAGENT_TOOL_NAME),
+        agentic: tools.filter(
+          ({ name }) => name === "grep" || name === "web_search",
+        ),
+        never: ["*"],
+      },
+      retryStrategy: new HoomanDefaultModelRetryStrategy(),
+
+      ...(side
+        ? {
+            contextManager: new ContextManager({
+              strategies: createContextStrategies(config.compaction),
+              archive: {
+                storage: new LocalFileStorage(offloadedContentPath()),
+              },
+            }),
+            // Explicit memory tools are shared, private turns aren't auto-extracted.
+            memoryManager: createMemoryManager(undefined, false),
+          }
+        : { contextManager, sessionManager, ...agentContext }),
+    });
+    registerAgentSkillsPlugin(instance, skillsPlugin);
+    instance.addHook(
+      BeforeInvocationEvent,
+      async (event) => {
+        if (!isGoalRetry(event.agent)) clearTodoState(event.agent);
+        clearReadTimeAgentInstructionState(event.agent);
+        clearAgentSkillsPromptInjectionState(event.agent);
+        event.agent.systemPrompt = await buildBaseSystemPrompt();
+        await refreshEffectiveOptions();
+        const metadata = await resolveLiveMetadata();
+        setLlmModality(event.agent, metadata?.modality);
+        applyContextWindow(instance, metadata);
+      },
+      { order: HookOrder.SDK_FIRST - 1 },
+    );
+    return instance;
+  }
+
+  const agent = makeAgent(model);
   if (sessionManager) {
     agentSessionManagers.set(agent, sessionManager);
   }
@@ -452,8 +499,12 @@ export async function create(
   registerGoalJudge(agent, () =>
     createLiveModel(config.llms.find((entry) => entry.goal)?.name),
   );
-  registerAgentSkillsPlugin(agent, skillsPlugin);
   await agent.initialize();
+  registerSideChat(agent, {
+    metadata: () => resolveLiveMetadata(),
+    model: () => createLiveModel(),
+    createAgent: makeAgent,
+  });
   // Seed modality so binary read_file can emit ImageBlocks when the model
   // supports images (refreshed again on model switch / BeforeInvocation).
   const initialMetadata = await resolveLlmMetadata(
@@ -464,26 +515,7 @@ export async function create(
   ).catch(() => null);
   setLlmModality(agent, initialMetadata?.modality);
   applyContextWindow(agent, initialMetadata);
-  agent.addHook(
-    BeforeInvocationEvent,
-    async (event) => {
-      if (!isGoalRetry(event.agent)) clearTodoState(event.agent);
-      clearReadTimeAgentInstructionState(event.agent);
-      clearAgentSkillsPromptInjectionState(event.agent);
-      event.agent.systemPrompt = await buildBaseSystemPrompt();
-      await refreshEffectiveOptions();
-      const live = config.llm;
-      const metadata = await resolveLlmMetadata(
-        live.metadata,
-        live.llmOptions.model,
-        live.provider,
-        configuredLlmContext(live),
-      ).catch(() => null);
-      setLlmModality(event.agent, metadata?.modality);
-      applyContextWindow(agent, metadata);
-    },
-    { order: HookOrder.SDK_FIRST - 1 },
-  );
+
   return agent;
 }
 
@@ -546,7 +578,7 @@ export function createContext(
   };
 }
 
-function createMemoryManager(getModel?: () => Agent["model"]) {
+function createMemoryManager(getModel?: () => Agent["model"], extract = true) {
   const store = new FileMemoryStore({
     baseDir: memoryPath(),
     name: MEMORY_STORE_NAME,
@@ -554,10 +586,12 @@ function createMemoryManager(getModel?: () => Agent["model"]) {
       "Durable facts, preferences, recurring tasks, and stable context learned about the current user across sessions.",
     maxSearchResults: MEMORY_MAX_SEARCH_RESULTS,
     writable: true,
-    extraction: {
-      trigger: new IntervalTrigger({ turns: MEMORY_EXTRACTION_TURNS }),
-      extractor: new ToolBasedModelExtractor({ getModel }),
-    },
+    extraction: extract
+      ? {
+          trigger: new IntervalTrigger({ turns: MEMORY_EXTRACTION_TURNS }),
+          extractor: new ToolBasedModelExtractor({ getModel }),
+        }
+      : undefined,
   });
 
   return {

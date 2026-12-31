@@ -1,3 +1,4 @@
+import { sideTurn } from "../core/side/context.js";
 import {
   methods,
   RequestError,
@@ -95,6 +96,9 @@ export function createAcpAskUserBackend(
             },
             options,
             _meta: {
+              ...(sideTurn.getStore()
+                ? { "hoomanjs/side": sideTurn.getStore() }
+                : {}),
               [ACP_ASK_USER_META_KEY]: true,
               "hoomanjs/expires_at": request.expiresAt,
             },

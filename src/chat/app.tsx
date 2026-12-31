@@ -80,6 +80,8 @@ import { ChatApprovalController } from "./approvals.js";
 import { ChatQuestionController, type ChatQuestion } from "./questions.js";
 import { ChatTurnSteeringController } from "./steering.js";
 import { BottomChrome } from "./components/BottomChrome.js";
+import { SideChat } from "./components/SideChat.js";
+import { handoffText, sideQuestion } from "../core/side/types.js";
 import {
   LiveTranscript,
   TranscriptLine,
@@ -438,6 +440,10 @@ function listModelsText(config: Config): string {
 }
 
 const SLASH_COMMANDS = [
+  {
+    name: "side",
+    description: "Ask privately alongside this chat · /side [question]",
+  },
   GOAL_COMMAND,
   {
     name: "trust",
@@ -551,6 +557,8 @@ export function ChatApp({
   const [input, setInput] = useState("");
   const [suggestionId, setSuggestionId] = useState<string>();
   const [suggestion, setSuggestion] = useState<string>();
+  const [side, setSide] = useState<{ question: string }>();
+  const [sideOpen, setSideOpen] = useState(false);
   const [running, setRunning] = useState(false);
   const [lines, setLines] = useState<ChatLine[]>(() =>
     buildInitialTranscript(agent.messages),
@@ -1846,6 +1854,23 @@ export function ChatApp({
         return;
       }
       const trimmed = value.text.trim();
+      const question = sideQuestion(trimmed);
+      if (question !== undefined) {
+        if (value.attachments.length) {
+          appendLine({
+            id: nowId(),
+            role: "system",
+            title: "Side chat",
+            content: "Remove attachments to ask a side question.",
+            done: true,
+          });
+          return;
+        }
+        setInput("");
+        setSide({ question });
+        setSideOpen(true);
+        return;
+      }
       if (runningRef.current && parseGoal(trimmed) === "") {
         appendLine({
           id: nowId(),
@@ -2107,6 +2132,7 @@ export function ChatApp({
     !pendingApproval &&
     !pendingQuestion &&
     !voice.active &&
+    !sideOpen &&
     !queuedPrompts.length;
   useEffect(() => {
     const service = suggestionsFor(agent);
@@ -2194,7 +2220,7 @@ export function ChatApp({
     },
     // Keep active while a turn runs so Esc / Ctrl+C can call `agent.cancel()`.
     // When `running` was false here, keys never reached this handler during streaming.
-    { isActive: !pendingApproval && !pendingQuestion && !panel },
+    { isActive: !pendingApproval && !pendingQuestion && !panel && !sideOpen },
   );
 
   const elapsedLabel = useMemo(() => {
@@ -2223,7 +2249,7 @@ export function ChatApp({
   );
 
   const viewingAgent =
-    panel === "agents" && !pendingApproval && !pendingQuestion;
+    (panel === "agents" || sideOpen) && !pendingApproval && !pendingQuestion;
   const isEmpty = lines.length === 0;
   const contextWindow = modelContextWindow(agent.model, metadata?.context);
 
@@ -2243,6 +2269,7 @@ export function ChatApp({
       </Static>
       <Box flexDirection="column" width="100%" paddingX={1}>
         {isEmpty &&
+          !sideOpen &&
           !panel &&
           !picker &&
           !slashMenu &&
@@ -2298,7 +2325,35 @@ export function ChatApp({
               .join("   ")}
           </Text>
         )}
-        {panel && !pendingApproval && !pendingQuestion ? (
+        {side && (
+          <SideChat
+            agent={agent}
+            sessionId={sessionId}
+            initial={side}
+            mainBusy={running}
+            hidden={!sideOpen || !!pendingApproval || !!pendingQuestion}
+            onClose={() => setSideOpen(false)}
+            onSend={(text) => {
+              const message = handoffText(text);
+              if (
+                runningRef.current &&
+                steering.queue([{ text: message, attachments: [] }])
+              ) {
+                voice.session("chat")?.interrupt();
+                appendLine({
+                  id: nowId(),
+                  role: "user",
+                  content: message,
+                  done: true,
+                });
+              } else pushPrompt(message);
+              setSideOpen(false);
+            }}
+          />
+        )}
+        {sideOpen && !pendingApproval && !pendingQuestion ? null : panel &&
+          !pendingApproval &&
+          !pendingQuestion ? (
           panel === "agents" ? (
             <SubagentTranscript
               runs={runs}

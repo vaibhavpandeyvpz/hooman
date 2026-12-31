@@ -1,3 +1,4 @@
+import SideChat from "./components/SideChat";
 import VaultView from "./components/VaultView";
 import { createEffect, createSignal, Match, Show, Switch } from "solid-js";
 import { Search, Sparkles } from "lucide-solid";
@@ -29,6 +30,7 @@ export default function App(props: { commands?: readonly HostCommand[] }) {
     void state.activeSessionId;
     void state.route;
     void sessionState().viewingSubagent;
+    void sessionState().side.open;
     setSearching(false);
   });
   return (
@@ -43,6 +45,7 @@ export default function App(props: { commands?: readonly HostCommand[] }) {
             <Show
               when={
                 !selectedSubagent() &&
+                !sessionState().side.open &&
                 sessionState().items.length > 0 &&
                 !activeTab()?.loadError
               }
@@ -65,8 +68,10 @@ export default function App(props: { commands?: readonly HostCommand[] }) {
               <div class="relative flex min-h-0 flex-1 flex-col">
                 <div
                   class="contents"
-                  classList={{ invisible: !!selectedSubagent() }}
-                  inert={!!selectedSubagent()}
+                  classList={{
+                    invisible: !!selectedSubagent() || sessionState().side.open,
+                  }}
+                  inert={!!selectedSubagent() || sessionState().side.open}
                 >
                   <div class="relative flex flex-col flex-1 min-h-0">
                     <Transcript
@@ -90,6 +95,9 @@ export default function App(props: { commands?: readonly HostCommand[] }) {
                   <Composer commands={props.commands} />
                   <LoadingOverlay />
                 </div>
+                <Show when={sessionState().side.open && !selectedSubagent()}>
+                  <SideChat />
+                </Show>
                 <Show when={selectedSubagent()?.id} keyed>
                   {(_id) => <SubagentTranscript run={selectedSubagent()!} />}
                 </Show>

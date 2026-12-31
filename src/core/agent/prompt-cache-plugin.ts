@@ -14,9 +14,8 @@ import { LlmProvider } from "../models/types.js";
 
 /**
  * Providers whose Strands model adapter honors `CachePointBlock` breakpoints
- * (they emit Anthropic `cache_control` / Bedrock `cachePoint`). Every other
- * provider either caches automatically server-side (OpenAI, Azure/Vercel) or
- * warns and ignores cache points, so we skip them to avoid noise/errors.
+ * (they emit Anthropic `cache_control` / Bedrock `cachePoint`). The OpenAI
+ * Responses adapter places its own breakpoints via the model's cacheConfig.
  */
 const CACHE_CAPABLE_PROVIDERS: ReadonlySet<string> = new Set([
   LlmProvider.Anthropic,
@@ -42,8 +41,7 @@ const CACHEABLE_BLOCK_TYPES: ReadonlySet<string> = new Set([
  * - one rolling cache point after the last message’s stable content, before
  *   any injected context that Strands can omit on the next request.
  *
- * Two breakpoints stays well under Anthropic's four-breakpoint limit. Providers
- * that cache automatically (OpenAI, Azure) are left untouched.
+ * These two breakpoints stay under Anthropic's four-breakpoint limit.
  *
  * @param getProvider - Returns the current provider type; evaluated per call so
  * runtime model switches (chat `/model`, ACP) are respected.

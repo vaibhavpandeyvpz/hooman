@@ -55,6 +55,10 @@ export class HoomanAcpClient implements vscode.Disposable {
     }
   >();
   readonly onVoice = this.#onVoice.event;
+  readonly #onSideDelta = new vscode.EventEmitter<
+    import("../../core/side/types").SideDelta
+  >();
+  readonly onSideDelta = this.#onSideDelta.event;
   readonly #onModelDownload =
     new vscode.EventEmitter<ModelDownloadNotification>();
   readonly onModelDownload = this.#onModelDownload.event;
@@ -210,6 +214,11 @@ export class HoomanAcpClient implements vscode.Disposable {
         this.#onSessionUpdate.fire(ctx.params);
       })
       .onNotification(
+        "_hoomanjs/side_delta",
+        (p) => p as import("../../core/side/types").SideDelta,
+        (ctx) => this.#onSideDelta.fire(ctx.params),
+      )
+      .onNotification(
         "_hoomanjs/voice",
         (p) =>
           p as import("../../core/voice/types").VoiceEvent & {
@@ -301,6 +310,7 @@ export class HoomanAcpClient implements vscode.Disposable {
     this.terminal.dispose();
     this.#onSessionUpdate.dispose();
     this.#onVoice.dispose();
+    this.#onSideDelta.dispose();
     this.#onModelDownload.dispose();
     this.#onModelRetry.dispose();
     this.#onDidDisconnect.dispose();

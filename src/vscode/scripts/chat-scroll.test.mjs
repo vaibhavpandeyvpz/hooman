@@ -400,3 +400,238 @@ test("subagents stream separately, preserve expanded transcripts and stop only t
   await page.getByText("Finished research").waitFor();
   assert.deepEqual(errors, []);
 });
+
+test("side chat stays isolated while main runs, restores on return and previews handoffs", async (t) => {
+  const browser = await chromium.launch({ channel: "chrome" });
+  t.after(() => browser.close());
+  const page = await browser.newPage({
+    viewport: { width: 385, height: 744 },
+    deviceScaleFactor: 1.5,
+  });
+  page.setDefaultTimeout(5000);
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.route("http://localhost/**", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<!doctype html><style>html {font-size:13px;--vscode-font-size:13px;--vscode-font-family:'Segoe UI',Arial;--vscode-foreground:#d4d4d4;--vscode-descriptionForeground:#aaa;--vscode-editor-background:#1e1e1e;--vscode-sideBar-background:#202020;--vscode-panel-border:#383838;--vscode-input-background:#282828;--vscode-input-foreground:#eee;--vscode-textCodeBlock-background:#323232;--vscode-textLink-foreground:#69aef5}body{background:#202020;color:#ccc}</style><body data-route="/chat" class="vscode-dark"><div id="root"></div></body>`,
+    }),
+  );
+  await page.goto("http://localhost/");
+  const media = join(import.meta.dirname, "../media");
+  await page.addStyleTag({ path: join(media, "chat.css") });
+  await page.addScriptTag({ path: join(media, "chat.js") });
+  const send = (data) =>
+    page.evaluate(
+      (data) => window.dispatchEvent(new MessageEvent("message", { data })),
+      { sessionId: "main", ...data },
+    );
+  await page.evaluate(() => {
+    window.requests = [];
+    window.addEventListener("hooman:request", (e) =>
+      window.requests.push(e.detail),
+    );
+  });
+  const last = () => page.evaluate(() => window.requests.at(-1));
+  const tabs = (activeSessionId) =>
+    send({
+      type: "tabs",
+      tabs: [
+        { sessionId: "main", title: "Session storage", busy: true },
+        { sessionId: "other", title: "Docs", busy: false },
+      ],
+      activeSessionId,
+    });
+  await tabs("main");
+  await send({ type: "promptStart" });
+  for (const [role, text] of [
+    ["user", "Add persistent sessions to the dashboard."],
+    [
+      "agent",
+      "I found the existing session store. I’ll reuse it for the dashboard and check how sign-out works across browser tabs.",
+    ],
+  ]) {
+    await send({
+      type: "update",
+      update: {
+        sessionUpdate: role + "_message_chunk",
+        messageId: role,
+        content: { type: "text", text },
+      },
+    });
+  }
+  const main = page.locator(".chat-composer textarea");
+  const question = "Why use server-side sessions here?";
+  await main.fill("/side " + question);
+  await main.press("Enter");
+  const request = await last();
+  assert.equal(request.type, "side");
+  assert.equal(request.question, question);
+  const answer =
+    "The dashboard already uses **Redis**. Keeping sessions there lets us revoke access immediately when someone signs out, even across tabs.";
+  const startedAt = Date.now() - 8500;
+  const entries = [
+    {
+      type: "thinking",
+      text: "Check which store backs the dashboard and how logout works.",
+      at: startedAt,
+    },
+    {
+      type: "call",
+      tool: "grep",
+      toolUseId: "one",
+      text: '{"pattern":"createSession","path":"src"}',
+      at: startedAt + 3100,
+    },
+    {
+      type: "result",
+      tool: "grep",
+      toolUseId: "one",
+      text: "src/auth/session.ts",
+      at: startedAt + 3400,
+    },
+    {
+      type: "call",
+      tool: "read_file",
+      toolUseId: "two",
+      text: '{"path":"src/auth/session.ts"}',
+      at: startedAt + 3800,
+    },
+    {
+      type: "result",
+      tool: "read_file",
+      toolUseId: "two",
+      text: "const store = new RedisStore({ client });",
+      at: startedAt + 4500,
+    },
+    {
+      type: "output",
+      text: "Checking the session store",
+      at: startedAt + 5200,
+    },
+  ].map((entry, id) => ({ ...entry, id }));
+  const turn = { question, answer, startedAt, entries, finishedAt: Date.now() };
+  await send({
+    type: "sideDelta",
+    id: request.id,
+    delta: { ...turn, finishedAt: undefined, answer: "" },
+  });
+  await page.getByText("Checking the session store").waitFor();
+  const panel = page.getByRole("region", { name: "Side chat transcript" });
+  await send({
+    type: "permission",
+    sideId: request.id,
+    requestId: "p-side",
+    title: "Side read",
+    options: [
+      { optionId: "allow_once", kind: "allow_once", name: "Allow once" },
+    ],
+  });
+  await panel.getByRole("button", { name: "Allow once" }).waitFor();
+  await page.getByLabel("Side question", { exact: true }).press("Escape");
+  assert.equal(await page.locator("[data-request-id=p-side]").count(), 0);
+  await page
+    .getByRole("button", { name: /Side chat.*Needs your input/ })
+    .click();
+  await panel.getByRole("button", { name: "Allow once" }).click();
+  assert.deepEqual(await last(), {
+    type: "permissionResponse",
+    requestId: "p-side",
+    optionId: "allow_once",
+  });
+  assert.equal(await page.locator("[data-request-id=p-side]").count(), 0);
+  await page.getByText(/Thought for/).click();
+  await page.getByText(/Check which store backs/).waitFor();
+  await page.getByText(/Thought for/).click();
+  await tabs("other");
+  assert.equal(
+    await page.getByRole("region", { name: "Side chat transcript" }).count(),
+    0,
+  );
+  await send({ type: "sideResult", id: request.id, exchanges: [turn] });
+  await tabs("main");
+  const field = page.getByLabel("Side question", { exact: true });
+  await field.fill("What happens when Redis is down?");
+  await field.press("Enter");
+  const next = await last();
+  assert.notEqual(next.id, request.id);
+  await send({
+    type: "sideResult",
+    id: next.id,
+    exchanges: [
+      turn,
+      {
+        question: next.question,
+        startedAt: Date.now(),
+        finishedAt: Date.now(),
+        entries: [],
+        answer:
+          "Show a **temporary service error** and keep the cookie. A timeout doesn’t mean the session expired.",
+      },
+    ],
+  });
+  await page.getByText("temporary service error").waitFor();
+  if (process.env.HOOMAN_SCREENSHOTS)
+    await page.screenshot({
+      animations: "disabled",
+      path: join(process.env.HOOMAN_SCREENSHOTS, "side-vscode.png"),
+    });
+  await field.press("Escape");
+  assert.equal(
+    await page.getByRole("region", { name: "Side chat transcript" }).count(),
+    0,
+  );
+  assert.equal((await last()).id, next.id);
+  await main.fill("/side");
+  await main.press("Enter");
+  await page.getByText("Send to main…").last().click();
+  const review = page.getByLabel("Message for main");
+  await review.press("Escape");
+  await field.waitFor();
+  await page.getByText("Send to main…").last().click();
+  await review.fill("Handle Redis timeouts separately.");
+  assert.equal((await last()).id, next.id);
+  await page.getByRole("button", { name: "Send to main", exact: true }).click();
+  assert.deepEqual(await last(), {
+    type: "sideHandoff",
+    sessionId: "main",
+    text: "From side chat:\n\nHandle Redis timeouts separately.",
+  });
+  assert.equal(await page.getByText(question).count(), 0);
+  await main.fill("/side Another question");
+  await main.press("Enter");
+  const pending = await last();
+  await send({
+    type: "sideDelta",
+    id: pending.id,
+    delta: {
+      ...turn,
+      question: pending.question,
+      answer: "",
+      finishedAt: undefined,
+      entries: [
+        {
+          type: "output",
+          id: 1,
+          text: "A long response.\n\n".repeat(150),
+          at: Date.now(),
+        },
+      ],
+    },
+  });
+  await page
+    .getByText(/A long response/)
+    .first()
+    .waitFor();
+  const bounds = await field.boundingBox();
+  assert.ok(bounds.y > 0 && bounds.y + bounds.height < 744);
+  await page.getByRole("button", { name: "Stop side answer" }).click();
+  assert.equal((await last()).action, "cancel");
+  assert.equal((await last()).id, pending.id);
+  await send({ type: "sideResult", id: pending.id, error: "Late result" });
+  assert.equal(await field.inputValue(), "Another question");
+  assert.equal(await page.getByText("Late result").count(), 0);
+  await field.press("Escape");
+  await main.waitFor();
+  assert.deepEqual(errors, []);
+});
