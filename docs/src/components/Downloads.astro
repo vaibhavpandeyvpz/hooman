@@ -2,6 +2,8 @@
 import { version } from "../../../package.json";
 const releases = "https://github.com/vaibhavpandeyvpz/hooman/releases";
 const prefix = `${releases}/download/v${version}/hoomanjs-desktop-${version}-`;
+// Keep the published 1.79.0 links working until the next desktop release.
+const legacyAppImage = version === "1.79.0";
 const platforms = [
   {
     name: "macOS",
@@ -14,9 +16,9 @@ const platforms = [
   {
     name: "Linux",
     builds: [
-      ["x64", "linux-x64", "AppImage"],
+      ["x64", legacyAppImage ? "linux-x64" : "x86_64", "AppImage"],
       ["x64", "linux-x64", "deb"],
-      ["ARM64", "linux-arm64", "AppImage"],
+      ["ARM64", legacyAppImage ? "linux-arm64" : "aarch64", "AppImage"],
       ["ARM64", "linux-arm64", "deb"],
     ],
   },

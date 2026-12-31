@@ -65,7 +65,8 @@ jobs:
           - target: darwin-x64
             runner: macos-26-intel
           - target: linux-x64
-            runner: ubuntu-latest
+            # Build native modules against the same glibc baseline as ARM64.
+            runner: ubuntu-24.04
           - target: linux-arm64
             runner: ubuntu-24.04-arm
           - target: win32-x64
@@ -160,6 +161,10 @@ jobs:
             --config.extraMetadata.version="${RELEASE_TAG#v}" \
             --config.artifactName='hoomanjs-desktop-${version}-${{ matrix.target }}.${ext}'
 
+      - name: Embed AppImage update information
+        if: runner.os == 'Linux'
+        run: bash .github/scripts/package-appimage.sh "${RELEASE_TAG#v}"
+
       - name: Upload desktop packages
         uses: actions/upload-artifact@v4
         with:
@@ -167,7 +172,8 @@ jobs:
           path: |
             src/desktop/release/hoomanjs-desktop-*.dmg
             src/desktop/release/hoomanjs-desktop-*.zip
-            src/desktop/release/hoomanjs-desktop-*.AppImage
+            src/desktop/release/hoomanjs-desktop-*-x86_64.AppImage*
+            src/desktop/release/hoomanjs-desktop-*-aarch64.AppImage*
             src/desktop/release/hoomanjs-desktop-*.deb
             src/desktop/release/hoomanjs-desktop-*.exe
           compression-level: 0
@@ -244,7 +250,8 @@ jobs:
           packages=(
             hoomanjs-cli-"$version"-{darwin-arm64,darwin-x64,linux-x64,linux-arm64,win32-x64}.tar.gz
             hoomanjs-desktop-"$version"-darwin-{arm64,x64}.{dmg,zip}
-            hoomanjs-desktop-"$version"-linux-{arm64,x64}.{AppImage,deb}
+            hoomanjs-desktop-"$version"-linux-{arm64,x64}.deb
+            hoomanjs-desktop-"$version"-{aarch64,x86_64}.AppImage{,.zsync}
             hoomanjs-desktop-"$version"-win32-x64.exe
           )
           for f in "${packages[@]}"; do

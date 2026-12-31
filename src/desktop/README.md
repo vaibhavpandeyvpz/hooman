@@ -88,6 +88,8 @@ npm run desktop:package
 
 This builds the app, stages the CLI and its production dependencies with Node and npm, verifies both child processes, and runs electron-builder. Use the target OS and CPU architecture for each build because the runtime includes native dependencies. Output goes under `src/desktop/release/`. The Windows target is NSIS, macOS builds DMG and ZIP, and Linux builds AppImage and deb. Keep the entire unpacked app directory together if running directly from it.
 
+On Linux, the release workflow repackages the Electron AppImage with a static runtime and embeds the GitHub release location for [AppImageUpdate](https://github.com/AppImageCommunity/AppImageUpdate). To reproduce that step from the repository root after packaging with the release naming pattern, run `bash .github/scripts/package-appimage.sh "$(node -p 'require("./package.json").version')"`. Publish the resulting `.AppImage` and `.AppImage.zsync` together for each architecture.
+
 To check only the runtime after building the desktop app, run `npm run desktop:stage-runtime` followed by `npm run desktop:verify-runtime`. Staging bundles the CLI from the root install into `src/desktop/resources/runtime/` alongside Node and npm. Tagged builds reuse the same CLI bundle in all three distributions. Installed apps need no separate Hooman or Node installation. Provider services, third-party MCP commands and tools invoked by the agent may have their own prerequisites.
 
 ## License
