@@ -1,4 +1,13 @@
-import { Agent, tool, type Tool, type ToolContext } from "@strands-agents/sdk";
+import {
+  Agent,
+  tool,
+  InterventionHandler,
+  InterventionActions,
+  type AgentResult,
+  type BeforeToolCallEvent,
+  type Tool,
+  type ToolContext,
+} from "@strands-agents/sdk";
 import type { BaseModelConfig, Model } from "@strands-agents/sdk";
 import { randomUUID } from "node:crypto";
 import { ContextManager } from "@strands-agents/sdk/context-manager";
@@ -13,6 +22,13 @@ import { releaseModelContext } from "../models/index.js";
 import type { ResolvedLlmInputModality } from "../utils/model-metadata.js";
 import type { ResolvedLlmMetadata } from "../utils/metadata.js";
 import { toAdditiveUsage } from "../utils/usage.js";
+import { PrefixedMcpTool } from "../mcp/prefixed-mcp-tool.js";
+import { GitignoreGuardIntervention } from "../agent/gitignore-guard-intervention.js";
+import { createChatTurnSteeringIntervention } from "../agent/turn-steering.js";
+import type { HoomanToolApprovalIntervention } from "../approvals/intervention.js";
+import { approvalPreview } from "../approvals/presentation.js";
+import { isYoloEnabled, setYoloEnabled } from "../state/yolo.js";
+import { SubagentRun, listSubagents, steerSubagent } from "./runs.js";
 import { emitSubagentUsage } from "./usage.js";
 import {
   getLlmModality,
@@ -32,6 +48,7 @@ const LaunchSubagentBaseSchema = z.object({
 
 type CreateSubagentToolsOptions = {
   parent: string;
+  approval?: HoomanToolApprovalIntervention;
   compaction?: CompactionConfig;
   registry: SubagentRegistry;
   tools: readonly Tool[];
@@ -54,19 +71,13 @@ function readAppStateString(context: ToolContext, key: "userId" | "sessionId") {
   return typeof value === "string" && value.trim() ? value : undefined;
 }
 
-function extractText(response: unknown): string {
-  const value = response as {
-    lastMessage?: { content?: unknown[] };
-    message?: { content?: unknown[] };
-  };
-  const blocks = value.lastMessage?.content ?? value.message?.content ?? [];
-  return blocks
-    .map((block) => {
-      if (!block || typeof block !== "object") {
-        return "";
-      }
-      const text = (block as { text?: unknown }).text;
-      return typeof text === "string" ? text : "";
+function extractText(response: AgentResult): string {
+  return response.lastMessage.content
+    .flatMap((block) => {
+      if (block.type === "textBlock") return [block.text];
+      if (block.type === "citationsBlock")
+        return block.content.map((part) => part.text);
+      return [];
     })
     .join("")
     .trim();
@@ -91,6 +102,80 @@ function selectTools(
     selected.push(candidate);
   }
   return selected;
+}
+
+// MCP annotations select candidates. They never grant permission to execute.
+class InheritedMcpApproval extends InterventionHandler {
+  readonly name = "hooman:subagent-mcp";
+  override readonly onError = "deny" as const;
+  constructor(
+    private readonly parent: ToolContext["agent"],
+    private readonly approval: HoomanToolApprovalIntervention,
+  ) {
+    super();
+  }
+  override async beforeToolCall(event: BeforeToolCallEvent) {
+    if (!(event.tool instanceof PrefixedMcpTool))
+      return InterventionActions.proceed();
+    if (
+      !event.tool.mcpReadOnlyHint ||
+      this.parent.toolRegistry.get(event.tool.name) !== event.tool
+    )
+      return InterventionActions.deny(
+        "This tool is no longer available from the parent agent.",
+      );
+    setYoloEnabled(event.agent, isYoloEnabled(this.parent));
+    return this.approval.beforeToolCall(event);
+  }
+}
+
+async function streamChild(
+  child: Agent,
+  query: string,
+  run: SubagentRun,
+  context: ToolContext,
+) {
+  const stream = child.stream(query, {
+    cancelSignal: run.signal,
+    invocationContext: context.invocationContext,
+  });
+  let next = await stream.next();
+  while (!next.done) {
+    const event = next.value;
+    if (
+      event.type === "modelStreamUpdateEvent" &&
+      event.event.type === "modelContentBlockDeltaEvent"
+    ) {
+      const { delta } = event.event;
+      if (delta.type === "textDelta") run.append("output", delta.text);
+      if (delta.type === "reasoningContentDelta" && delta.text)
+        run.append("thinking", delta.text);
+    } else if (event.type === "beforeToolCallEvent") {
+      run.append(
+        "call",
+        approvalPreview(event.toolUse.input, 4000),
+        event.toolUse.name,
+        event.toolUse.toolUseId,
+      );
+    } else if (event.type === "afterToolCallEvent") {
+      const text = event.result.content
+        .map((block) => {
+          if (block.type === "textBlock") return block.text;
+          if (block.type === "jsonBlock")
+            return approvalPreview(block.json, 8000);
+          return "[" + block.type + "]";
+        })
+        .join("\n");
+      run.append(
+        event.result.status === "error" ? "error" : "result",
+        text || event.result.status,
+        event.toolUse.name,
+        event.toolUse.toolUseId,
+      );
+    }
+    next = await stream.next();
+  }
+  return next.value;
 }
 
 function asNonEmptyEnum(values: readonly string[]): [string, ...string[]] {
@@ -139,7 +224,7 @@ export function createSubagentTools(
   );
   const inputSchema = buildInputSchema(kindIds, options.modelNames);
   const description = [
-    "Delegate a focused task to a specialized read-only subagent.",
+    "Start a read-only specialist in the background. Continue working. Results arrive automatically. Use steer_subagent to send updates.",
     "Pass `kind` to select the specialist; optionally pass `model` (a configured LLM name) to override the current session model.",
     "Kinds:",
     kindCatalog(options.registry),
@@ -163,12 +248,24 @@ export function createSubagentTools(
         if (!kind) {
           return `Unknown subagent kind '${input.kind}'.`;
         }
+        const modelName = input.model?.trim() || undefined;
+        // Strands posts the admission and task ID on the next microtask.
+        await Promise.resolve();
+        const run = new SubagentRun(context, {
+          name: kind.name,
+          kind: kind.id,
+          query: input.query,
+          model: modelName,
+        });
         let model: Model | undefined;
+        let status: "completed" | "failed" = "failed";
+        let tokens: number | undefined;
         try {
-          const modelName = input.model?.trim() || undefined;
+          run.signal.throwIfAborted();
           const modality =
             (await options.resolveModality(modelName)) ??
             (modelName ? null : getLlmModality(context.agent));
+          run.signal.throwIfAborted();
           model = await options.createModel(modelName);
           // Delegation shares tool interventions, never root session or prompt hooks.
           const hooks = hooksFor(context.agent);
@@ -179,6 +276,25 @@ export function createSubagentTools(
           const storage = new LocalFileStorage(
             offloadedContentPath(),
           ).namespace(`subagents/${randomUUID()}`);
+          run.signal.throwIfAborted();
+          const tools = [...selectTools(kind, baseTools)];
+          const interventions: InterventionHandler[] = [
+            createChatTurnSteeringIntervention(run.steering),
+            ...(hooks ? [hooks] : []),
+            new GitignoreGuardIntervention(),
+          ];
+          if (options.approval) {
+            for (const tool of context.agent.toolRegistry.list()) {
+              if (tool instanceof PrefixedMcpTool && tool.mcpReadOnlyHint)
+                tools.push(tool);
+            }
+            interventions.push(
+              new InheritedMcpApproval(
+                context.agent,
+                options.approval.forSubagent(),
+              ),
+            );
+          }
           const child = new Agent({
             contextManager: new ContextManager({
               strategies: createContextStrategies(
@@ -189,7 +305,7 @@ export function createSubagentTools(
             name: `${options.parent}-${kind.id}`,
             systemPrompt: kind.instructions,
             plugins: [createTurnTimePlugin()],
-            interventions: hooks ? [hooks] : [],
+            interventions,
             model,
             appState: {
               ...(readAppStateString(context, "userId")
@@ -201,19 +317,16 @@ export function createSubagentTools(
               "hooman.subagentKind": kind.id,
               ...(modality ? { [LLM_MODALITY_STATE_KEY]: modality } : {}),
             },
-            tools: [...selectTools(kind, baseTools)],
+            tools,
             printer: false,
           });
           if (modality) {
             setLlmModality(child, modality);
           }
-          const response = context.agent.cancelSignal
-            ? await child.invoke(input.query, {
-                cancelSignal: context.agent.cancelSignal,
-              })
-            : await child.invoke(input.query);
+          const response = await streamChild(child, input.query, run, context);
           const usage = response.metrics?.accumulatedUsage;
           if (usage && usage.totalTokens > 0) {
+            tokens = usage.totalTokens;
             await emitSubagentUsage(context.agent, {
               kind: kind.id,
               ...(modelName ? { modelName } : {}),
@@ -221,14 +334,45 @@ export function createSubagentTools(
               metadata,
             });
           }
+          run.signal.throwIfAborted();
+          status = "completed";
           return extractText(response);
         } catch (error) {
+          if (run.signal.aborted) return `Subagent '${kind.id}' was stopped.`;
           const detail = error instanceof Error ? error.message : String(error);
+          run.append("error", detail);
           return `Subagent '${kind.id}' failed: ${detail}`;
         } finally {
+          run.finish(status, tokens);
           if (model) await releaseModelContext(model);
         }
       },
+    }),
+    tool({
+      name: "list_subagents",
+      description:
+        "List this session's recent subagent task IDs, assignments and status. Results arrive automatically. Do not poll.",
+      inputSchema: z.object({}),
+      callback: (_, context) =>
+        listSubagents(context!.agent).map(({ id, kind, query, status }) => ({
+          id,
+          kind,
+          query,
+          status,
+        })),
+    }),
+    tool({
+      name: "steer_subagent",
+      description:
+        "Send additional guidance to a running specialist at its next model or tool boundary. Use the task ID from launch_subagent or list_subagents.",
+      inputSchema: z.object({
+        id: z.string().min(1),
+        message: z.string().trim().min(1),
+      }),
+      callback: ({ id, message }, context) =>
+        steerSubagent(context!.agent, id, message)
+          ? "Guidance queued for the running subagent."
+          : "No running subagent with that ID in this session.",
     }),
   ];
 }

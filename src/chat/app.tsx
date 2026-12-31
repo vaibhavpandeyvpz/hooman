@@ -7,6 +7,7 @@ import {
   mediaName,
   transcriptMessages,
 } from "../core/sessions/transcript.js";
+import { SubagentTranscript } from "./components/SubagentTranscript.js";
 import { DetailPanel, type DetailPage } from "./components/DetailPanel.js";
 import { displayToolValue } from "./components/ToolEvent.js";
 import { resolveCredentials } from "../core/secrets/config.js";
@@ -48,7 +49,12 @@ import {
   type ModelRetryProgress,
 } from "../core/agent/retry-progress.js";
 import { toAdditiveUsage } from "../core/utils/usage.js";
-import { subscribeSubagentUsage } from "../core/subagents/index.js";
+import {
+  listSubagents,
+  stopSubagent,
+  subscribeSubagents,
+  subscribeSubagentUsage,
+} from "../core/subagents/index.js";
 import {
   computeUsageCostUsd,
   configuredLlmContext,
@@ -441,6 +447,10 @@ const SLASH_COMMANDS = [
     description: "Show or hide token, cost, tool and MCP details.",
   },
   { name: "help", description: "Show keyboard shortcuts and chat commands." },
+  {
+    name: "agents",
+    description: "Inspect subagent activity and stop a running specialist.",
+  },
   { name: "plugins", description: "List installed Agent Plugins." },
   { name: "voice", description: "Toggle mic · /voice on, off, or test" },
   {
@@ -527,7 +537,14 @@ export function ChatApp({
 }: ChatAppProps): React.JSX.Element {
   const { exit } = useApp();
   const windowSize = useWindowSize();
-  const [panel, setPanel] = useState<DetailPage[] | null>(null);
+  const [panel, setPanel] = useState<DetailPage[] | "agents" | null>(null);
+  const [runs, setRuns] = useState(() => listSubagents(agent));
+  useEffect(() => {
+    const refresh = () => setRuns(listSubagents(agent));
+    refresh();
+    return subscribeSubagents(agent, refresh);
+  }, [agent]);
+  const active = runs.filter((r) => !r.finishedAt);
   const [details, setDetails] = useState(false);
   const [input, setInput] = useState("");
   const [running, setRunning] = useState(false);
@@ -1895,6 +1912,11 @@ export function ChatApp({
           setInput("");
           return;
         }
+        if (command.name === "agents") {
+          setPanel("agents");
+          setInput("");
+          return;
+        }
         if (command.name === "plugins") {
           void import("../core/plugins/index.js")
             .then(({ PluginRegistry, describeInstallation }) => {
@@ -2144,6 +2166,8 @@ export function ChatApp({
     [lines, committedCount],
   );
 
+  const viewingAgent =
+    panel === "agents" && !pendingApproval && !pendingQuestion;
   const isEmpty = lines.length === 0;
   const contextWindow = modelContextWindow(agent.model, metadata?.context);
 
@@ -2170,20 +2194,22 @@ export function ChatApp({
           !pendingQuestion && (
             <EmptyChatBanner model={currentModelLabel(config)} />
           )}
-        <LiveTranscript
-          interactive={
-            !panel &&
-            !picker &&
-            !pendingApproval &&
-            !pendingQuestion &&
-            !slashMenu
-          }
-          lines={liveLines}
-          assistantName={config.name}
-          reasoningDisplay={config.reasoning}
-          agent={agent}
-        />
-        {caption ? (
+        {!viewingAgent && (
+          <LiveTranscript
+            interactive={
+              !panel &&
+              !picker &&
+              !pendingApproval &&
+              !pendingQuestion &&
+              !slashMenu
+            }
+            lines={liveLines}
+            assistantName={config.name}
+            reasoningDisplay={config.reasoning}
+            agent={agent}
+          />
+        )}
+        {caption && !viewingAgent ? (
           <Box height={1}>
             <Box flexShrink={0}>
               <Text color={voice.active ? theme.success : theme.warning}>
@@ -2204,8 +2230,30 @@ export function ChatApp({
             </Box>
           </Box>
         ) : null}
+        {!panel && active.length > 0 && (
+          <Text color={theme.secondary} wrap="truncate-end">
+            ● {active.length} {active.length === 1 ? "subagent" : "subagents"} ·
+            /agents ·{" "}
+            {active
+              .map(
+                (run) =>
+                  run.name + " · " + (run.entries.at(-1)?.tool ?? run.status),
+              )
+              .join("   ")}
+          </Text>
+        )}
         {panel && !pendingApproval && !pendingQuestion ? (
-          <DetailPanel pages={panel} onClose={() => setPanel(null)} />
+          panel === "agents" ? (
+            <SubagentTranscript
+              runs={runs}
+              onStop={(id) => {
+                stopSubagent(agent, id);
+              }}
+              onClose={() => setPanel(null)}
+            />
+          ) : (
+            <DetailPanel pages={panel} onClose={() => setPanel(null)} />
+          )
         ) : (
           <BottomChrome
             goal={activeGoal}

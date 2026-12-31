@@ -15,7 +15,7 @@ export function ChatMessage({
 }: ChatMessageProps) {
   const roleName =
     line.role === "user"
-      ? "You"
+      ? (line.title ?? "You")
       : line.role === "assistant"
         ? assistantName
         : (line.title ?? "System");

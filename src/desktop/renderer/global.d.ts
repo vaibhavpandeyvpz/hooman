@@ -103,6 +103,11 @@ export type HoomanBridge = {
     prompt: PromptContentBlock[],
   ) => Promise<void>;
   cancel: (projectId: string, sessionId: string) => Promise<void>;
+  stopSubagent: (
+    projectId: string,
+    sessionId: string,
+    id: string,
+  ) => Promise<{ stopped: boolean }>;
   stopShellJob: (
     projectId: string,
     sessionId: string,

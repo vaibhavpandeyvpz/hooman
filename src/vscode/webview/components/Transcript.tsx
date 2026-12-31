@@ -11,6 +11,7 @@ import {
 } from "solid-js";
 import { ArrowDown, CircleAlert } from "lucide-solid";
 import {
+  type TranscriptItem,
   finalAssistantResponseIds,
   isActiveSessionLoading,
   latestCompletedAssistantId,
@@ -29,9 +30,12 @@ import PermissionCard from "./PermissionCard";
 import RetryCard from "./RetryCard";
 
 export default function Transcript(props: {
+  /** A supplied conversation is a read-only transcript, independent of the parent turn. */
+  readOnlyItems?: TranscriptItem[];
   searching: boolean;
   closeSearch: () => void;
 }) {
+  const items = () => props.readOnlyItems ?? sessionState().items;
   let containerRef!: HTMLDivElement;
   let contentRef!: HTMLDivElement;
   const [scrolled, setScrolled] = createSignal(false);
@@ -72,6 +76,7 @@ export default function Transcript(props: {
   // Explicit events return to the latest turn even after manual scrollback.
   // Coalesce bursts and cancel stale work when switching sessions.
   createEffect(() => {
+    if (props.readOnlyItems) return;
     stickToBottomRequestId();
     void state.activeSessionId;
     const frame = requestAnimationFrame(followLatest);
@@ -102,12 +107,12 @@ export default function Transcript(props: {
           ref={contentRef}
           class="transcript-content flex shrink-0 min-h-full flex-col gap-[inherit]"
         >
-          <Show when={sessionState().items.length === 0}>
+          <Show when={!props.readOnlyItems && items().length === 0}>
             <Show when={isActiveSessionLoading()} fallback={<EmptyState />}>
               <StartingSessionState />
             </Show>
           </Show>
-          <For each={sessionState().items}>
+          <For each={items()}>
             {(item) => (
               <Switch>
                 <Match when={item.kind === "user" && item}>
@@ -116,7 +121,8 @@ export default function Transcript(props: {
                       text={user().text}
                       attachments={user().attachments}
                       messageId={user().messageId}
-                      canRevert={canRevert()}
+                      readOnly={!!props.readOnlyItems}
+                      canRevert={!props.readOnlyItems && canRevert()}
                     />
                   )}
                 </Match>
@@ -125,6 +131,7 @@ export default function Transcript(props: {
                     <AssistantMessage
                       text={assistant().text}
                       showActions={
+                        !props.readOnlyItems &&
                         finalResponseIds().has(assistant().id) &&
                         streamingAssistantId() !== assistant().id
                       }
@@ -140,7 +147,13 @@ export default function Transcript(props: {
                     />
                   )}
                 </Match>
-                <Match when={item.kind === "tool" && item}>
+                <Match
+                  when={
+                    item.kind === "tool" &&
+                    (!item.subagent || !!item.subagent.finishedAt) &&
+                    item
+                  }
+                >
                   {(tool) => <ToolCard item={tool()} />}
                 </Match>
                 <Match when={item.kind === "retry" && item}>
@@ -154,7 +167,11 @@ export default function Transcript(props: {
                     />
                   )}
                 </Match>
-                <Match when={item.kind === "permission" && item}>
+                <Match
+                  when={
+                    !props.readOnlyItems && item.kind === "permission" && item
+                  }
+                >
                   {(perm) => <PermissionCard item={perm()} />}
                 </Match>
                 <Match when={item.kind === "error" && item}>
@@ -170,7 +187,7 @@ export default function Transcript(props: {
           </For>
         </div>
       </div>
-      <Show when={scrolled() && sessionState().items.length > 0}>
+      <Show when={scrolled() && items().length > 0}>
         <button
           class="chat-action jump-latest"
           title="Jump to latest message"

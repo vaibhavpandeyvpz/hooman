@@ -50,6 +50,7 @@ export function TranscriptLine({
 type LiveTranscriptProps = {
   lines: ChatLine[];
   interactive?: boolean;
+  readOnlyExpanded?: boolean;
   assistantName?: string;
   reasoningDisplay?: ReasoningDisplay;
   agent?: object;
@@ -85,6 +86,7 @@ export function scrollbackCount(lines: ChatLine[]) {
 export function LiveTranscript({
   lines,
   interactive = true,
+  readOnlyExpanded,
   assistantName,
   reasoningDisplay,
   agent,
@@ -107,7 +109,11 @@ export function LiveTranscript({
       {lines.map((line) => (
         <TranscriptLine
           key={line.id}
-          expanded={interactive && isInspectable(line) ? expanded : undefined}
+          expanded={
+            isInspectable(line)
+              ? (readOnlyExpanded ?? (interactive ? expanded : undefined))
+              : undefined
+          }
           line={line}
           assistantName={assistantName}
           reasoningDisplay={reasoningDisplay}

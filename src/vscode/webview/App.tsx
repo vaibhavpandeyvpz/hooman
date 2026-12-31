@@ -3,6 +3,7 @@ import { createEffect, createSignal, Match, Show, Switch } from "solid-js";
 import { Search, Sparkles } from "lucide-solid";
 import PromptOutline from "./components/PromptOutline";
 import TabStrip from "./components/TabStrip";
+import SubagentTranscript from "./components/SubagentTranscript";
 import Transcript from "./components/Transcript";
 import PlanPanel from "./components/PlanPanel";
 import EditsPanel from "./components/EditsPanel";
@@ -12,13 +13,14 @@ import LoadingOverlay from "./components/LoadingOverlay";
 import DownloadStrip from "./components/DownloadStrip";
 import StatusStrip from "./components/StatusStrip";
 import UsageFooter from "./components/UsageFooter";
+import SubagentsBar from "./components/Subagents";
 import BackgroundJobsBar from "./components/BackgroundJobsBar";
 import Composer, { type HostCommand } from "./components/Composer";
 import PlanEditorView from "./components/PlanEditorView";
 import SettingsEditorView from "./components/SettingsEditorView";
 import OnboardingView from "./components/OnboardingView";
 import SessionLoadError from "./components/SessionLoadError";
-import { activeTab, sessionState, state } from "./store";
+import { activeTab, selectedSubagent, sessionState, state } from "./store";
 
 export default function App(props: { commands?: readonly HostCommand[] }) {
   const [searching, setSearching] = createSignal(false);
@@ -26,6 +28,7 @@ export default function App(props: { commands?: readonly HostCommand[] }) {
   createEffect(() => {
     void state.activeSessionId;
     void state.route;
+    void sessionState().viewingSubagent;
     setSearching(false);
   });
   return (
@@ -38,7 +41,11 @@ export default function App(props: { commands?: readonly HostCommand[] }) {
           <div class="extension-tabs flex items-center">
             <TabStrip />
             <Show
-              when={sessionState().items.length > 0 && !activeTab()?.loadError}
+              when={
+                !selectedSubagent() &&
+                sessionState().items.length > 0 &&
+                !activeTab()?.loadError
+              }
             >
               <PromptOutline />
               <button
@@ -55,28 +62,38 @@ export default function App(props: { commands?: readonly HostCommand[] }) {
           <Show
             when={activeTab()?.loadError}
             fallback={
-              <>
-                <div class="relative flex flex-col flex-1 min-h-0">
-                  <Transcript
-                    searching={searching()}
-                    closeSearch={() => {
-                      setSearching(false);
-                      searchButton?.focus();
-                    }}
-                  />
+              <div class="relative flex min-h-0 flex-1 flex-col">
+                <div
+                  class="contents"
+                  classList={{ invisible: !!selectedSubagent() }}
+                  inert={!!selectedSubagent()}
+                >
+                  <div class="relative flex flex-col flex-1 min-h-0">
+                    <Transcript
+                      searching={searching()}
+                      closeSearch={() => {
+                        setSearching(false);
+                        searchButton?.focus();
+                      }}
+                    />
+                  </div>
+                  <div class="scroll-thin max-h-[38vh] shrink-0 overflow-y-auto">
+                    <PlanPanel />
+                    <EditsPanel />
+                    <QueuePanel />
+                    <DownloadStrip />
+                    <StatusStrip />
+                    <UsageFooter />
+                    <BackgroundJobsBar />
+                    <SubagentsBar />
+                  </div>
+                  <Composer commands={props.commands} />
+                  <LoadingOverlay />
                 </div>
-                <div class="scroll-thin max-h-[38vh] shrink-0 overflow-y-auto">
-                  <PlanPanel />
-                  <EditsPanel />
-                  <QueuePanel />
-                  <DownloadStrip />
-                  <StatusStrip />
-                  <UsageFooter />
-                  <BackgroundJobsBar />
-                </div>
-                <Composer commands={props.commands} />
-                <LoadingOverlay />
-              </>
+                <Show when={selectedSubagent()?.id} keyed>
+                  {(_id) => <SubagentTranscript run={selectedSubagent()!} />}
+                </Show>
+              </div>
             }
           >
             {(error) => <SessionLoadError message={error()} />}

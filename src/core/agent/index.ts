@@ -1,3 +1,4 @@
+import { HoomanToolApprovalIntervention } from "../approvals/intervention.js";
 import { createTitleModel } from "../sessions/title-model.js";
 import { resolveCredentials } from "../secrets/config.js";
 import { observationPlugin } from "./observations.js";
@@ -40,6 +41,7 @@ import { FlatFileStorage } from "../sessions/flat-file-storage.js";
 import { LazySessionManager } from "../sessions/lazy-session-manager.js";
 import { createSessionSearchTool } from "../tools/search-sessions.js";
 import {
+  LAUNCH_SUBAGENT_TOOL_NAME,
   createSubagentTools,
   createSubagentRegistry,
   type SubagentSource,
@@ -109,6 +111,7 @@ const agentSessionManagers = new WeakMap<Agent, SessionManager>();
 type ToolRegistryContext = {
   config: Config;
   pluginSubagents?: readonly SubagentSource[];
+  approval?: HoomanToolApprovalIntervention;
   fixedMode: boolean;
   systemPrompt: string;
   createModel: (name?: string) => ReturnType<ModelProvider["create"]>;
@@ -122,6 +125,7 @@ type ToolRegistryContext = {
 function createTools({
   config,
   pluginSubagents,
+  approval,
   fixedMode,
   systemPrompt,
   createModel,
@@ -183,6 +187,7 @@ function createTools({
       parent: config.name,
       compaction: config.compaction,
       registry: subagentRegistry,
+      approval,
       tools,
       modelNames: config.llms.map((entry) => entry.name),
       createModel,
@@ -352,6 +357,10 @@ export async function create(
   );
   const { tools, catalog } = createTools({
     config,
+    approval: meta.interventions?.find(
+      (handler): handler is HoomanToolApprovalIntervention =>
+        handler instanceof HoomanToolApprovalIntervention,
+    ),
     pluginSubagents: meta.plugins?.flatMap((plugin) => plugin.subagents),
     fixedMode,
     systemPrompt,
@@ -412,6 +421,7 @@ export async function create(
     tools,
     // Shell jobs have their own process, output, and readiness lifecycle.
     backgroundTasks: {
+      always: tools.filter(({ name }) => name === LAUNCH_SUBAGENT_TOOL_NAME),
       agentic: tools.filter(
         ({ name }) => name === "grep" || name === "web_search",
       ),

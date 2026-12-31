@@ -30,6 +30,7 @@ import type {
   McpEditorStateInfo,
   SkillsViewStateInfo,
 } from "../src/shared/settings";
+import type { SubagentSnapshot } from "../../core/subagents/types";
 import { initialRoute, onHostMessage, post } from "./lib/vscode-api";
 import { estimateTokens } from "./lib/format";
 
@@ -78,6 +79,7 @@ export type TranscriptItem =
       id: string;
       title: string;
       toolKind?: string;
+      subagent?: SubagentSnapshot;
       status: ToolCallStatusUi;
       locations?: { path: string; line?: number | null }[];
       rawInput?: unknown;
@@ -113,6 +115,7 @@ export type Activity =
 
 type SessionUiState = {
   items: TranscriptItem[];
+  viewingSubagent?: string;
   busy: boolean;
   stopping: boolean;
   promptStartedAt: number | null;
@@ -565,6 +568,38 @@ function upsertToolCall(
     runtime.hiddenToolCalls.add(update.toolCallId);
   }
   if (runtime.hiddenToolCalls.has(update.toolCallId)) {
+    return;
+  }
+  // Background activity must not split a streaming parent reply or change its status.
+  const subagent = update._meta?.["hoomanjs/subagent"] as
+    SubagentSnapshot | undefined;
+  if (subagent) {
+    const index = itemIndex(sessionId, update.toolCallId);
+    const status = update.status as ToolCallStatusUi;
+    if (index < 0) {
+      pushItem(sessionId, {
+        kind: "tool",
+        id: update.toolCallId,
+        title: subagent.name,
+        status,
+        content: [],
+        live: false,
+        subagent,
+      });
+    } else {
+      setState(
+        "sessions",
+        sessionId,
+        "items",
+        index,
+        produce((item) => {
+          if (item.kind === "tool") {
+            item.subagent = subagent;
+            item.status = status;
+          }
+        }),
+      );
+    }
     return;
   }
   breakStream(sessionId);
@@ -1035,6 +1070,7 @@ onHostMessage((msg) => {
       upsertRetry(msg.sessionId, msg.retry);
       break;
     case "permission":
+      setState("sessions", msg.sessionId, "viewingSubagent", undefined);
       showPermission(msg.sessionId, msg);
       requestStickToBottom(msg.sessionId);
       break;
@@ -1204,6 +1240,25 @@ export function cancelPrompt(): void {
   setState("sessions", sessionId, "stopping", true);
   post({ type: "cancel", sessionId });
   markUnfinishedToolCallsCancelled(sessionId);
+}
+
+export function selectedSubagent(): SubagentSnapshot | undefined {
+  const session = sessionState();
+  if (!session.viewingSubagent) return;
+  const item = session.items.find(
+    (i) => i.kind === "tool" && i.subagent?.id === session.viewingSubagent,
+  );
+  return item?.kind === "tool" ? item.subagent : undefined;
+}
+
+export function viewSubagent(id?: string): void {
+  const sessionId = activeSessionId();
+  if (sessionId) setState("sessions", sessionId, "viewingSubagent", id);
+}
+
+export function stopSubagent(id: string): void {
+  const sessionId = activeSessionId();
+  if (sessionId) post({ type: "stopSubagent", sessionId, id });
 }
 
 export function stopShellJob(sessionId: string, jobId: string): void {

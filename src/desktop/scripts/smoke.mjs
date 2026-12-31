@@ -34,13 +34,32 @@ const gate = new Promise((resolve) => {
   release = resolve;
 });
 let nextTool;
+const assignment = "Inspect workspace fixtures";
 const server = createServer(async (req, res) => {
-  req.resume();
+  let body = "";
+  for await (const chunk of req) body += chunk;
   if (req.url === "/api/tags")
     return res.end(JSON.stringify({ models: [{ name: model, model }] }));
   if (req.url === "/api/chat") {
     await gate;
     res.setHeader("Content-Type", "application/x-ndjson");
+    // Keep just the specialist streaming until the Stop request cancels it.
+    if (
+      JSON.parse(body).messages.some(
+        (message) =>
+          message.role === "user" &&
+          JSON.stringify(message.content).includes(assignment),
+      )
+    ) {
+      res.write(
+        JSON.stringify({
+          model,
+          message: { role: "assistant", content: "Reviewing **fixtures**" },
+          done: false,
+        }) + "\n",
+      );
+      return;
+    }
     if (nextTool) {
       const pending = nextTool;
       nextTool = undefined;
@@ -1192,6 +1211,34 @@ try {
         await page.getByTitle("Kill terminal").click();
         console.log(
           "Interactive project shell, multiple terminals and exit passed",
+        );
+
+        nextTool = Promise.resolve({
+          name: "launch_subagent",
+          arguments: { kind: "research", query: assignment },
+        });
+        await composer.fill("Delegate fixture review");
+        await composer.press("Enter");
+        await page
+          .getByRole("region", { name: "Running subagents" })
+          .getByTitle(assignment)
+          .click({ timeout: 15000 });
+        const child = page.getByRole("region", { name: "Research transcript" });
+        await child
+          .locator(".markdown-body strong")
+          .getByText("fixtures")
+          .waitFor({ timeout: 10000 });
+        await shot("subagent");
+        await child
+          .getByRole("button", { name: "Stop Research" })
+          .click({ timeout: 5000 });
+        await child
+          .getByText("stopped", { exact: true })
+          .waitFor({ timeout: 10000 });
+        await child.getByRole("button", { name: "Back to chat" }).click();
+        await composer.waitFor({ timeout: 10000 });
+        console.log(
+          "Background subagent, streaming transcript and stop passed",
         );
       }
       assert.deepEqual(errors, []);

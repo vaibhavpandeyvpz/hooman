@@ -124,6 +124,16 @@ export class SessionCoordinator {
     for (const entry of queue ?? []) entry.resolve();
   }
 
+  async stopSubagent(
+    sessionId: string,
+    id: string,
+  ): Promise<{ stopped: boolean }> {
+    return this.#supervisor.request("_hoomanjs/stop_subagent", {
+      sessionId,
+      id,
+    });
+  }
+
   async cancel(sessionId: string): Promise<void> {
     this.#clearQueue(sessionId);
     this.#supervisor.notify("session/cancel", { sessionId });

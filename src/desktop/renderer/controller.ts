@@ -1056,6 +1056,9 @@ async function handle(m: InboundMessage) {
       }
       return;
     }
+    case "stopSubagent":
+      await api.stopSubagent(projectId, sessionId, m.id);
+      return;
     case "stopShellJob":
       try {
         await api.stopShellJob(projectId, sessionId, m.jobId);

@@ -22,6 +22,7 @@ import {
 } from "lucide-solid";
 import PromptOutline from "../../vscode/webview/components/PromptOutline";
 import TabStrip from "../../vscode/webview/components/TabStrip";
+import SubagentTranscript from "../../vscode/webview/components/SubagentTranscript";
 import Transcript from "../../vscode/webview/components/Transcript";
 import PlanPanel from "../../vscode/webview/components/PlanPanel";
 import EditsPanel from "../../vscode/webview/components/EditsPanel";
@@ -31,6 +32,9 @@ import LoadingOverlay from "../../vscode/webview/components/LoadingOverlay";
 import DownloadStrip from "../../vscode/webview/components/DownloadStrip";
 import StatusStrip from "../../vscode/webview/components/StatusStrip";
 import UsageFooter from "../../vscode/webview/components/UsageFooter";
+import SubagentsBar, {
+  activeSubagents,
+} from "../../vscode/webview/components/Subagents";
 import BackgroundJobsBar from "../../vscode/webview/components/BackgroundJobsBar";
 import Composer, {
   type HostCommand,
@@ -40,6 +44,7 @@ import ToolCard from "../../vscode/webview/components/ToolCard";
 import { Welcome, Starters } from "../../vscode/webview/components/EmptyState";
 import {
   activeTab,
+  selectedSubagent,
   isActiveSessionLoading,
   sessionState,
   state,
@@ -144,7 +149,7 @@ function Inspector() {
         </Show>
         <Show when={inspector() === "tasks"}>
           <Show
-            when={sessionState().shellJobs.length}
+            when={sessionState().shellJobs.length || activeSubagents().length}
             fallback={
               <div class="inactive">
                 <Terminal />
@@ -152,6 +157,7 @@ function Inspector() {
               </div>
             }
           >
+            <SubagentsBar />
             <BackgroundJobsBar />
           </Show>
         </Show>
@@ -314,75 +320,94 @@ function Conversation(props: { commands: HostCommand[] }) {
   });
   return (
     <div class="conversation" classList={{ home: empty() }}>
-      <div class="feed" role="region" aria-label="Conversation" ref={feed}>
-        <Show when={!empty()} fallback={<Welcome />}>
-          <Transcript
-            searching={searching()}
-            closeSearch={() => {
-              setSearching(false);
-              focusChat();
-            }}
-          />
-        </Show>
-      </div>
-      <span class="sr-only" role="status">
-        {sessionState().busy
-          ? "Hooman is working"
-          : sessionState().items.length
-            ? "Response ready"
-            : ""}
-      </span>
-      <div class="scroll-thin turn-status">
-        <PlanPanel />
-        <Show when={inspector() !== "changes"}>
-          <EditsPanel />
-        </Show>
-        <QueuePanel />
-        <DownloadStrip />
-        <Show when={!activeSecretRequest()}>
-          <StatusStrip />
-        </Show>
-        <UsageFooter />
-        <Show when={inspector() !== "tasks"}>
-          <BackgroundJobsBar />
-        </Show>
-      </div>
-      <div class="compose">
-        <Show
-          when={activeSecretRequest()}
-          keyed
-          fallback={
-            <Composer
-              commands={props.commands}
-              attachFolders={() => run(attachFolders())}
-              droppedFileUri={droppedFileUri}
+      <div
+        class="contents"
+        classList={{ invisible: !!selectedSubagent() }}
+        inert={!!selectedSubagent()}
+      >
+        <div class="feed" role="region" aria-label="Conversation" ref={feed}>
+          <Show when={!empty()} fallback={<Welcome />}>
+            <Transcript
+              searching={searching()}
+              closeSearch={() => {
+                setSearching(false);
+                focusChat();
+              }}
             />
-          }
-        >
-          {(request) => <SecretPrompt request={request} />}
-        </Show>
-      </div>
-      <Show when={empty()}>
-        <div class="suggestions">
-          <Show
-            when={!sessionState().composerText}
-            fallback={
-              <span class="text-xs text-muted">
-                Enter to send · Shift+Enter for a new line
-              </span>
-            }
-          >
-            <Starters />
           </Show>
         </div>
+        <span class="sr-only" role="status">
+          {sessionState().busy
+            ? "Hooman is working"
+            : sessionState().items.length
+              ? "Response ready"
+              : ""}
+        </span>
+        <div class="scroll-thin turn-status">
+          <PlanPanel />
+          <Show when={inspector() !== "changes"}>
+            <EditsPanel />
+          </Show>
+          <QueuePanel />
+          <DownloadStrip />
+          <Show when={!activeSecretRequest()}>
+            <StatusStrip />
+          </Show>
+          <UsageFooter />
+          <Show when={inspector() !== "tasks"}>
+            <SubagentsBar />
+            <BackgroundJobsBar />
+          </Show>
+        </div>
+        <div class="compose">
+          <Show
+            when={activeSecretRequest()}
+            keyed
+            fallback={
+              <Composer
+                commands={props.commands}
+                attachFolders={() => run(attachFolders())}
+                droppedFileUri={droppedFileUri}
+              />
+            }
+          >
+            {(request) => <SecretPrompt request={request} />}
+          </Show>
+        </div>
+        <Show when={empty()}>
+          <div class="suggestions">
+            <Show
+              when={!sessionState().composerText}
+              fallback={
+                <span class="text-xs text-muted">
+                  Enter to send · Shift+Enter for a new line
+                </span>
+              }
+            >
+              <Starters />
+            </Show>
+          </div>
+        </Show>
+        <LoadingOverlay />
+      </div>
+      <Show when={selectedSubagent()?.id} keyed>
+        {(_id) => <SubagentTranscript run={selectedSubagent()!} />}
       </Show>
-      <LoadingOverlay />
     </div>
   );
 }
 
 export default function Chat(props: { commands: HostCommand[] }) {
   let area!: HTMLDivElement;
+  createEffect(
+    on(
+      () => selectedSubagent()?.id,
+      (id) => {
+        if (id && narrow()) setInspector(undefined);
+        setSearching(false);
+      },
+    ),
+  );
   createEffect(
     on(
       () => state.activeSessionId,
@@ -408,10 +433,10 @@ export default function Chat(props: { commands: HostCommand[] }) {
           <Plus size={17} />
         </button>
         <div class="ml-auto flex items-center gap-1">
-          <Show when={!narrow() || !inspector()}>
+          <Show when={!selectedSubagent() && (!narrow() || !inspector())}>
             <PromptOutline />
           </Show>
-          <Show when={sessionState().items.length > 0}>
+          <Show when={!selectedSubagent() && sessionState().items.length > 0}>
             <button
               class="icon"
               title={`Find in chat (${modifier}+F)`}
@@ -427,7 +452,7 @@ export default function Chat(props: { commands: HostCommand[] }) {
           <button
             class="icon"
             title="Fork active chat"
-            disabled={!canFork()}
+            disabled={!!selectedSubagent() || !canFork()}
             onClick={fork}
           >
             <GitFork size={16} />
@@ -458,7 +483,9 @@ export default function Chat(props: { commands: HostCommand[] }) {
             onClick={() => setInspector(inspector() ? undefined : "status")}
           >
             <PanelRight size={17} />
-            <Show when={sessionState().shellJobs.length}>
+            <Show
+              when={sessionState().shellJobs.length || activeSubagents().length}
+            >
               <span class="activity-dot absolute top-0 right-0" />
             </Show>
           </button>

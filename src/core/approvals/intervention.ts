@@ -153,6 +153,14 @@ export class HoomanToolApprovalIntervention extends InterventionHandler {
     this.onRejected = config.onRejected;
   }
 
+  /** Reuse the approval backend without sending child events to the main transcript. */
+  public forSubagent() {
+    return new HoomanToolApprovalIntervention({
+      ask: this.ask,
+      workspaceRoots: this.workspaceRoots,
+    });
+  }
+
   public override async beforeToolCall(
     event: BeforeToolCallEvent,
   ): Promise<

@@ -211,6 +211,7 @@ export type InboundMessage =
       attachments?: AttachmentInfo[];
     }
   | { type: "cancel"; sessionId: string }
+  | { type: "stopSubagent"; sessionId: string; id: string }
   | { type: "stopShellJob"; sessionId: string; jobId: string }
   | {
       type: "revert";

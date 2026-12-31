@@ -193,6 +193,10 @@ export class ProjectRegistry {
     await this.#require(projectId).coordinator.cancel(sessionId);
   }
 
+  async stopSubagent(projectId: string, sessionId: string, id: string) {
+    return this.#require(projectId).coordinator.stopSubagent(sessionId, id);
+  }
+
   async stopShellJob(
     projectId: string,
     sessionId: string,

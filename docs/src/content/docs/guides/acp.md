@@ -62,17 +62,18 @@ An ordinary `ask_user` question is presented as a `session/request_permission` r
 
 Hooman Desktop and the VS Code extension use the following custom ACP methods. Other clients can implement them too.
 
-| Method                     | Purpose                                                                                                   |
-| -------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `_hoomanjs/voice`          | Start or stop [voice capture](/hooman/guides/voice/) on the ACP host and receive session-scoped events.   |
-| `_hoomanjs/ask_secret_v2`  | Request masked input from an opted-in client.                                                             |
-| `open_in_browser`          | Ask the client to open a design preview using `sessionId` and `url`.                                      |
-| `_hoomanjs/model_retry`    | Report retry countdowns and attempts for a session.                                                       |
-| `_hoomanjs/update_session` | Update a saved session by `sessionId` with optional `title`, `pinned` and `archived` fields.              |
-| `_hoomanjs/window_focus`   | Notify the agent of client window focus using `focused` for desktop notification handling.                |
-| `_hoomanjs/rewind_session` | Turn revert: splice agent history back to a prior user turn's in-memory checkpoint (`messageId`).         |
-| `_hoomanjs/model_download` | Notification stream for local llama.cpp weight downloads (progress for the download strip in VS Code).    |
-| `_hoomanjs/stop_shell_job` | Stop a [background shell job](/hooman/guides/tools/#shell) by `jobId` (used by the VS Code Stop control). |
+| Method                     | Purpose                                                                                                                          |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `_hoomanjs/voice`          | Start or stop [voice capture](/hooman/guides/voice/) on the ACP host and receive session-scoped events.                          |
+| `_hoomanjs/ask_secret_v2`  | Request masked input from an opted-in client.                                                                                    |
+| `open_in_browser`          | Ask the client to open a design preview using `sessionId` and `url`.                                                             |
+| `_hoomanjs/model_retry`    | Report retry countdowns and attempts for a session.                                                                              |
+| `_hoomanjs/update_session` | Update a saved session by `sessionId` with optional `title`, `pinned` and `archived` fields.                                     |
+| `_hoomanjs/window_focus`   | Notify the agent of client window focus using `focused` for desktop notification handling.                                       |
+| `_hoomanjs/rewind_session` | Turn revert: splice agent history back to a prior user turn's in-memory checkpoint (`messageId`).                                |
+| `_hoomanjs/model_download` | Notification stream for local llama.cpp weight downloads (progress for the download strip in VS Code).                           |
+| `_hoomanjs/stop_subagent`  | Stop one [subagent](/hooman/guides/tools/#subagents) by `sessionId` and `id` from `tool_call_update._meta["hoomanjs/subagent"]`. |
+| `_hoomanjs/stop_shell_job` | Stop a [background shell job](/hooman/guides/tools/#shell) by `jobId` (used by the VS Code Stop control).                        |
 
 For `open_in_browser`, return `{}` on success. An unsupported or failed request reports an error to `preview_design` without launching an external browser. The preview server handles live reload. The [browser automation tool](/hooman/guides/browser/) operates independently.
 

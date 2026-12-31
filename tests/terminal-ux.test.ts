@@ -24,6 +24,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EmptyChatBanner } from "../src/chat/components/EmptyChatBanner.js";
+import { SubagentTranscript } from "../src/chat/components/SubagentTranscript.js";
 import { DetailPanel } from "../src/chat/components/DetailPanel.js";
 import {
   LiveTranscript,
@@ -316,6 +317,44 @@ test("setup filters providers by name", async () => {
   assert.match(screen, /OpenAI/);
   assert.doesNotMatch(screen, /Anthropic/);
 });
+test("subagent transcript follows live Markdown and stops only the selected run", async () => {
+  const stopped: string[] = [];
+  const runs = ["Review", "Research"].map((name) => ({
+    name,
+    id: name,
+    kind: name,
+    toolUseId: name,
+    query: "Check the changes",
+    status: "running" as const,
+    startedAt: Date.now(),
+    thinkingTokens: 0,
+    truncated: false,
+    entries: [
+      {
+        type: "output" as const,
+        id: 1,
+        at: Date.now(),
+        text: "line\n\n".repeat(14) + "**latest**",
+      },
+    ],
+  }));
+  const screen = await frame(
+    h(SubagentTranscript, {
+      runs,
+      onStop: (id) => stopped.push(id),
+      onClose: noop,
+    }),
+    78,
+    17,
+    ["\x1b[C", "s"],
+  );
+  assert.match(screen, /2\/2 · Research/);
+  assert.match(screen, /latest/);
+  assert.doesNotMatch(screen, /\*\*latest\*\*/);
+  assert.match(screen, /s Stop/);
+  assert.deepEqual(stopped, ["Research"]);
+});
+
 test("detail panel pages through long results and cycles calls", async () => {
   const screen = await frame(
     h(DetailPanel, {

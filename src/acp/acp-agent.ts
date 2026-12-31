@@ -94,7 +94,11 @@ import {
   type ModelRetryProgress,
 } from "../core/agent/retry-progress.js";
 import { toAdditiveUsage } from "../core/utils/usage.js";
-import { subscribeSubagentUsage } from "../core/subagents/index.js";
+import {
+  subscribeSubagentUsage,
+  subscribeSubagents,
+  stopSubagent,
+} from "../core/subagents/index.js";
 import {
   computeUsageCostUsd,
   configuredLlmContext,
@@ -270,8 +274,8 @@ type SessionRecord = {
   shellJobs: Map<string, { terminalId: string; toolCallId?: string }>;
   /** Unsubscribe from ShellJobManager events for this session. */
   shellJobUnsub: (() => void) | null;
-  /** Unsubscribe from subagent usage reports for this session. */
-  subagentUsageUnsub: (() => void) | null;
+  /** Unsubscribe from subagent activity and usage reports for this session. */
+  subagentUnsub: (() => void) | null;
   /** `messageId` shared by all `agent_message_chunk`/`agent_thought_chunk` updates for the in-flight assistant message. */
   currentAssistantMessageId: string | null;
   /** Serializes concurrent mode/config RPCs that can touch plan lifecycle state. */
@@ -745,7 +749,7 @@ export class HoomanAcpAgent {
       this.#stopVoice(params.sessionId);
       this.#sessions.delete(params.sessionId);
       record.turnAbort?.abort();
-      record.subagentUsageUnsub?.();
+      record.subagentUnsub?.();
       await this.#teardownShellJobs(params.sessionId, record);
       await releaseModelContext(record.agent.model);
       await record.mcpDisconnect();
@@ -793,7 +797,7 @@ export class HoomanAcpAgent {
       daemon,
       params._meta?.["hoomanjs/trustedWorkspaceRoots"],
     );
-    this.#subscribeSubagentUsage(record, this.#requireClient(), sessionId);
+    this.#subscribeSubagents(record, this.#requireClient(), sessionId);
     this.#sessions.set(sessionId, record);
     this.#subscribeShellJobs(record.agent, this.#requireClient(), sessionId);
     await this.#advertiseCommands(this.#requireClient(), sessionId);
@@ -943,6 +947,13 @@ export class HoomanAcpAgent {
     return { reverted: true };
   }
 
+  async stopSubagent(params: { sessionId: string; id: string }) {
+    const record = this.#sessions.get(params.sessionId);
+    if (!record || !params.id)
+      throw RequestError.invalidParams({ sessionId: params.sessionId });
+    return { stopped: stopSubagent(record.agent, params.id) };
+  }
+
   /**
    * Custom `_hoomanjs/stop_shell_job`: stop a background shell job by id.
    * Routes through {@link ShellJobManager.stop}, which kills the host terminal
@@ -1031,7 +1042,7 @@ export class HoomanAcpAgent {
       this.#stopVoice(params.sessionId);
       this.#sessions.delete(params.sessionId);
       record.turnAbort?.abort();
-      record.subagentUsageUnsub?.();
+      record.subagentUnsub?.();
       await this.#teardownShellJobs(params.sessionId, record);
       await closeAgentSession(record.agent);
       await record.mcpDisconnect();
@@ -1107,7 +1118,7 @@ export class HoomanAcpAgent {
       );
     }
 
-    this.#subscribeSubagentUsage(record, client, params.sessionId);
+    this.#subscribeSubagents(record, client, params.sessionId);
     this.#sessions.set(params.sessionId, record);
     this.#subscribeShellJobs(record.agent, client, params.sessionId);
 
@@ -2339,7 +2350,7 @@ export class HoomanAcpAgent {
       terminalByToolCall: new Map(),
       shellJobs: new Map(),
       shellJobUnsub: null,
-      subagentUsageUnsub: null,
+      subagentUnsub: null,
       currentAssistantMessageId: null,
       modeTransitionExclusive: Promise.resolve(),
       pendingModeTransitions: [],
@@ -2396,29 +2407,44 @@ export class HoomanAcpAgent {
     setFsBackend(agent, new RemoteFsBackend(backend));
   }
 
-  #subscribeSubagentUsage(
+  #subscribeSubagents(
     record: SessionRecord,
     client: AgentContext,
     sessionId: string,
   ): void {
-    record.subagentUsageUnsub?.();
-    record.subagentUsageUnsub = subscribeSubagentUsage(
-      record.agent,
-      async (report) => {
-        if ((report.usage.totalTokens ?? 0) <= 0) {
-          return;
-        }
-        if (report.metadata?.costs) {
-          record.cumulativeCostUsd += computeUsageCostUsd(
-            report.usage,
-            report.metadata.costs,
-          );
-        } else {
-          record.costUnpriced = true;
-        }
-        await this.#sendUsageUpdate(client, sessionId, record, undefined);
-      },
-    );
+    record.subagentUnsub?.();
+    const activity = subscribeSubagents(record.agent, (run) => {
+      void this.#sendUpdate(client, sessionId, {
+        sessionUpdate: "tool_call_update",
+        toolCallId: run.toolUseId,
+        title: run.name,
+        status:
+          run.status === "completed"
+            ? "completed"
+            : run.finishedAt
+              ? "failed"
+              : "in_progress",
+        _meta: { "hoomanjs/subagent": run },
+      }).catch(() => {});
+    });
+    const usage = subscribeSubagentUsage(record.agent, async (report) => {
+      if ((report.usage.totalTokens ?? 0) <= 0) {
+        return;
+      }
+      if (report.metadata?.costs) {
+        record.cumulativeCostUsd += computeUsageCostUsd(
+          report.usage,
+          report.metadata.costs,
+        );
+      } else {
+        record.costUnpriced = true;
+      }
+      await this.#sendUsageUpdate(client, sessionId, record, undefined);
+    });
+    record.subagentUnsub = () => {
+      activity();
+      usage();
+    };
   }
 
   /**
@@ -2737,6 +2763,7 @@ export class HoomanAcpAgent {
     this.#sessions.clear();
     for (const [sessionId, record] of entries) {
       record.turnAbort?.abort();
+      record.subagentUnsub?.();
       await this.#teardownShellJobs(sessionId, record);
       await closeAgentSession(record.agent);
       await record.mcpDisconnect();
@@ -2784,6 +2811,11 @@ export function createAcpApp(agent: HoomanAcpAgent): AgentApp {
       "_hoomanjs/rewind_session",
       (params) => params as RewindSessionRequest,
       (ctx) => agent.rewindSession(ctx.params),
+    )
+    .onRequest(
+      "_hoomanjs/stop_subagent",
+      (params) => params as { sessionId: string; id: string },
+      (ctx) => agent.stopSubagent(ctx.params),
     )
     .onRequest(
       "_hoomanjs/stop_shell_job",

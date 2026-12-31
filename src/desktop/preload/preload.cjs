@@ -58,6 +58,8 @@ contextBridge.exposeInMainWorld("hooman", {
     ipcRenderer.invoke("hooman:prompt", { projectId, sessionId, prompt }),
   cancel: (projectId, sessionId) =>
     ipcRenderer.invoke("hooman:cancel", { projectId, sessionId }),
+  stopSubagent: (projectId, sessionId, id) =>
+    ipcRenderer.invoke("hooman:stop-subagent", { projectId, sessionId, id }),
   stopShellJob: (projectId, sessionId, jobId) =>
     ipcRenderer.invoke("hooman:stop-shell-job", {
       projectId,

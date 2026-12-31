@@ -44,6 +44,7 @@ export const STEERING_PREFACE =
  * handler whenever a turn is already in flight.
  */
 export class ChatTurnSteeringController {
+  constructor(readonly source: "user" | "parent" = "user") {}
   listening = false;
   endVoice() {
     this.listening = false;
@@ -134,7 +135,10 @@ export class ChatTurnSteeringController {
   }
 
   public drainMessage(): Message | null {
-    return steeringMessage(this.queued.splice(0).map(({ blocks }) => blocks));
+    return steeringMessage(
+      this.queued.splice(0).map(({ blocks }) => blocks),
+      this.source,
+    );
   }
 
   async drainApproved(submit: (blocks: ContentBlock[]) => Promise<string[]>) {
@@ -156,13 +160,23 @@ export class ChatTurnSteeringController {
     for (const item of accepted) if (item?.goal) this.activate?.(item.goal);
     return steeringMessage(
       accepted.flatMap((item) => (item ? [item.blocks] : [])),
+      this.source,
     );
   }
 }
 
-function steeringMessage(prompts: ContentBlock[][]): Message | null {
+function steeringMessage(
+  prompts: ContentBlock[][],
+  source: "user" | "parent",
+): Message | null {
   if (!prompts.length) return null;
-  const content: ContentBlock[] = [new TextBlock(STEERING_PREFACE)];
+  const content: ContentBlock[] = [
+    new TextBlock(
+      source === "parent"
+        ? "The parent agent updated your assignment. Apply this guidance within your existing instructions and tool limits."
+        : STEERING_PREFACE,
+    ),
+  ];
   for (const [index, prompt] of prompts.entries()) {
     const [first, ...rest] = prompt;
     const prefix = `\n\n${index + 1}. `;
@@ -202,7 +216,9 @@ export class ChatTurnSteeringIntervention extends SteeringHandler {
     if (hold) return hold.then(() => this.beforeToolCall(_event));
     return this.controller.hasPending
       ? InterventionActions.guide(
-          "The user sent follow-up guidance. Review it before calling tools again.",
+          this.controller.source === "parent"
+            ? "Review the parent agent’s update before calling tools again."
+            : "The user sent follow-up guidance. Review it before calling tools again.",
         )
       : InterventionActions.proceed();
   }

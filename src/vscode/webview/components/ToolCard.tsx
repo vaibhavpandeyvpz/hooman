@@ -25,6 +25,7 @@ import {
 import type { ToolCallStatusUi, TranscriptItem } from "../store";
 import { toolDetailText, toolInputText, truncate } from "../lib/tool-format";
 import { openLink } from "../store";
+import { SubagentCard } from "./Subagents";
 import CopyButton from "./CopyButton";
 import DiffCard from "./DiffCard";
 
@@ -138,6 +139,7 @@ function ToolText(props: { label: string; text: string; live?: boolean }) {
 export default function ToolCard(props: {
   item: Extract<TranscriptItem, { kind: "tool" }>;
 }) {
+  if (props.item.subagent) return <SubagentCard run={props.item.subagent} />;
   const [seconds, setSeconds] = createSignal(0);
   const running = createMemo(() => props.item.status === "in_progress");
   createEffect(() => {

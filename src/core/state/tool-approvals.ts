@@ -52,6 +52,8 @@ export const INTERNAL_ALWAYS_ALLOWED = new Set([
   "think",
   // Subagents (read-only)
   "launch_subagent",
+  "list_subagents",
+  "steer_subagent",
   // Sleep
   "sleep",
   // Background shell job management (safe to use in any mode once a job exists)

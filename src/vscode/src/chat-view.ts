@@ -1029,6 +1029,18 @@ export class HoomanChatViewProvider
       case "cancel":
         await this.#cancel(message.sessionId);
         return;
+      case "stopSubagent": {
+        if (!this.#sessions.has(message.sessionId)) return;
+        const agent = await this.client.ensureStarted();
+        await agent.request<
+          { stopped: boolean },
+          { sessionId: string; id: string }
+        >("_hoomanjs/stop_subagent", {
+          sessionId: message.sessionId,
+          id: message.id,
+        });
+        return;
+      }
       case "stopShellJob":
         await this.#stopShellJob(message.sessionId, message.jobId);
         return;

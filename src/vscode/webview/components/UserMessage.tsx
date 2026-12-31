@@ -44,6 +44,7 @@ export default function UserMessage(props: {
   messageId?: string;
   /** Whether reverting is currently allowed (hidden while the session is busy). */
   canRevert?: boolean;
+  readOnly?: boolean;
 }) {
   return (
     <div class="user-turn flex w-full flex-col items-end" tabindex="-1">
@@ -102,13 +103,15 @@ export default function UserMessage(props: {
       <div class="mt-1 flex items-center justify-end gap-0.5">
         <Show when={props.text}>
           <CopyButton label="Copy prompt" text={props.text} />
-          <button
-            class="chat-action"
-            title="Add prompt text to composer"
-            onClick={() => prefillComposer(props.text)}
-          >
-            <MessageSquarePlus size={14} />
-          </button>
+          <Show when={!props.readOnly}>
+            <button
+              class="chat-action"
+              title="Add prompt text to composer"
+              onClick={() => prefillComposer(props.text)}
+            >
+              <MessageSquarePlus size={14} />
+            </button>
+          </Show>
         </Show>
         <Show when={props.messageId && props.canRevert}>
           <button

@@ -328,6 +328,11 @@ export {
 
 export {
   LAUNCH_SUBAGENT_TOOL_NAME,
+  listSubagents,
+  subscribeSubagents,
+  stopSubagent,
+  steerSubagent,
+  type SubagentSnapshot,
   createSubagentTools,
   createSubagentRegistry,
 } from "./core/subagents/index.js";

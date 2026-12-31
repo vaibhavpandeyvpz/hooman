@@ -146,6 +146,10 @@ export type PromptRequest = z.infer<typeof promptRequest>;
 export const cancelRequest = projectSessionRequest;
 export type CancelRequest = z.infer<typeof cancelRequest>;
 
+export const stopSubagentRequest = projectSessionRequest.extend({
+  id: z.string().min(1),
+});
+
 export const stopShellJobRequest = projectSessionRequest.extend({
   jobId: z.string().min(1),
 });

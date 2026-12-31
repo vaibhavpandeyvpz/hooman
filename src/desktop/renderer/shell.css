@@ -334,6 +334,9 @@ dialog {
   --gutter: max(26px, calc((100cqi - 820px) / 2));
   container-type: inline-size;
 }
+.conversation > section > :is(header, footer) {
+  padding-inline: var(--gutter);
+}
 .feed > .scroll-thin {
   padding: 28px 0 16px;
   gap: 18px;

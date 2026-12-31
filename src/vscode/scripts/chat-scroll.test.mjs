@@ -134,3 +134,174 @@ test("goal status follows live replacements and clears on turn end", async (t) =
   await send({ type: "promptEnd" });
   assert.equal(await page.getByText("Updated goal").count(), 0);
 });
+
+test("subagents stream separately, preserve expanded transcripts and stop only the selected run", async (t) => {
+  const browser = await chromium.launch({ channel: "chrome" });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 370, height: 720 } });
+  page.setDefaultTimeout(5000);
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.route("http://localhost/**", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: '<!doctype html><style>html {font-size:13px;--vscode-font-size:13px;--vscode-font-family:Arial;--vscode-foreground:#d4d4d4;--vscode-descriptionForeground:#aaa;--vscode-editor-background:#1e1e1e;--vscode-sideBar-background:#222;--vscode-panel-border:#555;--vscode-textLink-foreground:#69aef5}body{background:#222;color:#ccc}</style><body data-route="/chat" class="vscode-dark"><div id="root"></div></body>',
+    }),
+  );
+  await page.goto("http://localhost/");
+  const media = join(import.meta.dirname, "../media");
+  await page.addStyleTag({ path: join(media, "chat.css") });
+  await page.addScriptTag({ path: join(media, "chat.js") });
+  const sessionId = "agents";
+  const send = (message) =>
+    page.evaluate(
+      (data) => window.dispatchEvent(new MessageEvent("message", { data })),
+      { sessionId, ...message },
+    );
+  await page.evaluate(() =>
+    window.addEventListener("hooman:request", (e) => {
+      window.lastRequest = e.detail;
+    }),
+  );
+  await send({
+    type: "tabs",
+    tabs: [{ sessionId, title: "Review changes", busy: true }],
+    activeSessionId: sessionId,
+  });
+  await send({ type: "promptStart" });
+  const start = Date.now() - 8000;
+  const run = (
+    id,
+    name,
+    query,
+    status = "running",
+    output = "Reading the changed files",
+  ) =>
+    send({
+      type: "update",
+      update: {
+        sessionUpdate: "tool_call_update",
+        toolCallId: id,
+        title: name,
+        status: status === "running" ? "in_progress" : "completed",
+        _meta: {
+          "hoomanjs/subagent": {
+            id: "run-" + id,
+            toolUseId: id,
+            name,
+            kind: "review",
+            query,
+            status,
+            startedAt: start,
+            finishedAt: status === "running" ? undefined : Date.now(),
+            thinkingTokens: 14,
+            entries: [
+              {
+                id: 1,
+                at: start,
+                type: "thinking",
+                text: "Comparing the two revisions",
+              },
+              {
+                id: 2,
+                at: start + 3000,
+                toolUseId: "read",
+                type: "call",
+                tool: "read_file",
+                text: '{"path":"src/main.ts"}',
+              },
+              {
+                id: 3,
+                at: start + 4000,
+                toolUseId: "read",
+                type: "result",
+                tool: "read_file",
+                text: "export const result = 1;",
+              },
+              { id: 4, at: start + 4500, type: "output", text: output },
+            ],
+          },
+        },
+      },
+    });
+  const assignment = "Check the new plugin loader for errors";
+  await run("a", "Code Review", assignment);
+  await run("b", "Research", "Look up existing test fixtures");
+  const bar = page.getByRole("region", { name: "Running subagents" });
+  const draft = page.locator(".chat-composer textarea");
+  await draft.fill("Remember the test fixtures");
+  await bar.getByTitle(assignment).click();
+  await run("a", "Code Review", assignment, "running", "Found two references");
+  const transcript = page.getByRole("region", {
+    name: "Code Review transcript",
+  });
+  await transcript.getByText("Found two references").waitFor();
+  assert.equal(await page.getByRole("textbox").count(), 0);
+  await transcript.getByTitle("Next subagent").click();
+  await page
+    .getByRole("region", { name: "Research transcript" })
+    .getByTitle("Previous subagent")
+    .click();
+  await transcript.getByTitle("Find in transcript").click();
+  const find = transcript.getByRole("searchbox");
+  await find.fill("references");
+  await find.press("Escape");
+  await transcript.getByText("Found two references").waitFor();
+  await transcript.locator(".tool-card button").first().click();
+  await run(
+    "a",
+    "Code Review",
+    assignment,
+    "running",
+    "Found **two references** in `src/main.ts`.",
+  );
+  await transcript
+    .locator(".markdown-body strong")
+    .getByText("two references")
+    .waitFor();
+  await transcript.getByText("export const result = 1;").waitFor();
+  await transcript.getByText(/Thought for/).click();
+  await transcript.getByText("Comparing the two revisions").waitFor();
+  assert.equal(
+    await transcript.getByTitle("Add prompt text to composer").count(),
+    0,
+  );
+  assert.equal(await transcript.getByTitle("Fork chat").count(), 0);
+  assert.match(await transcript.innerText(), /14 thinking tokens/);
+  assert.match(await transcript.innerText(), /read_file/);
+  assert.equal(
+    await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+    true,
+  );
+  await transcript.getByRole("button", { name: "Stop Code Review" }).click();
+  assert.deepEqual(await page.evaluate(() => window.lastRequest), {
+    type: "stopSubagent",
+    sessionId,
+    id: "run-a",
+  });
+  await run("a", "Code Review", assignment, "stopped");
+  await transcript.getByText("stopped", { exact: true }).waitFor();
+  await transcript.getByTitle("Back to chat (Esc)").focus();
+  await page.keyboard.press("Escape");
+  assert.equal(await draft.inputValue(), "Remember the test fixtures");
+  assert.equal(
+    await draft.evaluate((el) => el === document.activeElement),
+    true,
+  );
+  assert.equal(await bar.getByTitle(assignment).count(), 0);
+  assert.equal(
+    await bar.getByRole("button", { name: "Stop Research" }).count(),
+    1,
+  );
+  await run(
+    "b",
+    "Research",
+    "Look up existing test fixtures",
+    "completed",
+    "Finished research",
+  );
+  assert.equal(await bar.count(), 0);
+  await page.getByTitle("Look up existing test fixtures").click();
+  await page.getByText("Finished research").waitFor();
+  assert.deepEqual(errors, []);
+});

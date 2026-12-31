@@ -358,7 +358,11 @@ Disabling `tools.shell.enabled` removes `browser`, `computer` and `fill_credenti
 
 ## Subagents
 
-Enabled via `tools.subagents.enabled`. A single built-in, read-only, approval-exempt tool — `launch_subagent` — that delegates a focused task to a specialized child agent with a narrower tool set (`read_file`, `read_multiple_files`, `list_directory`, `directory_tree`, `grep`, `get_file_info`, `fetch`, `web_search`, `think`).
+With `tools.subagents.enabled`, Hooman can use `launch_subagent` to start a read-only specialist in the background. The parent can keep working, check assignments with `list_subagents`, and send guidance with `steer_subagent` (`id`, `message`). The specialist receives guidance at its next model or tool boundary. Strands delivers the result to the parent automatically.
+
+In VS Code and Desktop, select a running specialist above the composer or open its finished card in chat. In the CLI, use `/agents`. The read-only transcript shows the assignment, guidance, tool calls, results, replies and any thinking text the model streams. Thinking token counts are estimates. **Stop** ends only the selected run. Recent activity is kept in memory for the session. Long transcripts are trimmed.
+
+Specialists inherit a subset of the parent's enabled tools. They can reuse active MCP tools marked read-only, subject to the parent's approval settings. They never start their own MCP connections.
 
 | `kind`            | Description                                                                   |
 | ----------------- | ----------------------------------------------------------------------------- |
@@ -394,7 +398,7 @@ All four fields are required. The launcher shows the name and description. With 
 
 ## Approvals
 
-By default, Hooman asks for approval before running tools that write, execute, or otherwise act with side effects (`shell`, `fetch`, `edit_file`, `edit_multiple_files`, `create_directory`, `move_file`, `switch_mode`, design tools outside `.hooman/design/`, etc.). Read-only and internal tools — `think`, `update_todos`, `sleep`, `ask_user`, `search_tools`, `activate_tools`, `shell_output`, `shell_stop`, `get_current_time`, `convert_time`, `directory_tree`, `get_file_info`, `list_directory`, `grep`, and `launch_subagent` — are always allowed and never prompt. Filesystem reads under trusted app-home directories (`~/.hooman/projects/<uuid>/attachments`, plans) are implicitly allowed; plan-mode writes under `~/.hooman/projects/<uuid>/plans` are too. In design mode, `edit_file` / `edit_multiple_files` operations under `.hooman/design/` are auto-allowed, as are `preview_design`, `stop_design_preview`, and `export_design` when `path` is under that tree.
+By default, Hooman asks for approval before running tools that write, execute, or otherwise act with side effects (`shell`, `fetch`, `edit_file`, `edit_multiple_files`, `create_directory`, `move_file`, `switch_mode`, design tools outside `.hooman/design/`, etc.). Read-only and internal tools — `think`, `update_todos`, `sleep`, `ask_user`, `search_tools`, `activate_tools`, `shell_output`, `shell_stop`, `get_current_time`, `convert_time`, `directory_tree`, `get_file_info`, `list_directory`, `grep`, `launch_subagent`, `list_subagents`, and `steer_subagent` — are always allowed and never prompt. Filesystem reads under trusted app-home directories (`~/.hooman/projects/<uuid>/attachments`, plans) are implicitly allowed; plan-mode writes under `~/.hooman/projects/<uuid>/plans` are too. In design mode, `edit_file` / `edit_multiple_files` operations under `.hooman/design/` are auto-allowed, as are `preview_design`, `stop_design_preview`, and `export_design` when `path` is under that tree.
 
 **Always allow** saves a rule in `.hooman/allowlist.json` at the nearest Git root, or in the working directory outside Git. Sessions in the same checkout share these rules. Hooman only reads and saves approvals in [trusted projects](/hooman/guides/configuration/hooks/#trust-a-project). Review the file before trusting a checkout and add it to `.gitignore` to keep your approvals local.
 

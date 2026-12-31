@@ -57,6 +57,7 @@ import {
   skillsInstallRequest,
   skillsSearchRequest,
   stopShellJobRequest,
+  stopSubagentRequest,
   resolveEditRequest,
 } from "../shared/ipc-contract.js";
 
@@ -462,6 +463,11 @@ app.whenReady().then(() => {
   ipcMain.handle("hooman:cancel", async (_event, rawRequest) => {
     const { projectId, sessionId } = cancelRequest.parse(rawRequest);
     await registry.cancel(projectId, sessionId);
+  });
+
+  ipcMain.handle("hooman:stop-subagent", async (_event, rawRequest) => {
+    const { projectId, sessionId, id } = stopSubagentRequest.parse(rawRequest);
+    return registry.stopSubagent(projectId, sessionId, id);
   });
 
   ipcMain.handle("hooman:stop-shell-job", async (_event, rawRequest) => {
