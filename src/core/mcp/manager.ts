@@ -1,3 +1,4 @@
+import { validateHeaderValue } from "node:http";
 import { resolveValues } from "../secrets/config.js";
 import { PROMPT_TIMEOUT_MS } from "../approvals/prompt-deadline.js";
 import { SWITCH_MODE_TOOL } from "../state/tool-approvals.js";
@@ -21,6 +22,7 @@ import { Config, type NamedMcpTransport } from "./config.js";
 import { type McpOAuthService, createMcpOAuthService } from "./oauth/index.js";
 import {
   mcpOAuth,
+  managedMcpHeader,
   type McpTransport,
   type Sse,
   type StreamableHttp,
@@ -165,6 +167,7 @@ function trackReadOnlyHints(client: McpClient): Map<string, boolean> {
 
 function isOAuthRemoteTransport(
   transport: McpTransport,
+  pluginCredentials?: Record<string, string>,
 ): transport is StreamableHttp | Sse {
   if (transport.type !== "streamable-http" && transport.type !== "sse") {
     return false;
@@ -176,9 +179,9 @@ function isOAuthRemoteTransport(
   if (mcpOAuth(transport)) {
     return true;
   }
-  const hasAuthHeader = Object.keys(transport.headers ?? {}).some(
-    (key) => key.toLowerCase() === "authorization",
-  );
+  const hasAuthHeader = Object.keys(
+    pluginCredentials ?? transport.headers ?? {},
+  ).some((key) => key.toLowerCase() === "authorization");
   return !hasAuthHeader;
 }
 
@@ -188,13 +191,26 @@ export function configuredTransport(
   name: string,
   spec: McpTransport,
   oauth: McpOAuthService,
-  restriction?: () => string | undefined,
+  {
+    restriction,
+    plugin,
+    pluginCredentials,
+  }: {
+    restriction?: () => string | undefined;
+    plugin?: string;
+    pluginCredentials?: Record<string, string>;
+  } = {},
 ): Transport {
-  const values = spec.type === "stdio" ? spec.env : spec.headers;
+  const values = plugin
+    ? pluginCredentials
+    : spec.type === "stdio"
+      ? spec.env
+      : spec.headers;
   const secrets =
     values &&
     Object.values(values).some((value) => value.includes("${secret:"));
-  if (!restriction && !secrets) return transportFor(name, spec, oauth);
+  if (!restriction && !secrets)
+    return transportFor(name, spec, oauth, undefined, plugin);
   let active: Transport | undefined;
   let closed = false;
   return {
@@ -208,8 +224,19 @@ export function configuredTransport(
       const reason = restriction?.();
       if (reason) throw Error(reason);
       const resolved = secrets ? await resolveValues(values) : undefined;
+      // Native env and HTTP errors may include the offending value.
+      if (resolved) {
+        for (const [key, value] of Object.entries(resolved)) {
+          if (spec.type === "stdio") {
+            if (value.includes("\0"))
+              throw Error("Invalid character in resolved MCP environment.");
+          } else {
+            validateHeaderValue(key, value);
+          }
+        }
+      }
       if (closed) throw Error("MCP connection closed.");
-      active = transportFor(name, spec, oauth, resolved);
+      active = transportFor(name, spec, oauth, resolved, plugin);
       active.onmessage = (message, extra) => this.onmessage?.(message, extra);
       active.onerror = (error) => this.onerror?.(error);
       active.onclose = () => this.onclose?.();
@@ -238,26 +265,26 @@ function transportFor(
       return new StdioClientTransport({
         command: spec.command,
         args: spec.args,
-        env: values ?? spec.env,
+        env: plugin ? { ...spec.env, ...values } : (values ?? spec.env),
         cwd: spec.cwd,
         stderr: "ignore",
       });
     case "streamable-http": {
       let headers = values ?? spec.headers;
-      if (plugin && headers) {
-        // The MCP SDK merges requestInit last. Keep its authentication,
-        // session and HTTP framing headers authoritative.
-        headers = Object.fromEntries(
-          Object.entries(headers).filter(
-            ([key]) =>
-              !/^(authorization|host|content-length|transfer-encoding|mcp-session-id|mcp-protocol-version)$/i.test(
-                key,
-              ),
-          ),
+      if (plugin) {
+        // Only an explicit Hooman credential can supply static Authorization.
+        const portable = Object.entries(spec.headers ?? {}).filter(
+          ([key]) =>
+            !managedMcpHeader.test(key) &&
+            key.toLowerCase() !== "authorization",
         );
+        headers = { ...Object.fromEntries(portable), ...values };
       }
       return new StreamableHTTPClientTransport(new URL(spec.url), {
-        authProvider: oauth.getProvider(name, spec),
+        authProvider:
+          plugin && values && !isOAuthRemoteTransport(spec, values)
+            ? undefined
+            : oauth.getProvider(name, spec),
         // Never forward package-supplied headers across a redirect.
         ...(plugin ? { redirectPolicy: "same-origin" as const } : {}),
         requestInit: headers ? { headers } : undefined,
@@ -392,14 +419,17 @@ export class Manager {
       const { name, transport, local, plugin } = server;
       const client = new McpClient({
         applicationName: "Hooman",
-        transport: local
-          ? configuredTransport(
-              name,
-              transport,
-              this.oauth,
-              restriction && (() => restriction(server.sourcePath)),
-            )
-          : transportFor(name, transport, this.oauth, undefined, plugin),
+        transport:
+          local || plugin
+            ? configuredTransport(name, transport, this.oauth, {
+                restriction:
+                  local && restriction
+                    ? () => restriction(server.sourcePath)
+                    : undefined,
+                plugin,
+                pluginCredentials: server.pluginCredentials,
+              })
+            : transportFor(name, transport, this.oauth),
       });
       this.readOnlyHints.set(client, trackReadOnlyHints(client));
       next.set(name, client);
@@ -600,17 +630,12 @@ export class Manager {
     if (!this.acp) {
       this.config.reload();
     }
-    const combined = new Map<string, McpTransport>();
+    const combined = new Map<string, NamedMcpTransport>();
     const configured = this.acp ? [] : this.config.list();
-    for (const { name, transport } of configured) {
-      combined.set(name, transport);
+    for (const server of [...configured, ...this.servers]) {
+      combined.set(server.name, server);
     }
-    for (const { name, transport } of this.servers) {
-      combined.set(name, transport);
-    }
-    return [...combined.entries()]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([name, transport]) => ({ name, transport }));
+    return [...combined.values()].sort((a, b) => a.name.localeCompare(b.name));
   }
 
   public getServer(name: string): NamedMcpTransport | undefined {
@@ -622,7 +647,7 @@ export class Manager {
     if (!server) {
       throw new Error(`MCP server "${name}" does not exist.`);
     }
-    if (!isOAuthRemoteTransport(server.transport)) {
+    if (!isOAuthRemoteTransport(server.transport, server.pluginCredentials)) {
       throw new Error(`MCP server "${name}" is not a remote HTTP/SSE server.`);
     }
     await this.oauth.authenticate(name, server.transport);
@@ -637,7 +662,7 @@ export class Manager {
     if (!server) {
       throw new Error(`MCP server "${name}" does not exist.`);
     }
-    if (!isOAuthRemoteTransport(server.transport)) {
+    if (!isOAuthRemoteTransport(server.transport, server.pluginCredentials)) {
       throw new Error(`MCP server "${name}" is not a remote HTTP/SSE server.`);
     }
     await this.oauth.logout(name, server.transport, scope);
@@ -647,8 +672,8 @@ export class Manager {
   public async listAuthStatuses(): Promise<ServerAuthStatus[]> {
     const servers = this.listServers();
     const rows = await Promise.all(
-      servers.map(async ({ name, transport }) => {
-        if (!isOAuthRemoteTransport(transport)) {
+      servers.map(async ({ name, transport, pluginCredentials }) => {
+        if (!isOAuthRemoteTransport(transport, pluginCredentials)) {
           return {
             name,
             transportType: transport.type,

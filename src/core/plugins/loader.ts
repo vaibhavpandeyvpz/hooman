@@ -15,6 +15,7 @@ import {
   McpTransportSchema,
   mcpServerEntries,
   mcpOAuth,
+  managedMcpHeader,
   type McpTransport,
 } from "../mcp/types.js";
 import { parseHookHandlers, type HookHandler } from "../agent/hook-config.js";
@@ -74,6 +75,49 @@ function qualified(plugin: string, name: string, max: number) {
     .digest("hex")
     .slice(0, 10);
   return slug.slice(0, max - 11).replace(/-+$/, "") + "-" + hash;
+}
+
+// Agent Plugins §7.2 and §9.2 keep portable headers and unknown placeholders
+// literal. Only Hooman's namespaced fields opt into vault interpolation.
+function pluginCredentials(
+  server: McpTransport,
+): Record<string, string> | undefined {
+  const extension = server.extensions?.[HOOMAN_NAMESPACE];
+  if (!extension) return;
+  const stdio = server.type === "stdio";
+  if (extension[stdio ? "headers" : "env"] !== undefined)
+    throw Error("Credential fields must match the MCP transport");
+  const field = stdio ? "env" : "headers";
+  if (extension[field] === undefined) return;
+  // Reuse the portable validation for map types, reserved keys and HTTP syntax.
+  const checked = McpTransportSchema.parse({
+    ...server,
+    [field]: extension[field],
+  });
+  const values = checked.type === "stdio" ? checked.env : checked.headers;
+  const normalize = (key: string) =>
+    stdio && process.platform !== "win32" ? key : key.toUpperCase();
+  const used = new Set(
+    Object.keys((stdio ? server.env : server.headers) ?? {}).map(normalize),
+  );
+  return Object.fromEntries(
+    Object.entries(values ?? {}).map(([key, value]) => {
+      const normalized = normalize(key);
+      if (used.has(normalized)) throw Error("Duplicate MCP credential field");
+      used.add(normalized);
+      if (
+        !stdio &&
+        (managedMcpHeader.test(key) ||
+          (normalized === "AUTHORIZATION" && mcpOAuth(server)))
+      )
+        throw Error("Credential header conflicts with a client-managed header");
+      if (!value.includes("${secret:"))
+        throw Error(
+          "Expected a secret reference in the Hooman credential field",
+        );
+      return [stdio ? normalized : key, value];
+    }),
+  );
 }
 
 export function loadPlugin(
@@ -225,21 +269,13 @@ export function loadPlugin(
           } else {
             if (server.type === "sse")
               throw Error("Unsupported transport: sse");
-            const oauth = mcpOAuth(server);
-            if (
-              [oauth?.clientId, oauth?.clientSecret].some((value) =>
-                value?.includes("${secret:"),
-              )
-            )
-              throw Error(
-                "Plugin OAuth credentials cannot reference Hooman secrets",
-              );
             transport = server;
           }
           plugin.servers.push({
             name: qualified(name, id, 32),
             transport,
             plugin: name,
+            pluginCredentials: pluginCredentials(server),
           });
         });
     });

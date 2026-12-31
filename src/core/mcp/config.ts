@@ -20,6 +20,8 @@ export type NamedMcpTransport = {
   name: string;
   transport: McpTransport;
   plugin?: string;
+  /** Unresolved env or header templates from the Hooman plugin extension. */
+  pluginCredentials?: Record<string, string>;
 };
 
 export type McpConfigScope = "global" | "project";

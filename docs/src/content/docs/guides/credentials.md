@@ -81,7 +81,9 @@ In `config.json`, put the reference directly in the credential field. For exampl
 | MCP stdio              | Each `env` value, for example `"TOKEN": "${secret:demo:token}"`                                                                                                                                                                             |
 | MCP HTTP and SSE       | Each `headers` value, plus `clientId` and `clientSecret` under `extensions["com.vaibhavpandey.hooman"].oauth`                                                                                                                               |
 
-For example, after creating `demo:token`, a remote entry in `mcp.json` can combine a literal prefix with the reference.
+For [plugin MCP servers](/hooman/guides/plugins/#mcp-credentials), place `env`, `headers` and `oauth` inside `extensions["com.vaibhavpandey.hooman"]` to use secret references. Portable plugin fields keep secret references literal.
+
+For example, after creating `demo:token`, a remote entry in global or project `mcp.json` can combine a literal prefix with the reference.
 
 ```json
 {

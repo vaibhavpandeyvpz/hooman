@@ -83,7 +83,7 @@ Hooman reads only immediate `.md` files with lowercase kebab-case names. It repo
 
 ### MCP servers
 
-An optional `mcp.json` defines explicit `stdio` or `streamable-http` transports. HTTP is limited to loopback. The [same MCP schema and OAuth extension](/hooman/guides/mcp/) apply to global and project files. Keep credentials out of the package. Plugins cannot resolve Hooman secret references. References in OAuth client credentials cause the server to be skipped. Use `hooman mcp status` and `hooman mcp auth <server>` for supported OAuth connections. MCP tools use the same search, activation and permissions as other Hooman MCP tools.
+An optional `mcp.json` defines explicit `stdio` or `streamable-http` transports. HTTP is limited to loopback. The [same MCP schema and OAuth extension](/hooman/guides/mcp/) apply to global and project files. Use `hooman mcp status` and `hooman mcp auth <server>` for supported OAuth connections. MCP tools use the same search, activation and permissions as other Hooman MCP tools.
 
 ```json
 {
@@ -92,13 +92,38 @@ An optional `mcp.json` defines explicit `stdio` or `streamable-http` transports.
     "docs": {
       "type": "stdio",
       "command": "node",
-      "args": ["${PLUGIN_ROOT}/server.mjs"]
+      "args": ["${PLUGIN_ROOT}/server.mjs"],
+      "extensions": {
+        "com.vaibhavpandey.hooman": {
+          "env": { "DOCS_TOKEN": "${secret:docs:token}" }
+        }
+      }
     }
   }
 }
 ```
 
-Supply `server.mjs` in the plugin root for this example. Local commands run from the plugin root by default. Use `PLUGIN_DATA` for writable state that must survive updates. Only `${PLUGIN_ROOT}` and `${PLUGIN_DATA}` expand, in stdio arguments, environment values and working directories, and in hook arguments. Command names are bare executables or package paths starting with `./`.
+Supply `server.mjs` in the plugin root and run `hooman secret create docs:token` to store its token. Local commands run from the plugin root by default. Use `PLUGIN_DATA` for writable state that must survive updates. The [Agent Plugins expansion rules](https://agent-plugins.org/specification) allow only `${PLUGIN_ROOT}` and `${PLUGIN_DATA}` in portable stdio arguments, environment values and working directories, and in hook arguments. Command names are bare executables or package paths starting with `./`.
+
+#### MCP credentials
+
+Use [secret references](/hooman/guides/credentials/#use-secrets-in-configuration) under each server’s `extensions["com.vaibhavpandey.hooman"]`. Use `env` for stdio, `headers` for Streamable HTTP, or `oauth.clientId` and `oauth.clientSecret` for OAuth. For example, a remote server can use a bearer token.
+
+```json
+{
+  "type": "streamable-http",
+  "url": "https://example.com/mcp",
+  "extensions": {
+    "com.vaibhavpandey.hooman": {
+      "headers": { "Authorization": "Bearer ${secret:docs:token}" }
+    }
+  }
+}
+```
+
+Keep fixed values in the portable `env` and `headers` maps. Secret references there stay literal. Each value in the Hooman maps must contain a reference. Use distinct keys across the maps and choose either an `Authorization` header or OAuth.
+
+Review the destination and referenced secrets before enabling a plugin. Hooman reads the OS credential store when connecting or authenticating. A server can connect as soon as a session starts. A missing secret stops that connection. Validation and installation leave references intact.
 
 ### Portable hooks
 

@@ -38,7 +38,12 @@ import {
 import { hookEvents } from "../src/core/agent/hook-config.js";
 import { HoomanToolApprovalIntervention } from "../src/core/approvals/intervention.js";
 import { createAgentSkillsPlugin } from "../src/core/skills/plugin.js";
-import { Config, createMcpManager } from "../src/core/mcp/index.js";
+import { secrets } from "../src/core/secrets/index.js";
+import {
+  Config,
+  createMcpOAuthService,
+  createMcpManager,
+} from "../src/core/mcp/index.js";
 import { Config as AgentConfig } from "../src/core/config.js";
 import {
   createSubagentRegistry,
@@ -219,27 +224,106 @@ test("installed specialists use the existing Strands launcher and read-only tool
   assert.ok(!catalog().byId.has("other:research"));
 });
 
-test("plugin MCP accepts namespaced OAuth without exposing local secrets", (t) => {
+test("plugin OAuth reads credential templates only when the provider needs them", async (t) => {
   const { src, write } = setup(t);
+  const get = t.mock.method(
+    secrets,
+    "get",
+    async (_service: string, name: string) => Buffer.from("resolved-" + name),
+  );
   const remote = { type: "streamable-http", url: "https://example.com/mcp" };
-  const server = (clientId: string) => ({
-    ...remote,
-    extensions: { [namespace]: { oauth: { clientId } } },
-  });
+  const oauth = {
+    clientId: "${secret:demo:id}",
+    clientSecret: "${secret:demo:key}",
+  };
   write("mcp", {
     mcpServers: {
       old: { ...remote, oauth: {} },
-      secret: server("${secret:demo:id}"),
-      public: server("example-client"),
+      secret: { ...remote, extensions: { [namespace]: { oauth } } },
+      public: {
+        ...remote,
+        extensions: { [namespace]: { oauth: { clientId: "example-client" } } },
+      },
+    },
+  });
+  const plugin = loadPlugin(src);
+  assert.equal(plugin.servers.length, 2);
+  assert.equal(plugin.diagnostics.length, 1);
+  const { name, transport } = plugin.servers[0]!;
+  assert.equal(transport.type, "streamable-http");
+  const provider = createMcpOAuthService().getProvider(name, transport);
+  assert.equal(get.mock.callCount(), 0);
+  assert.deepEqual(await provider.clientInformation(), {
+    client_id: "resolved-id",
+    client_secret: "resolved-key",
+  });
+  assert.deepEqual(transport.extensions?.[namespace]?.oauth, oauth);
+});
+
+test("plugin credentials cannot replace portable values or client-managed fields", (t) => {
+  const { src, write } = setup(t);
+  const ref = "${secret:demo:key}";
+  const stdio = { type: "stdio", command: "node" };
+  const remote = { type: "streamable-http", url: "https://example.com/mcp" };
+  const ext = (settings: object) => ({ extensions: { [namespace]: settings } });
+  write("mcp", {
+    mcpServers: {
+      reserved: { ...stdio, ...ext({ env: { PLUGIN_ROOT: ref } }) },
+      wrong: { ...stdio, ...ext({ headers: { Token: ref } }) },
+      duplicate: {
+        ...remote,
+        headers: { "X-Token": "portable" },
+        ...ext({ headers: { "x-token": ref } }),
+      },
+      invalid: { ...remote, ...ext({ headers: { "bad key": ref } }) },
+      managed: { ...remote, ...ext({ headers: { "Mcp-Session-Id": ref } }) },
+      oauth: {
+        ...remote,
+        ...ext({ headers: { Authorization: ref }, oauth: { clientId: "a" } }),
+      },
+      valid: stdio,
     },
   });
   const plugin = loadPlugin(src);
   assert.deepEqual(
-    plugin.servers.map((s) => s.transport),
-    [server("example-client")],
+    plugin.servers.map((s) => s.name),
+    ["demo-valid"],
   );
-  assert.equal(plugin.diagnostics.length, 2);
-  assert.ok(plugin.diagnostics.some((d) => d.includes("Hooman secrets")));
+  assert.equal(plugin.diagnostics.length, 6);
+});
+
+test("missing plugin secrets fail before launch", async (t) => {
+  const { src, dir, write } = setup(t);
+  const get = t.mock.method(secrets, "get", async () => undefined);
+  const marker = join(dir, "started");
+  const ref = "${secret:demo:missing}";
+  const stdio = {
+    type: "stdio",
+    command: "node",
+    args: ["-e", "require('fs').writeFileSync(process.argv[1],'yes')", marker],
+  };
+  write("mcp", {
+    mcpServers: {
+      test: { ...stdio, extensions: { [namespace]: { env: { TOKEN: ref } } } },
+    },
+  });
+  const plugin = loadPlugin(src);
+  const manager = createMcpManager(
+    new Config(join(dir, "mcp.json")),
+    false,
+    plugin.servers,
+  );
+  try {
+    manager.reload();
+    assert.equal(get.mock.callCount(), 0);
+    manager.startDiscovery();
+    await manager.waitForDiscovery(5000);
+    assert.equal(manager.discoveryStates()[0]?.status, "failed");
+    assert.equal(get.mock.callCount(), 1);
+    assert.equal(existsSync(marker), false);
+  } finally {
+    await manager.disconnect();
+  }
 });
 
 test("offline manifest, component and individual entry validation", (t) => {
@@ -364,6 +448,9 @@ test("a disabled project installation shadows the global revision", async (t) =>
 
 test("stdio discovery, immutable revisions and persistent data", async (t) => {
   const { src, write, dir, registry } = setup(t);
+  const get = t.mock.method(secrets, "get", async () =>
+    Buffer.from("fixture-token"),
+  );
   const record = [{ command: "node", args: ["record.cjs"] }];
   write("hooks", { hooks: { PreToolUse: record, PostToolUse: record } });
   writeFileSync(
@@ -379,14 +466,22 @@ test("stdio discovery, immutable revisions and persistent data", async (t) => {
         type: "stdio",
         command: "node",
         args: ["${PLUGIN_ROOT}/server.cjs"],
-        env: { DEMO: "${PLUGIN_DATA}", OTHER: "${UNKNOWN}" },
+        env: {
+          DEMO: "${PLUGIN_DATA}",
+          OTHER: "${UNKNOWN}",
+          LITERAL: "${secret:demo:literal}",
+        },
+        extensions: {
+          [namespace]: { env: { TOKEN: "Bearer ${secret:demo:key}" } },
+        },
       },
     },
   });
   writeFileSync(
     join(src, "server.cjs"),
     `
-    const {PLUGIN_DATA,PLUGIN_ROOT,DEMO,OTHER}=process.env;
+    const {PLUGIN_DATA,PLUGIN_ROOT,DEMO,OTHER,TOKEN,LITERAL}=process.env;
+    if(TOKEN!=="Bearer fixture-token" || LITERAL!=="\${secret:demo:literal}")process.exit(1);
     if(DEMO!==PLUGIN_DATA || OTHER!=='\${UNKNOWN}' || process.cwd()!==PLUGIN_ROOT)process.exit(1);
     require('node:readline').createInterface({input:process.stdin}).on('line',line=>{
       const {id,method,params}=JSON.parse(line);
@@ -413,9 +508,16 @@ test("stdio discovery, immutable revisions and persistent data", async (t) => {
     server!,
   ]);
   try {
+    assert.equal(get.mock.callCount(), 0);
     manager.startDiscovery();
     await manager.waitForDiscovery(8000);
     assert.equal(manager.discoveredTools()[0]?.wireName, "sample");
+    assert.equal(get.mock.callCount(), 1);
+    assert.doesNotMatch(JSON.stringify(manager.listServers()), /fixture-token/);
+    assert.doesNotMatch(
+      readFileSync(join(src, "mcp.json"), "utf8"),
+      /fixture-token/,
+    );
     const hooks = new CommandHooks(
       registry.resolve()[0]!.handlers,
       dir,
@@ -458,12 +560,18 @@ test("stdio discovery, immutable revisions and persistent data", async (t) => {
 test("HTTP discovery preserves literal plugin headers and protects managed headers", async (t) => {
   const { src, write, dir } = setup(t);
   const requests: IncomingHttpHeaders[] = [];
+  const portable: IncomingHttpHeaders[] = [];
+  const get = t.mock.method(
+    secrets,
+    "get",
+    async (_service: string, name: string) => Buffer.from("fixture-" + name),
+  );
   const server = createServer(async (req, res) => {
     if (req.method !== "POST") {
       res.writeHead(405).end();
       return;
     }
-    requests.push(req.headers);
+    (req.url === "/portable" ? portable : requests).push(req.headers);
     let body = "";
     for await (const chunk of req) body += chunk;
     const { id, method, params } = JSON.parse(body);
@@ -500,13 +608,29 @@ test("HTTP discovery preserves literal plugin headers and protects managed heade
   assert.ok(address && typeof address === "object");
   write("mcp", {
     mcpServers: {
+      portable: {
+        type: "streamable-http",
+        url: `http://127.0.0.1:${address.port}/portable`,
+        headers: {
+          Authorization: "untrusted",
+          "X-Token": "${secret:demo:literal}",
+        },
+      },
       test: {
         type: "streamable-http",
         url: `http://127.0.0.1:${address.port}/mcp`,
         headers: {
           "X-Literal": "${PLUGIN_ROOT}",
           "Mcp-Session-Id": "untrusted",
-          Authorization: "untrusted",
+          "X-Portable": "${secret:demo:literal}",
+        },
+        extensions: {
+          [namespace]: {
+            headers: {
+              Authorization: "Bearer ${secret:demo:token}",
+              "X-Secret": "${secret:demo:key}",
+            },
+          },
         },
       },
     },
@@ -517,14 +641,29 @@ test("HTTP discovery preserves literal plugin headers and protects managed heade
     loadPlugin(src).servers,
   );
   try {
+    assert.equal(
+      (await manager.listAuthStatuses()).find((row) => row.name === "demo-test")
+        ?.status,
+      "unsupported",
+    );
+    assert.equal(get.mock.callCount(), 0);
     manager.startDiscovery();
     await manager.waitForDiscovery(8000);
     assert.equal(manager.discoveredTools()[0]?.wireName, "local");
+    assert.equal(get.mock.callCount(), 2);
+    assert.doesNotMatch(JSON.stringify(manager.listServers()), /fixture-/);
+    assert.ok(portable.length && requests.length);
+    for (const headers of portable) {
+      assert.equal(headers.authorization, undefined);
+      assert.equal(headers["x-token"], "${secret:demo:literal}");
+    }
     assert.equal(requests[0]?.["mcp-session-id"], undefined);
     assert.equal(requests.at(-1)?.["mcp-session-id"], "managed");
     for (const headers of requests) {
       assert.equal(headers["x-literal"], "${PLUGIN_ROOT}");
-      assert.equal(headers.authorization, undefined);
+      assert.equal(headers["x-portable"], "${secret:demo:literal}");
+      assert.equal(headers["x-secret"], "fixture-key");
+      assert.equal(headers.authorization, "Bearer fixture-token");
     }
   } finally {
     await manager.disconnect();

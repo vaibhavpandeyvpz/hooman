@@ -20,7 +20,7 @@ Global, project and [plugin](/hooman/guides/plugins/#mcp-servers) files use the 
 
 In trusted projects, project-local `.hooman/mcp.json` files are merged on top of `~/.hooman/mcp.json` from git root to the current directory. On name conflicts, the nearest `mcpServers.<name>` entry wins — see [repo-local overlays](/hooman/guides/configuration/#repo-local-runtime-overlays).
 
-Use [credential references](/hooman/guides/credentials/#use-secrets-in-configuration) such as `${secret:openai:api-key}` to keep values in the OS credential store. Create the matching entry with `hooman secret create openai:api-key` or use **Copy reference** in VS Code. In global and project files, references work in stdio `env`, HTTP and SSE `headers`, and the `clientId` and `clientSecret` fields under `extensions["com.vaibhavpandey.hooman"].oauth`. Plugins cannot resolve these references. Review project overrides before connecting.
+Use [credential references](/hooman/guides/credentials/#use-secrets-in-configuration) such as `${secret:openai:api-key}` to keep values in the OS credential store. Create the matching entry with `hooman secret create openai:api-key` or use **Copy reference** in VS Code. In global and project files, references work in stdio `env`, HTTP and SSE `headers`, and the `clientId` and `clientSecret` fields under `extensions["com.vaibhavpandey.hooman"].oauth`. In [plugin MCP files](/hooman/guides/plugins/#mcp-credentials), put secret-bearing `env` or `headers` maps inside `extensions["com.vaibhavpandey.hooman"]`. OAuth uses the same extension fields in all three locations. Review project overrides and plugin destinations before connecting.
 
 ## Server types
 

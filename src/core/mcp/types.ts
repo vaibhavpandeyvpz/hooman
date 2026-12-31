@@ -32,6 +32,11 @@ export type McpServersFile = {
   mcpServers: Record<string, McpTransport>;
 };
 
+// The MCP SDK merges requestInit last. Plugins must leave protocol and
+// framing headers to the client, even when using Hooman credential fields.
+export const managedMcpHeader =
+  /^(host|content-length|content-type|accept|transfer-encoding|mcp-session-id|mcp-protocol-version)$/i;
+
 export function mcpOAuth(transport?: McpTransport) {
   return transport?.extensions?.[HOOMAN_NAMESPACE]?.oauth;
 }

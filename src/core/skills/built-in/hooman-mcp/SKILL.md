@@ -11,6 +11,8 @@ Use this skill when the user asks you to inspect or change the agent's MCP serve
 
 Prefer `${secret:service:name}` in credential fields. Type the reference directly or use **Copy reference** in VS Code. Never use `secret get` to populate config. Verify the destination and preserve existing references. Keep values out of chat, logs, URLs and arguments. Use references in MCP `env` and `headers` values or `clientId` and `clientSecret` under `extensions["com.vaibhavpandey.hooman"].oauth`. For example, `"Authorization": "Bearer ${secret:demo:token}"`.
 
+In plugin `mcp.json` files, put secret-bearing `env` (stdio), `headers` (Streamable HTTP) or `oauth` under `extensions["com.vaibhavpandey.hooman"]` on the server. Portable plugin `env` and `headers` keep secret references literal. Never embed credentials in a plugin.
+
 ## Source Of Truth
 
 - MCP server settings are stored in `~/.hooman/mcp.json`: the only top-level keys are `$schema` and `mcpServers`. Every server needs an explicit `type`. Preserve other extension data when editing.
