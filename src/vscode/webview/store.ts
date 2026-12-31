@@ -131,6 +131,7 @@ type SessionUiState = {
   download: ModelDownloadInfo | null;
   retry: ModelRetryInfo | null;
   queue: QueuedPromptInfo[];
+  suggestion?: { id: string; text?: string; requested?: boolean };
   composerText: string;
   editDraft: string | null;
   attachments: AttachmentInfo[];
@@ -839,6 +840,7 @@ function resolvePermission(
 }
 
 function clearChat(sessionId: string): void {
+  dismissSuggestion(sessionId);
   ensureSession(sessionId);
   const current = state.sessions[sessionId];
   const runtime = getRuntime(sessionId);
@@ -876,6 +878,8 @@ onHostMessage((msg) => {
       break;
     case "tabs": {
       const previous = state.activeSessionId;
+      if (previous && previous !== msg.activeSessionId)
+        dismissSuggestion(previous);
       const left = msg.tabs.find((tab) => tab.sessionId === previous);
       const discarded = state.tabs
         .filter(
@@ -1029,6 +1033,7 @@ onHostMessage((msg) => {
       });
       break;
     case "promptStart":
+      dismissSuggestion(msg.sessionId);
       ensureSession(msg.sessionId);
       setState("sessions", msg.sessionId, {
         ...state.sessions[msg.sessionId],
@@ -1043,6 +1048,17 @@ onHostMessage((msg) => {
     case "turnStarted":
       setTurnStarted(msg.sessionId, msg.messageId);
       break;
+    case "suggestion": {
+      const { sessionId, id, text } = msg;
+      if (state.sessions[sessionId]?.suggestion?.id === id)
+        setState(
+          "sessions",
+          sessionId,
+          "suggestion",
+          text ? { id, text } : undefined,
+        );
+      break;
+    }
     case "promptEnd":
       ensureSession(msg.sessionId);
       breakStream(msg.sessionId);
@@ -1061,6 +1077,15 @@ onHostMessage((msg) => {
       );
       upsertRetry(msg.sessionId, null);
       requestStickToBottom(msg.sessionId);
+      if (
+        msg.suggestionId &&
+        msg.sessionId === state.activeSessionId &&
+        !getRuntime(msg.sessionId).pendingPermissions.size
+      )
+        setState("sessions", msg.sessionId, "suggestion", {
+          id: msg.suggestionId,
+          text: undefined,
+        });
       break;
     case "download":
       ensureSession(msg.sessionId);
@@ -1070,6 +1095,7 @@ onHostMessage((msg) => {
       upsertRetry(msg.sessionId, msg.retry);
       break;
     case "permission":
+      dismissSuggestion(msg.sessionId);
       setState("sessions", msg.sessionId, "viewingSubagent", undefined);
       showPermission(msg.sessionId, msg);
       requestStickToBottom(msg.sessionId);
@@ -1334,6 +1360,28 @@ export function clearEditDraft(): void {
   setState("sessions", sessionId, "editDraft", null);
 }
 
+export function dismissSuggestion(sessionId = activeSessionId()) {
+  if (!sessionId) return;
+  const current = state.sessions[sessionId]?.suggestion;
+  if (!current) return;
+  setState("sessions", sessionId, "suggestion", undefined);
+  if (current.requested && !current.text)
+    post({ type: "suggest", sessionId, id: current.id, cancel: true });
+}
+
+export function requestSuggestion(sessionId: string, id: string) {
+  const offer = state.sessions[sessionId]?.suggestion;
+  if (
+    sessionId !== activeSessionId() ||
+    offer?.id !== id ||
+    offer.requested ||
+    offer.text
+  )
+    return;
+  setState("sessions", sessionId, "suggestion", "requested", true);
+  post({ type: "suggest", sessionId, id });
+}
+
 export function setComposerText(text: string): void {
   const sessionId = activeSessionId();
   if (!sessionId) {
@@ -1432,6 +1480,7 @@ export function setConfigOption(
 ): void {
   const sessionId = activeSessionId();
   if (sessionId) {
+    dismissSuggestion(sessionId);
     post({
       type: "setConfigOption",
       sessionId,

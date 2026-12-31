@@ -11,6 +11,7 @@ type ComposerProps = {
   running: boolean;
   disabled: boolean;
   hint: string;
+  suggestion?: string;
   onChange: (value: string) => void;
   onSubmit: (value: PromptSubmission) => void;
   slashMenu?: SlashCommandMenuProps | undefined;
@@ -21,6 +22,7 @@ export function Composer({
   running,
   disabled,
   hint,
+  suggestion,
   onChange,
   onSubmit,
   slashMenu,
@@ -43,6 +45,7 @@ export function Composer({
           onChange={onChange}
           onSubmit={onSubmit}
           slashMenu={slashMenu}
+          suggestion={suggestion}
           placeholder={
             running ? "Queue a message…" : "Message Hooman or / for commands"
           }

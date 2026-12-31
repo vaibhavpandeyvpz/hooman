@@ -1,3 +1,7 @@
+import {
+  suggestionModes,
+  defaultSuggestionMode,
+} from "./suggestions/settings.js";
 import { defaultLocalLlms } from "./models/local-presets.js";
 import { defaultTts } from "./tts/settings.js";
 import { supportsLlm } from "./models/connections.js";
@@ -124,6 +128,7 @@ const ConfigSchema = z
     tools: ToolsPartialSchema.nullish(),
     compaction: CompactionPartialSchema.nullish(),
     reasoning: ReasoningDisplaySchema.nullish(),
+    suggestions: z.enum(suggestionModes).nullish(),
     daemon: DaemonPartialSchema.nullish(),
   })
   .superRefine((input, ctx) => {
@@ -213,6 +218,7 @@ const ConfigSchema = z
       keep: input.compaction?.keep ?? DEFAULT_COMPACTION.keep,
     },
     reasoning: input.reasoning ?? DEFAULT_REASONING,
+    suggestions: input.suggestions ?? defaultSuggestionMode,
     daemon: {
       sessions: {
         max: input.daemon?.sessions?.max ?? DEFAULT_DAEMON.sessions.max,
@@ -311,6 +317,7 @@ const defaultConfigData = (): ConfigData => ({
   },
   compaction: { ...DEFAULT_COMPACTION },
   reasoning: DEFAULT_REASONING,
+  suggestions: defaultSuggestionMode,
   daemon: {
     sessions: { ...DEFAULT_DAEMON.sessions },
     mcproxy: { port: undefined },
@@ -478,6 +485,25 @@ export class Config {
 
   get compaction(): CompactionConfig {
     return clone(this.data.compaction);
+  }
+
+  get suggestions() {
+    return this.data.suggestions;
+  }
+
+  /** Observe global preference changes without resetting a session's model overrides. */
+  readSuggestions() {
+    try {
+      const doc = this.readJson(this.path, {}) as {
+        suggestions?: unknown;
+      };
+      return (
+        z.enum(suggestionModes).nullish().parse(doc.suggestions) ??
+        defaultSuggestionMode
+      );
+    } catch {
+      return "off" as const;
+    }
   }
 
   get reasoning(): ReasoningDisplay {

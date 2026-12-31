@@ -2,6 +2,7 @@ import type { OpenAIModelConfig } from "@strands-agents/sdk/models/openai";
 import type { Model } from "@strands-agents/sdk";
 import type { LlmConfig } from "../config.js";
 import type { ModelProvider } from "../models/index.js";
+import { configuredLlmContext } from "../utils/metadata.js";
 import { resolveCredentials } from "../secrets/config.js";
 
 export type TitleModelFactory = () => Promise<Model>;
@@ -16,6 +17,10 @@ export async function createTitleModel(
     await resolveCredentials(current.providerOptions),
     {
       ...current.llmOptions,
+      // A short background completion needs only a small private KV sequence.
+      ...(current.provider === "llama-cpp"
+        ? { context: Math.min(4096, configuredLlmContext(current) ?? 4096) }
+        : {}),
       maxTokens,
     },
   );

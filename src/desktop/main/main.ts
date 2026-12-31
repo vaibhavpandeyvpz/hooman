@@ -455,6 +455,8 @@ app.whenReady().then(() => {
       const result = await registry.prompt(projectId, sessionId, prompt);
       if (result?.stopReason === "end_turn" && sessionUnsubscribers.has(key))
         notifyChat(mainWindow, projectId, sessionId, "complete");
+      const id = result?._meta?.["hoomanjs/suggestion_id"];
+      return typeof id === "string" ? id : undefined;
     } finally {
       activePrompts.delete(key);
     }
@@ -823,6 +825,17 @@ function registerActions() {
           cwd,
           mcpServers: [],
         });
+      case "suggest":
+        return supervisor.request(
+          "_hoomanjs/suggest",
+          z
+            .object({
+              sessionId: name,
+              id: name,
+              cancel: z.boolean().optional(),
+            })
+            .parse(raw),
+        );
       case "voice":
         return supervisor.request(
           "_hoomanjs/voice",

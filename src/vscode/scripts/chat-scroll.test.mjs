@@ -89,6 +89,101 @@ test("wheeling through a long chat keeps tabs and composer in the panel", async 
   await checkLayout();
 });
 
+test("follow-up stays a placeholder until Tab, respects edits and rejects stale results", async (t) => {
+  const browser = await chromium.launch({ channel: "chrome" });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 340, height: 630 } });
+  page.setDefaultTimeout(4000);
+  await page.route("http://localhost/**", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: '<!doctype html><body data-route="/chat" class="vscode-dark"><div id="root"></div></body>',
+    }),
+  );
+  await page.goto("http://localhost/");
+  const media = join(import.meta.dirname, "../media");
+  await page.addStyleTag({ path: join(media, "chat.css") });
+  await page.addScriptTag({ path: join(media, "chat.js") });
+  await page.evaluate(() => {
+    window.requests = [];
+    window.addEventListener("hooman:request", (e) =>
+      window.requests.push(e.detail),
+    );
+  });
+  const sessionId = "main";
+  const send = (message) =>
+    page.evaluate(
+      (data) => window.dispatchEvent(new MessageEvent("message", { data })),
+      { sessionId, ...message },
+    );
+  const end = async (id) => {
+    await send({ type: "promptStart" });
+    await send({ type: "promptEnd", suggestionId: id });
+  };
+  const text = "Add a regression test for the empty draft";
+  const suggest = async (id) => {
+    await end(id);
+    await page.waitForFunction(
+      (id) =>
+        window.requests.some(
+          (m) => m.type === "suggest" && m.id === id && !m.cancel,
+        ),
+      id,
+    );
+    await send({ type: "suggestion", id, text });
+  };
+  await send({
+    type: "tabs",
+    tabs: [{ sessionId, title: "Test", busy: false }],
+    activeSessionId: sessionId,
+  });
+  const draft = page.locator(".chat-composer textarea");
+  await suggest("first");
+  assert.equal(await draft.getAttribute("placeholder"), text);
+  assert.equal(await draft.inputValue(), "");
+  await draft.press("Enter");
+  assert.equal(
+    await page.evaluate(() => window.requests.some((m) => m.type === "prompt")),
+    false,
+  );
+  await draft.press("Tab");
+  assert.equal(await draft.inputValue(), text);
+  await draft.press("Enter");
+  assert.equal(
+    await page.evaluate(
+      () => window.requests.find((m) => m.type === "prompt")?.text,
+    ),
+    text,
+  );
+  await suggest("second");
+  await draft.press("Escape");
+  assert.equal(await draft.getAttribute("placeholder"), "Ask Hooman…");
+  await end("third");
+  await page.waitForFunction(() =>
+    window.requests.some((m) => m.id === "third" && !m.cancel),
+  );
+  await draft.fill("My draft");
+  assert.ok(
+    await page.evaluate(() =>
+      window.requests.some((m) => m.id === "third" && m.cancel),
+    ),
+  );
+  await send({ type: "suggestion", id: "third", text });
+  assert.equal(await draft.inputValue(), "My draft");
+  await draft.fill("");
+  await send({ type: "queue", items: [{ id: "item", text: "queued" }] });
+  await end("queued");
+  await page.waitForTimeout(380);
+  assert.equal(
+    await page.evaluate(
+      () =>
+        window.requests.filter((m) => m.type === "suggest" && !m.cancel).length,
+    ),
+    3,
+  );
+  assert.equal(await draft.getAttribute("placeholder"), "Ask Hooman…");
+});
+
 test("goal status follows live replacements and clears on turn end", async (t) => {
   const browser = await chromium.launch({ channel: "chrome" });
   t.after(() => browser.close());

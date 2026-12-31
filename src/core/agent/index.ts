@@ -1,7 +1,9 @@
 import { HoomanToolApprovalIntervention } from "../approvals/intervention.js";
+import { usesSharedTitleModel } from "../sessions/generate-title.js";
 import { createTitleModel } from "../sessions/title-model.js";
 import { resolveCredentials } from "../secrets/config.js";
 import { observationPlugin } from "./observations.js";
+import { registerPromptSuggestions } from "../suggestions/prompt.js";
 import { isGoalRetry, registerGoalJudge } from "./goal.js";
 import {
   Agent,
@@ -328,12 +330,13 @@ export async function create(
   });
   // AI session titles from the first user prompt (staged on appState so the
   // session manager's snapshot save persists them).
+  const createShortModel = () => {
+    const current = config.llm;
+    return createTitleModel(current, providerCache.get(current.provider)!);
+  };
   const sessionTitlePlugin = createSessionTitlePlugin({
     onTitle: meta.onSessionTitle,
-    createTitleModel: () => {
-      const current = config.llm;
-      return createTitleModel(current, providerCache.get(current.provider)!);
-    },
+    createTitleModel: createShortModel,
   });
 
   async function buildBaseSystemPrompt(): Promise<string> {
@@ -436,6 +439,16 @@ export async function create(
   if (sessionManager) {
     agentSessionManagers.set(agent, sessionManager);
   }
+  registerPromptSuggestions(agent, {
+    simple: createShortModel,
+    // Reuse the active provider connection. Native adapters own mutable KV
+    // sequences, so use a private context with the same shared weights there.
+    full: () =>
+      usesSharedTitleModel(agent.model)
+        ? createLiveModel()
+        : Promise.resolve(agent.model),
+    metadata: () => resolveLiveMetadata(),
+  });
   registerGoalJudge(agent, () =>
     createLiveModel(config.llms.find((entry) => entry.goal)?.name),
   );

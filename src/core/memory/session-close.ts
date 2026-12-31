@@ -1,5 +1,6 @@
 import type { Agent } from "@strands-agents/sdk";
 import { releaseModelContext } from "../models/index.js";
+import { suggestionsFor } from "../suggestions/prompt.js";
 import { StrandsMlxModel } from "../models/mlx/strands-mlx.js";
 import { StrandsLlamaCppModel } from "../models/llama-cpp/strands-llama-cpp.js";
 import { closingSignal, flushAgentMemory } from "./runtime.js";
@@ -9,6 +10,7 @@ export async function closeAgentSession(
   agent: Agent,
   timeoutMs = 2500,
 ): Promise<void> {
+  suggestionsFor(agent)?.cancel();
   const model = agent.model;
   const controller = new AbortController();
   let timer: NodeJS.Timeout | undefined;

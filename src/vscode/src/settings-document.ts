@@ -1,3 +1,7 @@
+import {
+  defaultSuggestionMode,
+  type SuggestionMode,
+} from "../../core/suggestions/settings";
 import { mcpFileRestriction } from "../../core/mcp/trust.js";
 import {
   editMcpExtensions,
@@ -116,6 +120,7 @@ type ConfigJson = JsonObject & {
   tools?: JsonObject;
   compaction?: JsonObject;
   reasoning?: "collapsed" | "full";
+  suggestions?: SuggestionMode;
 };
 
 type StoredMcpOAuthEntry = {
@@ -190,6 +195,7 @@ const DEFAULT_HOME_CONFIG: ConfigJson = {
   },
   compaction: { ratio: 0.75, keep: 5 },
   reasoning: "collapsed",
+  suggestions: defaultSuggestionMode,
 };
 
 export async function ensureTextFile(
@@ -682,6 +688,10 @@ function configStateFromDoc(
       typeof doc.name === "string" && doc.name.trim()
         ? doc.name.trim()
         : DEFAULT_HOME_CONFIG.name!,
+    suggestions:
+      doc.suggestions === "off" || doc.suggestions === "full"
+        ? doc.suggestions
+        : defaultSuggestionMode,
     reasoning: doc.reasoning === "full" ? "full" : "collapsed",
     compaction: {
       ratio:
@@ -724,6 +734,7 @@ export function saveConfigGeneral(
   updates: {
     appName: string;
     reasoning: "collapsed" | "full";
+    suggestions?: SuggestionMode;
     compactionRatio: string;
     compactionKeep: string;
   },
@@ -735,6 +746,7 @@ export function saveConfigGeneral(
   return updateConfigText(text, (doc) => {
     doc.name = name;
     doc.reasoning = updates.reasoning;
+    if (updates.suggestions) doc.suggestions = updates.suggestions;
     doc.compaction = {
       ...(doc.compaction ?? {}),
       ratio: parseNumber(updates.compactionRatio, "Compaction ratio", {

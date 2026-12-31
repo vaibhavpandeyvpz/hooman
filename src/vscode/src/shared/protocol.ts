@@ -201,6 +201,7 @@ export interface ShellJobInfo {
 
 /** Messages sent from the webview to the extension host. */
 export type InboundMessage =
+  | { type: "suggest"; sessionId: string; id: string; cancel?: boolean }
   | { type: "manageWorkspaceTrust" }
   | { type: "voice"; sessionId: string; enabled: boolean; test?: boolean }
   | { type: "ready" }
@@ -332,7 +333,13 @@ export type OutboundMessage =
     }
   | { type: "update"; sessionId: string; update: SessionUpdate }
   | { type: "promptStart"; sessionId: string }
-  | { type: "promptEnd"; sessionId: string; stopReason?: string }
+  | {
+      type: "promptEnd";
+      sessionId: string;
+      stopReason?: string;
+      suggestionId?: string;
+    }
+  | { type: "suggestion"; sessionId: string; id: string; text?: string }
   | {
       type: "turnStarted";
       sessionId: string;

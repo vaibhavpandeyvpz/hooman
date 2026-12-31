@@ -24,6 +24,7 @@ import type {
   ToolResultContent,
 } from "@strands-agents/sdk";
 import { Ollama } from "ollama";
+import { z } from "zod";
 import type {
   ChatRequest,
   ChatResponse,
@@ -260,6 +261,9 @@ export class StrandsOllamaModel extends Model<OllamaModelConfig> {
     const request: ChatRequest = {
       model: modelId,
       messages: ollamaMessages,
+      ...(options?.structuredOutputSchema
+        ? { format: z.toJSONSchema(options.structuredOutputSchema) }
+        : {}),
       stream: true,
       tools,
       options: {

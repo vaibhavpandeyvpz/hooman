@@ -1,4 +1,9 @@
 import {
+  suggestionModes,
+  suggestionLabels,
+  suggestionDescriptions,
+} from "../../../core/suggestions/settings";
+import {
   providerLabel as providerKindLabel,
   supportsLlm,
 } from "../../../core/models/connections";
@@ -344,6 +349,60 @@ function ConfigModeView(props: {
               />
             </Field>
           </div>
+          <Show when={cfg().scope === "global"}>
+            <fieldset class="mt-4 min-w-0 border-t border-border/70 pt-3">
+              <legend class="float-left mb-2 text-xs font-medium">
+                Prompt suggestions
+              </legend>
+              <div class="clear-both grid grid-cols-3 gap-1 rounded-md border border-border bg-background p-1">
+                <For each={suggestionModes}>
+                  {(mode) => (
+                    <label class="relative min-w-0 cursor-pointer">
+                      <input
+                        type="radio"
+                        class="peer sr-only"
+                        name="suggestions"
+                        value={mode}
+                        checked={cfg().suggestions === mode}
+                        aria-describedby="suggestion-detail"
+                        onChange={() =>
+                          sendConfigEditorAction({
+                            type: "saveGeneral",
+                            appName: cfg().appName,
+                            reasoning: cfg().reasoning,
+                            suggestions: mode,
+                            compactionRatio: String(cfg().compaction.ratio),
+                            compactionKeep: String(cfg().compaction.keep),
+                          })
+                        }
+                      />
+                      <span class="flex h-full items-center justify-center gap-1.5 rounded px-1 py-1.5 text-center text-xs font-medium text-muted hover:bg-list-hover-bg peer-checked:bg-accent/15 peer-checked:text-foreground peer-focus-visible:outline-2 peer-focus-visible:outline-focus">
+                        <span
+                          aria-hidden="true"
+                          class={
+                            cfg().suggestions === mode
+                              ? "size-2 shrink-0 rounded-full bg-accent"
+                              : "size-2 shrink-0 rounded-full border border-muted/65"
+                          }
+                        />
+                        {suggestionLabels[mode]}
+                      </span>
+                    </label>
+                  )}
+                </For>
+              </div>
+              <p
+                id="suggestion-detail"
+                class="mt-2 text-[11px] leading-4 text-muted"
+              >
+                {suggestionDescriptions[cfg().suggestions]}
+                <Show when={cfg().suggestions !== "off"}>
+                  {" "}
+                  Suggestions use the active model and may incur usage charges.
+                </Show>
+              </p>
+            </fieldset>
+          </Show>
         </Section>
 
         <Section

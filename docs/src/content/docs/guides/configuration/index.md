@@ -25,6 +25,20 @@ A non-empty display name for the agent. It's the only required scalar field — 
 }
 ```
 
+## Prompt suggestions
+
+In CLI chat, Desktop and VS Code, open **General → Prompt suggestions** in global settings. When a suggestion appears in an empty composer, press **Tab** to edit it, then **Enter** to send. Typing or pressing **Esc** dismisses it.
+
+Set `suggestions` in `~/.hooman/config.json` to choose a mode.
+
+| Mode             | Value      | Background request                                                                                        |
+| ---------------- | ---------- | --------------------------------------------------------------------------------------------------------- |
+| Off              | `"off"`    | None                                                                                                      |
+| Simple (default) | `"simple"` | A short request with recent messages and no tools                                                         |
+| Full prompt      | `"full"`   | The active conversation, system prompt and tool definitions, preserving the prompt prefix for cache reuse |
+
+Both enabled modes use the active model and may incur charges. Full prompt can cost more when the provider has no cached context. Suggestions cannot run tools and stay out of history until you send them. Queued messages and existing drafts take priority.
+
 ## Example with local models
 
 This example follows setup by enabling [llama.cpp prompt caching](/hooman/guides/configuration/models/llama-cpp/#sessions-and-prompt-caching) for both models. Omit `promptCache` or set it to `false` to disable live reuse and local snapshots.

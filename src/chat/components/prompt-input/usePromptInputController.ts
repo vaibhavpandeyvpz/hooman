@@ -85,6 +85,7 @@ type Args = {
   focus: boolean;
   maxVisibleLines: number;
   /** When set and `itemCount > 0`, ↑/↓ cycle selection; Tab completes; Enter completes if the typed token still mismatches the highlight, otherwise submits. */
+  suggestion?: string;
   slashMenu?: SlashCommandMenuProps | undefined;
 };
 
@@ -99,6 +100,7 @@ export function usePromptInputController({
   focus,
   maxVisibleLines,
   slashMenu,
+  suggestion,
 }: Args): Result {
   const [cursor, setCursor] = useState(value.length);
   const [col, setCol] = useState<number | null>(null);
@@ -657,6 +659,11 @@ export function usePromptInputController({
         const tabMenu = slashMenuRef.current;
         if (tabMenu && tabMenu.itemCount > 0) {
           tabMenu.completeSelected();
+          return;
+        }
+        if (!state.value && suggestion && !key.super) {
+          if (flush()) return;
+          apply(insertText(state, suggestion));
           return;
         }
         apply(insertText(state, "    "));

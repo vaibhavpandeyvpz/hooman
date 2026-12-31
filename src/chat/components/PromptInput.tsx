@@ -13,6 +13,7 @@ export type PromptInputProps = {
   onChange: (value: string) => void;
   onSubmit: (value: PromptSubmission) => void;
   placeholder?: string;
+  suggestion?: string;
   focus?: boolean;
   maxVisibleLines?: number;
   slashMenu?: SlashCommandMenuProps | undefined;
@@ -23,6 +24,7 @@ export function PromptInput({
   onChange,
   onSubmit,
   placeholder = "",
+  suggestion,
   focus = true,
   maxVisibleLines = 4,
   slashMenu,
@@ -34,13 +36,14 @@ export function PromptInput({
     focus,
     maxVisibleLines,
     slashMenu,
+    suggestion,
   });
 
   if (view.showPlaceholder) {
     return (
       <Text>
         {focus ? <Text inverse> </Text> : null}
-        {placeholder ? <Text color={theme.muted}>{placeholder}</Text> : null}
+        <Text color={theme.muted}>{suggestion ?? placeholder}</Text>
       </Text>
     );
   }

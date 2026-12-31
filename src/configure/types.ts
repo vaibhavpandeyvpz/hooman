@@ -16,6 +16,7 @@ export type MenuActionErrorHandler = (error: unknown) => void;
 export type Screen =
   | { kind: "home" }
   | { kind: "config-general" }
+  | { kind: "config-suggestions" }
   | { kind: "config" }
   | { kind: "config-providers" }
   | { kind: "config-provider-create" }

@@ -105,6 +105,8 @@ import { chatVoiceContent, useChatVoice } from "./voice.js";
 import { attachmentPathsToPromptBlocks } from "../core/utils/attachments.js";
 import { isMouseInput } from "./mouse.js";
 import type { PromptSubmission } from "./components/prompt-input/hooks/usePromptInputController.js";
+import { suggestionDelayMs } from "../core/suggestions/settings.js";
+import { suggestionsFor } from "../core/suggestions/prompt.js";
 import { runAgentTurn } from "../core/agent/goal.js";
 import {
   type GoalStatus,
@@ -547,6 +549,8 @@ export function ChatApp({
   const active = runs.filter((r) => !r.finishedAt);
   const [details, setDetails] = useState(false);
   const [input, setInput] = useState("");
+  const [suggestionId, setSuggestionId] = useState<string>();
+  const [suggestion, setSuggestion] = useState<string>();
   const [running, setRunning] = useState(false);
   const [lines, setLines] = useState<ChatLine[]>(() =>
     buildInitialTranscript(agent.messages),
@@ -1426,6 +1430,8 @@ export function ChatApp({
         { metadata: metadataRef.current },
       );
 
+      setSuggestionId(undefined);
+      setSuggestion(undefined);
       runningRef.current = true;
       setRunning(true);
       setTurnStartedAt(Date.now());
@@ -1441,6 +1447,7 @@ export function ChatApp({
           .join("\n\n"),
         done: true,
       });
+      let nextSuggestion: string | undefined;
       try {
         clearRetryLine();
         if (attachmentBlocks.length) voice.session("chat")?.interrupt();
@@ -1693,6 +1700,12 @@ export function ChatApp({
           steering,
           status: setActiveGoal,
         });
+        if (
+          !voice.active &&
+          !queuedPromptsRef.current.length &&
+          config.suggestions !== "off"
+        )
+          nextSuggestion = suggestionsFor(agent)?.id;
       } catch (error) {
         voice.session("chat")?.interrupt();
         clearRetryLine();
@@ -1725,6 +1738,7 @@ export function ChatApp({
         pendingToolLineIdsRef.current = [];
         runningRef.current = false;
         setRunning(false);
+        setSuggestionId(nextSuggestion);
         setActiveGoal(null);
         setTurnStartedAt(null);
       }
@@ -1732,6 +1746,7 @@ export function ChatApp({
     [
       voice,
       voiceContent,
+      config,
       steering,
       appendAssistantText,
       appendThoughtText,
@@ -1977,6 +1992,7 @@ export function ChatApp({
                 title: "Keyboard shortcuts",
                 body: [
                   "Ctrl+O   Expand or collapse recent tool calls",
+                  "Tab         Accept suggestion · Esc Dismiss",
                   "Shift+Tab   Cycle reasoning effort",
                   "Shift+Enter or \\+Enter   New line",
                   "Esc   Cancel turn or close picker",
@@ -2083,6 +2099,37 @@ export function ChatApp({
     ],
   );
 
+  const allowSuggestion =
+    !input &&
+    !running &&
+    !picker &&
+    !panel &&
+    !pendingApproval &&
+    !pendingQuestion &&
+    !voice.active &&
+    !queuedPrompts.length;
+  useEffect(() => {
+    const service = suggestionsFor(agent);
+    if (!service || !suggestionId) return;
+    if (!allowSuggestion) {
+      service.cancel(suggestionId);
+      setSuggestionId(undefined);
+      setSuggestion(undefined);
+      return;
+    }
+    let disposed = false;
+    const timer = setTimeout(() => {
+      void service.request(suggestionId, config.suggestions).then((text) => {
+        if (!disposed) setSuggestion(text);
+      });
+    }, suggestionDelayMs);
+    return () => {
+      disposed = true;
+      clearTimeout(timer);
+      service.cancel(suggestionId);
+    };
+  }, [agent, config, suggestionId, allowSuggestion]);
+
   useInput(
     (inputKey, key) => {
       if (
@@ -2096,6 +2143,15 @@ export function ChatApp({
       }
       if (isMouseInput(inputKey)) {
         return;
+      }
+      if (
+        (key.escape || (key.tab && key.shift)) &&
+        suggestion &&
+        allowSuggestion
+      ) {
+        setSuggestion(undefined);
+        setSuggestionId(undefined);
+        if (key.escape) return;
       }
       // Shift+Tab cycles reasoning effort up (wrapping off -> minimal -> low ->
       // medium -> high -> off). The change persists to the active model's
@@ -2297,7 +2353,12 @@ export function ChatApp({
             slashCommands={slashCommands}
             slashHighlightIndex={slashHighlightIndex}
             input={input}
-            inputHint={inputHint}
+            suggestion={allowSuggestion ? suggestion : undefined}
+            inputHint={
+              allowSuggestion && suggestion
+                ? "Tab Accept · Esc Dismiss"
+                : inputHint
+            }
             slashMenu={slashMenu}
             onApprovalDecision={(decision, reason) =>
               pendingApproval &&

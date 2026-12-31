@@ -7,6 +7,7 @@ import {
   LOCAL_MODEL_PRESETS,
 } from "../../../core/models/local-presets";
 import { googleFields } from "../../../core/models/google-fields";
+import type { SuggestionMode } from "../../../core/suggestions/settings";
 import type { Transcription } from "../../../core/transcription/config";
 import type { VoiceSettings } from "../../../core/voice/types";
 
@@ -113,6 +114,7 @@ export interface ConfigEditorStateInfo {
   relatedGlobalPath?: string;
   appName: string;
   reasoning: GlobalReasoningDisplay;
+  suggestions: SuggestionMode;
   compaction: { ratio: number; keep: number };
   prompts: Record<PromptToggleKey, boolean>;
   tools: Record<ToolToggleKey, boolean>;
@@ -190,6 +192,7 @@ export type ConfigEditorAction =
       type: "saveGeneral";
       appName: string;
       reasoning: GlobalReasoningDisplay;
+      suggestions?: SuggestionMode;
       compactionRatio: string;
       compactionKeep: string;
     }

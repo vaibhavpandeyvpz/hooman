@@ -107,6 +107,7 @@ export class SessionCoordinator {
         {
           sessionId,
           prompt: next.prompt,
+          _meta: { "hoomanjs/prompt_suggestions": true },
         },
       );
       next.resolve(response);

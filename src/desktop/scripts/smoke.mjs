@@ -43,6 +43,28 @@ const server = createServer(async (req, res) => {
   if (req.url === "/api/chat") {
     await gate;
     res.setHeader("Content-Type", "application/x-ndjson");
+    if (body.includes("Predict what the user is most likely")) {
+      const content = JSON.stringify({
+        suggestion: body.includes("Test the prompt suggestion")
+          ? "Add a regression test"
+          : null,
+      });
+      res.write(
+        JSON.stringify({
+          model,
+          message: { role: "assistant", content },
+          done: false,
+        }) + "\n",
+      );
+      return res.end(
+        JSON.stringify({
+          model,
+          message: { role: "assistant", content: "" },
+          done: true,
+          done_reason: "stop",
+        }) + "\n",
+      );
+    }
     // Keep just the specialist streaming until the Stop request cancels it.
     if (
       JSON.parse(body).messages.some(
@@ -680,6 +702,35 @@ try {
         await page.setViewportSize({ width: 1184, height: 761 });
       }
       await page.getByRole("button", { name: "Settings", exact: true }).click();
+      const modes = page.getByRole("group", { name: "Prompt suggestions" });
+      await modes.waitFor({ timeout: 8000 });
+      assert.ok(await modes.getByRole("radio", { name: "Simple" }).isChecked());
+      if (firstRun) {
+        for (const [label, value] of [
+          ["Full prompt", "full"],
+          ["Off", "off"],
+          ["Simple", "simple"],
+        ]) {
+          await modes.getByText(label, { exact: true }).click();
+          const until = Date.now() + 3500;
+          while (Date.now() < until) {
+            if (
+              JSON.parse(await readFile(path.join(home, "config.json"), "utf8"))
+                .suggestions === value
+            )
+              break;
+            await delay(50);
+          }
+          assert.equal(
+            JSON.parse(await readFile(path.join(home, "config.json"), "utf8"))
+              .suggestions,
+            value,
+          );
+          assert.ok(
+            await modes.getByRole("radio", { name: label }).isChecked(),
+          );
+        }
+      }
       await page.getByRole("button", { name: "Models", exact: true }).click();
       await page.getByText("Providers", { exact: true }).first().waitFor();
       await shot("settings");
@@ -1239,6 +1290,19 @@ try {
         await composer.waitFor({ timeout: 10000 });
         console.log(
           "Background subagent, streaming transcript and stop passed",
+        );
+        await composer.fill("Test the prompt suggestion");
+        await composer.press("Enter");
+        const ghost = page.getByPlaceholder("Add a regression test", {
+          exact: true,
+        });
+        await ghost.waitFor({ timeout: 10000 });
+        assert.equal(await ghost.inputValue(), "");
+        await ghost.press("Tab");
+        assert.equal(await composer.inputValue(), "Add a regression test");
+        await composer.fill("");
+        console.log(
+          "Prompt suggestion reached Desktop and Tab accepted the editable draft",
         );
       }
       assert.deepEqual(errors, []);

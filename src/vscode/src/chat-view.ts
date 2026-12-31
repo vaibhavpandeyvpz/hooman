@@ -988,6 +988,24 @@ export class HoomanChatViewProvider
         }
         this.#flushPendingComposerAttachments();
         return;
+      case "suggest": {
+        const { sessionId, id, cancel } = message;
+        if (!this.#sessions.has(sessionId)) return;
+        let text: string | undefined;
+        try {
+          const agent = await this.client.ensureStarted();
+          const result = (await agent.request("_hoomanjs/suggest", {
+            sessionId,
+            id,
+            cancel,
+          })) as { text?: string };
+          text = result.text;
+        } catch {
+          // Suggestions are best effort and never interrupt the chat.
+        }
+        if (!cancel) this.#post({ type: "suggestion", sessionId, id, text });
+        return;
+      }
       case "voice":
         if (message.enabled)
           await this.#startVoice(message.sessionId, message.test);
@@ -1663,9 +1681,13 @@ export class HoomanChatViewProvider
       const result = await agent.request(methods.agent.session.prompt, {
         sessionId,
         prompt: await this.#buildPromptBlocks(text, attachments),
+        _meta: { "hoomanjs/prompt_suggestions": true },
       });
+      const suggestionId = result._meta?.["hoomanjs/suggestion_id"];
       this.#post({
         type: "promptEnd",
+        suggestionId:
+          typeof suggestionId === "string" ? suggestionId : undefined,
         sessionId,
         stopReason: result.stopReason,
       });

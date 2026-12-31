@@ -423,8 +423,9 @@ async function prompt(chat: Chat, item: QueuedPromptInfo, echo = false) {
   send({ type: "promptStart", sessionId });
   sync();
   let success = false;
+  let suggestionId: string | undefined;
   try {
-    await api.prompt(projectId, sessionId, blocks(item));
+    suggestionId = await api.prompt(projectId, sessionId, blocks(item));
     success = true;
   } catch (e) {
     if (tabs.get(sessionId) !== chat) return;
@@ -443,7 +444,7 @@ async function prompt(chat: Chat, item: QueuedPromptInfo, echo = false) {
     if (tabs.get(sessionId) === chat) {
       chat.busy = false;
       chat.unread = active() !== chat;
-      send({ type: "promptEnd", sessionId });
+      send({ type: "promptEnd", sessionId, suggestionId });
       sync();
       run(history());
       if (success && chat.queue.length) {
@@ -932,6 +933,14 @@ async function handle(m: InboundMessage) {
   if (!chat) return;
   const { sessionId, projectId } = chat;
   switch (m.type) {
+    case "suggest": {
+      const result = await api
+        .action<{ text?: string }>({ ...m, projectId })
+        .catch(() => undefined);
+      if (!m.cancel)
+        send({ type: "suggestion", sessionId, id: m.id, text: result?.text });
+      return;
+    }
     case "prompt":
       return prompt(chat, { ...m, id: crypto.randomUUID() });
     case "cancel":

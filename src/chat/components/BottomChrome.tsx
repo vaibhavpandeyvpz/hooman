@@ -67,6 +67,7 @@ type BottomChromeProps = {
   slashHighlightIndex: number;
   input: string;
   inputHint: string;
+  suggestion?: string;
   slashMenu?: SlashCommandMenuProps;
   onApprovalDecision: (decision: ApprovalDecision, reason?: string) => void;
   onQuestionAnswer: (answer: string) => void;
@@ -115,6 +116,7 @@ export function BottomChrome({
   slashHighlightIndex,
   input,
   inputHint,
+  suggestion,
   slashMenu,
   onApprovalDecision,
   onQuestionAnswer,
@@ -198,6 +200,7 @@ export function BottomChrome({
           running={running}
           disabled={pendingApproval}
           hint={inputHint}
+          suggestion={suggestion}
           onChange={onInputChange}
           onSubmit={onSubmit}
           slashMenu={slashMenu}

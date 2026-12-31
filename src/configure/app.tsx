@@ -1,4 +1,9 @@
 import {
+  suggestionModes,
+  suggestionLabels,
+  suggestionDescriptions,
+} from "../core/suggestions/settings.js";
+import {
   modelGroups,
   modelTabs,
   modelRows,
@@ -1003,6 +1008,7 @@ export function ConfigureApp({
         tools: config.tools,
         compaction: config.compaction,
         reasoning: config.reasoning,
+        suggestions: config.suggestions,
         daemon: config.daemon,
       }) satisfies ConfigData,
     [config, revision],
@@ -1114,6 +1120,10 @@ export function ConfigureApp({
       }
       if (screen.kind === "config-providers" || screen.kind === "config-llms") {
         setScreen({ kind: "config" });
+        return;
+      }
+      if (screen.kind === "config-suggestions") {
+        setScreen({ kind: "config-general" });
         return;
       }
       if (screen.kind !== "home") {
@@ -1777,6 +1787,15 @@ export function ConfigureApp({
               }
             },
           }),
+      },
+      {
+        key: "prompt-suggestions",
+        section: "Conversation",
+        label: "Prompt suggestions",
+        summary: suggestionLabels[configData.suggestions],
+        detail:
+          "Suggest a follow-up after each reply. Tab accepts it for editing.",
+        value: () => setScreen({ kind: "config-suggestions" }),
       },
       {
         key: "reasoning-display",
@@ -4160,6 +4179,32 @@ export function ConfigureApp({
     switch (screen.kind) {
       case "home":
         return renderHome();
+      case "config-suggestions":
+        return (
+          <MenuScreen
+            title="Prompt suggestions"
+            description="Suggestions use the active model and may incur usage charges."
+            initialIndex={suggestionModes.indexOf(configData.suggestions)}
+            items={suggestionModes.map((mode) => ({
+              key: mode,
+              label: suggestionLabels[mode],
+              choice: configData.suggestions === mode,
+              detail: suggestionDescriptions[mode],
+              value: () => {
+                if (
+                  mode === configData.suggestions ||
+                  updateConfig(
+                    { suggestions: mode },
+                    "Updated prompt suggestions.",
+                  )
+                )
+                  setScreen({ kind: "config-general" });
+              },
+            }))}
+            onActionError={handleActionError}
+            footerHint="↑↓ Move · Enter Save · Esc Back"
+          />
+        );
       case "config-general":
         return renderGeneralMenu();
       case "config":

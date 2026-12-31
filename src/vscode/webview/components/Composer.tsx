@@ -1,5 +1,14 @@
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  Show,
+  onCleanup,
+  untrack,
+} from "solid-js";
 import { Dynamic } from "solid-js/web";
+import { suggestionDelayMs } from "../../../core/suggestions/settings";
 import {
   ArrowUp,
   Cpu,
@@ -21,6 +30,8 @@ import type { SessionConfigOption } from "@agentclientprotocol/sdk";
 import {
   addDataAttachment,
   cancelPrompt,
+  dismissSuggestion,
+  requestSuggestion,
   clearEditDraft,
   isActiveSessionLoading,
   openAttachment,
@@ -99,6 +110,51 @@ export default function Composer(props: {
 
   const loading = () => isActiveSessionLoading();
   const text = () => sessionState().composerText;
+
+  const canSuggest = createMemo(
+    () =>
+      !sessionState().busy &&
+      !loading() &&
+      !text() &&
+      !sessionState().attachments.length &&
+      !state.voice.active &&
+      !sessionState().queue.length &&
+      !sessionState().viewingSubagent &&
+      sessionState().editDraft === null,
+  );
+  const suggestion = () =>
+    canSuggest() ? sessionState().suggestion?.text : undefined;
+  createEffect(() => {
+    const sessionId = state.activeSessionId;
+    const id = sessionState().suggestion?.id;
+    if (!sessionId || !id) return;
+    if (!canSuggest()) {
+      untrack(() => dismissSuggestion(sessionId));
+      return;
+    }
+    const timer = setTimeout(
+      () => requestSuggestion(sessionId, id),
+      suggestionDelayMs,
+    );
+    onCleanup(() => clearTimeout(timer));
+  });
+  onCleanup(() => {
+    dismissSuggestion();
+  });
+  createEffect(() => {
+    void suggestion();
+    queueMicrotask(autoresize);
+  });
+  function acceptSuggestion() {
+    const value = suggestion();
+    if (!value || !textareaRef || textareaRef.value) return;
+    setComposerText(value);
+    queueMicrotask(() => {
+      textareaRef?.focus();
+      textareaRef?.setSelectionRange(value.length, value.length);
+      autoresize();
+    });
+  }
 
   const matchingCommands = createMemo(() => {
     const value = text();
@@ -284,6 +340,20 @@ export default function Composer(props: {
         return;
       }
     }
+    if (
+      suggestion() &&
+      (event.key === "Tab" || event.key === "Escape") &&
+      !event.shiftKey &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.altKey
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.key === "Tab") acceptSuggestion();
+      else dismissSuggestion();
+      return;
+    }
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
       submit();
@@ -316,7 +386,7 @@ export default function Composer(props: {
               ["Shift+Enter", "New line"],
               ["/", "Browse commands"],
               ["↑ ↓", "Move through commands"],
-              ["Tab", "Select a command"],
+              ["Tab", "Accept a suggestion or select a command"],
               ["Esc", "Close shortcuts or dismiss commands"],
               ["/voice", "Toggle the microphone"],
               ...commands.map((c) => ["/" + c.name, c.description]),
@@ -461,38 +531,62 @@ export default function Composer(props: {
             </For>
           </div>
         </Show>
-        <textarea
-          ref={textareaRef}
-          aria-label={sessionState().busy ? "Queue a follow-up" : "Ask Hooman"}
-          aria-autocomplete="list"
-          aria-controls={
-            matchingCommands().length ? "slash-commands" : undefined
-          }
-          aria-activedescendant={
-            matchingCommands().length
-              ? "slash-" + Math.min(slashIndex(), matchingCommands().length - 1)
-              : undefined
-          }
-          rows={1}
-          aria-description="Enter to send, Shift+Enter for a new line. Type / for commands."
-          placeholder={
-            loading()
-              ? "Starting session…"
-              : sessionState().busy
-                ? "Queue a follow-up…"
-                : "Ask Hooman…"
-          }
-          disabled={loading()}
-          class="max-h-40 min-h-[22px] w-full resize-none border-none bg-transparent text-[13px] leading-relaxed text-input-foreground outline-none placeholder:text-muted disabled:cursor-not-allowed disabled:opacity-60"
-          value={text()}
-          onInput={(event) => {
-            setComposerText(event.currentTarget.value);
-            setSlashIndex(0);
-            autoresize();
-          }}
-          onKeyDown={onKeyDown}
-          onPaste={onPaste}
-        />
+        <div class="flex min-w-0 items-start gap-2">
+          <textarea
+            ref={textareaRef}
+            aria-label={
+              sessionState().busy ? "Queue a follow-up" : "Ask Hooman"
+            }
+            aria-autocomplete="list"
+            aria-controls={
+              matchingCommands().length ? "slash-commands" : undefined
+            }
+            aria-activedescendant={
+              matchingCommands().length
+                ? "slash-" +
+                  Math.min(slashIndex(), matchingCommands().length - 1)
+                : undefined
+            }
+            rows={1}
+            aria-description={
+              suggestion()
+                ? "Tab to accept the suggestion, Escape to dismiss."
+                : "Enter to send, Shift+Enter for a new line. Type / for commands."
+            }
+            onCompositionStart={() => {
+              dismissSuggestion();
+            }}
+            placeholder={
+              loading()
+                ? "Starting session…"
+                : sessionState().busy
+                  ? "Queue a follow-up…"
+                  : (suggestion() ?? "Ask Hooman…")
+            }
+            disabled={loading()}
+            classList={{ "[field-sizing:content]": !!suggestion() }}
+            class="max-h-40 min-h-[22px] min-w-0 w-full resize-none border-none bg-transparent text-[13px] leading-relaxed text-input-foreground outline-none placeholder:text-muted disabled:cursor-not-allowed disabled:opacity-60"
+            value={text()}
+            onInput={(event) => {
+              setComposerText(event.currentTarget.value);
+              setSlashIndex(0);
+              autoresize();
+            }}
+            onKeyDown={onKeyDown}
+            onPaste={onPaste}
+          />
+          <Show when={suggestion()}>
+            <button
+              type="button"
+              class="shrink-0 rounded border border-border bg-panel/60 px-1.5 py-0.5 text-[11px] font-medium text-muted hover:border-focus hover:text-foreground"
+              aria-label="Accept prompt suggestion"
+              title="Accept suggestion (Tab) · Dismiss (Esc)"
+              onClick={acceptSuggestion}
+            >
+              Tab
+            </button>
+          </Show>
+        </div>
         <div class="flex items-end gap-1">
           <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1">
             <Show

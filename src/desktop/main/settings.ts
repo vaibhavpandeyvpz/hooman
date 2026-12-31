@@ -6,6 +6,7 @@ import {
   lstatSync,
 } from "node:fs";
 import { join, dirname } from "node:path";
+import { suggestionModes } from "../../core/suggestions/settings.js";
 import { z } from "zod";
 import { VoiceOptionsSchema } from "../../core/voice/types.js";
 import { TranscriptionSchema } from "../../core/transcription/types.js";
@@ -32,6 +33,7 @@ const configAction = z.union([
     type: z.literal("saveGeneral"),
     appName: z.string(),
     reasoning: z.enum(["collapsed", "full"]),
+    suggestions: z.enum(suggestionModes).optional(),
     compactionRatio: z.string(),
     compactionKeep: z.string(),
   }),

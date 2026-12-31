@@ -192,6 +192,7 @@ export class HoomanConfigEditorProvider
           saveConfigGeneral(document.getText(), {
             appName: action.appName,
             reasoning: action.reasoning,
+            suggestions: action.suggestions,
             compactionRatio: action.compactionRatio,
             compactionKeep: action.compactionKeep,
           }),

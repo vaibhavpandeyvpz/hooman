@@ -101,7 +101,7 @@ export type HoomanBridge = {
     projectId: string,
     sessionId: string,
     prompt: PromptContentBlock[],
-  ) => Promise<void>;
+  ) => Promise<string | undefined>;
   cancel: (projectId: string, sessionId: string) => Promise<void>;
   stopSubagent: (
     projectId: string,

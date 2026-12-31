@@ -1,6 +1,7 @@
 import type { ReasoningEffort } from "../core/models/types.js";
 import { resolveCredentials } from "../core/secrets/config.js";
 import { VoiceController } from "../core/voice/controller.js";
+import { suggestionsFor } from "../core/suggestions/prompt.js";
 import type { VoiceEvent } from "../core/voice/types.js";
 import { setSessionTitle } from "../core/state/session-title.js";
 import path from "node:path";
@@ -503,6 +504,34 @@ export class HoomanAcpAgent {
     if (!this.#voice.owns(sessionId)) return;
     this.#voice.stop();
   }
+  async suggest({
+    sessionId,
+    id,
+    cancel,
+  }: {
+    sessionId: string;
+    id: string;
+    cancel?: boolean;
+  }) {
+    const rec = this.#sessions.get(sessionId);
+    if (!rec || typeof id !== "string" || !id) return {};
+    const service = suggestionsFor(rec.agent);
+    if (cancel) {
+      service?.cancel(id);
+      return {};
+    }
+    if (
+      !service ||
+      service.id !== id ||
+      rec.turnAbort ||
+      this.#voice.owns(sessionId)
+    )
+      return {};
+    return runWithCwd(rec.cwd, async () => ({
+      text: await service.request(id, rec.config.readSuggestions()),
+    }));
+  }
+
   voice({ sessionId, action, generation, test }: VoiceRequest) {
     const rec = this.#sessions.get(sessionId);
     if (
@@ -767,6 +796,7 @@ export class HoomanAcpAgent {
       record.turnAbort?.abort();
       record.subagentUnsub?.();
       await this.#teardownShellJobs(params.sessionId, record);
+      suggestionsFor(record.agent)?.cancel();
       await releaseModelContext(record.agent.model);
       await record.mcpDisconnect();
     }
@@ -1679,6 +1709,8 @@ export class HoomanAcpAgent {
     });
     rec.promptExclusive = prevExclusive.then(() => exclusiveGate);
     await prevExclusive;
+    const suggestions = suggestionsFor(rec.agent);
+    suggestions?.cancel();
 
     if (this.#voice.owns(params.sessionId)) rec.steering.finishSpeech();
     const turnAbort = new AbortController();
@@ -1950,6 +1982,17 @@ export class HoomanAcpAgent {
       }
     }
 
+    if (
+      stopReason === "end_turn" &&
+      params._meta?.["hoomanjs/prompt_suggestions"] === true &&
+      !this.#voice.owns(params.sessionId) &&
+      suggestions?.id &&
+      rec.config.readSuggestions() !== "off"
+    )
+      return {
+        stopReason,
+        _meta: { "hoomanjs/suggestion_id": suggestions.id },
+      };
     return { stopReason };
   }
 
@@ -2815,6 +2858,11 @@ export function createAcpApp(agent: HoomanAcpAgent): AgentApp {
       (ctx) => {
         agent.windowFocused = ctx.params.focused !== false;
       },
+    )
+    .onRequest(
+      "_hoomanjs/suggest",
+      (p) => p as Parameters<HoomanAcpAgent["suggest"]>[0],
+      (ctx) => agent.suggest(ctx.params),
     )
     .onRequest(
       "_hoomanjs/voice",
