@@ -1,5 +1,5 @@
 import { voiceControl } from "../agent/voice-action.js";
-import { approvalPreview } from "./presentation.js";
+import { approvalPreview, approvalScope } from "./presentation.js";
 import { notifyAttention } from "../notifications/index.js";
 import {
   InterventionHandler,
@@ -18,7 +18,7 @@ import {
   SWITCH_MODE_TOOL,
 } from "../state/tool-approvals.js";
 import { isYoloEnabled } from "../state/yolo.js";
-import { getAllowlist } from "./allowlist.js";
+import { Allowlist, trustedAllowlistPath } from "./allowlist.js";
 import { hookAllows } from "../agent/command-hooks.js";
 
 import {
@@ -66,6 +66,8 @@ export type ToolApprovalAsk = (
 ) => Promise<ToolApprovalResult>;
 
 export type HoomanToolApprovalInterventionConfig = ToolApprovalCallbacks & {
+  /** VS Code Workspace Trust replaces the saved project decision. */
+  workspaceRoots?: readonly string[];
   ask: (
     request: ToolApprovalRequest,
     event: BeforeToolCallEvent,
@@ -136,6 +138,7 @@ export class HoomanToolApprovalIntervention extends InterventionHandler {
   /** Fail closed: a throwing approval backend rejects the call. */
   public override readonly onError: OnError = "deny";
 
+  private readonly workspaceRoots?: readonly string[];
   private readonly ask: HoomanToolApprovalInterventionConfig["ask"];
   private readonly onPromptStart?: ToolApprovalCallbacks["onPromptStart"];
   private readonly onApproved?: ToolApprovalCallbacks["onApproved"];
@@ -143,6 +146,7 @@ export class HoomanToolApprovalIntervention extends InterventionHandler {
 
   public constructor(config: HoomanToolApprovalInterventionConfig) {
     super();
+    this.workspaceRoots = config.workspaceRoots;
     this.ask = config.ask;
     this.onPromptStart = config.onPromptStart;
     this.onApproved = config.onApproved;
@@ -209,11 +213,23 @@ export class HoomanToolApprovalIntervention extends InterventionHandler {
       (isYoloEnabled(event.agent) ||
         hookAllows(event) ||
         INTERNAL_ALWAYS_ALLOWED.has(toolName) ||
-        isImplicitlyAllowed(toolName, event.toolUse.input, currentMode) ||
-        getAllowlist().isAllowed(toolName, event.toolUse.input))
+        isImplicitlyAllowed(toolName, event.toolUse.input, currentMode))
     ) {
       await this.onApproved?.(request, event, "auto");
       return InterventionActions.proceed();
+    }
+
+    const filePath = isSwitchMode
+      ? undefined
+      : trustedAllowlistPath(this.workspaceRoots);
+    if (filePath) {
+      if (
+        new Allowlist({ filePath }).isAllowed(toolName, event.toolUse.input)
+      ) {
+        await this.onApproved?.(request, event, "auto");
+        return InterventionActions.proceed();
+      }
+      request.alwaysScope = approvalScope(toolName, event.toolUse.input);
     }
 
     if (leavingPlan) {
@@ -243,12 +259,13 @@ export class HoomanToolApprovalIntervention extends InterventionHandler {
       return InterventionActions.proceed();
     }
     if (result === "always") {
-      // switch_mode must never persist "always allow" — treat as one-shot allow.
-      if (isSwitchMode) {
+      // The project or its trust decision may have changed during the prompt.
+      if (!filePath || trustedAllowlistPath(this.workspaceRoots) !== filePath) {
         await this.onApproved?.(request, event, "allow");
         return InterventionActions.proceed();
       }
-      getAllowlist().allowAlways(toolName, event.toolUse.input);
+      // Include any grants saved while this prompt was open.
+      new Allowlist({ filePath }).allowAlways(toolName, event.toolUse.input);
       await this.onApproved?.(request, event, "always");
       return InterventionActions.proceed();
     }

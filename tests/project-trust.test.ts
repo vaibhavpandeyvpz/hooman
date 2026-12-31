@@ -14,6 +14,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
+import { Agent, BeforeToolCallEvent } from "@strands-agents/sdk";
+import { getAllowlist } from "../src/core/approvals/allowlist.js";
+import { HoomanToolApprovalIntervention } from "../src/core/approvals/intervention.js";
+import { runWithCwd } from "../src/core/utils/cwd-context.js";
 import { loadCommandHooks } from "../src/core/agent/hook-config.js";
 import {
   projectId,
@@ -99,6 +103,110 @@ function mcpText(command: string, args?: string[]) {
     mcpServers: { demo: { type: "stdio", command, args } },
   });
 }
+
+function approveShell(
+  cwd: string,
+  workspaceRoots?: string[],
+  onPrompt?: () => void,
+) {
+  return runWithCwd(cwd, async () => {
+    let scope: string | undefined;
+    let decision: string | undefined;
+    const handler = new HoomanToolApprovalIntervention({
+      workspaceRoots,
+      ask: async (request) => {
+        scope = request.alwaysScope;
+        onPrompt?.();
+        return "always";
+      },
+      onApproved: (_request, _event, result) => {
+        decision = result;
+      },
+    });
+    await handler.beforeToolCall(
+      new BeforeToolCallEvent({
+        agent: new Agent(),
+        tool: undefined,
+        invocationState: {},
+        toolUse: {
+          name: "shell",
+          toolUseId: "test",
+          input: { command: "git status" },
+        },
+      }),
+    );
+    return { decision, scope };
+  });
+}
+
+test("always allow uses the project root across sessions, never the profile or another project", async (t) => {
+  const { root, cwd, home } = setup(t);
+  setProjectTrust(true, root);
+  const other = join(home, "standalone");
+  mkdirSync(other);
+  setProjectTrust(true, other);
+  const global = join(home, "allowlist.json");
+  const legacy = JSON.stringify({ shell: ["*"] });
+  writeFileSync(global, legacy);
+  const file = join(root, ".hooman", "allowlist.json");
+  const standalone = join(other, ".hooman", "allowlist.json");
+  const grant = { decision: "always", scope: "shell · git status *" };
+  assert.deepEqual(await approveShell(cwd), grant);
+  assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), {
+    shell: ["git status *"],
+  });
+  assert.equal(existsSync(join(cwd, ".hooman")), false);
+  assert.equal(existsSync(standalone), false);
+  const [same, different] = await Promise.all([
+    approveShell(root),
+    approveShell(other),
+  ]);
+  assert.equal(same.decision, "auto");
+  assert.deepEqual(different, grant);
+  assert.equal(readFileSync(standalone, "utf8"), readFileSync(file, "utf8"));
+  await runWithCwd(cwd, async () => getAllowlist().clear());
+  assert.equal((await approveShell(other)).decision, "auto");
+  assert.deepEqual(await approveShell(root), grant);
+  assert.equal(readFileSync(global, "utf8"), legacy);
+});
+
+test("approval rules follow project and editor trust, including changes during a prompt", async (t) => {
+  const { root, cwd } = setup(t);
+  const once = { decision: "allow", scope: undefined };
+  assert.deepEqual(await approveShell(cwd), once);
+  assert.equal(existsSync(join(root, ".hooman")), false);
+  setProjectTrust(false, root);
+  assert.equal((await approveShell(cwd, [root])).decision, "always");
+  assert.equal(projectTrust(root).trusted, false);
+  assert.deepEqual(await approveShell(cwd), once);
+  assert.equal((await approveShell(cwd, [root])).decision, "auto");
+  setProjectTrust(true, root);
+  assert.deepEqual(await approveShell(cwd, []), once);
+  assert.equal((await approveShell(cwd)).decision, "auto");
+  await runWithCwd(cwd, async () => getAllowlist().clear());
+  const result = await approveShell(cwd, undefined, () =>
+    setProjectTrust(false, root),
+  );
+  assert.equal(result.decision, "allow");
+  assert.deepEqual(
+    JSON.parse(readFileSync(join(root, ".hooman", "allowlist.json"), "utf8")),
+    {},
+  );
+});
+
+test("a linked .hooman directory cannot supply or receive project approvals", async (t) => {
+  const { root, home } = setup(t);
+  setProjectTrust(true, root);
+  const file = join(home, "allowlist.json");
+  const original = JSON.stringify({ shell: ["*"] });
+  writeFileSync(file, original);
+  symlinkSync(home, join(root, ".hooman"), "junction");
+  assert.deepEqual(await approveShell(root), {
+    decision: "allow",
+    scope: undefined,
+  });
+  assert.equal(readFileSync(file, "utf8"), original);
+});
 
 test("runtime skips untrusted files before parsing and rechecks overlays on reload", async (t) => {
   const { home, root, cwd } = setup(t);

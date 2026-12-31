@@ -7,13 +7,15 @@ export function registerProject(program: Command) {
     .command("project")
     .description("Manage project trust.")
     .command("trust")
-    .description("Enable this project's hooks and MCP servers in new sessions.")
+    .description(
+      "Enable this project's hooks, MCP servers and saved approvals in new sessions.",
+    )
     .action(() => {
       try {
         const { root } = setProjectTrust(true);
         console.log(`Trusted  ${root}`);
         console.log(
-          "Project hooks and MCP servers are enabled for new sessions.",
+          "Project hooks, MCP servers and saved approvals are enabled for new sessions.",
         );
         finalizeExit(0);
       } catch (error) {

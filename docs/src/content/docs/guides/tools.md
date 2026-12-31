@@ -396,7 +396,9 @@ All four fields are required. The launcher shows the name and description. With 
 
 By default, Hooman asks for approval before running tools that write, execute, or otherwise act with side effects (`shell`, `fetch`, `edit_file`, `edit_multiple_files`, `create_directory`, `move_file`, `switch_mode`, design tools outside `.hooman/design/`, etc.). Read-only and internal tools — `think`, `update_todos`, `sleep`, `ask_user`, `search_tools`, `activate_tools`, `shell_output`, `shell_stop`, `get_current_time`, `convert_time`, `directory_tree`, `get_file_info`, `list_directory`, `grep`, and `launch_subagent` — are always allowed and never prompt. Filesystem reads under trusted app-home directories (`~/.hooman/projects/<uuid>/attachments`, plans) are implicitly allowed; plan-mode writes under `~/.hooman/projects/<uuid>/plans` are too. In design mode, `edit_file` / `edit_multiple_files` operations under `.hooman/design/` are auto-allowed, as are `preview_design`, `stop_design_preview`, and `export_design` when `path` is under that tree.
 
-When a user approves with "always", Hooman persists a reusable rule to `~/.hooman/allowlist.json`: shell commands are broadened to a command-prefix pattern (e.g. `git log *`), filesystem tools and `fetch` with `save_as` are scoped to the exact resolved path, and tools without a recognized command or path scope get a tool-wide rule. For `browser`, `computer` and `fill_credential`, prefer one-time approval when you want to review each batch or destination. `switch_mode` never offers or persists "always allow".
+**Always allow** saves a rule in `.hooman/allowlist.json` at the nearest Git root, or in the working directory outside Git. Sessions in the same checkout share these rules. Hooman only reads and saves approvals in [trusted projects](/hooman/guides/configuration/hooks/#trust-a-project). Review the file before trusting a checkout and add it to `.gitignore` to keep your approvals local.
+
+Shell rules use a command prefix (for example, `git log *`). Filesystem tools and `fetch` with `save_as` use the exact resolved path. Other rules cover the whole tool. For `browser`, `computer` and `fill_credential`, prefer one-time approval when you want to review each batch or destination. `switch_mode` never offers or persists "always allow".
 
 ### Surfaces
 
@@ -405,16 +407,16 @@ When a user approves with "always", Hooman persists a reusable rule to `~/.hooma
 - **ACP clients** (Zed, the VS Code extension) receive a `session/request_permission` request, rendered as a permission card.
 - **`daemon`** has no local human to prompt: it relays the approval request back to the originating MCP server if that server supports `hooman/channel/permission`; otherwise the tool call is denied. See [MCP Channels](/hooman/guides/mcp/channels/).
 
-`--yolo` on `exec`, `chat`, or `daemon` (and the ACP/VS Code **Yolo** boolean toggle) bypasses all of the above and auto-approves every tool call — use only in trusted environments and with prompts you trust. The one exception is `switch_mode`, which always prompts. Tool approvals (including the on-disk allowlist) are session/machine-scoped and are **not** persisted in `config.json`.
+`--yolo` on `exec`, `chat`, or `daemon` (and the ACP/VS Code **Yolo** boolean toggle) bypasses all of the above and auto-approves every tool call — use only in trusted environments and with prompts you trust. The one exception is `switch_mode`, which always prompts. Hooman keeps `--yolo` session-scoped and stores saved approvals separately from `config.json`.
 
 ### MCP channels
 
 For a `daemon` turn whose originating channel supports `hooman/channel/permission`, Hooman sends the server a remote approval request carrying the tool name, a truncated description, a truncated JSON preview of the input, and the channel's origin metadata (`source`, `user`, `session`, `thread`). The server's response maps back to a decision:
 
-| Remote response | Local effect                                              |
-| --------------- | --------------------------------------------------------- |
-| `allow_once`    | The tool call proceeds this one time.                     |
-| `allow_always`  | The tool call proceeds and is persisted to the allowlist. |
-| anything else   | The tool call is denied.                                  |
+| Remote response | Local effect                                                     |
+| --------------- | ---------------------------------------------------------------- |
+| `allow_once`    | The tool call proceeds this one time.                            |
+| `allow_always`  | When offered, the call proceeds and Hooman saves a project rule. |
+| anything else   | The tool call is denied.                                         |
 
 If the job's `appState.origin` is missing a channel server, or that server doesn't advertise the capability, the tool call is denied outright rather than falling back to a local prompt (there's no local human in daemon mode).

@@ -40,6 +40,7 @@ export interface ApprovalRequest {
   toolName: string;
   description?: string;
   inputPreview: string;
+  alwaysScope?: string;
   input?: unknown;
   preview?: string;
   currentMode?: string;

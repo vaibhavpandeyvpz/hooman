@@ -14,7 +14,7 @@ Run a coding agent on your own computer, right beside your code. Ask about a sel
 4. Select a function in the editor, right-click and choose **Add selection to Hooman chat**. In **Ask** mode, try “Which inputs could cause this function to fail?”
 5. Switch to **Agent** and ask “Add a test for the first edge case and run it.” Open a file under **Changes** to inspect the diff, then choose **Keep** or **Undo**.
 
-Project hooks and MCP servers follow VS Code Workspace Trust.
+Project hooks, MCP servers and saved approvals follow VS Code Workspace Trust.
 
 ## Work in the editor
 

@@ -432,7 +432,7 @@ const SLASH_COMMANDS = [
   GOAL_COMMAND,
   {
     name: "trust",
-    description: "Trust this project for hooks and MCP servers.",
+    description: "Trust project hooks, MCP servers and saved approvals.",
   },
   { name: "tools", description: "Inspect completed tool calls, newest first." },
   {
@@ -1846,7 +1846,7 @@ export function ChatApp({
               id: nowId(),
               role: "system",
               title: "trust",
-              content: `Trusted ${root}. Start a new chat to enable project hooks and MCP servers.`,
+              content: `Trusted ${root}. Project approvals are enabled. Start a new chat to load hooks and MCP servers.`,
               done: true,
             });
           } catch (error) {

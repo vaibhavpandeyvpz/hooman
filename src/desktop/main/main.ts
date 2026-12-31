@@ -590,6 +590,7 @@ async function askProjectTrust(cwd: string, explicit = false) {
       detail:
         root +
         "\n\nProject hooks and MCP servers can run commands as you and access your data. " +
+        "Rules in .hooman/allowlist.json can approve tools automatically. " +
         (explicit
           ? "Start a new chat after granting trust."
           : "You can continue without trust and use /trust later."),

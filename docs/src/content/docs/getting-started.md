@@ -9,7 +9,7 @@ Hooman is an open-source coding agent. Run a model on your own computer to under
 
 1. [Download Hooman Desktop](/hooman/#download) for macOS, Windows or Linux. Desktop includes its own CLI and runtime.
 2. Launch the app and select **llama.cpp** or, on Apple silicon, **MLX**. Choose **Skip web search** to start locally.
-3. Open a repository using the folder button. If you haven't reviewed the project's hooks and MCP servers, choose **Continue without trust**.
+3. Open a repository using the folder button. If you haven't reviewed the project's hooks, MCP servers and saved approvals, choose **Continue without trust**.
 4. In **Ask** mode, try “Which file starts this app, and how do I run its tests?” The first request downloads your model. Once cached, local inference works offline.
 5. Switch to **Agent** mode to make a small change. Review the diff and test output before choosing **Keep** or **Undo**.
 

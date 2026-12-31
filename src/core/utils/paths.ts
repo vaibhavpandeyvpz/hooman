@@ -1,7 +1,7 @@
 import { homedir } from "os";
 import { join } from "path";
 import { getCwd } from "./cwd-context.js";
-import { projectPath } from "./project-registry.js";
+import { currentProjectRoot, projectPath } from "./project-registry.js";
 
 export const windowsSystemPath = (...parts: string[]) =>
   join(process.env.SystemRoot ?? "C:\\Windows", "System32", ...parts);
@@ -9,7 +9,8 @@ export const windowsSystemPath = (...parts: string[]) =>
 export const APP_FOLDER = ".hooman";
 const HOOMAN_HOME_ENV = "HOOMAN_HOME";
 
-export const allowlistJsonPath = () => join(basePath(), "allowlist.json");
+export const allowlistJsonPath = (cwd: string = getCwd()) =>
+  join(currentProjectRoot(cwd), APP_FOLDER, "allowlist.json");
 
 // Per-project storage: scoped to the current working directory's project via a
 // UUID registry (see ./project-registry.ts), so sessions, memory, attachments,

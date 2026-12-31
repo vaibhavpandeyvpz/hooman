@@ -4,6 +4,8 @@ import type {
   AgentContext,
   RequestPermissionRequest,
 } from "@agentclientprotocol/sdk";
+import { runWithCwd } from "../src/core/utils/cwd-context.js";
+import { setProjectTrust } from "../src/core/utils/project-registry.js";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -27,6 +29,7 @@ test("channel approvals use the turn signal unless a prompt deadline is supplied
   });
   const request = {
     toolName: "demo",
+    alwaysScope: "all calls to demo",
     input: { password: "sensitive-value" },
     inputPreview: "{}",
     prompt: "Approve?",
@@ -67,15 +70,36 @@ test("ACP permission content and daemon forwarding use the same scope and masked
       return { outcome: { outcome: "cancelled" } };
     },
   } as unknown as AgentContext;
+  const project = await mkdtemp(join(home, "project-"));
   const intervention = createAcpToolApprovalIntervention(client, "test");
-  await intervention.beforeToolCall({
+  const event = {
     agent: { appState: new Map(), cancelSignal: signal },
     toolUse: {
       name: "shell",
       input: { command: "git status", token: "hidden-value" },
       toolUseId: "call",
     },
-  } as unknown as Parameters<typeof intervention.beforeToolCall>[0]);
+  } as unknown as Parameters<typeof intervention.beforeToolCall>[0];
+  setProjectTrust(true, project);
+  const restricted = createAcpToolApprovalIntervention(
+    client,
+    "test",
+    undefined,
+    [],
+  );
+  await runWithCwd(project, () => restricted.beforeToolCall(event));
+  assert.ok(received);
+  assert.deepEqual(
+    received.options.map((o) => o.kind),
+    ["allow_once", "reject_once"],
+  );
+  assert.equal(received._meta?.["hoomanjs/approval_scope"], undefined);
+  assert.match(JSON.stringify(received.toolCall.content), /git status/);
+  assert.doesNotMatch(
+    JSON.stringify(received.toolCall.content),
+    /hidden-value/,
+  );
+  await runWithCwd(project, () => intervention.beforeToolCall(event));
   assert.ok(received);
   const content = JSON.stringify(received.toolCall.content);
   assert.match(content, /git status \*/);

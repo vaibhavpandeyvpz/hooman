@@ -114,7 +114,7 @@ const commands: HostCommand[] = [
   },
   {
     name: "trust",
-    description: "Trust this project for hooks and MCP servers",
+    description: "Trust project hooks, MCP servers and saved approvals",
     run: trustProject,
   },
   { name: "new", description: "Start a new chat", run: newChat },

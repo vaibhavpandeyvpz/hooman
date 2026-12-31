@@ -96,7 +96,7 @@ Additional tools need unique names. Use the default `agent` mode to make them av
 
 ### Approvals and project trust
 
-The SDK uses Hooman’s normal [tool permissions](/hooman/guides/tools/). When a call needs approval, `approve` receives its name, input, prompt and preview. Return `true` to allow that call once. A missing callback, a rejection or a thrown error denies the request.
+The SDK uses Hooman’s normal [tool permissions](/hooman/guides/tools/). When a call needs approval, `approve` receives its name, input, prompt and preview. Return `true` to allow that call once. When `request.alwaysScope` is present, returning `"always"` saves the displayed rule in the trusted project’s `.hooman/allowlist.json`. Otherwise `"always"` applies to that call only. A missing callback, a rejection or a thrown error denies the request.
 
 The callback only runs for requests that would normally prompt. Built-in read operations, existing permissions and configured hooks may already allow an action. Use trusted project directories and review the profile’s hooks, plugins and MCP servers. The project directory does not sandbox your code. Avoid logging sensitive tool inputs.
 

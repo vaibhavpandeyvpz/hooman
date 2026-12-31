@@ -12,7 +12,7 @@ Desktop includes the Hooman CLI and its runtime. No separate Node.js installatio
 
 1. Open Hooman. If you already use the CLI or VS Code extension, Desktop uses the same `~/.hooman` profile.
 2. On first setup, choose [llama.cpp](https://vaibhavpandey.com/hooman/guides/configuration/models/llama-cpp/) or [MLX](https://vaibhavpandey.com/hooman/guides/configuration/models/mlx/) on Apple silicon. Choose **Skip web search** for local work. Local models need no account or API key.
-3. Use the folder button to open a repository. Choose **Continue without trust** to keep its hooks and MCP servers inactive. Desktop remembers your choice. After reviewing the project, use `/trust` and start a new chat to enable them.
+3. Use the folder button to open a repository. Choose **Continue without trust** to keep its hooks, MCP servers and saved approvals inactive. Desktop remembers your choice. After reviewing the project, use `/trust` and start a new chat to enable them.
 4. In **Ask** mode, try “How is this app started and where are its tests?” The first request downloads the model. Once cached, local inference works offline.
 5. Switch to **Agent** and try “Add a regression test for an empty input and run it.” Review the command output and file diff before choosing **Keep** or **Undo**.
 

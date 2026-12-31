@@ -41,6 +41,7 @@ export class ChatApprovalController {
       toolName: request.toolName,
       description: request.description,
       inputPreview: request.inputPreview,
+      alwaysScope: request.alwaysScope,
       input: request.input,
       ...(request.preview ? { preview: request.preview } : {}),
       ...(request.currentMode ? { currentMode: request.currentMode } : {}),

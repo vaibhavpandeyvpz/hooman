@@ -158,20 +158,27 @@ test("approval prompts describe the persisted scope and mask credentials", async
   const preview = approvalPreview(input);
   assert.doesNotMatch(preview, /example|private/);
   assert.equal(approvalScope("demo", input), "all calls to demo");
-  const screen = await frame(
-    h(ApprovalPrompt, {
-      request: {
-        id: "test",
-        toolName: "shell",
-        input,
-        inputPreview: preview,
-        expiresAt: Date.now() + 30000,
-      },
-      onDecision: noop,
-    }),
-    48,
-    16,
-  );
+  const renderPrompt = (alwaysScope?: string) =>
+    frame(
+      h(ApprovalPrompt, {
+        request: {
+          id: "test",
+          toolName: "shell",
+          input,
+          inputPreview: preview,
+          alwaysScope,
+          expiresAt: Date.now() + 30000,
+        },
+        onDecision: noop,
+      }),
+      48,
+      16,
+    );
+  const once = await renderPrompt();
+  assert.match(once, /Allow once/);
+  assert.doesNotMatch(once, /Always allow/);
+  const screen = await renderPrompt(approvalScope("shell", input));
+  assert.match(screen, /Always allow/);
   assert.match(screen, /Allow once/);
   assert.match(screen, /git status \*/);
   assert.match(screen, /git log \*/);

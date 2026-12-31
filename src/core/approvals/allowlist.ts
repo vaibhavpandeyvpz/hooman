@@ -1,5 +1,12 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname } from "node:path";
+import { isProjectTrusted } from "../utils/project-registry.js";
 import { allowlistJsonPath } from "../utils/paths.js";
 import { normalizeUserPath } from "../utils/normalize-user-path.js";
 import { arityPrefix, splitCommands, tokenize } from "./bash-arity.js";
@@ -29,7 +36,7 @@ const PATH_TOOL_KEYS: Record<string, readonly string[]> = {
 export type AllowlistRule = { tool: string; pattern: string };
 
 export type AllowlistOptions = {
-  /** Override the on-disk location (defaults to `~/.hooman/allowlist.json`). */
+  /** Override the on-disk location (defaults to `<project>/.hooman/allowlist.json`). */
   filePath?: string;
 };
 
@@ -294,12 +301,25 @@ export class Allowlist {
   }
 }
 
-let sharedAllowlist: Allowlist | null = null;
-
-/** Process-wide {@link Allowlist} backed by `~/.hooman/allowlist.json`. */
+/** Read a fresh snapshot so sessions never share another project's rules. */
 export function getAllowlist(): Allowlist {
-  if (!sharedAllowlist) {
-    sharedAllowlist = new Allowlist();
+  return new Allowlist();
+}
+
+/** A checkout must not grant itself permissions or redirect approval writes. */
+export function trustedAllowlistPath(
+  workspaceRoots?: readonly string[],
+): string | undefined {
+  const file = allowlistJsonPath();
+  const directory = dirname(file);
+  if (!isProjectTrusted(dirname(directory), workspaceRoots)) return;
+  try {
+    const folder = lstatSync(directory, { throwIfNoEntry: false });
+    if (folder && !folder.isDirectory()) return;
+    const entry = lstatSync(file, { throwIfNoEntry: false });
+    if (entry && (!entry.isFile() || entry.nlink !== 1)) return;
+    return file;
+  } catch {
+    return;
   }
-  return sharedAllowlist;
 }

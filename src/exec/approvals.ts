@@ -1,5 +1,4 @@
 import { ExecProgress } from "./progress.js";
-import { approvalScope } from "../core/approvals/presentation.js";
 import { createInterface } from "node:readline/promises";
 import { stdin, stdout } from "node:process";
 import type { ApproveTool, ToolApprovalResult } from "../sdk/index.js";
@@ -13,7 +12,7 @@ async function promptForApproval(
   toolName: string,
   description: string | undefined,
   inputPreview: string,
-  scope: string,
+  scope: string | undefined,
   signal: AbortSignal,
 ): Promise<ToolApprovalResult> {
   const rl = createInterface({ input: stdin, output: stdout });
@@ -24,8 +23,12 @@ async function promptForApproval(
       stdout.write(`Description: ${description}\n`);
     }
     stdout.write(`Input:\n${inputPreview}\n`);
-    stdout.write(`Always saves permission for ${scope}\n`);
-    stdout.write(`Options: [a]llow once, [r]eject, [A]lways allow\n`);
+    if (scope) {
+      stdout.write(`Always saves permission for ${scope} in this project\n`);
+      stdout.write("Options: [a]llow once, [r]eject, [A]lways allow\n");
+    } else {
+      stdout.write("Options: [a]llow once, [r]eject\n");
+    }
     while (true) {
       const answer = (await rl.question("> ", { signal })).trim();
       if (answer === "a" || answer === "allow" || answer === "") {
@@ -34,10 +37,10 @@ async function promptForApproval(
       if (answer === "r" || answer === "reject") {
         return "reject";
       }
-      if (answer === "A" || answer === "always") {
+      if (scope && (answer === "A" || answer === "always")) {
         return "always";
       }
-      stdout.write("Enter a, r, or A.\n");
+      stdout.write(scope ? "Enter a, r, or A.\n" : "Enter a or r.\n");
     }
   } finally {
     rl.close();
@@ -63,7 +66,7 @@ export function createExecApproval(progress = new ExecProgress()): ApproveTool {
         request.toolName,
         request.description,
         request.inputPreview,
-        approvalScope(request.toolName, request.input),
+        request.alwaysScope,
         deadline.signal,
       ),
     );

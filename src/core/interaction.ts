@@ -10,6 +10,8 @@ export type ToolApprovalRequest = {
   description?: string;
   input: unknown;
   inputPreview: string;
+  /** Scope of "always" in this project. Omitted when only one-time approval is available. */
+  alwaysScope?: string;
   prompt: string;
   /**
    * Human-facing preview of the artifact being acted on (e.g. the drafted plan

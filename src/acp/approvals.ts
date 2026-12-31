@@ -1,4 +1,3 @@
-import { approvalScope } from "../core/approvals/presentation.js";
 import {
   type AgentContext,
   type PermissionOption,
@@ -26,6 +25,7 @@ export function createAcpToolApprovalIntervention(
   sessionId: string,
   /** Tool calls already announced via model stream (`tool_call` pending). */
   streamPrimedToolCallIds?: () => ReadonlySet<string>,
+  workspaceRoots?: readonly string[],
 ) {
   const sendUpdate = (update: SessionNotification["update"]) =>
     client.notify(methods.client.session.update, { sessionId, update });
@@ -62,6 +62,7 @@ export function createAcpToolApprovalIntervention(
   }
 
   return new HoomanToolApprovalIntervention({
+    workspaceRoots,
     onPromptStart: async (request, event) => {
       await sendPending(request, event.toolUse.toolUseId);
     },
@@ -96,14 +97,11 @@ export function createAcpToolApprovalIntervention(
       const cancelledReason = `Tool "${request.toolName}" permission request was cancelled.`;
 
       const isSwitchMode = request.toolName === SWITCH_MODE_TOOL;
-      const scope = isSwitchMode
-        ? undefined
-        : approvalScope(request.toolName, request.input);
+      const scope = request.alwaysScope;
       const currentName = modeDisplayName(request.currentMode ?? "agent");
       const targetName = modeDisplayName(request.targetMode ?? "agent");
       const startsFreshPlan = request.switchModeAction === "start_fresh_plan";
 
-      // switch_mode: no "always allow". Other tools keep the usual trio.
       const options: PermissionOption[] = isSwitchMode
         ? [
             {
@@ -127,11 +125,15 @@ export function createAcpToolApprovalIntervention(
               name: "Allow once",
               optionId: "allow_once",
             },
-            {
-              kind: "allow_always" as const,
-              name: "Always allow",
-              optionId: "allow_always",
-            },
+            ...(scope
+              ? [
+                  {
+                    kind: "allow_always" as const,
+                    name: "Always allow in this project",
+                    optionId: "allow_always",
+                  },
+                ]
+              : []),
             {
               kind: "reject_once" as const,
               name: "Reject",
@@ -156,23 +158,19 @@ export function createAcpToolApprovalIntervention(
               title,
               kind,
               status: "pending",
-              ...(scope
-                ? {
-                    content: [
-                      {
-                        type: "content" as const,
-                        content: {
-                          type: "text" as const,
-                          text:
-                            "Always saves permission for " +
-                            scope +
-                            "\n" +
-                            request.inputPreview,
-                        },
-                      },
-                    ],
-                  }
-                : {}),
+              ...(!isSwitchMode && {
+                content: [
+                  {
+                    type: "content" as const,
+                    content: {
+                      type: "text" as const,
+                      text: scope
+                        ? `Always saves permission for ${scope}\n${request.inputPreview}`
+                        : request.inputPreview,
+                    },
+                  },
+                ],
+              }),
               rawInput: request.input,
               ...(locations ? { locations } : {}),
             },
@@ -202,7 +200,7 @@ export function createAcpToolApprovalIntervention(
       if (response.outcome.optionId === "allow_once") {
         return "allow";
       }
-      if (response.outcome.optionId === "allow_always") {
+      if (scope && response.outcome.optionId === "allow_always") {
         return "always";
       }
       if (isSwitchMode) {

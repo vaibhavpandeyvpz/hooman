@@ -1,4 +1,3 @@
-import { approvalScope } from "../../core/approvals/presentation.js";
 import { Box, Text, useWindowSize } from "ink";
 import SelectInput from "ink-select-input";
 import { modeDisplayName } from "../../core/approvals/intervention.js";
@@ -104,15 +103,24 @@ export function ApprovalPrompt({ request, onDecision }: ApprovalPromptProps) {
             Approve {request.toolName}?
           </Text>
           <Text wrap="truncate-end">{request.inputPreview}</Text>
-          <Text color={theme.warning}>
-            Always allow · {approvalScope(request.toolName, request.input)}
-          </Text>
+          {request.alwaysScope && (
+            <Text color={theme.warning}>
+              Always allow · {request.alwaysScope}
+            </Text>
+          )}
         </>
       )}
       <SelectInput<ApprovalDecision>
         items={[
           { label: "Allow once", value: "allow" },
-          { label: "Always allow", value: "always" },
+          ...(request?.alwaysScope
+            ? [
+                {
+                  label: "Always allow in this project",
+                  value: "always" as const,
+                },
+              ]
+            : []),
           { label: "Deny", value: "reject" },
         ]}
         onSelect={(item) => onDecision(item.value)}

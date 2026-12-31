@@ -2209,6 +2209,7 @@ export class HoomanAcpAgent {
       });
     }
     const steering = new ChatTurnSteeringController();
+    const roots = vscode ? workspaceRoots(trustedRoots) : undefined;
     // Bootstrap under the session cwd so cwd-relative sources (project-local
     // `.hooman/skills`, repo overlays) resolve against the session's workspace.
     const {
@@ -2232,6 +2233,7 @@ export class HoomanAcpAgent {
               () =>
                 this.#sessions.get(sessionId)?.streamedToolCallIds ??
                 EMPTY_STREAMED_TOOL_CALL_IDS,
+              roots,
             ),
           ],
           // The session-title plugin generated an AI title (upgrading the
@@ -2253,7 +2255,7 @@ export class HoomanAcpAgent {
           acp: {
             mcpServers: mcpServers ?? [],
             vscode,
-            workspaceRoots: vscode ? workspaceRoots(trustedRoots) : undefined,
+            workspaceRoots: roots,
             desktop: process.env.HOOMAN_X_DESKTOP === "true" && !daemon,
             daemon,
             cwd,

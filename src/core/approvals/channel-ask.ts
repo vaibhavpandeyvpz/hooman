@@ -1,5 +1,4 @@
-import { approvalScope, approvalPreview } from "./presentation.js";
-import { SWITCH_MODE_TOOL } from "../state/tool-approvals.js";
+import { approvalPreview } from "./presentation.js";
 import type { Manager as McpManager } from "../mcp/index.js";
 import type { ToolApprovalAsk } from "./intervention.js";
 
@@ -93,10 +92,7 @@ export function createChannelPermissionAsk(
             TOOL_DESCRIPTION_PREVIEW_LIMIT,
           ),
           preview: approvalPreview(request.input, TOOL_ARGS_PREVIEW_LIMIT),
-          scope:
-            request.toolName === SWITCH_MODE_TOOL
-              ? undefined
-              : approvalScope(request.toolName, request.input),
+          scope: request.alwaysScope,
           source: origin.source,
           user: origin.user,
           session: origin.session,
@@ -109,7 +105,7 @@ export function createChannelPermissionAsk(
       if (behavior === "allow_once") {
         return "allow";
       }
-      if (behavior === "allow_always") {
+      if (request.alwaysScope && behavior === "allow_always") {
         return "always";
       }
       return {
