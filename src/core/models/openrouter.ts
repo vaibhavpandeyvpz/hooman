@@ -1,7 +1,6 @@
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
-import { VercelModel } from "@strands-agents/sdk/models/vercel";
+import { VercelModel, type VercelModelConfig } from "./vercel.js";
 import type { OpenAICompatibleProviderSettings } from "@ai-sdk/openai-compatible";
-import type { VercelModelConfig } from "@strands-agents/sdk/models/vercel";
 import type {
   LlmOptions,
   OpenRouterProviderOptions,

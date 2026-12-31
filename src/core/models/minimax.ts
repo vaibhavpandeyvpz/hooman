@@ -1,6 +1,5 @@
 import { createAnthropic } from "@ai-sdk/anthropic";
-import { VercelModel } from "@strands-agents/sdk/models/vercel";
-import type { VercelModelConfig } from "@strands-agents/sdk/models/vercel";
+import { VercelModel, type VercelModelConfig } from "./vercel.js";
 import type {
   LlmOptions,
   MinimaxProviderOptions,

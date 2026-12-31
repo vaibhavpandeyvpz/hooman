@@ -1,7 +1,6 @@
 import { createMoonshotAI, moonshotai } from "@ai-sdk/moonshotai";
-import { VercelModel } from "@strands-agents/sdk/models/vercel";
+import { VercelModel, type VercelModelConfig } from "./vercel.js";
 import type { MoonshotAIProviderSettings } from "@ai-sdk/moonshotai";
-import type { VercelModelConfig } from "@strands-agents/sdk/models/vercel";
 import { Message } from "@strands-agents/sdk";
 import type { ContentBlock, StreamOptions } from "@strands-agents/sdk";
 import type {

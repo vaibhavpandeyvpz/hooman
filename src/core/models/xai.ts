@@ -1,7 +1,6 @@
 import { createXai, xai } from "@ai-sdk/xai";
-import { VercelModel } from "@strands-agents/sdk/models/vercel";
+import { VercelModel, type VercelModelConfig } from "./vercel.js";
 import type { XaiProviderSettings } from "@ai-sdk/xai";
-import type { VercelModelConfig } from "@strands-agents/sdk/models/vercel";
 import type {
   LlmOptions,
   XaiProviderOptions,

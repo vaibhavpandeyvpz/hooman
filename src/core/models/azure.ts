@@ -1,7 +1,6 @@
 import { createAzure, azure } from "@ai-sdk/azure";
 import type { AzureOpenAIProviderSettings } from "@ai-sdk/azure";
-import { VercelModel } from "@strands-agents/sdk/models/vercel";
-import type { VercelModelConfig } from "@strands-agents/sdk/models/vercel";
+import { VercelModel, type VercelModelConfig } from "./vercel.js";
 import type {
   AzureProviderOptions,
   LlmOptions,

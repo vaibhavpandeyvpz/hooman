@@ -1,5 +1,8 @@
 import type { ClientOptions } from "@anthropic-ai/sdk";
 import { AnthropicModel } from "@strands-agents/sdk/models/anthropic";
+import { EventSourceParserStream } from "eventsource-parser/stream";
+import type { EventSourceMessage } from "eventsource-parser/stream";
+import { ContentBlocks } from "./content-blocks.js";
 import type {
   AnthropicProviderOptions,
   LlmOptions,
@@ -14,17 +17,13 @@ export function create(
   llmOptions: LlmOptions,
   effort?: ReasoningEffort,
 ): AnthropicModel {
-  const clientConfig: ClientOptions | undefined =
-    providerOptions.baseURL || providerOptions.headers
-      ? {
-          ...(providerOptions.baseURL
-            ? { baseURL: providerOptions.baseURL }
-            : {}),
-          ...(providerOptions.headers
-            ? { defaultHeaders: providerOptions.headers }
-            : {}),
-        }
-      : undefined;
+  const clientConfig: ClientOptions = {
+    fetch: fetchAnthropic,
+    ...(providerOptions.baseURL ? { baseURL: providerOptions.baseURL } : {}),
+    ...(providerOptions.headers
+      ? { defaultHeaders: providerOptions.headers }
+      : {}),
+  };
   const params = claudeThinking(llmOptions.model, effort);
   // Anthropic requires sampling controls like `temperature` / `top_p` to be
   // unset (or left at defaults) when thinking is enabled, so we drop custom
@@ -34,9 +33,7 @@ export function create(
   return new AnthropicModel({
     modelId: llmOptions.model,
     ...(providerOptions.apiKey ? { apiKey: providerOptions.apiKey } : {}),
-    ...(clientConfig && Object.keys(clientConfig).length > 0
-      ? { clientConfig }
-      : {}),
+    clientConfig,
     ...(sendSamplingControls && llmOptions.temperature !== undefined
       ? { temperature: llmOptions.temperature }
       : {}),
@@ -49,3 +46,54 @@ export function create(
     params,
   });
 }
+
+// The native Anthropic adapter discards content_block indices. Keep the
+// original SSE payloads intact while grouping overlapping indexed events.
+const fetchAnthropic: typeof fetch = async (input, init) => {
+  const response = await fetch(input, init);
+  if (
+    !response.ok ||
+    !response.body ||
+    !response.headers.get("content-type")?.includes("text/event-stream")
+  )
+    return response;
+
+  const blocks = new ContentBlocks<string>();
+  const body = response.body
+    .pipeThrough(new TextDecoderStream())
+    .pipeThrough(new EventSourceParserStream())
+    .pipeThrough(
+      new TransformStream<EventSourceMessage, string>({
+        transform({ event, data, id }, controller) {
+          const frame =
+            (id ? "id: " + id + "\n" : "") +
+            (event ? "event: " + event + "\n" : "") +
+            data
+              .split("\n")
+              .map((line) => "data: " + line + "\n")
+              .join("") +
+            "\n";
+          if (event === "message_stop") blocks.finish();
+          if (
+            event !== "content_block_start" &&
+            event !== "content_block_delta" &&
+            event !== "content_block_stop"
+          ) {
+            controller.enqueue(frame);
+            return;
+          }
+          const { index } = JSON.parse(data);
+          const phase =
+            event === "content_block_start"
+              ? "start"
+              : event === "content_block_stop"
+                ? "end"
+                : "delta";
+          for (const next of blocks.push(index, frame, phase))
+            controller.enqueue(next);
+        },
+      }),
+    )
+    .pipeThrough(new TextEncoderStream());
+  return new Response(body, response);
+};
