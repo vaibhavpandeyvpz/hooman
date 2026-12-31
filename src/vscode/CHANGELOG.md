@@ -2,6 +2,13 @@
 
 All notable changes to the Hooman VS Code extension are documented in this file.
 
+## [1.80.0]
+
+- **Side chat** — Use `/side` in CLI chat, VS Code or Desktop to ask a question while the main conversation continues. Both chats share the workspace. Review what you want to send back to the main chat.
+- **Prompt suggestions** — Press Tab to accept a suggested follow-up, edit it if needed and press Enter to send. Choose **Off**, **Simple** (default) or **Full prompt** in General settings. Both enabled modes use the active model.
+- **Tool calls** — Fixed dropped or mixed-up tool calls when a model streams several calls in one response.
+- **Linux Desktop** — AppImages now include update information and matching `.zsync` files for x86_64 and aarch64. The downloads page also links to package manager instructions for Linux, macOS and Windows.
+
 ## [1.79.0]
 
 - **Background subagents** — Hooman can keep working while read-only specialists run in the background. Open a specialist in VS Code or Desktop, or use `/agents` in CLI chat, to follow its transcript or stop it independently.
