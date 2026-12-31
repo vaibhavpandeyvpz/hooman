@@ -18,11 +18,11 @@
 
 Choose the installer for your computer. Desktop includes the Hooman CLI and its runtime, so you can start without a separate Node.js installation.
 
-| Platform | Downloads                                                                   |
-| -------- | --------------------------------------------------------------------------- |
-| macOS    | [Apple silicon or Intel (.dmg)](https://vaibhavpandey.com/hooman/#macos)    |
-| Windows  | [x64 (.exe)](https://vaibhavpandey.com/hooman/#windows)                     |
-| Linux    | [x64 or ARM64 (.AppImage or .deb)](https://vaibhavpandey.com/hooman/#linux) |
+| Platform | Direct download                                                             | Install with a package manager                                                                                                                   |
+| -------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| macOS    | [Apple silicon or Intel (.dmg)](https://vaibhavpandey.com/hooman/#macos)    | `brew install --cask vaibhavpandeyvpz/tap/hooman`                                                                                                |
+| Windows  | [x64 (.exe)](https://vaibhavpandey.com/hooman/#windows)                     | `winget install --exact --id VaibhavPandey.Hooman` or `choco install hooman`                                                                     |
+| Linux    | [x64 or ARM64 (.AppImage or .deb)](https://vaibhavpandey.com/hooman/#linux) | [Add the signed APT repository](https://vaibhavpandey.com/hooman/getting-started/#debian-and-ubuntu), then run `sudo apt install hooman-desktop` |
 
 [All releases, ZIP archives and SHA-256 checksums](https://github.com/vaibhavpandeyvpz/hooman/releases/latest)
 

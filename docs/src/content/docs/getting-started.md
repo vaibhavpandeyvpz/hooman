@@ -7,7 +7,7 @@ Hooman is an open-source coding agent. Run a model on your own computer to under
 
 ## Start with Desktop
 
-1. [Download Hooman Desktop](/hooman/#download) for macOS, Windows or Linux. Desktop includes its own CLI and runtime.
+1. [Download Hooman Desktop](/hooman/#download) for macOS, Windows or Linux, or [use a package manager](#desktop-package-managers). Desktop includes its own CLI and runtime.
 2. Launch the app and select **llama.cpp** or, on Apple silicon, **MLX**. Choose **Skip web search** to start locally.
 3. Open a repository using the folder button. If you haven't reviewed the project's hooks, MCP servers and saved approvals, choose **Continue without trust**.
 4. In **Ask** mode, try “Which file starts this app, and how do I run its tests?” The first request downloads your model. Once cached, local inference works offline.
@@ -16,6 +16,57 @@ Hooman is an open-source coding agent. Run a model on your own computer to under
 ![Hooman Desktop showing a change to a trip speed calculation and a test run](/hooman/screenshots/desktop.png)
 
 Desktop, VS Code and the CLI share configuration in `~/.hooman`. Hooman stores sessions per project and uses the OS credential store for [secrets and the password encryption key](/hooman/guides/credentials/).
+
+## Desktop package managers
+
+### macOS
+
+Install with Homebrew on Apple silicon or Intel.
+
+```sh
+brew install --cask vaibhavpandeyvpz/tap/hooman
+```
+
+### Windows
+
+On Windows x64, choose one command. For Chocolatey, open PowerShell as administrator.
+
+**WinGet**
+
+```powershell
+winget install --exact --id VaibhavPandey.Hooman
+```
+
+**Chocolatey**
+
+```powershell
+choco install hooman
+```
+
+### Debian and Ubuntu
+
+On amd64 or arm64, add the [signed APT repository](https://github.com/vaibhavpandeyvpz/packages#debian-and-ubuntu) once. This checks the signing key and limits its use to this repository. If you already added it for APK Studio, skip to the install command.
+
+```sh
+base=https://github.com/vaibhavpandeyvpz/packages/releases/download/apt
+key=$(mktemp) &&
+  curl -fsSL "$base/vaibhavpandey.gpg" -o "$key" &&
+  echo "a266d564444e3f875f4defa54632d02b8096084b312ffafb15b484225f79d822  $key" | sha256sum -c - &&
+  sudo install -Dm644 "$key" /etc/apt/keyrings/vaibhavpandey.gpg &&
+  rm -f "$key" &&
+  echo "deb [signed-by=/etc/apt/keyrings/vaibhavpandey.gpg] $base ./" | sudo tee /etc/apt/sources.list.d/vaibhavpandey.list &&
+  sudo apt update
+```
+
+Install Hooman Desktop. Future updates come through APT.
+
+```sh
+sudo apt install hooman-desktop
+```
+
+### Other Linux distributions
+
+Download the [AppImage for x64 or ARM64](/hooman/#linux), mark it executable in your file manager and open it.
 
 ## Other ways to install
 

@@ -4,7 +4,7 @@ Run a coding agent on your own computer. Open a project, ask Hooman to fix a bug
 
 **[Download for macOS](https://vaibhavpandey.com/hooman/#macos)** · **[Windows](https://vaibhavpandey.com/hooman/#windows)** · **[Linux](https://vaibhavpandey.com/hooman/#linux)** · [Getting started](https://vaibhavpandey.com/hooman/getting-started/)
 
-Desktop includes the Hooman CLI and its runtime. No separate Node.js installation is required. [GitHub Releases](https://github.com/vaibhavpandeyvpz/hooman/releases/latest) also provides ZIP archives and SHA-256 checksums.
+Install with [Homebrew, WinGet, Chocolatey or APT](https://vaibhavpandey.com/hooman/getting-started/#desktop-package-managers), or use a download above. Desktop includes the Hooman CLI and its runtime. No separate Node.js installation is required. [GitHub Releases](https://github.com/vaibhavpandeyvpz/hooman/releases/latest) also provides ZIP archives and SHA-256 checksums.
 
 ![Hooman Desktop reviewing a change to a trip speed calculation and the test result](../../docs/public/screenshots/desktop.png)
 

@@ -7,14 +7,23 @@ const legacyAppImage = version === "1.79.0";
 const platforms = [
   {
     name: "macOS",
+    manager: "Homebrew",
+    guide: "macos",
     builds: [
       ["Apple silicon", "darwin-arm64", "dmg"],
       ["Intel", "darwin-x64", "dmg"],
     ],
   },
-  { name: "Windows", builds: [["x64", "win32-x64", "exe"]] },
+  {
+    name: "Windows",
+    manager: "WinGet or Chocolatey",
+    guide: "windows",
+    builds: [["x64", "win32-x64", "exe"]],
+  },
   {
     name: "Linux",
+    manager: "APT",
+    guide: "debian-and-ubuntu",
     builds: [
       ["x64", legacyAppImage ? "linux-x64" : "x86_64", "AppImage"],
       ["x64", "linux-x64", "deb"],
@@ -33,7 +42,7 @@ const platforms = [
     Node.js, creating an account or entering an API key.
   </p>
   <div class="platforms">
-    {platforms.map(({ name, builds }) => (
+    {platforms.map(({ name, builds, manager, guide }) => (
       <div class="platform" id={name.toLowerCase()}>
         <h3>{name}</h3>
         <div class="links">
@@ -46,6 +55,12 @@ const platforms = [
             </a>
           ))}
         </div>
+        <a
+          class="link manager"
+          href={`${import.meta.env.BASE_URL}/getting-started/#${guide}`}
+        >
+          {manager} <span aria-hidden="true">→</span>
+        </a>
       </div>
     ))}
   </div>
@@ -60,19 +75,21 @@ const platforms = [
     border-top: var(--hooman-border);
   }
   .platform {
-    display: flex;
+    display: grid;
+    grid-template-columns: 21% minmax(0, 1fr) auto;
     align-items: center;
     padding: 20px 0;
     border-bottom: var(--hooman-border);
     gap: 16px;
   }
-  h3 {
-    flex: 0 0 21%;
-  }
   .links {
     display: flex;
     flex-wrap: wrap;
     gap: 10px;
+  }
+  .manager {
+    font-size: 14px;
+    white-space: nowrap;
   }
   .links a {
     display: inline-flex;
@@ -105,6 +122,10 @@ const platforms = [
     }
     .links a {
       padding: 8px 10px;
+    }
+    .manager {
+      display: inline-block;
+      margin-top: 14px;
     }
   }
 </style>
