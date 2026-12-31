@@ -13,6 +13,7 @@ export function lineColor(line: ChatLine): string {
     case "tool":
       return theme.muted;
     case "system":
+      if (line.title === "goal" || line.title === "steering") return theme.info;
       return theme.error;
     default:
       return theme.muted;

@@ -1,5 +1,6 @@
 import { bindSpeechGate } from "../voice/action-gate.js";
 import { hooksFor } from "./command-hooks.js";
+import { parseGoal, steerGoalPrompt } from "../prompts/goal.js";
 import { InterventionActions, Message, TextBlock } from "@strands-agents/sdk";
 import type {
   AfterModelCallEvent,
@@ -79,18 +80,41 @@ export class ChatTurnSteeringController {
   get hearing() {
     return this.speech?.promise;
   }
-  private readonly queued: ContentBlock[][] = [];
+  private readonly queued: { blocks: ContentBlock[]; goal?: string }[] = [];
+  private activate?: (goal: string) => void;
+  private needsApproval = false;
 
-  public queue(prompts: readonly QueuedSteeringPrompt[]): boolean {
-    for (const prompt of prompts) {
-      this.queueContent([new TextBlock(formatSteeringPrompt(prompt))]);
+  bindGoals(activate: (goal: string) => void, needsApproval: boolean) {
+    this.activate = activate;
+    this.needsApproval = needsApproval;
+    if (!needsApproval) {
+      for (const item of this.queued) if (item.goal) activate(item.goal);
     }
-    return prompts.length > 0;
   }
 
-  public queueContent(content: readonly ContentBlock[]): void {
+  endTurn() {
+    this.activate = undefined;
+    this.queued.length = 0;
+  }
+
+  public queue(prompts: readonly QueuedSteeringPrompt[]): boolean {
+    const previous = this.queued.length;
+    for (const prompt of prompts) {
+      const goal = parseGoal(prompt.text);
+      if (goal === "") continue;
+      const text = goal ? steerGoalPrompt(goal) : prompt.text;
+      this.queueContent(
+        [new TextBlock(formatSteeringPrompt({ ...prompt, text }))],
+        goal,
+      );
+    }
+    return this.queued.length > previous;
+  }
+
+  public queueContent(content: readonly ContentBlock[], goal?: string): void {
     if (content.length > 0) {
-      this.queued.push([...content]);
+      this.queued.push({ blocks: [...content], goal });
+      if (goal && !this.needsApproval) this.activate?.(goal);
     }
   }
 
@@ -109,12 +133,30 @@ export class ChatTurnSteeringController {
       : null;
   }
 
-  public drainPrompts(): ContentBlock[][] {
-    return this.queued.splice(0);
+  public drainMessage(): Message | null {
+    return steeringMessage(this.queued.splice(0).map(({ blocks }) => blocks));
   }
 
-  public drainMessage(): Message | null {
-    return steeringMessage(this.drainPrompts());
+  async drainApproved(submit: (blocks: ContentBlock[]) => Promise<string[]>) {
+    const accepted = await Promise.all(
+      this.queued.splice(0).map(async ({ blocks, goal }) => {
+        try {
+          const extra = await submit(blocks);
+          return {
+            goal,
+            blocks: [...blocks, ...extra.map((text) => new TextBlock(text))],
+          };
+        } catch (error) {
+          console.warn("Hook denied steering request:", error);
+          return undefined;
+        }
+      }),
+    );
+    // Apply accepted goals in submission order, even if hooks complete out of order.
+    for (const item of accepted) if (item?.goal) this.activate?.(item.goal);
+    return steeringMessage(
+      accepted.flatMap((item) => (item ? [item.blocks] : [])),
+    );
   }
 }
 
@@ -175,22 +217,12 @@ export class ChatTurnSteeringIntervention extends SteeringHandler {
     const hooks = hooksFor(event.agent);
     if (hooks?.has("UserPromptSubmit")) {
       // Each queued submission has its own decision, before UI formatting or batching.
-      const pending = this.controller.drainPrompts();
-      return Promise.all(
-        pending.map(async (blocks) => {
-          try {
-            const extra = await hooks.submit(event.agent, blocks);
-            return [[...blocks, ...extra.map((text) => new TextBlock(text))]];
-          } catch (error) {
-            console.warn("Hook denied steering request:", error);
-            return [];
-          }
-        }),
-      ).then((accepted) => {
-        const message = steeringMessage(accepted.flat());
-        if (message) event.agent.messages.push(message);
-        return InterventionActions.proceed();
-      });
+      return this.controller
+        .drainApproved((blocks) => hooks.submit(event.agent, blocks))
+        .then((message) => {
+          if (message) event.agent.messages.push(message);
+          return InterventionActions.proceed();
+        });
     }
     const message = this.controller.drainMessage();
     if (message) event.agent.messages.push(message);

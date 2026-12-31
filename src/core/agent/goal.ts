@@ -1,5 +1,7 @@
 import {
   AfterInvocationEvent,
+  BeforeInvocationEvent,
+  HookRegistry,
   type Agent,
   type LocalAgent,
   type Model,
@@ -10,7 +12,9 @@ import {
 } from "@strands-agents/sdk/vended-plugins/goal";
 import { runWithAgentMemoryScope } from "../memory/runtime.js";
 import { releaseModelContext } from "../models/index.js";
-import { GOAL_FEEDBACK } from "../prompts/goal.js";
+import { GOAL_FEEDBACK, type GoalStatus } from "../prompts/goal.js";
+import type { ChatTurnSteeringController } from "./turn-steering.js";
+import { hooksFor } from "./command-hooks.js";
 
 const maxAttempts = 5;
 const judges = new WeakMap<Agent, () => Promise<Model>>();
@@ -29,60 +33,137 @@ export function isGoalRetry(agent: LocalAgent) {
 
 type Report = (message: string) => void | Promise<void>;
 
-/** Keep a goal and its SDK hooks local to one serialized turn. */
+type LiveTurn = {
+  steering: ChatTurnSteeringController;
+  status: (state: GoalStatus) => void;
+};
+
+function createEvaluation(agent: Agent, goal: string, getJudge: () => Model) {
+  // A new registry isolates each immutable GoalLoop without restarting the
+  // worker or attaching additional listeners to the running agent.
+  const hooks = new HookRegistry();
+  // Resolve the configured model only when the natural-language judge runs.
+  const scope: LocalAgent = Object.create(agent, {
+    auxModel: { get: getJudge },
+  });
+  scope.addHook = hooks.addCallback.bind(hooks);
+  const loop = new GoalLoop({
+    goal,
+    maxAttempts,
+    timeout: 600_000,
+    resumePromptTemplate: (feedback) =>
+      GOAL_FEEDBACK +
+      (feedback || "The goal is still unmet.") +
+      "\nContinue working toward the current goal. Respect existing approvals and avoid repeating completed actions.",
+  });
+  loop.initAgent(scope);
+  return { hooks, result: () => loop.lastResult(scope) };
+}
+
+type Target = {
+  goal: string;
+  attempt: number;
+  evaluation: ReturnType<typeof createEvaluation>;
+  ready?: Promise<BeforeInvocationEvent>;
+};
+
+/** A single worker invocation can acquire or replace its goal while running. */
 export async function runAgentTurn(
   agent: Agent,
   goal: string | undefined,
   report: Report,
   run: () => Promise<unknown>,
+  live?: LiveTurn,
 ): Promise<GoalResult | undefined> {
-  if (!goal) {
+  if (!goal && !live) {
     await runWithAgentMemoryScope(agent, run);
     return;
   }
-  const judge = await judges.get(agent)?.();
-  const cleanup: Array<() => void> = [];
-  let attempt = 1;
+  let judge: Model | undefined;
+  let target: Target | undefined;
   let cancelled = false;
-  try {
-    const loop = new GoalLoop({
-      goal,
-      judge: { model: judge ?? agent.model },
+  let before: BeforeInvocationEvent | undefined;
+  const show = (active: Target, phase: GoalStatus["phase"]) =>
+    live?.status({
+      goal: active.goal,
+      attempt: active.attempt,
       maxAttempts,
-      timeout: 600_000,
-      resumePromptTemplate: (feedback) =>
-        GOAL_FEEDBACK +
-        (feedback || "The goal is still unmet.") +
-        "\nContinue working toward the original goal. Respect existing approvals and avoid repeating completed actions.",
+      phase,
     });
-
-    // GoalLoop binds one immutable goal per host. Give it a turn-local view
-    // of the live agent, forwarding hook registration and retaining disposers.
-    const scope: LocalAgent = Object.create(agent);
-    scope.addHook = (type, handler, options) => {
-      const remove = agent.addHook(
-        type,
-        async (event) => {
-          if (!(event instanceof AfterInvocationEvent)) return handler(event);
-          if (!agent.cancelSignal.aborted) await handler(event);
-          if (!agent.cancelSignal.aborted && event.resume !== undefined) {
-            retrying.add(agent);
-            await report(`Goal unmet. Retrying (${++attempt}/${maxAttempts}).`);
-          }
-          if (agent.cancelSignal.aborted) {
-            cancelled = true;
-            event.resume = undefined;
-          }
-        },
-        options,
-      );
-      cleanup.push(remove);
-      return remove;
+  function activate(text: string) {
+    const replaced = !!target;
+    const evaluation = createEvaluation(
+      agent,
+      text,
+      () => judge ?? agent.model,
+    );
+    // A goal added mid-pass missed the worker's BeforeInvocation event.
+    target = {
+      goal: text,
+      attempt: 1,
+      evaluation,
+      ready: before && evaluation.hooks.invokeCallbacks(before),
     };
-    loop.initAgent(scope);
+    show(target, replaced ? "replaced" : "working");
+  }
+
+  const removeBefore = agent.addHook(BeforeInvocationEvent, (event) => {
+    before = event;
+    if (target) target.ready = target.evaluation.hooks.invokeCallbacks(event);
+  });
+  const removeAfter = agent.addHook(AfterInvocationEvent, async (event) => {
+    if (agent.cancelSignal.aborted) {
+      cancelled = true;
+      return;
+    }
+    const current = target;
+    before = undefined;
+    if (current && !live?.steering.hasPending) {
+      await current.ready;
+      show(current, "evaluating");
+      judge ??= (await judges.get(agent)?.()) ?? agent.model;
+      if (
+        !agent.cancelSignal.aborted &&
+        target === current &&
+        !live?.steering.hasPending
+      ) {
+        await current.evaluation.hooks.invokeCallbacks(event);
+      }
+    }
+    if (agent.cancelSignal.aborted) {
+      cancelled = true;
+      event.resume = undefined;
+    } else if (target !== current || live?.steering.hasPending) {
+      // Guidance arrived after the last model call, possibly while judging.
+      // Discard the stale verdict. The steering intervention supplies the
+      // input at the next model boundary under the same invocation lock.
+      if (current && current === target) {
+        if (event.resume !== undefined) current.attempt++;
+        show(current, "working");
+      }
+      event.resume = [];
+      retrying.add(agent);
+    } else if (current && event.resume !== undefined) {
+      retrying.add(agent);
+      current.attempt++;
+      show(current, "refining");
+      await report(`Goal unmet. Retrying (${current.attempt}/${maxAttempts}).`);
+      if (target !== current) event.resume = [];
+      if (agent.cancelSignal.aborted) {
+        cancelled = true;
+        event.resume = undefined;
+      }
+    }
+  });
+  try {
+    if (goal) activate(goal);
+    live?.steering.bindGoals(
+      activate,
+      !!hooksFor(agent)?.has("UserPromptSubmit"),
+    );
     await runWithAgentMemoryScope(agent, run);
-    if (cancelled) return;
-    const result = loop.lastResult(scope);
+    if (cancelled || !target) return;
+    const result = target.evaluation.result();
     if (!result) throw new Error("Goal evaluation did not finish.");
     const count = result.attempts.length;
     const feedback = result.attempts.at(-1)?.feedback;
@@ -99,7 +180,9 @@ export async function runAgentTurn(
     );
     return result;
   } finally {
-    for (const remove of cleanup) remove();
+    live?.steering.endTurn();
+    removeBefore();
+    removeAfter();
     retrying.delete(agent);
     if (judge && judge !== agent.model) await releaseModelContext(judge);
   }

@@ -1,4 +1,6 @@
-import { Box } from "ink";
+import { Box, Text } from "ink";
+import type { GoalStatus } from "../../core/prompts/goal.js";
+import { theme } from "../../core/theme.js";
 import type { Manager as McpManager } from "../../core/mcp/index.js";
 import type { TodoViewState } from "../../core/state/todos.js";
 import type { ShellJobInfo } from "../../core/shell/index.js";
@@ -28,6 +30,7 @@ type BottomChromeProps = {
   voiceActive: boolean;
   config: Config;
   running: boolean;
+  goal: GoalStatus | null;
   currentModel: string;
   reasoningEffort?: string;
   yoloOn: boolean;
@@ -85,6 +88,7 @@ export function BottomChrome({
   voiceActive,
   config,
   running,
+  goal,
   currentModel,
   reasoningEffort,
   yoloOn,
@@ -132,6 +136,29 @@ export function BottomChrome({
       ) : null}
 
       <BackgroundJobsPanel jobs={shellJobs} />
+
+      {running && goal ? (
+        <Box paddingX={1} gap={1}>
+          <Box flexShrink={0}>
+            <Text color={theme.secondary} bold>
+              ◎ {goal.phase === "replaced" ? "Goal updated" : "Goal"}
+            </Text>
+          </Box>
+          <Box flexGrow={1} flexShrink={1}>
+            <Text wrap="truncate-end">{goal.goal.replace(/\s+/g, " ")}</Text>
+          </Box>
+          <Box flexShrink={0}>
+            <Text color={theme.muted}>
+              {goal.phase === "evaluating"
+                ? "Evaluating · "
+                : goal.phase === "refining"
+                  ? "Refining · "
+                  : ""}
+              Attempt {goal.attempt}/{goal.maxAttempts}
+            </Text>
+          </Box>
+        </Box>
+      ) : null}
 
       <QueuedPrompts prompts={queuedPrompts} />
 

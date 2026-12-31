@@ -36,6 +36,17 @@ function saved(message: Message) {
   return Message.fromJSON(JSON.parse(JSON.stringify(message)));
 }
 
+test("steered goals replay as slash commands, without internal instructions", () => {
+  const steering = new ChatTurnSteeringController();
+  const prompts = ["/goal First", "/goal Second"];
+  steering.queue(prompts.map((text) => ({ text, attachments: [] })));
+  const messages = [...transcriptMessages([saved(steering.drainMessage()!)])];
+  assert.deepEqual(
+    messages.map((m) => m.content),
+    prompts.map((text) => [new TextBlock(text)]),
+  );
+});
+
 test("reopening a saved steering batch shows separate original messages in CLI and ACP", async () => {
   const steering = new ChatTurnSteeringController();
   for (const text of ["Something.", "Close the calculator."]) {

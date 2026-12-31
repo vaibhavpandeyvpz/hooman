@@ -82,6 +82,8 @@ While background jobs are running, the composer chrome also shows a compact coun
 
 Use `/goal <desired outcome>` in chat, VS Code, desktop or an ACP client. You can also start a goal from the command line.
 
+To set a goal while a turn is running, queue `/goal <desired outcome>`. In CLI chat, press Enter again with an empty prompt. In VS Code and desktop, choose **Steer now**. The agent continues the same turn and shows the goal and attempt count above the composer. Steering with another `/goal` replaces the goal and starts a fresh attempt and time budget. Ordinary steering keeps the active goal.
+
 ```bash
 hooman chat --goal "Explain the authentication flow in three short steps"
 hooman exec "Draft release notes" --goal "Group changes by impact and cite the relevant files"

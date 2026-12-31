@@ -123,7 +123,13 @@ import { SWITCH_MODE_TOOL } from "../core/state/tool-approvals.js";
 import { runWithCwd } from "../core/utils/cwd-context.js";
 import { closeAgentSession } from "../core/memory/index.js";
 import { runAgentTurn } from "../core/agent/goal.js";
-import { GOAL_USAGE, goalPrompt, parseGoal } from "../core/prompts/goal.js";
+import {
+  GOAL_USAGE,
+  goalPrompt,
+  parseGoal,
+  steerGoalPrompt,
+  type GoalStatus,
+} from "../core/prompts/goal.js";
 import {
   createSessionConfig,
   type SessionConfig,
@@ -1532,8 +1538,25 @@ export class HoomanAcpAgent {
         message: "No active turn to steer.",
       });
     }
+    const goal = this.#promptGoal(params);
+    if (goal === "") {
+      if (this.#voice.owns(params.sessionId)) rec.steering.finishSpeech();
+      await this.#sendUpdate(client, params.sessionId, {
+        sessionUpdate: "agent_message_chunk",
+        content: { type: "text", text: "\n\n" + GOAL_USAGE + "\n\n" },
+        messageId: crypto.randomUUID(),
+      });
+      return { stopReason: "end_turn" };
+    }
+    const blocks = goal
+      ? [
+          { type: "text" as const, text: steerGoalPrompt(goal) },
+          ...params.prompt.filter((block) => block.type !== "text"),
+        ]
+      : this.#voicePrompt(params);
     rec.steering.queueContent(
-      acpPromptToContentBlocks(this.#voicePrompt(params), rec.metadata),
+      acpPromptToContentBlocks(blocks, rec.metadata),
+      goal,
     );
     if (this.#voice.owns(params.sessionId)) {
       rec.steering.finishSpeech();
@@ -1548,6 +1571,16 @@ export class HoomanAcpAgent {
       });
     }
     return { stopReason: "end_turn" };
+  }
+
+  #promptGoal(params: PromptRequest) {
+    // Keep attachment labels and embedded resource bodies out of goal criteria.
+    return parseGoal(
+      params.prompt
+        .filter((block) => block.type === "text")
+        .map((block) => block.text)
+        .join("\n\n"),
+    );
   }
 
   /** Run one prompt turn: stream model output, tool calls, and a stop reason. */
@@ -1642,13 +1675,7 @@ export class HoomanAcpAgent {
           (skill) => skill.name,
         ),
       );
-      // Attachment labels and embedded resource bodies are context, never goal criteria.
-      const goal = parseGoal(
-        params.prompt
-          .filter((block) => block.type === "text")
-          .map((block) => block.text)
-          .join("\n\n"),
-      );
+      const goal = this.#promptGoal(params);
       const command =
         goal === undefined
           ? parseAcpSlashCommand(
@@ -1726,7 +1753,14 @@ export class HoomanAcpAgent {
           });
           rec.currentAssistantMessageId = null;
         };
-        await runAgentTurn(rec.agent, goal, reportGoal, async () => {
+        const status = (state: GoalStatus) => {
+          if (cancelSignal.aborted) return;
+          void this.#sendUpdate(client, params.sessionId, {
+            sessionUpdate: "session_info_update",
+            _meta: { "hoomanjs/goal": state },
+          }).catch(() => {});
+        };
+        const runTurn = async () => {
           await runWithCwd(rec.cwd, async () => {
             const stream = rec.agent.stream(invokeArgs, { cancelSignal });
             let iter = await stream.next();
@@ -1828,6 +1862,10 @@ export class HoomanAcpAgent {
               iter = await stream.next();
             }
           });
+        };
+        await runAgentTurn(rec.agent, goal, reportGoal, runTurn, {
+          steering: rec.steering,
+          status,
         });
       } catch (err) {
         this.#voice.session(params.sessionId)?.interrupt();

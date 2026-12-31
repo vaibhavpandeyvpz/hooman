@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  ChatTurnSteeringController,
+  createChatTurnSteeringIntervention,
+} from "../src/core/agent/turn-steering.js";
+import {
   Agent,
   Model,
   type Message,
@@ -30,6 +34,8 @@ import {
 } from "../src/vscode/src/settings-document.js";
 
 class ScriptedModel extends Model {
+  onRequest?: (number: number) => void;
+  onEvaluation?: (number: number) => void;
   replies: boolean[] = [];
   requests: string[] = [];
   evaluations: string[] = [];
@@ -49,6 +55,7 @@ class ScriptedModel extends Model {
       )
     ) {
       this.evaluations.push(text);
+      this.onEvaluation?.(this.evaluations.length);
       const passed = this.replies.shift() ?? false;
       yield {
         type: "modelContentBlockStartEvent",
@@ -71,6 +78,7 @@ class ScriptedModel extends Model {
       yield { type: "modelMessageStopEvent", stopReason: "toolUse" };
     } else {
       this.requests.push(text);
+      this.onRequest?.(this.requests.length);
       yield { type: "modelContentBlockStartEvent" };
       yield {
         type: "modelContentBlockDeltaEvent",
@@ -165,6 +173,113 @@ test("default judge stops after five failed attempts and cancellation skips eval
   assert.equal(model.evaluations.length, 5);
   await agent.invoke("normal");
   assert.equal(model.evaluations.length, 5);
+});
+
+function liveTurn() {
+  const model = new ScriptedModel();
+  const steering = new ChatTurnSteeringController();
+  const agent = new Agent({
+    model,
+    printer: false,
+    interventions: [createChatTurnSteeringIntervention(steering)],
+  });
+  const states: string[] = [];
+  const reports: string[] = [];
+  const steer = (text: string) => steering.queue([{ text, attachments: [] }]);
+  const run = (goal?: string) =>
+    runAgentTurn(
+      agent,
+      goal,
+      (msg) => {
+        reports.push(msg);
+      },
+      () => agent.invoke("Start"),
+      {
+        steering,
+        status: ({ goal, attempt, phase }) =>
+          states.push([goal, attempt, phase].join(" ")),
+      },
+    );
+  return { model, states, reports, steer, run };
+}
+
+test("steering starts a goal and replaces it mid-retry in the same turn", async () => {
+  const { model, states, reports, steer, run } = liveTurn();
+  model.onRequest = (n) => {
+    if (n === 1) steer("/goal First");
+    if (n === 3) steer("/goal Second");
+  };
+  model.replies = [false, true];
+  const result = await run();
+  assert.equal(result?.passed, true);
+  assert.equal(model.requests.length, 4);
+  assert.match(model.requests[1]!, /replacing any previous goal.*First/);
+  assert.match(model.requests[3]!, /replacing any previous goal.*Second/);
+  assert.deepEqual(states, [
+    "First 1 working",
+    "First 1 evaluating",
+    "First 2 refining",
+    "Second 1 replaced",
+    "Second 1 evaluating",
+  ]);
+  assert.match(
+    JSON.parse(model.evaluations[1]!)[0].content[0].text.split(
+      "Conversation transcript:",
+    )[0],
+    /Second/,
+  );
+  assert.deepEqual(reports, [
+    "Goal unmet. Retrying (2/5).",
+    "Goal met after 1 attempt.",
+  ]);
+  await run();
+  assert.equal(model.evaluations.length, 2);
+});
+
+test("a goal replacement during judging supersedes the outstanding verdict", async () => {
+  const { model, states, reports, steer, run } = liveTurn();
+  model.onEvaluation = (n) => {
+    if (n === 1) steer("/goal Replacement");
+  };
+  model.replies = [true, true];
+  await run("Original");
+  assert.equal(model.requests.length, 2);
+  assert.match(model.requests[1]!, /Replacement/);
+  assert.deepEqual(states, [
+    "Original 1 working",
+    "Original 1 evaluating",
+    "Replacement 1 replaced",
+    "Replacement 1 evaluating",
+  ]);
+  assert.deepEqual(reports, ["Goal met after 1 attempt."]);
+});
+
+test("a superseded judge cannot send retry feedback for the previous goal", async () => {
+  const { model, reports, steer, run } = liveTurn();
+  model.onEvaluation = (n) => {
+    if (n === 1) steer("/goal Replacement");
+  };
+  model.replies = [false, true];
+  await run("Original");
+  assert.equal(model.requests.length, 2);
+  assert.doesNotMatch(model.requests[1]!, /Include a summary/);
+  assert.deepEqual(reports, ["Goal met after 1 attempt."]);
+});
+
+test("ordinary steering keeps the current goal and attempt", async () => {
+  const { model, states, steer, run } = liveTurn();
+  model.onRequest = (n) => {
+    if (n === 2) steer("Use the examples");
+  };
+  model.replies = [false, true];
+  const result = await run("Original");
+  assert.equal(result?.attempts.length, 2);
+  assert.deepEqual(states, [
+    "Original 1 working",
+    "Original 1 evaluating",
+    "Original 2 refining",
+    "Original 2 evaluating",
+  ]);
 });
 
 test("goal judge selection survives settings edits independently of default", () => {

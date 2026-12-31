@@ -101,6 +101,7 @@ import { isMouseInput } from "./mouse.js";
 import type { PromptSubmission } from "./components/prompt-input/hooks/usePromptInputController.js";
 import { runAgentTurn } from "../core/agent/goal.js";
 import {
+  type GoalStatus,
   GOAL_COMMAND,
   GOAL_USAGE,
   parseGoal,
@@ -612,6 +613,7 @@ export function ChatApp({
     () => [...SLASH_COMMANDS, ...skillCommands],
     [skillCommands],
   );
+  const [activeGoal, setActiveGoal] = useState<GoalStatus | null>(null);
   const [queuedPrompts, setQueuedPrompts] = useState<QueuedPrompt[]>([]);
   const [mcpNeedsAttention, setMcpNeedsAttention] = useState(false);
   const [sessionItems, setSessionItems] = useState<
@@ -1450,7 +1452,7 @@ export function ChatApp({
             done: true,
           });
         };
-        await runAgentTurn(agent, goal, reportGoal, async () => {
+        const run = async () => {
           for await (const event of agent.stream(streamInput)) {
             const e = event as AgentStreamEvent;
             switch (e.type) {
@@ -1669,6 +1671,10 @@ export function ChatApp({
                 break;
             }
           }
+        };
+        await runAgentTurn(agent, goal, reportGoal, run, {
+          steering,
+          status: setActiveGoal,
         });
       } catch (error) {
         voice.session("chat")?.interrupt();
@@ -1702,12 +1708,14 @@ export function ChatApp({
         pendingToolLineIdsRef.current = [];
         runningRef.current = false;
         setRunning(false);
+        setActiveGoal(null);
         setTurnStartedAt(null);
       }
     },
     [
       voice,
       voiceContent,
+      steering,
       appendAssistantText,
       appendThoughtText,
       appendLine,
@@ -1806,6 +1814,16 @@ export function ChatApp({
         return;
       }
       const trimmed = value.text.trim();
+      if (runningRef.current && parseGoal(trimmed) === "") {
+        appendLine({
+          id: nowId(),
+          role: "system",
+          title: "goal",
+          content: GOAL_USAGE,
+          done: true,
+        });
+        return;
+      }
       if (
         runningRef.current &&
         !trimmed &&
@@ -1820,15 +1838,28 @@ export function ChatApp({
         setQueuedPrompts([]);
         if (steering.queue(queued.map((item) => item.prompt))) {
           voice.session("chat")?.interrupt();
-          appendLine({
-            id: nowId(),
-            role: "system",
-            title: "steering",
-            content: `Steered the active turn with ${queued.length} queued prompt${
-              queued.length === 1 ? "" : "s"
-            }.`,
-            done: true,
-          });
+          const goals = queued.filter(({ prompt }) => parseGoal(prompt.text));
+          for (const { prompt } of goals) {
+            appendLine({
+              id: nowId(),
+              role: "user",
+              content: [
+                prompt.text.trim(),
+                ...prompt.attachments.map(attachmentLabel),
+              ].join("\n\n"),
+              done: true,
+            });
+          }
+          const other = queued.length - goals.length;
+          if (other) {
+            appendLine({
+              id: nowId(),
+              role: "system",
+              title: "steering",
+              content: `Steered the active turn with ${other} queued prompt${other === 1 ? "" : "s"}.`,
+              done: true,
+            });
+          }
         }
         setInput("");
         return;
@@ -2177,6 +2208,7 @@ export function ChatApp({
           <DetailPanel pages={panel} onClose={() => setPanel(null)} />
         ) : (
           <BottomChrome
+            goal={activeGoal}
             details={details}
             voiceActive={voice.active}
             config={config}

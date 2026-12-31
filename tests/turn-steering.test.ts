@@ -78,6 +78,24 @@ function assertImage(message: Message | undefined) {
   );
 }
 
+test("only approved steering can change the goal", async () => {
+  const steering = new ChatTurnSteeringController();
+  const goals: string[] = [];
+  steering.bindGoals((goal) => goals.push(goal), true);
+  steering.queue([
+    { text: "/goal Accepted", attachments: ["sample.txt"] },
+    { text: "/goal Denied", attachments: [] },
+  ]);
+  assert.deepEqual(goals, []);
+  const message = await steering.drainApproved(async (blocks) => {
+    if (JSON.stringify(blocks).includes("Denied")) throw new Error("Denied");
+    return [];
+  });
+  assert.deepEqual(goals, ["Accepted"]);
+  assert.match(JSON.stringify(message), /sample.txt/);
+  assert.doesNotMatch(JSON.stringify(message), /Denied/);
+});
+
 test("steering with text and an image retries a finishing turn with both blocks", async () => {
   const steering = new ChatTurnSteeringController();
   const model = new RecordingModel("endTurn", () => {

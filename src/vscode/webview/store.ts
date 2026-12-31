@@ -1,4 +1,5 @@
 import { parseVoiceCommand } from "../../core/voice/commands";
+import type { GoalStatus } from "../../core/prompts/goal";
 import { createSignal } from "solid-js";
 import { createStore, produce, reconcile } from "solid-js/store";
 import type {
@@ -118,6 +119,7 @@ type SessionUiState = {
   activity: Activity;
   configOptions: SessionConfigOption[];
   commands: CommandInfo[];
+  goal: GoalStatus | null;
   plan: PlanEntry[];
   edits: EditInfo[];
   usage: TokenTotals | null;
@@ -170,6 +172,7 @@ function createSessionState(): SessionUiState {
     activity: { type: "idle" },
     configOptions: [],
     commands: [],
+    goal: null,
     plan: [],
     edits: [],
     usage: null,
@@ -681,6 +684,11 @@ function handleSessionUpdate(
 ): void {
   ensureSession(sessionId);
   switch (update.sessionUpdate) {
+    case "session_info_update": {
+      const goal = update._meta?.["hoomanjs/goal"] as GoalStatus | undefined;
+      if (goal) setState("sessions", sessionId, "goal", goal);
+      break;
+    }
     case "user_message_chunk": {
       const part = userChunkToPart(update.content);
       if (part) {
@@ -991,6 +999,7 @@ onHostMessage((msg) => {
         ...state.sessions[msg.sessionId],
         busy: true,
         stopping: false,
+        goal: null,
         promptStartedAt: Date.now(),
         activity: { type: "thinking" },
       });
@@ -1009,6 +1018,7 @@ onHostMessage((msg) => {
           session.busy = false;
           session.stopping = false;
           session.promptStartedAt = null;
+          session.goal = null;
           session.activity = { type: "idle" };
           session.download = null;
           session.retry = null;
@@ -1103,6 +1113,7 @@ onHostMessage((msg) => {
           session.busy = false;
           session.loadingSession = null;
           session.promptStartedAt = null;
+          session.goal = null;
           session.activity = { type: "idle" };
           session.download = null;
           session.retry = null;
