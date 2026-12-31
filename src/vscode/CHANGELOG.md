@@ -2,6 +2,14 @@
 
 All notable changes to the Hooman VS Code extension are documented in this file.
 
+## [1.79.0]
+
+- **Background subagents** — Hooman can keep working while read-only specialists run in the background. Open a specialist in VS Code or Desktop, or use `/agents` in CLI chat, to follow its transcript or stop it independently.
+- **Live goals** — Set or replace a goal during a turn. Queue `/goal <outcome>` and choose **Steer now** in VS Code or Desktop. In CLI chat, press Enter again with an empty prompt.
+- **Project approvals** — **Always allow** now saves rules in the trusted project's `.hooman/allowlist.json`. Global rules no longer apply. Review the project before trusting it and approve tools again as needed. VS Code uses Workspace Trust.
+- **Plugin credentials** — Plugin MCP servers can use Hooman secret references in environment variables, HTTP headers and OAuth client credentials.
+- **ACP** — Editors that support terminal authentication can launch the existing setup wizard with `hooman acp --setup` and reconnect after configuration.
+
 ## [1.78.0]
 
 - **VS Code and Desktop** — Cancelling an Ollama request now stops it even while the model is preparing its first response. Other requests can continue.

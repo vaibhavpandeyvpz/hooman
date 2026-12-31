@@ -2,7 +2,7 @@
   "name": "hoomanjs-vscode",
   "displayName": "Hooman for VS Code",
   "description": "Run a local AI coding agent in VS Code. Edit code, run tests and review diffs on your own hardware without an API key.",
-  "version": "1.78.0",
+  "version": "1.79.0",
   "private": true,
   "publisher": "VPZ",
   "license": "MIT",
