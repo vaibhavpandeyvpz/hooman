@@ -53,6 +53,8 @@ import {
   type Usage,
 } from "@strands-agents/sdk";
 import { bootstrap } from "../core/index.js";
+import { runtimeConfigOptions } from "../core/runtime-config.js";
+import { hasOnboardingConfig } from "../core/utils/onboarding-config.js";
 import { MODE_DEFINITIONS } from "../core/modes/definitions.js";
 import {
   DEFAULT_SESSION_MODE,
@@ -560,6 +562,7 @@ export class HoomanAcpAgent {
   #clientFsCaps: FileSystemCapabilities | null = null;
   /** Whether the client supports `terminal/*` methods (gates the shell tool). */
   #clientTerminalCap = false;
+  #clientTerminalAuth = false;
   #clientSecretInputCap = false;
 
   windowFocused = true;
@@ -654,6 +657,8 @@ export class HoomanAcpAgent {
   initialize(params: InitializeRequest): InitializeResponse {
     this.#clientFsCaps = params.clientCapabilities?.fs ?? null;
     this.#clientTerminalCap = params.clientCapabilities?.terminal === true;
+    this.#clientTerminalAuth =
+      params.clientCapabilities?.auth?.terminal === true;
     this.#clientSecretInputCap =
       params.clientCapabilities?._meta?.["hoomanjs/ask_secret_v2"] === true;
     return {
@@ -663,7 +668,18 @@ export class HoomanAcpAgent {
         title: this.#identity.name,
         version: this.#identity.version,
       },
-      authMethods: [],
+      authMethods: this.#clientTerminalAuth
+        ? [
+            {
+              id: "hooman-setup",
+              type: "terminal",
+              name: "Configure Hooman",
+              description: "Set up your inference provider and credentials.",
+              args: ["--setup"],
+              env: {},
+            },
+          ]
+        : [],
       agentCapabilities: {
         _meta: { "hoomanjs/voice": true },
         loadSession: true,
@@ -761,9 +777,25 @@ export class HoomanAcpAgent {
     });
   }
 
+  // Offer first-run setup before writing session state. Clients without
+  // terminal auth can still start with the built-in local defaults.
+  #requireSetup(cwd: string): void {
+    if (
+      this.#clientTerminalAuth &&
+      !hasOnboardingConfig() &&
+      !runtimeConfigOptions(cwd).overlayPaths?.length
+    ) {
+      throw RequestError.authRequired(
+        undefined,
+        "Run Hooman setup to choose an inference provider.",
+      );
+    }
+  }
+
   async newSession(params: NewSessionRequest): Promise<NewSessionResponse> {
     await this.#storeReady;
     assertAbsolutePath(params.cwd, "cwd");
+    this.#requireSetup(params.cwd);
     const sessionId = crypto.randomUUID();
     const clientUserId = extractAcpClientUserId(params._meta) ?? null;
     const mcpServers = normalizeAcpSessionMcpServers(params.mcpServers);
@@ -823,6 +855,7 @@ export class HoomanAcpAgent {
     if (!sourceEntry) {
       throw RequestError.resourceNotFound(`session:${params.sessionId}`);
     }
+    this.#requireSetup(params.cwd);
     const sourceRecord = this.#sessions.get(params.sessionId);
     if (sourceRecord && this.#isTurnActive(sourceRecord)) {
       throw RequestError.invalidParams({
@@ -1074,6 +1107,7 @@ export class HoomanAcpAgent {
     }
     assertAbsolutePath(params.cwd, "cwd");
 
+    this.#requireSetup(params.cwd);
     const fromRequest = extractAcpClientUserId(params.meta);
     const clientUserId =
       fromRequest !== undefined ? fromRequest : (existing.userId ?? null);

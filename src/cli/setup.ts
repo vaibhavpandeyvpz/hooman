@@ -9,14 +9,16 @@ export async function runSetup() {
   return onboard();
 }
 
+export async function runSetupCommand() {
+  const ok = await runSetup();
+  finalizeExit(ok ? 0 : 1);
+}
+
 export function registerSetup(program: Command) {
   program
     .command("setup")
     .description(
       "Run first-run setup to create ~/.hooman/config.json (inference and optional web search).",
     )
-    .action(async () => {
-      const ok = await runSetup();
-      finalizeExit(ok ? 0 : 1);
-    });
+    .action(runSetupCommand);
 }

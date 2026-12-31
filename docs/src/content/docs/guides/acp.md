@@ -9,6 +9,16 @@ Run Hooman as an [Agent Client Protocol](https://agentclientprotocol.com) (ACP) 
 hooman acp
 ```
 
+## Terminal authentication
+
+Clients that send `clientCapabilities.auth.terminal: true` receive the [terminal authentication](https://agentclientprotocol.com/protocol/v1/authentication#terminal-authentication) method `hooman-setup`. If neither the profile nor the project has a configuration file, opening a session returns `auth_required` (`-32000`).
+
+Append `--setup` to the configured agent command (for example, `hooman acp --setup`) and run it in a separate interactive terminal with the same profile. The `hooman setup` wizard lets you choose a local model or configure a provider. Completing the wizard writes the profile's `config.json`, replacing any existing settings.
+
+After a zero exit code, reconnect, initialize and retry the session request. Cancellation or failure returns a nonzero exit code. The client should never send this method to the `authenticate` RPC.
+
+Clients without terminal authentication can use the built-in local defaults or run `hooman setup` manually.
+
 ## Session semantics
 
 - ACP session metadata is indexed in the active project's `sessions/acp/sessions.jsonl` — an append-only JSONL patch log (last record wins per session id, deletes are tombstones) holding only protocol-facing metadata: `cwd`, title, client user id, session-scoped MCP servers, vscode flag, yolo/mode/model.
