@@ -8,6 +8,7 @@
   <p>
     <strong><a href="https://vaibhavpandey.com/hooman/#download">Download Hooman Desktop</a></strong> ·
     <a href="https://vaibhavpandey.com/hooman/getting-started/">Getting started</a> ·
+    <a href="https://vaibhavpandey.com/hooman/privacy/">Privacy</a> ·
     <a href="https://marketplace.visualstudio.com/items?itemName=VPZ.hoomanjs-vscode">VS Code</a> ·
     <a href="#terminal">Terminal</a> ·
     <a href="#agent-sdk">Agent SDK</a>

@@ -180,7 +180,10 @@ export default defineConfig({
         },
         {
           label: "Project",
-          items: [{ label: "Development", slug: "development" }],
+          items: [
+            { label: "Development", slug: "development" },
+            { label: "Privacy policy", slug: "privacy" },
+          ],
         },
       ],
       pagination: true,
